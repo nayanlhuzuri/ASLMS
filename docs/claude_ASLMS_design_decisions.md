@@ -4745,3 +4745,19 @@ Verification). Deploy is a `web` rebuild from `main` with the build ID checked.
   Inbox, Search, Insights and the Alerts list.
 - Left for later: the owner's browser check (click filters on Insights, the Case Inbox, Search and the Alerts list);
   deploy is a `web` rebuild after the merge, which follows row 283.
+
+## Rows 283 and 286 deployed; general requests design filed (2026-12-01)
+- Row 283 `api-reference` merged 30 Nov 2026 (65c77b5, report `docs/reports/2026-11-30-api-reference.md`); its
+  follow-up row was numbered 286 at merge and renumbered 289 `api-reference-followups`, since 286 to 288 were already
+  given to filter-loading and general requests.
+- Row 286 `filter-loading` merged 1 Dec 2026 (d4e36d1, report `docs/reports/2026-12-01-filter-loading.md`).
+- Both deployed 1 Dec 2026 from `main` at d4e36d1: no migration, `docker compose build` of the app images, then
+  `api worker worker2 scheduler web` recreated with `--no-deps --force-recreate` and the court-data switch on
+  (`NAPIX_ENABLED` and `RESEARCH_INDEX_ENABLED` true in api, worker and worker2), web build ID equal to the image's,
+  `/` 307, `/login` 200, health 200, 275 operations in the API document.
+- The general requests design (`docs/design/general-requests.md`, approved by the owner on 27 Nov 2026 with the
+  30-day alert to the head of the department, decision 27) is filed with rows 287 `general-requests` (backend) and
+  288 `general-requests-portal`. Build order (owner, 27 Nov 2026): 287, 288, then 252, 253, 284, 285, 282, 289 and the
+  earlier queue.
+- Still to come: the owner reads a few groups of `docs/api/ASLMS_API_Reference.html` and
+  `docs/ASLMS_API_Reference.docx`, and clicks filters on Insights, the Case Inbox, Search and the Alerts list.
