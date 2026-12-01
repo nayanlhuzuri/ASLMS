@@ -1,0 +1,77 @@
+/* design filter-loading, decision 1: the updating state of a filtered area. The bar is out of the flow, so showing it
+   never moves the layout; the earlier content is dimmed and, unless it is itself a filter, inert (set by the component),
+   so neither the pointer nor the keyboard reaches it. The root holds the busy area and, beside it, the status. */
+.root {
+  min-width: 0;
+}
+
+.area {
+  position: relative;
+  min-width: 0;
+}
+
+.content {
+  min-width: 0;
+  transition: opacity var(--fast) var(--ease);
+}
+
+.content[data-stale] {
+  opacity: 0.55;
+}
+
+.content[data-stale=""] {
+  pointer-events: none;
+}
+
+/* focus waits on the area while its content is inert; the dimming already shows where it is */
+.area:focus {
+  outline: none;
+}
+
+.bar {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--mark-soft);
+  pointer-events: none;
+}
+
+.sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 999px;
+  background: var(--mark);
+  /* the orange-fill rule of portal-navy-cream (decision 4); the sweep holds no text */
+  color: var(--on-mark);
+  animation: updating-sweep 1.2s var(--ease) infinite;
+}
+
+/* reduced motion: the bar stands still across the whole edge */
+.bar[data-still] .sweep {
+  width: 100%;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep {
+    width: 100%;
+  }
+}
+
+@keyframes updating-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}

@@ -16,6 +16,7 @@ import { addDays, istDay } from "@/lib/format";
 import { admin, block, membership, myCase, officer, summary } from "@/test/claimFixtures";
 import { nav, resetNav } from "@/test/nav";
 import { browserApi, expectDataTable, makeMe, renderWithClient, type BrowserCall, toastStatus } from "@/test/render";
+import { held, updatingBars } from "@/test/updating";
 
 import { InboxFrame, InboxIndex } from "./InboxFrame";
 import { ClaimedRedirect, OldInboxRedirect } from "./Redirects";
@@ -995,5 +996,26 @@ describe("the four tabs after the screen fixes (portal-screen-fixes-work, decisi
     expect(within(action(3)).queryByText(/Overdue|^Due /)).toBeNull();
     expect(within(action(4)).getByText("No Due Date")).toHaveClass("muted");
     expect(action(5).textContent).toBe("—");
+  });
+});
+
+describe("a filter change keeps the cases on screen (design filter-loading, decision 2)", () => {
+  it("My Cases shows the updating state over the earlier rows, then the new ones, with no skeleton", async () => {
+    const later = held<{ items: ReturnType<typeof myCase>[]; total: number }>();
+    browserApi(
+      routes({
+        "GET /inbox/mine": (call: BrowserCall) => (call.path.includes("stage=none") ? later.promise : { items: [myCase(1)], total: 1 }),
+      }),
+    );
+    const { rerender } = renderWithClient(<InboxFrame tab="mine" params={{}} />);
+    expect((await screen.findAllByText("WP(C)/1/2026")).length).toBeGreaterThan(0);
+    rerender(<InboxFrame tab="mine" params={{ stage: "none" }} />);
+    await waitFor(() => expect(updatingBars()).toHaveLength(1));
+    expect(screen.getAllByText("WP(C)/1/2026").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Loading…")).toBeNull();
+    await later.release({ items: [myCase(2)], total: 1 });
+    expect((await screen.findAllByText("WP(C)/2/2026")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("WP(C)/1/2026")).toBeNull();
+    await waitFor(() => expect(updatingBars()).toHaveLength(0));
   });
 });

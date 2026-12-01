@@ -16,7 +16,7 @@
  * decision 41). A deactivation reloads the panel from its first page, so the code shows there again at once (design
  * list-search-followups, decision 3).
  */
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
@@ -27,6 +27,7 @@ import {
   DataTable,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   ListCount,
   ListSearch,
   ListSort,
@@ -41,6 +42,7 @@ import {
   type SortOption,
   sortOptionsOf,
   TextField,
+  Updating,
   useToast,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -85,6 +87,7 @@ export function CounselCodes() {
   const query = state.applied;
   const list = useQuery({
     queryKey: [...CODES_KEY, { q: query, inactive }],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       api<CounselCodeList>("/admin/counsel-codes", {
         query: { q: query || undefined, include_inactive: inactive || undefined },
@@ -197,26 +200,28 @@ export function CounselCodes() {
           {list.isPending ? <Loading /> : null}
           <ErrorBanner error={given(list.error)} onRetry={() => list.refetch()} />
           {list.data ? (
-            items.length === 0 ? (
-              searching ? (
-                <NoMatches q={query} onClear={state.clear} />
+            <Updating active={isUpdating(list)} className="stack">
+              {items.length === 0 ? (
+                searching ? (
+                  <NoMatches q={query} onClear={state.clear} />
+                ) : (
+                  <EmptyState>{T.mapping.empty}</EmptyState>
+                )
               ) : (
-                <EmptyState>{T.mapping.empty}</EmptyState>
-              )
-            ) : (
-              <ScrollBox label={T.mapping.codes}>
-                <DataTable
-                  caption={T.mapping.codes}
-                  rows={rows}
-                  rowKey={(row) => row.id}
-                  columns={columns}
-                  sort={state.sort}
-                  onSort={state.setSort}
-                  defaultSort={{ key: "code", dir: "asc" }}
-                  onStackedChange={state.setStacked}
-                />
-              </ScrollBox>
-            )
+                <ScrollBox label={T.mapping.codes}>
+                  <DataTable
+                    caption={T.mapping.codes}
+                    rows={rows}
+                    rowKey={(row) => row.id}
+                    columns={columns}
+                    sort={state.sort}
+                    onSort={state.setSort}
+                    defaultSort={{ key: "code", dir: "asc" }}
+                    onStackedChange={state.setStacked}
+                  />
+                </ScrollBox>
+              )}
+            </Updating>
           ) : null}
         </div>
         <RecommendedCodes
@@ -310,6 +315,7 @@ export function RecommendedCodes({ onMapped, onConflict }: { onMapped: (row: Cou
   const query = state.applied;
   const list = useInfiniteQuery({
     queryKey: [...UNMAPPED_KEY, { q: query, sort: state.sort?.key ?? null, dir: state.sort?.dir ?? null }],
+    placeholderData: keepPreviousData,
     queryFn: ({ pageParam }) =>
       api<UnmappedCodePage>("/admin/counsel-codes/unmapped/page", {
         query: {
@@ -340,7 +346,9 @@ export function RecommendedCodes({ onMapped, onConflict }: { onMapped: (row: Cou
   const of = first ? (searching ? first.matched : first.total) : 0;
   const box = useRef<HTMLDivElement | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  const { isFetchingNextPage, fetchNextPage } = list;
+  // the next page belongs to the list on screen, never to the earlier one kept while a new search or sort loads
+  const hasNextPage = list.hasNextPage && !list.isPlaceholderData;
 
   useEffect(() => {
     const root = box.current;
@@ -386,34 +394,36 @@ export function RecommendedCodes({ onMapped, onConflict }: { onMapped: (row: Cou
           {list.isPending ? <Loading /> : null}
           <ErrorBanner error={given(list.error)} onRetry={() => list.refetch()} />
           {first ? (
-            items.length === 0 ? (
-              searching ? (
-                <NoMatches q={query} onClear={state.clear} />
+            <Updating active={isUpdating(list)} className="stack">
+              {items.length === 0 ? (
+                searching ? (
+                  <NoMatches q={query} onClear={state.clear} />
+                ) : (
+                  <EmptyState>{T.mapping.noUnmapped}</EmptyState>
+                )
               ) : (
-                <EmptyState>{T.mapping.noUnmapped}</EmptyState>
-              )
-            ) : (
-              <>
-                <ScrollBox label={T.mapping.recommendedTitle} ref={box}>
-                  <ul className={s.recList}>
-                    {items.map((u) => (
-                      <RecommendedCode key={u.code} item={u} onMapped={onMapped} onConflict={onConflict} />
-                    ))}
-                  </ul>
-                  <div ref={end} className={s.recEnd} aria-hidden="true" />
-                </ScrollBox>
-                <div className={s.recMore}>
-                  <span className="muted" aria-live="polite">
-                    {hasNextPage ? T.list.showing(formatNumber(items.length), formatNumber(of)) : T.list.showingAll(formatNumber(of))}
-                  </span>
-                  {hasNextPage ? (
-                    <Button variant="secondary" busy={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-                      {T.list.showMoreButton(UNMAPPED_PAGE)}
-                    </Button>
-                  ) : null}
-                </div>
-              </>
-            )
+                <>
+                  <ScrollBox label={T.mapping.recommendedTitle} ref={box}>
+                    <ul className={s.recList}>
+                      {items.map((u) => (
+                        <RecommendedCode key={u.code} item={u} onMapped={onMapped} onConflict={onConflict} />
+                      ))}
+                    </ul>
+                    <div ref={end} className={s.recEnd} aria-hidden="true" />
+                  </ScrollBox>
+                  <div className={s.recMore}>
+                    <span className="muted" aria-live="polite">
+                      {hasNextPage ? T.list.showing(formatNumber(items.length), formatNumber(of)) : T.list.showingAll(formatNumber(of))}
+                    </span>
+                    {hasNextPage ? (
+                      <Button variant="secondary" busy={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+                        {T.list.showMoreButton(UNMAPPED_PAGE)}
+                      </Button>
+                    ) : null}
+                  </div>
+                </>
+              )}
+            </Updating>
           ) : null}
         </div>
       </Card>

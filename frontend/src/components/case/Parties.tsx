@@ -7,7 +7,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { CheckField, DataTable, EmptyState, ErrorBanner, Loading } from "@/components/ui";
+import {
+  CheckField,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
+  Loading,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey } from "@/lib/api/hooks";
 import type { Parties as PartiesOut } from "@/lib/api/types";
@@ -18,6 +27,7 @@ export function Parties({ caseRef }: { caseRef: string }) {
   const [former, setFormer] = useState(false);
   const list = useQuery({
     queryKey: [...caseKey(caseRef), "parties", former],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () =>
       api<PartiesOut>(`${apiCasePath(caseRef)}/parties`, { query: { include_former: former || undefined } }),
   });
@@ -27,7 +37,7 @@ export function Parties({ caseRef }: { caseRef: string }) {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <section aria-label={T.case.parties}>
             <h2>{T.case.parties}</h2>
             {list.data.parties.length === 0 ? (
@@ -84,7 +94,7 @@ export function Parties({ caseRef }: { caseRef: string }) {
               />
             )}
           </section>
-        </>
+        </Updating>
       ) : null}
     </div>
   );

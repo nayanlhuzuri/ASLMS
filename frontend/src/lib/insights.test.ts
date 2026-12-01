@@ -9,6 +9,8 @@ import {
   datesSet,
   exportHref,
   filterQuery,
+  HEADLINE_FILTERS,
+  HEADLINE_ORDER,
   headlineClicked,
   headlineSelected,
   holderToggled,
@@ -77,11 +79,15 @@ describe("the Insights address (design state-insights, decisions 24 and 32)", ()
     expect(headlineClicked({}, "over_5_years")).toEqual({ age: "over_5" });
     expect(headlineClicked({}, "hearing_7_days")).toEqual({ next: "within_7" });
     expect(headlineClicked({}, "not_claimed")).toEqual({ action: "not_claimed" });
-    expect(headlineClicked({ state_only: "false" }, "state_cases")).toEqual({});
     expect(headlineClicked({}, "cases")).toBeNull();
     expect(headlineSelected({ next: "within_7" }, "hearing_7_days")).toBe(true);
-    expect(headlineSelected({}, "state_cases")).toBe(true);
-    expect(headlineSelected({ state_only: "false" }, "state_cases")).toBe(false);
+  });
+
+  it("the headline has five figures, State Cases left out (design filter-loading, decision 4)", () => {
+    expect(HEADLINE_ORDER).toEqual(["cases", "contempt", "over_5_years", "hearing_7_days", "not_claimed"]);
+    expect(HEADLINE_FILTERS.state_cases).toBeUndefined();
+    expect(headlineClicked({ state_only: "false" }, "state_cases")).toBeNull();
+    expect(headlineSelected({}, "state_cases")).toBe(false);
   });
 
   it("a month of the trend sets Date Of to that month; the same month again clears the dates", () => {

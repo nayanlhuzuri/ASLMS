@@ -9,12 +9,24 @@
  * decision 21). A row opens the details modal, whose
  * footer holds Accept / Decline (or Withdraw for an outgoing transfer) by the server's `actions`.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { FilterBar } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import { CaseCell } from "@/components/inbox/rows";
-import { Badge, type Column, DataTable, EmptyState, ErrorBanner, Loading, OfficeName, Pagination, SegmentedSwitch } from "@/components/ui";
+import {
+  Badge,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  OfficeName,
+  Pagination,
+  SegmentedSwitch,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { INBOX_KEY } from "@/lib/api/hooks";
 import type { Transfer, TransferList } from "@/lib/api/types";
@@ -56,6 +68,7 @@ export function Transfers({ params, department, onOpen }: { params: Params; depa
   const list = useQuery({
     queryKey: [...INBOX_KEY, "transfers", query],
     queryFn: () => api<TransferList>("/inbox/transfers", { query }),
+    placeholderData: keepPreviousData,
   });
   const columns: Column<Transfer>[] = [
     { key: "case", header: T.inbox.case, primary: true, cell: (t) => <CaseCell c={t.case} /> },
@@ -112,7 +125,7 @@ export function Transfers({ params, department, onOpen }: { params: Params; depa
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <DataTable
             caption={T.claim.directions[direction]}
             showCaption
@@ -130,7 +143,7 @@ export function Transfers({ params, department, onOpen }: { params: Params; depa
             }
           />
           <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-        </>
+        </Updating>
       ) : null}
     </section>
   );

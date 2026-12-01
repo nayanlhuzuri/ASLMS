@@ -183,6 +183,70 @@ describe("the Insights page (design state-insights, decisions 31 and 32)", () =>
   });
 });
 
+/** A headline figure's button by its label (the figure's number is part of its name). */
+const figureButtons = () => screen.getAllByRole("button").filter((b) => b.hasAttribute("data-figure"));
+
+describe("the headline and the updating state (design filter-loading, decisions 1 to 4)", () => {
+  it("shows five figures in order, no State Cases, and Cases says what it counts", async () => {
+    routes();
+    const { rerender } = renderWithClient(<InsightsPage params={{}} />);
+    await screen.findByRole("button", { name: /Contempt Cases/ });
+    expect(figureButtons().map((b) => b.getAttribute("data-figure"))).toEqual([
+      "cases",
+      "contempt",
+      "over_5_years",
+      "hearing_7_days",
+      "not_claimed",
+    ]);
+    expect(screen.queryByText("State Cases")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Cases \(State Cases Only\)/ })).toBeDisabled();
+    expect(screen.getByText(/A selected figure shows the same number as Cases/)).toBeInTheDocument();
+    rerender(<InsightsPage params={{ state_only: "false" }} />);
+    expect(await screen.findByRole("button", { name: /^Cases \(All Cases\)/ })).toBeInTheDocument();
+  });
+
+  it("clicking a figure still sets and clears its filter", async () => {
+    routes();
+    renderWithClient(<InsightsPage params={{}} />);
+    await userEvent.click(await screen.findByRole("button", { name: /Over 5 Years/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/insights?age=over_5", { scroll: false });
+    await userEvent.click(screen.getByRole("button", { name: /Over 5 Years/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/insights", { scroll: false });
+  });
+
+  it("a filter change keeps the earlier figures and rows, shows the updating state from the click, then the new ones", async () => {
+    let release: (() => void) | null = null;
+    routes({
+      "GET /insights": (call: BrowserCall) =>
+        queryOf(call).get("kind") === "contempt"
+          ? new Promise((resolve) => {
+              release = () => resolve(overview({ headline: { ...overview().headline, cases: 12 } }));
+            })
+          : overview(),
+      "GET /insights/cases": (call: BrowserCall) =>
+        queryOf(call).get("kind") === "contempt" ? casesPage([caseItem(7)]) : casesPage([caseItem(1)]),
+    });
+    renderWithClient(<InsightsPage params={{}} />);
+    const table = await screen.findByRole("table", { name: "Cases in This Selection" });
+    expect(within(table).getByRole("link", { name: "WP(C)/1/2026" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Contempt Cases/ }));
+    // the debounce has not sent the request yet, and the state already shows (decision 3)
+    await waitFor(() => expect(document.querySelectorAll("[data-updating-bar]").length).toBeGreaterThanOrEqual(3));
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Cases/ })).toHaveTextContent("120");
+    expect(within(screen.getByRole("table", { name: "Cases in This Selection" })).getByRole("link", { name: "WP(C)/1/2026" })).toBeInTheDocument();
+    // the figures and bars are filters, so they stay clickable; the case list does not
+    expect(screen.getByRole("button", { name: /Contempt Cases/ }).closest("[data-stale]")).toHaveAttribute("data-stale", "interactive");
+    expect(screen.getByRole("table", { name: "Cases in This Selection" }).closest("[data-stale]")).toHaveAttribute("data-stale", "");
+    await waitFor(() => expect(release).not.toBeNull());
+    await act(async () => release!());
+    expect(await screen.findByRole("button", { name: /^Cases.*12/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("link", { name: "WP(C)/7/2026" })).toBeInTheDocument());
+    await waitFor(() => expect(document.querySelector("[data-updating-bar]")).toBeNull());
+    expect(document.querySelector("[aria-busy]")).toBeNull();
+  });
+});
+
 describe("the case list (decision 26)", () => {
   it("shows who has each case, the state-case words and the applications, 20 a page", async () => {
     const api = routes({

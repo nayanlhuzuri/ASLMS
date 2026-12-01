@@ -6,11 +6,26 @@
  * their lists as panels), and the rest of the personal block folded under "More about my work". Counts are shown
  * exactly as the API gives them; a section the API returns as `null` is not shown; the portal computes nothing.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { Badge, Card, CaseLink, DataTable, EmptyState, ErrorBanner, HeadLink, HearingDate, Kpi, Loading, OfficeName, SelectField } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  CaseLink,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  HeadLink,
+  HearingDate,
+  isUpdating,
+  Kpi,
+  Loading,
+  OfficeName,
+  SelectField,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { useLabels, useMe } from "@/lib/api/hooks";
 import { labelOf, serverLabel } from "@/lib/displayLabels";
@@ -302,6 +317,7 @@ export function DepartmentSection({ departments }: { departments: DashboardIndex
   const [code, setCode] = useState(departments[0]?.code ?? "");
   const query = useQuery({
     queryKey: ["dashboard", "department", code],
+    placeholderData: keepPreviousData,
     queryFn: () => api<DashboardDepartment>("/dashboard/department", { query: { department: code } }),
     enabled: !!code,
   });
@@ -326,7 +342,9 @@ export function DepartmentSection({ departments }: { departments: DashboardIndex
           <ErrorBanner error={query.error} onRetry={() => query.refetch()} />
         </Block>
       ) : (
-        <DepartmentBlock data={query.data} />
+        <Updating active={isUpdating(query)}>
+          <DepartmentBlock data={query.data} />
+        </Updating>
       )}
     </div>
   );

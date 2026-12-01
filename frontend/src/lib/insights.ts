@@ -168,10 +168,10 @@ export type HeadlineKey = keyof InsightsOverview["headline"];
 
 /**
  * Decision 22: the headline figures and the filter each click sets. Cases and the two application figures set none.
- * State Cases sets `state_only=true` (the default), so its click is a toggle only when the switch shows all cases.
+ * State Cases is not drawn (design filter-loading, decision 4): the State Cases Only switch controls it, and Cases says
+ * what it counts; the API's `headline.state_cases` stays.
  */
-export const HEADLINE_FILTERS: Partial<Record<HeadlineKey, readonly [DimensionKey | "state_only", string]>> = {
-  state_cases: ["state_only", "true"],
+export const HEADLINE_FILTERS: Partial<Record<HeadlineKey, readonly [DimensionKey, string]>> = {
   contempt: ["kind", "contempt"],
   over_5_years: ["age", "over_5"],
   hearing_7_days: ["next", "within_7"],
@@ -180,7 +180,6 @@ export const HEADLINE_FILTERS: Partial<Record<HeadlineKey, readonly [DimensionKe
 
 export const HEADLINE_ORDER: readonly HeadlineKey[] = [
   "cases",
-  "state_cases",
   "contempt",
   "over_5_years",
   "hearing_7_days",
@@ -191,7 +190,6 @@ export function headlineClicked(params: Params, key: HeadlineKey): Params | null
   const target = HEADLINE_FILTERS[key];
   if (!target) return null;
   const [param, value] = target;
-  if (param === "state_only") return viewSet(params, "state_only", null);
   return toggled(params, param, value);
 }
 
@@ -199,7 +197,6 @@ export function headlineSelected(params: Params, key: HeadlineKey): boolean {
   const target = HEADLINE_FILTERS[key];
   if (!target) return false;
   const [param, value] = target;
-  if (param === "state_only") return stateOnlyOf(params);
   return params[param] === value;
 }
 

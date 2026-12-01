@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -777,6 +777,39 @@ describe("the original PDF without first choosing a bench (causelist-pdf-access)
     await userEvent.click(button);
     expect(nav.push).toHaveBeenLastCalledWith(`/causelist?date=${D}&view=1854&vtab=entries`);
     expect(screen.queryByRole("dialog", { name: /^Choose a Bench/ })).toBeNull();
+  });
+
+  it("while the next day loads, View Cause List is disabled and the bench options are empty; the earlier rows stay dimmed (filter-loading review)", async () => {
+    const NEXT = "2026-10-14";
+    let release: ((d: CauselistDay) => void) | null = null;
+    const api = browserApi(
+      routes({
+        [`GET /causelists/${NEXT}`]: () => new Promise<CauselistDay>((resolve) => (release = resolve)),
+        [`GET /causelists/${NEXT}/entries`]: () => new Promise<CauselistEntries>(() => {}),
+      }),
+    );
+    const { rerender } = renderWithClient(<CauseList params={{ date: D }} />);
+    const button = await screen.findByRole("button", { name: "View Cause List" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(await screen.findByLabelText("Bench")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Cause-list Entries" });
+
+    // the user moves to the next day and reaches for View Cause List before that day has loaded
+    rerender(<CauseList params={{ date: NEXT }} />);
+    await waitFor(() => expect(api.calls.some((c) => c.path === `/causelists/${NEXT}`)).toBe(true));
+    expect(screen.getByRole("button", { name: "View Cause List" })).toBeDisabled();
+    expect(screen.queryByLabelText("Bench")).toBeNull();
+    expect(screen.getByRole("button", { name: "View Cause List" })).not.toHaveAccessibleDescription();
+    await userEvent.click(screen.getByRole("button", { name: "View Cause List" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(nav.push).not.toHaveBeenCalled();
+    // the earlier day's rows are still on screen, in the dimmed area
+    expect(screen.getByRole("table", { name: "Cause-list Entries" })).toBe(table);
+    await waitFor(() => expect(table.closest("[data-stale]")).toHaveAttribute("inert"));
+
+    await act(async () => release!({ ...day(), date: NEXT }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "View Cause List" })).toBeEnabled());
+    expect(screen.getByLabelText("Bench")).toBeInTheDocument();
   });
 
   it("on a day holding no list View Cause List is disabled with the no-list hint", async () => {

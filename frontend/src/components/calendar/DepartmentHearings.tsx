@@ -13,7 +13,18 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { useFilters } from "@/components/inbox/common";
-import { Badge, Button, CaseLink, Chip, EmptyState, ErrorBanner, Loading, SelectField } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  CaseLink,
+  Chip,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  SelectField,
+  Updating,
+} from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useDepartments, useMe } from "@/lib/api/hooks";
 import type { CalendarItem, CalendarList } from "@/lib/api/types";
@@ -207,10 +218,10 @@ export function DepartmentHearings({ params }: { params: Params }) {
           <ErrorBanner error={list.error} onRetry={() => list.refetch()} messages={calendarErrors(list.error)} />
           {list.isPending ? <Loading /> : null}
           {list.data ? (
-            <>
+            <Updating active={isUpdating(list)} className="stack">
               {month ? <MonthGrid month={month} items={list.data.items} today={today} /> : null}
               <Agenda items={list.data.items} />
-            </>
+            </Updating>
           ) : null}
         </>
       )}

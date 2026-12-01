@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { AlertItem } from "@/lib/api/types";
 import { nav, resetNav } from "@/test/nav";
 import { browserApi, json, labels, makeMe, renderWithClient } from "@/test/render";
+import { held, updatingBars } from "@/test/updating";
 
 import { AlertList } from "./AlertList";
 import { AlertsFrame } from "./AlertsFrame";
@@ -367,5 +368,27 @@ describe("the alert title without its case number (portal-screen-fixes-work, dec
     await userEvent.click(within(row).getByRole("button", { name: "Acknowledge" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Hearing in three days: WP(C)/1234/2026")).toBeInTheDocument();
+  });
+});
+
+describe("a filter change keeps the alerts on screen (design filter-loading, decision 2)", () => {
+  it("shows the updating state over the earlier alerts, then the new ones, with no skeleton", async () => {
+    const later = held<ReturnType<typeof page>>();
+    browserApi(
+      routes([], {
+        "GET /alerts": (call: { path: string }) => (call.path.includes("severity=critical") ? later.promise : page([alert()])),
+      }),
+    );
+    const { rerender } = renderWithClient(<AlertList params={{}} />);
+    expect(await screen.findByText("Hearing in three days")).toBeInTheDocument();
+    rerender(<AlertList params={{ severity: "critical" }} />);
+    await waitFor(() => expect(updatingBars()).toHaveLength(1));
+    expect(screen.getByText("Hearing in three days")).toBeInTheDocument();
+    expect(screen.getByText("Hearing in three days").closest("[data-stale]")).toHaveAttribute("data-stale", "");
+    expect(screen.queryByText("Loading…")).toBeNull();
+    await later.release(page([alert({ id: "a-2", title: "Order uploaded" })]));
+    expect(await screen.findByText("Order uploaded")).toBeInTheDocument();
+    expect(screen.queryByText("Hearing in three days")).toBeNull();
+    await waitFor(() => expect(updatingBars()).toHaveLength(0));
   });
 });

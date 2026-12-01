@@ -8,7 +8,17 @@
  */
 import { useQuery } from "@tanstack/react-query";
 
-import { Badge, DataTable, EmptyState, ErrorBanner, KvList, Loading } from "@/components/ui";
+import {
+  Badge,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
+  KvList,
+  Loading,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import type { ApiCall, ApiCard, ApiDetail } from "@/lib/api/types";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
@@ -21,8 +31,11 @@ import s from "./system.module.css";
 const statuses = (c: ApiCall) => [c.http_status ?? "—", c.napix_status ?? "—"].join(" / ");
 
 export function ApiHistory({ apiKey, card, version }: { apiKey: string; card: ApiCard; version?: string | null }) {
+  const key = ["system-health", "api", apiKey, version ?? null];
   const detail = useQuery({
-    queryKey: ["system-health", "api", apiKey, version ?? null],
+    queryKey: key,
+    // after a Send the API's history counts again with the earlier figures on screen (design filter-loading)
+    placeholderData: keepPreviousWithin(key, 3),
     queryFn: () => api<ApiDetail>(`/admin/system-health/napix/${apiKey}`),
   });
   const d = detail.data;
@@ -42,7 +55,7 @@ export function ApiHistory({ apiKey, card, version }: { apiKey: string; card: Ap
       <ErrorBanner error={detail.error} onRetry={() => void detail.refetch()} />
       {detail.isPending ? <Loading lines={2} /> : null}
       {d ? (
-        <>
+        <Updating active={isUpdating(detail)} className="stack">
           <section className="stack" aria-label={T.system.willUse}>
             <h3>{T.system.willUse}</h3>
             <p>{d.sample.available ? d.sample.label : d.sample.reason}</p>
@@ -87,7 +100,7 @@ export function ApiHistory({ apiKey, card, version }: { apiKey: string; card: Ap
               [T.system.inputs, d.technical.input_fields.length ? d.technical.input_fields.join(", ") : T.system.none],
             ]}
           />
-        </>
+        </Updating>
       ) : null}
     </div>
   );

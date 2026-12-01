@@ -14,11 +14,24 @@
  * Closed (`closure=closed`, a fixed key Clear All keeps) lists the closed cases, newest closure first; m is `all_open`
  * or `all_closed`. A disposed open row carries "Ready to Close", a closed row "Closed", as marks under the number.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
-import { Badge, Chip, ChipGroup, DataTable, EmptyState, ErrorBanner, HearingDate, Loading, Pagination, type Column } from "@/components/ui";
+import {
+  Badge,
+  Chip,
+  ChipGroup,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  HearingDate,
+  isUpdating,
+  Loading,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { INBOX_KEY, useWorkflowCodes } from "@/lib/api/hooks";
 import type { MyCase, MyCaseCounts, MyCaseList } from "@/lib/api/types";
@@ -87,6 +100,7 @@ export function MyCases({ params, counts }: { params: Params; counts: MyCaseCoun
   const list = useQuery({
     queryKey: [...INBOX_KEY, "mine", query],
     queryFn: () => api<MyCaseList>("/inbox/mine", { query }),
+    placeholderData: keepPreviousData,
   });
   const own: OwnControl[] = [
     { key: "stage", kind: "select", label: T.inbox.stage, options: stages, placeholder: T.inbox.anyStage, first: true },
@@ -139,7 +153,7 @@ export function MyCases({ params, counts }: { params: Params; counts: MyCaseCoun
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <DataTable
             caption={T.tabs.inbox.mine}
             columns={columns}
@@ -158,7 +172,7 @@ export function MyCases({ params, counts }: { params: Params; counts: MyCaseCoun
             }
           />
           <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-        </>
+        </Updating>
       ) : null}
     </section>
   );

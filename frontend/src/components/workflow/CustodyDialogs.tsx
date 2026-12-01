@@ -18,6 +18,7 @@ import {
   cx,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   Loading,
   Notice,
   Pagination,
@@ -25,6 +26,7 @@ import {
   Stepper,
   TextArea,
   TextField,
+  Updating,
   useToast,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -297,20 +299,24 @@ export function SendDialog({
               />
               {people.isPending ? <Loading /> : null}
               <ErrorBanner error={people.error} />
-              {people.data && items.length === 0 ? <EmptyState compact>{T.wf.noPeople}</EmptyState> : null}
-              {items.length > 0 ? (
-                <PeopleCards
-                  people={items}
-                  value={person?.membership_id ?? ""}
-                  onChange={setPerson}
-                  error={tried && !person ? T.wf.choosePerson : undefined}
-                />
-              ) : null}
-              {total > PEOPLE_PAGE ? (
-                <>
-                  <p className="muted">{T.wf.morePeople(items.length, total)}</p>
-                  <Pagination offset={offset} limit={PEOPLE_PAGE} total={total} onChange={setOffset} />
-                </>
+              {people.data ? (
+                <Updating active={isUpdating(people)} className="stack">
+                  {people.data && items.length === 0 ? <EmptyState compact>{T.wf.noPeople}</EmptyState> : null}
+                  {items.length > 0 ? (
+                    <PeopleCards
+                      people={items}
+                      value={person?.membership_id ?? ""}
+                      onChange={setPerson}
+                      error={tried && !person ? T.wf.choosePerson : undefined}
+                    />
+                  ) : null}
+                  {total > PEOPLE_PAGE ? (
+                    <>
+                      <p className="muted">{T.wf.morePeople(items.length, total)}</p>
+                      <Pagination offset={offset} limit={PEOPLE_PAGE} total={total} onChange={setOffset} />
+                    </>
+                  ) : null}
+                </Updating>
               ) : null}
             </>
           ) : null}

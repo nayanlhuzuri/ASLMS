@@ -16,7 +16,23 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useId, useState, type KeyboardEvent } from "react";
 
-import { Badge, Button, Collapsible, DateChip, EmptyState, ErrorBanner, ItemHead, ListRow, Loading, Notice, SelectField, SidePanel } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Collapsible,
+  DateChip,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  ItemHead,
+  keepPreviousWithin,
+  ListRow,
+  Loading,
+  Notice,
+  SelectField,
+  SidePanel,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey, useMe, useOfficeNames, useWorkflowCodes } from "@/lib/api/hooks";
 import type { CaseDetail, CustodyHistory, CustodyLeg, Note, NoteList, OfficeNameMap } from "@/lib/api/types";
@@ -57,6 +73,8 @@ export function useRemarks(caseRef: string, enabled: boolean) {
 export function useNotesTrail(caseRef: string, kind: string, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: [...caseKey(caseRef), "notes", "all", kind],
+    // the earlier kind's notes stay on screen, dimmed, while another kind loads (design filter-loading)
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: ({ pageParam }) =>
       api<NoteList>(`${apiCasePath(caseRef)}/notes`, {
         query: { include_superseded: true, kind: kind || undefined, limit: REMARKS_PAGE, offset: pageParam },
@@ -225,17 +243,19 @@ function NotesTab({
       {query.isPending ? <Loading /> : null}
       <ErrorBanner error={query.error} onRetry={() => query.refetch()} />
       {query.data ? (
-        notes.length === 0 ? (
-          <EmptyState>{T.remarks.noNotes}</EmptyState>
-        ) : (
-          <ol className={s.list} aria-label={T.remarks.notesTab(query.data.pages[0]?.total ?? notes.length)}>
-            {notes.map((n) => (
-              <NoteEntry key={n.id} n={n} bySeq={bySeq} />
-            ))}
-          </ol>
-        )
+        <Updating active={isUpdating(query)} className="stack">
+          {notes.length === 0 ? (
+            <EmptyState>{T.remarks.noNotes}</EmptyState>
+          ) : (
+            <ol className={s.list} aria-label={T.remarks.notesTab(query.data.pages[0]?.total ?? notes.length)}>
+              {notes.map((n) => (
+                <NoteEntry key={n.id} n={n} bySeq={bySeq} />
+              ))}
+            </ol>
+          )}
+        </Updating>
       ) : null}
-      {query.hasNextPage ? (
+      {query.hasNextPage && !query.isPlaceholderData ? (
         <div>
           <Button variant="secondary" busy={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>
             {T.remarks.showMore}

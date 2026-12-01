@@ -15,7 +15,19 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useFilters } from "@/components/inbox/common";
-import { Button, Card, Chip, ChipGroup, ErrorBanner, Loading, PageHeader, SegmentedSwitch, cx } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Chip,
+  ChipGroup,
+  cx,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  PageHeader,
+  SegmentedSwitch,
+  Updating,
+} from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useInboxCounts, useMe } from "@/lib/api/hooks";
 import type { MyCalendarList } from "@/lib/api/types";
@@ -108,17 +120,22 @@ function MyDates({ params }: { params: Params }) {
         <ErrorBanner error={list.error} onRetry={() => list.refetch()} messages={rangeErrors(list.error)} />
         {list.isPending ? <Loading lines={6} /> : null}
         {list.data ? (
-          <MonthGrid
-            month={month}
-            items={items}
-            today={today}
-            selected={day}
-            hidden={hidden}
-            onSelect={(d) => setFilters({ month: monthOf(d), day: d })}
-          />
+          // the grid picks the day, so it stays clickable while the month's dates load (design filter-loading)
+          <Updating active={isUpdating(list)} interactive>
+            <MonthGrid
+              month={month}
+              items={items}
+              today={today}
+              selected={day}
+              hidden={hidden}
+              onSelect={(d) => setFilters({ month: monthOf(d), day: d })}
+            />
+          </Updating>
         ) : null}
       </Card>
-      <DayAgenda day={day} items={dayItems} />
+      <Updating active={isUpdating(list)}>
+        <DayAgenda day={day} items={dayItems} />
+      </Updating>
     </div>
   );
 }

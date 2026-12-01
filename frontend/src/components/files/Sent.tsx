@@ -21,7 +21,7 @@ import { useState } from "react";
 import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import { ActionDueCell, CaseCell, Chevron, CountLine, DueLine } from "@/components/inbox/rows";
-import { DataTable, EmptyState, ErrorBanner, Loading, Pagination, type Column } from "@/components/ui";
+import { type Column, DataTable, EmptyState, ErrorBanner, isUpdating, Loading, Pagination, Updating } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import type { SentItem, SentList } from "@/lib/api/types";
 import { legHolder, sentDue } from "@/lib/cases";
@@ -87,7 +87,7 @@ export function Sent({ params }: { params: Params }) {
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <DataTable
             caption={T.files.captionSent}
             columns={columns}
@@ -107,7 +107,7 @@ export function Sent({ params }: { params: Params }) {
           {list.data.items.length > 0 ? (
             <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
           ) : null}
-        </>
+        </Updating>
       ) : null}
       <FilePanel
         caseRef={open ? open.case : null}

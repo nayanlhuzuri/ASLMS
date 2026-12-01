@@ -270,6 +270,8 @@ export const T = {
   hidePassword: "Hide Password",
   skip: "Skip to Content",
   loading: "Loading…",
+  // design filter-loading, decision 1: the polite status of an area fetching again with its earlier content on screen
+  updating: "Updating…",
   retry: "Try Again",
   save: "Save",
   saving: "Saving…",
@@ -2528,13 +2530,16 @@ export const T = {
       heading: "Headline Figures",
       labels: {
         cases: "Cases",
-        state_cases: "State Cases",
         contempt: "Contempt Cases",
         over_5_years: "Over 5 Years",
         hearing_7_days: "Hearing in Next 7 Days",
         not_claimed: "Not Claimed by Any Department",
       } as Record<string, string>,
-      filterHint: "Select a figure to show only those cases; select it again to remove the filter.",
+      filterHint:
+        "Select a figure to show only those cases; select it again to remove the filter. A selected figure shows the same number as Cases, because every case shown then matches it.",
+      // design filter-loading, decision 4: Cases says what it counts, following the State Cases Only switch
+      casesStateOnly: "Cases (State Cases Only)",
+      casesAll: "Cases (All Cases)",
     },
     applicationsNote: (inside: number, notHeld: number) =>
       `${num(inside)} pending interlocutory ${inside === 1 ? "application is" : "applications are"} counted inside their main case (${num(notHeld)} whose main case is not held in ASLMS ${notHeld === 1 ? "is" : "are"} left out).`,

@@ -19,7 +19,19 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { Badge, CheckField, type Column, DataTable, EmptyState, ErrorBanner, Loading, OfficeName, Pagination } from "@/components/ui";
+import {
+  Badge,
+  CheckField,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  OfficeName,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { DocumentActions } from "@/components/workflow/DocumentActions";
 import { UploadPanel } from "@/components/workflow/Upload";
 import { api } from "@/lib/api/client";
@@ -213,16 +225,17 @@ export function Documents({ caseRef }: { caseRef: string }) {
         const data = queries[g].data;
         if (!data || data.total === 0) return null;
         return (
-          <GroupSection
-            key={g}
-            caseRef={caseRef}
-            group={g}
-            list={data}
-            offset={offsets[g]}
-            onPage={(o) => setOffsets((prev) => ({ ...prev, [g]: o }))}
-            canView={canView}
-            canDownload={canDownload}
-          />
+          <Updating key={g} active={isUpdating(queries[g])}>
+            <GroupSection
+              caseRef={caseRef}
+              group={g}
+              list={data}
+              offset={offsets[g]}
+              onPage={(o) => setOffsets((prev) => ({ ...prev, [g]: o }))}
+              canView={canView}
+              canDownload={canDownload}
+            />
+          </Updating>
         );
       })}
     </div>

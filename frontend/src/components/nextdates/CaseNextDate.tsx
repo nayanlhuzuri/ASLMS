@@ -19,7 +19,19 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { fileUrl } from "@/components/case/Orders";
-import { Badge, Button, DataTable, EmptyState, ErrorBanner, Loading, Pagination, useToast } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
+  Loading,
+  Pagination,
+  Updating,
+  useToast,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey, useMe } from "@/lib/api/hooks";
 import type { CaseDetail, CaseNextDate, CaseNextDateList, NextDateReviewList } from "@/lib/api/types";
@@ -181,6 +193,7 @@ export function NextDatesSection({ caseRef }: { caseRef: string }) {
   const [offset, setOffset] = useState(0);
   const list = useQuery({
     queryKey: [...caseKey(caseRef), "next-dates", offset],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () => api<CaseNextDateList>(apiCasePath(caseRef, "next-dates"), { query: { limit: PAGE, offset } }),
   });
   const canView = can(me.data, "documents.view");
@@ -190,60 +203,62 @@ export function NextDatesSection({ caseRef }: { caseRef: string }) {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
-        list.data.items.length === 0 ? (
-          <EmptyState>{T.nd.noNextDates}</EmptyState>
-        ) : (
-          <>
-            <DataTable
-              caption={T.nd.section}
-              rows={list.data.items}
-              rowKey={(row) => row.id}
-              columns={[
-                {
-                  key: "date",
-                  header: T.nd.colDate,
-                  primary: true,
-                  // design portal-screen-fixes-work, decision 12: the internal number only as the title, never in sight
-                  cell: (row) => (
-                    <>
-                      <strong title={row.ref_no ?? undefined}>{formatDate(row.next_date)}</strong>
-                      {row.effective ? (
-                        <div>
-                          <Badge tone="success">{T.nd.usedForCalendar}</Badge>
-                        </div>
-                      ) : null}
-                    </>
-                  ),
-                },
-                { key: "source", header: T.nd.colSource, cell: (row) => sourceLabel(row.source) },
-                { key: "status", header: T.nd.colStatus, cell: (row) => statusLabel(row.review_status) },
-                {
-                  key: "order",
-                  header: T.nd.colOrder,
-                  cell: (row) =>
-                    row.order ? (
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            <EmptyState>{T.nd.noNextDates}</EmptyState>
+          ) : (
+            <>
+              <DataTable
+                caption={T.nd.section}
+                rows={list.data.items}
+                rowKey={(row) => row.id}
+                columns={[
+                  {
+                    key: "date",
+                    header: T.nd.colDate,
+                    primary: true,
+                    // design portal-screen-fixes-work, decision 12: the internal number only as the title, never in sight
+                    cell: (row) => (
                       <>
-                        <div>{T.nd.orderOf(formatDate(row.order.order_date))}</div>
-                        {row.order.order_no ? <div className="muted">{T.nd.orderNo(row.order.order_no)}</div> : null}
-                        {row.order.document_id && canView ? (
+                        <strong title={row.ref_no ?? undefined}>{formatDate(row.next_date)}</strong>
+                        {row.effective ? (
                           <div>
-                            <a href={fileUrl(caseRef, row.order.id, "inline")} target="_blank" rel="noopener noreferrer">
-                              {T.nd.viewOrder}
-                            </a>
+                            <Badge tone="success">{T.nd.usedForCalendar}</Badge>
                           </div>
                         ) : null}
                       </>
-                    ) : (
-                      "—"
                     ),
-                },
-                { key: "by", header: T.nd.colBy, cell: (row) => <By row={row} /> },
-                { key: "note", header: T.nd.colNote, cell: (row) => row.note ?? "—" },
-              ]}
-            />
-            <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
-          </>
-        )
+                  },
+                  { key: "source", header: T.nd.colSource, cell: (row) => sourceLabel(row.source) },
+                  { key: "status", header: T.nd.colStatus, cell: (row) => statusLabel(row.review_status) },
+                  {
+                    key: "order",
+                    header: T.nd.colOrder,
+                    cell: (row) =>
+                      row.order ? (
+                        <>
+                          <div>{T.nd.orderOf(formatDate(row.order.order_date))}</div>
+                          {row.order.order_no ? <div className="muted">{T.nd.orderNo(row.order.order_no)}</div> : null}
+                          {row.order.document_id && canView ? (
+                            <div>
+                              <a href={fileUrl(caseRef, row.order.id, "inline")} target="_blank" rel="noopener noreferrer">
+                                {T.nd.viewOrder}
+                              </a>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : (
+                        "—"
+                      ),
+                  },
+                  { key: "by", header: T.nd.colBy, cell: (row) => <By row={row} /> },
+                  { key: "note", header: T.nd.colNote, cell: (row) => row.note ?? "—" },
+                ]}
+              />
+              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

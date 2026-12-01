@@ -8,9 +8,19 @@
  * Word files are not searched by their content (design document-ocr, decision 3; no OCR in Phase 1). The results are a
  * `DataTable`, cards on phones (design portal-ui-redesign, decision 26).
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { FilterBar } from "@/components/filters/FilterBar";
-import { CaseLink, DataTable, EmptyState, ErrorBanner, Loading, Pagination, type Column } from "@/components/ui";
+import {
+  CaseLink,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { useFilters } from "@/components/inbox/common";
 import { api } from "@/lib/api/client";
 import { useDocumentTypes } from "@/lib/api/hooks";
@@ -41,6 +51,7 @@ export function TextSearch({ params }: { params: Params }) {
     queryKey: ["documents", "search", query],
     queryFn: () => api<DocumentSearch>("/documents/search", { query }),
     enabled: q.length >= 3,
+    placeholderData: keepPreviousData,
   });
   const columns: Column<Hit>[] = [
     {
@@ -89,21 +100,23 @@ export function TextSearch({ params }: { params: Params }) {
       <p className="muted">{T.search.textNotSearched}</p>
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {q.length >= 3 && list.isPending ? <Loading /> : null}
-      {list.data ? (
-        list.data.items.length === 0 ? (
-          <EmptyState>{T.search.textNone}</EmptyState>
-        ) : (
-          <>
-            <DataTable
-              caption={T.search.text}
-              showCaption
-              columns={columns}
-              rows={list.data.items}
-              rowKey={(it) => it.document.id}
-            />
-            <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-          </>
-        )
+      {q.length >= 3 && list.data ? (
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            <EmptyState>{T.search.textNone}</EmptyState>
+          ) : (
+            <>
+              <DataTable
+                caption={T.search.text}
+                showCaption
+                columns={columns}
+                rows={list.data.items}
+                rowKey={(it) => it.document.id}
+              />
+              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

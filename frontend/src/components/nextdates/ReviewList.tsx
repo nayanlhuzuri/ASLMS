@@ -12,7 +12,7 @@ import { useState } from "react";
 
 import { FilterBar } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
-import { DataTable, EmptyState, ErrorBanner, Loading, Pagination, useToast } from "@/components/ui";
+import { DataTable, EmptyState, ErrorBanner, isUpdating, Loading, Pagination, Updating, useToast } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { useMe } from "@/lib/api/hooks";
 import type { NextDateReviewItem, NextDateReviewList } from "@/lib/api/types";
@@ -74,20 +74,22 @@ export function ReviewList({ params }: { params: Params }) {
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} messages={NEXT_DATE_ERRORS} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        list.data.items.length === 0 ? (
-          defaults ? (
-            <EmptyState title={T.nd.emptyTitle}>{T.nd.emptyDefault}</EmptyState>
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            defaults ? (
+              <EmptyState title={T.nd.emptyTitle}>{T.nd.emptyDefault}</EmptyState>
+            ) : (
+              <NoCaseMatches params={params} list="next_dates">
+                {T.nd.empty}
+              </NoCaseMatches>
+            )
           ) : (
-            <NoCaseMatches params={params} list="next_dates">
-              {T.nd.empty}
-            </NoCaseMatches>
-          )
-        ) : (
-          <>
-            <ReviewTable items={list.data.items} caption={T.nd.list} showCase {...outcome} />
-            <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-          </>
-        )
+            <>
+              <ReviewTable items={list.data.items} caption={T.nd.list} showCase {...outcome} />
+              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
+            </>
+          )}
+        </Updating>
       ) : null}
       <p className="muted">{T.nd.onlyYours}</p>
     </div>

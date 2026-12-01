@@ -8,12 +8,29 @@
  * Design portal-screen-fixes-oversight, decision 11: a ticket is named by its kind and person ("Head Change: Anita
  * Sharma Baruah") in the list's primary cell, its row name and the ticket page's heading; the reference follows muted.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 
-import { Badge, Button, DataTable, EmptyState, ErrorBanner, Loading, OfficeName, OfficePicker, Pagination, SelectField, Tabs, TextArea, TextField, UserPicker } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  OfficeName,
+  OfficePicker,
+  Pagination,
+  SelectField,
+  Tabs,
+  TextArea,
+  TextField,
+  Updating,
+  UserPicker,
+} from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useLabels, useMe, useOfficeNames } from "@/lib/api/hooks";
 import { labelFor, labelOf } from "@/lib/displayLabels";
@@ -52,6 +69,7 @@ export function TicketsList({ status }: { status: TicketStatus }) {
   const [offset, setOffset] = useState(0);
   const list = useQuery({
     queryKey: ["admin", "tickets", status, offset],
+    placeholderData: keepPreviousData,
     queryFn: () => api<TicketList>("/admin/tickets", { query: { status, limit: PAGE_SIZE, offset } }),
   });
   // the rows change when the kind labels or the office names arrive, so the table measures again whether it still fits
@@ -82,41 +100,43 @@ export function TicketsList({ status }: { status: TicketStatus }) {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
-        list.data.items.length === 0 ? (
-          <EmptyState title={T.tickets.emptyTitle}>{T.tickets.empty}</EmptyState>
-        ) : (
-          <>
-            <DataTable
-              caption={T.tickets.title}
-              rows={rows}
-              rowKey={(t) => t.ref_no}
-              rowLabel={(t) => ticketTitle(t, labels.data?.ticket_kinds)}
-              onRowClick={(t) => router.push(`/admin/tickets/${refPath(t.ref_no)}`)}
-              columns={[
-                {
-                  key: "ticket",
-                  header: T.tickets.ticket,
-                  primary: true,
-                  cell: (t) => (
-                    <span className={a.ticketCell}>
-                      <span>
-                        <Link href={`/admin/tickets/${refPath(t.ref_no)}`}>{ticketTitle(t, labels.data?.ticket_kinds)}</Link>
-                        {t.operation ? <span className="muted"> · {t.operation}</span> : null}
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            <EmptyState title={T.tickets.emptyTitle}>{T.tickets.empty}</EmptyState>
+          ) : (
+            <>
+              <DataTable
+                caption={T.tickets.title}
+                rows={rows}
+                rowKey={(t) => t.ref_no}
+                rowLabel={(t) => ticketTitle(t, labels.data?.ticket_kinds)}
+                onRowClick={(t) => router.push(`/admin/tickets/${refPath(t.ref_no)}`)}
+                columns={[
+                  {
+                    key: "ticket",
+                    header: T.tickets.ticket,
+                    primary: true,
+                    cell: (t) => (
+                      <span className={a.ticketCell}>
+                        <span>
+                          <Link href={`/admin/tickets/${refPath(t.ref_no)}`}>{ticketTitle(t, labels.data?.ticket_kinds)}</Link>
+                          {t.operation ? <span className="muted"> · {t.operation}</span> : null}
+                        </span>
+                        <span className={a.ticketRef}>{t.ref_no}</span>
                       </span>
-                      <span className={a.ticketRef}>{t.ref_no}</span>
-                    </span>
-                  ),
-                },
-                { key: "department", header: T.tickets.department, cell: (t) => <OfficeName code={t.department_code} /> },
-                { key: "target", header: T.tickets.target, cell: (t) => t.target.user_name ?? "—" },
-                { key: "by", header: T.tickets.requestedBy, cell: (t) => t.requested_by.name ?? "—" },
-                { key: "age", header: T.tickets.age, align: "right", cell: (t) => formatNumber(t.age_days) },
-                { key: "status", header: T.tickets.status, width: "var(--lead-w)", cell: (t) => statusBadge(t.status) },
-              ]}
-            />
-            <Pagination offset={offset} limit={PAGE_SIZE} total={list.data.total} onChange={setOffset} />
-          </>
-        )
+                    ),
+                  },
+                  { key: "department", header: T.tickets.department, cell: (t) => <OfficeName code={t.department_code} /> },
+                  { key: "target", header: T.tickets.target, cell: (t) => t.target.user_name ?? "—" },
+                  { key: "by", header: T.tickets.requestedBy, cell: (t) => t.requested_by.name ?? "—" },
+                  { key: "age", header: T.tickets.age, align: "right", cell: (t) => formatNumber(t.age_days) },
+                  { key: "status", header: T.tickets.status, width: "var(--lead-w)", cell: (t) => statusBadge(t.status) },
+                ]}
+              />
+              <Pagination offset={offset} limit={PAGE_SIZE} total={list.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

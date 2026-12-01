@@ -13,7 +13,7 @@
  * whole and searched and sorted in the browser (design list-search, decision 14): every word in the text or the
  * office, headers Word or Pattern, Kind, Office and Status, the office order by default.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
 import {
@@ -24,6 +24,7 @@ import {
   DataTable,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   ListCount,
   ListSort,
   Loading,
@@ -36,6 +37,7 @@ import {
   sortByColumn,
   sortOptionsOf,
   TextField,
+  Updating,
   useToast,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -96,10 +98,12 @@ export function KeywordsAndPatterns() {
   const [show, setShow] = useState<(typeof SHOW)[number]>("all");
   const keywords = useQuery({
     queryKey: [...KEYWORDS_KEY, { inactive }],
+    placeholderData: keepPreviousData,
     queryFn: () => api<KeywordList>("/admin/keywords", { query: { include_inactive: inactive || undefined } }),
   });
   const patterns = useQuery({
     queryKey: [...PATTERNS_KEY, { inactive }],
+    placeholderData: keepPreviousData,
     queryFn: () => api<NamePatternList>("/admin/name-patterns", { query: { include_inactive: inactive || undefined } }),
   });
   const refresh = () =>
@@ -216,25 +220,27 @@ export function KeywordsAndPatterns() {
       {pending ? <Loading /> : null}
       <ErrorBanner error={given(keywords.error ?? patterns.error)} onRetry={() => void refresh()} />
       {!pending && !keywords.error && !patterns.error ? (
-        rows.length === 0 ? (
-          searching ? (
-            <NoMatches q={state.applied} onClear={state.clear} />
+        <Updating active={isUpdating(keywords, patterns)} className="stack">
+          {rows.length === 0 ? (
+            searching ? (
+              <NoMatches q={state.applied} onClear={state.clear} />
+            ) : (
+              <EmptyState>{T.mapping.empty}</EmptyState>
+            )
           ) : (
-            <EmptyState>{T.mapping.empty}</EmptyState>
-          )
-        ) : (
-          <ScrollBox label={T.mapping.wordsCaption}>
-            <DataTable
-              caption={T.mapping.wordsCaption}
-              rows={rows}
-              rowKey={(r) => r.key}
-              sort={state.sort}
-              onSort={state.setSort}
-              onStackedChange={state.setStacked}
-              columns={columns}
-            />
-          </ScrollBox>
-        )
+            <ScrollBox label={T.mapping.wordsCaption}>
+              <DataTable
+                caption={T.mapping.wordsCaption}
+                rows={rows}
+                rowKey={(r) => r.key}
+                sort={state.sort}
+                onSort={state.setSort}
+                onStackedChange={state.setStacked}
+                columns={columns}
+              />
+            </ScrollBox>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

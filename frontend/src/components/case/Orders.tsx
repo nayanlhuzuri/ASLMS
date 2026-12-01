@@ -15,7 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { OrderRow } from "@/components/claim/OrderRow";
-import { EmptyState, ErrorBanner, Loading, Pagination } from "@/components/ui";
+import { EmptyState, ErrorBanner, isUpdating, keepPreviousWithin, Loading, Pagination, Updating } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey } from "@/lib/api/hooks";
 import type { Order, OrderList } from "@/lib/api/types";
@@ -98,6 +98,7 @@ export function Orders({ caseRef }: { caseRef: string }) {
   const [offset, setOffset] = useState(0);
   const list = useQuery({
     queryKey: [...caseKey(caseRef), "orders", "page", offset],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () => api<OrderList>(`${apiCasePath(caseRef)}/orders`, { query: { limit: PAGE, offset } }),
   });
   return (
@@ -105,34 +106,36 @@ export function Orders({ caseRef }: { caseRef: string }) {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
-        list.data.items.length === 0 ? (
-          <EmptyState title={T.case.noOrdersTitle}>{T.case.noOrders}</EmptyState>
-        ) : (
-          <>
-            <div className={s.orderList}>
-              {list.data.items.map((o) => (
-                <OrderRow
-                  key={o.id}
-                  caseRef={caseRef}
-                  order={o}
-                  meta={
-                    <div className={s.orderMeta} aria-label={T.case.orderMeta} role="group">
-                      {o.order_judge_name ? (
-                        <span>
-                          {T.case.judge}: {o.order_judge_name}
-                        </span>
-                      ) : null}
-                      <div className={s.orderReading}>
-                        <span className="muted">{T.nd.readCol}:</span> <OrderReading order={o} caseRef={caseRef} />
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            <EmptyState title={T.case.noOrdersTitle}>{T.case.noOrders}</EmptyState>
+          ) : (
+            <>
+              <div className={s.orderList}>
+                {list.data.items.map((o) => (
+                  <OrderRow
+                    key={o.id}
+                    caseRef={caseRef}
+                    order={o}
+                    meta={
+                      <div className={s.orderMeta} aria-label={T.case.orderMeta} role="group">
+                        {o.order_judge_name ? (
+                          <span>
+                            {T.case.judge}: {o.order_judge_name}
+                          </span>
+                        ) : null}
+                        <div className={s.orderReading}>
+                          <span className="muted">{T.nd.readCol}:</span> <OrderReading order={o} caseRef={caseRef} />
+                        </div>
                       </div>
-                    </div>
-                  }
-                />
-              ))}
-            </div>
-            <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
-          </>
-        )
+                    }
+                  />
+                ))}
+              </div>
+              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

@@ -10,6 +10,9 @@
  *
  * Top to bottom: the view (when there is more than one), the status switch, the two toggles, the date bar, the chips
  * with Clear All, the headline figures, the charts, the accountability section and the case list with its exports.
+ *
+ * After a change each of those areas keeps its earlier figures and shows the kit's updating state (design filter-loading,
+ * decisions 2 and 3) from the click itself, so the pause before the debounced request is covered as well.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
@@ -17,7 +20,19 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { FilterChips } from "@/components/filters/FilterChips";
-import { Button, CheckField, EmptyState, ErrorBanner, Loading, PageHeader, SegmentedField, SelectField, TextField } from "@/components/ui";
+import {
+  Button,
+  CheckField,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  PageHeader,
+  SegmentedField,
+  SelectField,
+  TextField,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import type { InsightsOverview, InsightsScopes } from "@/lib/api/types";
 import { formatNumber, istDay } from "@/lib/format";
@@ -108,6 +123,8 @@ export function InsightsPage({ params: fromUrl }: { params: Params }) {
     staleTime: 60_000,
   });
   const data = overview.data;
+  // decision 3 of filter-loading: from the click (the filters ahead of the debounced request) until the new figures
+  const updating = filters !== settled || isUpdating(overview);
   const views = viewOptions(scopes.data);
   const view = currentView(params, scopes.data);
 
@@ -163,13 +180,15 @@ export function InsightsPage({ params: fromUrl }: { params: Params }) {
       {data ? (
         <>
           <Notes data={data} />
-          <Headline data={data} params={params} onChange={go} />
+          <Headline data={data} params={params} onChange={go} updating={updating} />
           {data.headline.cases === 0 ? (
-            <EmptyState title={T.insights.emptyNote} />
+            <Updating active={updating}>
+              <EmptyState title={T.insights.emptyNote} />
+            </Updating>
           ) : (
-            <InsightsCharts data={data} params={params} onChange={go} />
+            <InsightsCharts data={data} params={params} onChange={go} updating={updating} />
           )}
-          <CaseList params={params} settledFilters={settled} onChange={go} />
+          <CaseList params={params} settledFilters={settled} waiting={filters !== settled} onChange={go} />
         </>
       ) : null}
     </div>
@@ -190,36 +209,57 @@ function Notes({ data }: { data: InsightsOverview }) {
   );
 }
 
-/** Decision 22: the headline figures, counted with every filter; a click sets its filter, a second click removes it. */
-function Headline({ data, params, onChange }: { data: InsightsOverview; params: Params; onChange: (p: Params) => void }) {
+/** The label of a headline figure: Cases says what it counts, following the State Cases Only switch (filter-loading, decision 4). */
+export function headlineLabel(key: HeadlineKey, params: Params): string {
+  if (key === "cases") return stateOnlyOf(params) ? T.insights.headline.casesStateOnly : T.insights.headline.casesAll;
+  return T.insights.headline.labels[key]!;
+}
+
+/**
+ * Decision 22: the headline figures, counted with every filter; a click sets its filter, a second click removes it.
+ * While the figures count again they are dimmed but stay clickable, because each is a filter (filter-loading).
+ */
+function Headline({
+  data,
+  params,
+  onChange,
+  updating,
+}: {
+  data: InsightsOverview;
+  params: Params;
+  onChange: (p: Params) => void;
+  updating: boolean;
+}) {
   return (
     <section className={s.section} aria-label={T.insights.headline.heading}>
       <p className="visually-hidden">{T.insights.headline.filterHint}</p>
-      <ul className={s.headline}>
-        {HEADLINE_ORDER.map((key: HeadlineKey) => {
-          const next = headlineClicked(params, key);
-          const pressed = next ? headlineSelected(params, key) : undefined;
-          const label = T.insights.headline.labels[key]!;
-          return (
-            <li key={key}>
-              <button
-                type="button"
-                className={s.figure}
-                aria-pressed={pressed}
-                disabled={!next}
-                data-figure={key}
-                onClick={() => next && onChange(next)}
-              >
-                <span className={s.figureLabel}>
-                  {pressed ? "✓ " : ""}
-                  {label}
-                </span>
-                <span className={s.figureValue}>{formatNumber(data.headline[key])}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <Updating active={updating} interactive>
+        <ul className={s.headline}>
+          {HEADLINE_ORDER.map((key: HeadlineKey) => {
+            const next = headlineClicked(params, key);
+            const pressed = next ? headlineSelected(params, key) : undefined;
+            const label = headlineLabel(key, params);
+            return (
+              <li key={key}>
+                <button
+                  type="button"
+                  className={s.figure}
+                  aria-pressed={pressed}
+                  disabled={!next}
+                  data-figure={key}
+                  onClick={() => next && onChange(next)}
+                >
+                  <span className={s.figureLabel}>
+                    {pressed ? "✓ " : ""}
+                    {label}
+                  </span>
+                  <span className={s.figureValue}>{formatNumber(data.headline[key])}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Updating>
     </section>
   );
 }

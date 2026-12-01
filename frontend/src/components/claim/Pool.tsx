@@ -8,12 +8,24 @@
  * minimum score, "State is a party", "Found by our court search"); an old `status=` link is read as `case_status`. A
  * row opens the details modal, where Claim and Suggest elsewhere are.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { FilterBar } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import { CaseCell } from "@/components/inbox/rows";
-import { type Column, DataTable, EmptyState, ErrorBanner, HearingDate, Loading, Pagination, ScoreLine, useOfficeName } from "@/components/ui";
+import {
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  HearingDate,
+  isUpdating,
+  Loading,
+  Pagination,
+  ScoreLine,
+  Updating,
+  useOfficeName,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { INBOX_KEY } from "@/lib/api/hooks";
 import type { PoolCase, PoolList } from "@/lib/api/types";
@@ -40,6 +52,7 @@ export function Pool({ params, department, onOpen }: { params: Params; departmen
   const list = useQuery({
     queryKey: [...INBOX_KEY, "pool", query],
     queryFn: () => api<PoolList>("/inbox/pool", { query }),
+    placeholderData: keepPreviousData,
   });
   const columns: Column<PoolCase>[] = [
     {
@@ -101,7 +114,7 @@ export function Pool({ params, department, onOpen }: { params: Params; departmen
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <DataTable
             caption={T.tabs.claim.pool}
             columns={columns}
@@ -118,7 +131,7 @@ export function Pool({ params, department, onOpen }: { params: Params; departmen
             }
           />
           <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-        </>
+        </Updating>
       ) : null}
     </section>
   );

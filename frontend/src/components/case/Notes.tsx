@@ -20,7 +20,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { Badge, Button, Card, CheckField, EmptyState, ErrorBanner, ItemHead, Loading, Pagination, useToast } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CheckField,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  ItemHead,
+  keepPreviousWithin,
+  Loading,
+  Pagination,
+  Updating,
+  useToast,
+} from "@/components/ui";
 import { DraftsPanel } from "@/components/workflow/DraftsPanel";
 import { NoteComposer } from "@/components/workflow/NoteComposer";
 import { api } from "@/lib/api/client";
@@ -120,6 +134,7 @@ export function Notes({ caseRef }: { caseRef: string }) {
   const showDrafts = mode === "draft" || (detail.data?.counts.my_drafts ?? 0) > 0;
   const list = useQuery({
     queryKey: [...caseKey(caseRef), "notes", hide, offset],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () =>
       api<NoteList>(`${apiCasePath(caseRef)}/notes`, {
         query: { include_superseded: hide ? false : undefined, limit: PAGE, offset },
@@ -147,73 +162,75 @@ export function Notes({ caseRef }: { caseRef: string }) {
         {list.isPending ? <Loading /> : null}
         <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
         {list.data ? (
-          list.data.items.length === 0 ? (
-            <EmptyState compact title={T.case.noNotesTitle}>
-              {T.case.noNotes}
-            </EmptyState>
-          ) : (
-            <>
-              <ol className="stack" style={{ listStyle: "none", padding: 0 }} aria-label={T.case.notes}>
-                {list.data.items.map((n) => (
-                  <li key={n.id} id={anchor(n.seq_no)} className={s.note}>
-                    {/* the kind first, the author and date after it, the visibility badge at the end (design
-                        portal-ui-kit-fixes, decision 14) */}
-                    <ItemHead
-                      id={noteRefAnchor(n.ref_no)}
-                      title={<strong>{serverLabel(n.kind_label)}</strong>}
-                      meta={
-                        <>
-                          <span>
-                            {[n.author.name, n.author.designation, n.author.office_code ? officeName(n.author.office_code, names) : null]
-                              .filter(Boolean)
-                              .join(", ")}
-                          </span>
-                          <span className="muted">{formatDateTime(n.created_at)}</span>
-                        </>
-                      }
-                      badges={<Badge>{labelFor(T.case.visibilities, n.visibility)}</Badge>}
-                    />
-                    {n.supersedes ? (
-                      <div className="muted" data-corrects="">
-                        {n.supersedes.created_at ? (
-                          <a href={`#${anchor(n.supersedes.seq_no)}`}>{T.case.correctsNote(formatDateTime(n.supersedes.created_at))}</a>
-                        ) : (
-                          T.case.correctsEarlier
-                        )}
-                      </div>
-                    ) : null}
-                    {n.superseded_by ? (
-                      <div data-corrected-by="">
-                        <Badge tone="warning">
-                          <a href={`#${anchor(n.superseded_by.seq_no)}`}>
-                            {n.superseded_by.created_at
-                              ? T.case.correctedByNote(formatDateTime(n.superseded_by.created_at))
-                              : T.case.correctedByLater}
-                          </a>
-                        </Badge>
-                      </div>
-                    ) : null}
-                    <p className={s.noteBody}>{n.body}</p>
-                    {n.can_correct && mode ? (
-                      <div className="row">
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            setCorrecting(n);
-                            document.getElementById("write-note")?.scrollIntoView?.({ behavior: "smooth" });
-                          }}
-                        >
-                          {T.wf.correct}
-                        </Button>
-                      </div>
-                    ) : null}
-                    <NoteAttachments note={n} />
-                  </li>
-                ))}
-              </ol>
-              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
-            </>
-          )
+          <Updating active={isUpdating(list)} className="stack">
+            {list.data.items.length === 0 ? (
+              <EmptyState compact title={T.case.noNotesTitle}>
+                {T.case.noNotes}
+              </EmptyState>
+            ) : (
+              <>
+                <ol className="stack" style={{ listStyle: "none", padding: 0 }} aria-label={T.case.notes}>
+                  {list.data.items.map((n) => (
+                    <li key={n.id} id={anchor(n.seq_no)} className={s.note}>
+                      {/* the kind first, the author and date after it, the visibility badge at the end (design
+                          portal-ui-kit-fixes, decision 14) */}
+                      <ItemHead
+                        id={noteRefAnchor(n.ref_no)}
+                        title={<strong>{serverLabel(n.kind_label)}</strong>}
+                        meta={
+                          <>
+                            <span>
+                              {[n.author.name, n.author.designation, n.author.office_code ? officeName(n.author.office_code, names) : null]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </span>
+                            <span className="muted">{formatDateTime(n.created_at)}</span>
+                          </>
+                        }
+                        badges={<Badge>{labelFor(T.case.visibilities, n.visibility)}</Badge>}
+                      />
+                      {n.supersedes ? (
+                        <div className="muted" data-corrects="">
+                          {n.supersedes.created_at ? (
+                            <a href={`#${anchor(n.supersedes.seq_no)}`}>{T.case.correctsNote(formatDateTime(n.supersedes.created_at))}</a>
+                          ) : (
+                            T.case.correctsEarlier
+                          )}
+                        </div>
+                      ) : null}
+                      {n.superseded_by ? (
+                        <div data-corrected-by="">
+                          <Badge tone="warning">
+                            <a href={`#${anchor(n.superseded_by.seq_no)}`}>
+                              {n.superseded_by.created_at
+                                ? T.case.correctedByNote(formatDateTime(n.superseded_by.created_at))
+                                : T.case.correctedByLater}
+                            </a>
+                          </Badge>
+                        </div>
+                      ) : null}
+                      <p className={s.noteBody}>{n.body}</p>
+                      {n.can_correct && mode ? (
+                        <div className="row">
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setCorrecting(n);
+                              document.getElementById("write-note")?.scrollIntoView?.({ behavior: "smooth" });
+                            }}
+                          >
+                            {T.wf.correct}
+                          </Button>
+                        </div>
+                      ) : null}
+                      <NoteAttachments note={n} />
+                    </li>
+                  ))}
+                </ol>
+                <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
+              </>
+            )}
+          </Updating>
         ) : null}
       </Card>
     </div>

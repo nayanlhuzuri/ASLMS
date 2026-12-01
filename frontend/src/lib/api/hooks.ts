@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { serverLabel } from "../displayLabels";
 import { apiCasePath, refPath } from "../refs";
@@ -260,11 +260,19 @@ export function useStages(ref: string, enabled = true) {
  * record (pages of 50; design portal-screen-fixes-work, decision 13). `total` counts every movement and
  * `remarks_shown` says whether the legs carry their remark for the caller.
  */
-export function useJourney(ref: string, limit = 4, offset = 0, enabled = true) {
+export function useJourney(
+  ref: string,
+  limit = 4,
+  offset = 0,
+  enabled = true,
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   return useQuery({
     queryKey: [...caseKey(ref), "custody", "desc", limit, offset],
     queryFn: () => api<CustodyHistory>(apiCasePath(ref, "custody"), { query: { order: "desc", limit, offset } }),
     enabled,
+    // with `keepPrevious` the case's earlier page stays on screen while the next loads (design filter-loading)
+    placeholderData: keepPrevious ? (previous, previousQuery) => (previousQuery?.queryKey[1] === caseKey(ref)[1] ? previous : undefined) : undefined,
   });
 }
 
@@ -305,21 +313,30 @@ export function useCauselistDates(from?: string, to?: string, enabled = true) {
   });
 }
 
-/** One day's benches in court order with their lists and the day's state (`GET /causelists/{date}`). */
-export function useCauselistDay(date: string | null | undefined) {
+/**
+ * One day's benches in court order with their lists and the day's state (`GET /causelists/{date}`). With
+ * `keepPrevious` the earlier day stays on screen while another loads (design filter-loading, decision 2).
+ */
+export function useCauselistDay(date: string | null | undefined, { keepPrevious = false }: { keepPrevious?: boolean } = {}) {
   return useQuery({
     queryKey: [...CAUSELISTS_KEY, "day", date],
     queryFn: () => api<CauselistDay>(`/causelists/${encodeURIComponent(date!)}`),
     enabled: !!date,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }
 
 /** One page of the day's entries with the portal's facts for the caller (`GET /causelists/{date}/entries`). */
-export function useCauselistEntries(date: string | null | undefined, params: Record<string, string | number | undefined>) {
+export function useCauselistEntries(
+  date: string | null | undefined,
+  params: Record<string, string | number | undefined>,
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   return useQuery({
     queryKey: [...CAUSELISTS_KEY, "entries", date, params],
     queryFn: () => api<CauselistEntries>(`/causelists/${encodeURIComponent(date!)}/entries`, { query: params }),
     enabled: !!date,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }
 

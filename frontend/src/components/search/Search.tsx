@@ -14,12 +14,12 @@
  * One heading, one count (design portal-screen-fixes-oversight, decision 1): the count ("1,23,456+ cases", keeping the
  * "+" of a capped total) heads the Layout B summary strip as on the Case Inbox, and the results heading has none.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { FilterBar } from "@/components/filters/FilterBar";
-import { EmptyState, ErrorBanner, Loading, PageHeader, Pagination, Tabs } from "@/components/ui";
+import { EmptyState, ErrorBanner, isUpdating, Loading, PageHeader, Pagination, Tabs, Updating } from "@/components/ui";
 import { useFilters } from "@/components/inbox/common";
 import { api } from "@/lib/api/client";
 import { useMe } from "@/lib/api/hooks";
@@ -81,9 +81,11 @@ function CaseSearch({ params }: { params: Params }) {
   const list = useQuery({
     queryKey: ["cases", path, query],
     queryFn: () => api<CaseSearchList>(path, { query }),
+    placeholderData: keepPreviousData,
   });
+  // never from the earlier search's rows kept on screen while this one loads (design filter-loading)
   const single =
-    words && offset === 0 && list.data?.total === 1 && list.data.items[0]?.visible &&
+    words && !list.isPlaceholderData && offset === 0 && list.data?.total === 1 && list.data.items[0]?.visible &&
     (list.data.items[0].match === "cnr" || list.data.items[0].match === "ref_no")
       ? list.data.items[0]
       : null;
@@ -130,7 +132,7 @@ function CaseSearch({ params }: { params: Params }) {
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending || single ? <Loading /> : null}
       {list.data && !single ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <h2>{words ? T.search.results : T.search.myCases}</h2>
           {found ? (
             <>
@@ -140,7 +142,7 @@ function CaseSearch({ params }: { params: Params }) {
           ) : (
             <EmptyState title={T.search.noneTitle}>{T.search.none}</EmptyState>
           )}
-        </>
+        </Updating>
       ) : null}
       {courtSearch && list.data && !single ? (
         <CourtSearch key={`${q}|${field ?? ""}`} initialQuery={q} initialField={field} prominent={!found && words} />

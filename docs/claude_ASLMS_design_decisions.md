@@ -4716,3 +4716,32 @@ Verification). Deploy is a `web` rebuild from `main` with the build ID checked.
   all three outputs when `docs/api/node_modules` is installed (`npm ci` in `docs/api`).
 - Left for later: the owner opens the HTML and Word copies and reads a few groups (design Verification 2). The
   deploy needs no migration (the reference files are documents; the API image carries the `apidocs` modules).
+
+## Filter loading, row 286 (2026-11-27)
+
+- Built (frontend only, no migration, no API change, backend untouched so no backend test run): one kit "updating"
+  state, `components/ui/updating.tsx` and `updating.module.css` (`Updating`, `useUpdating`, `isUpdating`,
+  `keepPreviousWithin`, `UPDATING_DELAY_MS` 150, `UPDATING_MIN_MS` 300, message `T.updating`). A moving bar on the
+  area, the earlier content dimmed and not clickable, `aria-busy`, a polite "Updating…" announced once; it shows only
+  after about 150 ms and stays at least about 300 ms; still (no sweep) under reduced motion. It follows React Query's
+  fetching state, never a timer of its own, and ends on success and on error.
+- Every filtered screen now keeps its content on a filter, tab, sort, search, date or page change and shows the state;
+  the `Loading` skeleton is for the first load only. Insights covers its debounce (the state starts at the click).
+  The full list of screens, and those left on the skeleton with reasons (Insights Groups, the Assistant's
+  conversation lists, once-only dialogs, the pickers), is in the design note's Deviations 9 and 10.
+- Insights headline: five figures, no State Cases tile (the owner's choice: it always equalled Cases while the State
+  Cases Only switch, on by default, was on). Cases reads "Cases (State Cases Only)" or "Cases (All Cases)" by the
+  switch; `state_cases` left `HEADLINE_ORDER` and `HEADLINE_FILTERS`, the API field stays and the exports are
+  unchanged; the hint explains that a selected figure shows the same number as Cases.
+- Decisions and reasons: earlier data is kept only within the same subject (one case, name, report, request or court
+  API) so another case's rows are never shown as this one's; nothing acts on earlier rows (Search opens an answer only
+  from the answer on screen, downloads wait for the report asked for); figures that are themselves filters (Insights
+  figures and bars, My Calendar's month grid) are dimmed but stay clickable; paging sits with the rows and is
+  disabled during the update. Deviations from the design note: the piece lives in `updating.tsx`, not `feedback.tsx`
+  (file size); the status text is added while the state shows, not an always-present live region (existing
+  `getByRole("status")` checks); the layout signature was regenerated.
+- Guard: `updatingGuard.test.ts` fails when a component using `keepPreviousData` or `keepPreviousWithin(` does not
+  render `<Updating active=…>`, or reads `isUpdating(` without keeping earlier data. Screen tests added for the Case
+  Inbox, Search, Insights and the Alerts list.
+- Left for later: the owner's browser check (click filters on Insights, the Case Inbox, Search and the Alerts list);
+  deploy is a `web` rebuild after the merge, which follows row 283.

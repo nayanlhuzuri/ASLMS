@@ -16,3 +16,4 @@ export * from "./HearingDate";
 export * from "./OfficeName";
 export * from "./listSearch";
 export * from "./CollectProgress";
+export * from "./updating";

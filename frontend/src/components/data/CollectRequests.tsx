@@ -19,6 +19,8 @@ import {
   DataTable,
   EmptyState,
   ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
   Loading,
   Notice,
   Pagination,
@@ -26,6 +28,7 @@ import {
   ScrollBox,
   SidePanel,
   StatusDot,
+  Updating,
   useToast,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -67,8 +70,11 @@ export function useRequests(enabled = true) {
 
 /** One request, watched every 2 s until it has finished. */
 export function useRequest(id: string | null, offset = 0) {
+  const key = [...DC_KEYS.request(id ?? ""), offset];
   return useQuery({
-    queryKey: [...DC_KEYS.request(id ?? ""), offset],
+    queryKey: key,
+    // the request's earlier page stays on screen while the next loads, never another request's (design filter-loading)
+    placeholderData: keepPreviousWithin(key, key.length - 1),
     queryFn: () => api<CollectRequest>(`/admin/data-load/requests/${id}?limit=${ITEMS_PAGE}&offset=${offset}`),
     enabled: !!id,
     refetchInterval: (q) => (q.state.data && q.state.data.finished ? false : REQUEST_POLL.watched),
@@ -317,7 +323,7 @@ function ItemsPanel({ summary, onClose }: { summary: CollectSummary; onClose: ()
         <ErrorBanner error={q.error} onRetry={() => q.refetch()} messages={COLLECT_ERRORS} />
         {q.isPending ? <Loading /> : null}
         {q.data ? (
-          <>
+          <Updating active={isUpdating(q)} className="stack">
             <RequestProgress data={q.data} />
             {q.data.finished ? <RequestResult data={q.data} /> : null}
             <DataTable
@@ -348,7 +354,7 @@ function ItemsPanel({ summary, onClose }: { summary: CollectSummary; onClose: ()
               empty={<EmptyState>{T.dc.requestsEmpty}</EmptyState>}
             />
             <Pagination offset={offset} limit={ITEMS_PAGE} total={q.data.total} onChange={setOffset} />
-          </>
+          </Updating>
         ) : null}
       </div>
     </SidePanel>

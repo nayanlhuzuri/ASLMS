@@ -18,12 +18,14 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   ItemHead,
   Loading,
   Pagination,
   SelectField,
   SeverityBadge,
   TextArea,
+  Updating,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey, useCase } from "@/lib/api/hooks";
@@ -131,53 +133,55 @@ export function CaseAlerts({ caseRef }: { caseRef: string }) {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
-        list.data.items.length === 0 ? (
-          <EmptyState title={T.wf.noAlertsTitle}>{reader ? T.wf.alertsReader : T.wf.noAlerts}</EmptyState>
-        ) : (
-          <>
-            <ul className="stack" style={{ listStyle: "none", padding: 0 }} aria-label={T.wf.alertsTab}>
-              {list.data.items.map((a) => (
-                <li key={a.id} className={cs.note}>
-                  {/* the kind first, then its status and due time; the severity and New badges at the end, no
-                      alert reference in sight (design portal-ui-kit-fixes, decision 13) */}
-                  <ItemHead
-                    title={<strong>{serverLabel(a.kind_label)}</strong>}
-                    meta={
-                      <>
-                        <span className="muted">{labelFor(T.wf.alertStatus, a.status)}</span>
-                        {a.due_at ? <span className="muted">{T.wf.dueAt(formatDateTime(a.due_at))}</span> : null}
-                      </>
-                    }
-                    badges={
-                      <>
-                        <SeverityBadge severity={a.severity} kind={a.kind} data={a.data} />
-                        {/* New only for an alert that reached the reader and is unread: an alert of the case sent to
-                            others has no notification of the reader's */}
-                        {a.notified_at && !a.read_at ? (
-                          <Badge tone="warning">
-                            {T.alerts.newBadge}
-                            <span className="visually-hidden"> {T.alerts.unreadHidden}</span>
-                          </Badge>
-                        ) : null}
-                      </>
-                    }
-                  />
-                  {/* design portal-screen-fixes-work, decision 19: the case's own page, so the title without its number */}
-                  <div>
-                    <strong>{a.summary}</strong>
-                  </div>
-                  {a.body ? <p className={cs.noteBody}>{a.body}</p> : null}
-                  {a.acknowledged_by && a.acknowledged_at ? (
-                    <div className="muted">{T.wf.acknowledgedBy(a.acknowledged_by.full_name, formatDateTime(a.acknowledged_at))}</div>
-                  ) : null}
-                  <AnswerIt alert={a} />
-                  <AlertActions alert={a} onChanged={refresh} />
-                </li>
-              ))}
-            </ul>
-            <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
-          </>
-        )
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            <EmptyState title={T.wf.noAlertsTitle}>{reader ? T.wf.alertsReader : T.wf.noAlerts}</EmptyState>
+          ) : (
+            <>
+              <ul className="stack" style={{ listStyle: "none", padding: 0 }} aria-label={T.wf.alertsTab}>
+                {list.data.items.map((a) => (
+                  <li key={a.id} className={cs.note}>
+                    {/* the kind first, then its status and due time; the severity and New badges at the end, no
+                        alert reference in sight (design portal-ui-kit-fixes, decision 13) */}
+                    <ItemHead
+                      title={<strong>{serverLabel(a.kind_label)}</strong>}
+                      meta={
+                        <>
+                          <span className="muted">{labelFor(T.wf.alertStatus, a.status)}</span>
+                          {a.due_at ? <span className="muted">{T.wf.dueAt(formatDateTime(a.due_at))}</span> : null}
+                        </>
+                      }
+                      badges={
+                        <>
+                          <SeverityBadge severity={a.severity} kind={a.kind} data={a.data} />
+                          {/* New only for an alert that reached the reader and is unread: an alert of the case sent to
+                              others has no notification of the reader's */}
+                          {a.notified_at && !a.read_at ? (
+                            <Badge tone="warning">
+                              {T.alerts.newBadge}
+                              <span className="visually-hidden"> {T.alerts.unreadHidden}</span>
+                            </Badge>
+                          ) : null}
+                        </>
+                      }
+                    />
+                    {/* design portal-screen-fixes-work, decision 19: the case's own page, so the title without its number */}
+                    <div>
+                      <strong>{a.summary}</strong>
+                    </div>
+                    {a.body ? <p className={cs.noteBody}>{a.body}</p> : null}
+                    {a.acknowledged_by && a.acknowledged_at ? (
+                      <div className="muted">{T.wf.acknowledgedBy(a.acknowledged_by.full_name, formatDateTime(a.acknowledged_at))}</div>
+                    ) : null}
+                    <AnswerIt alert={a} />
+                    <AlertActions alert={a} onChanged={refresh} />
+                  </li>
+                ))}
+              </ul>
+              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </div>
   );

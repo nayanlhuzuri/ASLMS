@@ -15,7 +15,7 @@
  * in the address, and an explicit `?parent=` wins over it (decisions 1-2); `?reactivate=1` opens the dialog only when
  * Reactivate is really possible, once, and the address is cleaned afterwards (decision 7).
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -23,6 +23,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   Badge,
   Button,
+  isUpdating,
   Notice,
   buttonClass,
   CheckField,
@@ -34,6 +35,7 @@ import {
   SelectField,
   TextArea,
   TextField,
+  Updating,
   UserPicker,
 } from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
@@ -99,6 +101,7 @@ export function OfficesTree() {
   const [inactive, setInactive] = useState(false);
   const tree = useQuery({
     queryKey: ["admin", "offices", "tree", inactive],
+    placeholderData: keepPreviousData,
     queryFn: () => api<OfficeNode[]>("/admin/offices/tree", { query: { include_inactive: inactive || undefined } }),
   });
   return (
@@ -115,13 +118,15 @@ export function OfficesTree() {
       {tree.isPending ? <Loading /> : null}
       <ErrorBanner error={tree.error} onRetry={() => tree.refetch()} />
       {tree.data ? (
-        tree.data.length ? (
-          <nav aria-label={T.offices.tree} className="card">
-            <TreeItems nodes={tree.data} kinds={labels.data?.office_kinds} />
-          </nav>
-        ) : (
-          <EmptyState title={T.offices.emptyTitle}>{T.none}</EmptyState>
-        )
+        <Updating active={isUpdating(tree)} className="stack">
+          {tree.data.length ? (
+            <nav aria-label={T.offices.tree} className="card">
+              <TreeItems nodes={tree.data} kinds={labels.data?.office_kinds} />
+            </nav>
+          ) : (
+            <EmptyState title={T.offices.emptyTitle}>{T.none}</EmptyState>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

@@ -17,7 +17,7 @@
  *   set from the portal: the Scoring tab is the only place for weights.
  * Without `admin.scoring` the values are read only, with no save bar and no history. The portal never computes a band.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties } from "react";
 
 import {
@@ -28,6 +28,7 @@ import {
   DefinitionList,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   ListCount,
   ListSearch,
   ListSort,
@@ -41,6 +42,7 @@ import {
   sortOptionsOf,
   TextArea,
   TextField,
+  Updating,
   type Column,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -562,6 +564,7 @@ export function ScoringHistory() {
   const [offset, setOffset] = useState(0);
   const history = useQuery({
     queryKey: [...SCORING_KEY, "history", offset],
+    placeholderData: keepPreviousData,
     queryFn: () => api<ScoringSettingsHistory>("/admin/scoring-settings/history", { query: { limit: HISTORY_PAGE, offset } }),
   });
   return (
@@ -570,42 +573,44 @@ export function ScoringHistory() {
       {history.isPending ? <Loading /> : null}
       <ErrorBanner error={given(history.error)} onRetry={() => history.refetch()} />
       {history.data ? (
-        history.data.items.length === 0 ? (
-          <EmptyState>{T.mapping.noHistory}</EmptyState>
-        ) : (
-          <>
-            <DataTable
-              caption={`${T.mapping.history} (${history.data.total})`}
-              rows={history.data.items.map((v, i, all) => ({ v, changed: changedFields(v, all[i + 1]) }))}
-              rowKey={(r) => String(r.v.version)}
-              columns={[
-                { key: "version", header: T.mapping.version, primary: true, cell: (r) => <span className="mono">{r.v.version}</span> },
-                { key: "from", header: T.mapping.validFrom, cell: (r) => formatDateTime(r.v.valid_from) },
-                { key: "to", header: T.mapping.validTo, cell: (r) => formatDateTime(r.v.valid_to) },
-                { key: "by", header: T.mapping.by, cell: (r) => r.v.updated_by?.full_name ?? "—" },
-                { key: "why", header: T.mapping.why, cell: (r) => r.v.reason ?? "—" },
-                ...SCORING_FIELDS.map((f) => ({
-                  key: f,
-                  header: T.mapping.fields[f],
-                  align: "right" as const,
-                  cell: (r: { v: (typeof history.data.items)[number]; changed: ScoringField[] }) => (
-                    <span className="mono">
-                      {r.changed.includes(f) ? (
-                        <span className={s.changed} title={T.mapping.changedMark}>
-                          {weightText(scoringValue(r.v, f))}
-                          <span className="visually-hidden"> ({T.mapping.changedMark})</span>
-                        </span>
-                      ) : (
-                        weightText(scoringValue(r.v, f))
-                      )}
-                    </span>
-                  ),
-                })),
-              ]}
-            />
-            <Pagination offset={offset} limit={HISTORY_PAGE} total={history.data.total} onChange={setOffset} />
-          </>
-        )
+        <Updating active={isUpdating(history)} className="stack">
+          {history.data.items.length === 0 ? (
+            <EmptyState>{T.mapping.noHistory}</EmptyState>
+          ) : (
+            <>
+              <DataTable
+                caption={`${T.mapping.history} (${history.data.total})`}
+                rows={history.data.items.map((v, i, all) => ({ v, changed: changedFields(v, all[i + 1]) }))}
+                rowKey={(r) => String(r.v.version)}
+                columns={[
+                  { key: "version", header: T.mapping.version, primary: true, cell: (r) => <span className="mono">{r.v.version}</span> },
+                  { key: "from", header: T.mapping.validFrom, cell: (r) => formatDateTime(r.v.valid_from) },
+                  { key: "to", header: T.mapping.validTo, cell: (r) => formatDateTime(r.v.valid_to) },
+                  { key: "by", header: T.mapping.by, cell: (r) => r.v.updated_by?.full_name ?? "—" },
+                  { key: "why", header: T.mapping.why, cell: (r) => r.v.reason ?? "—" },
+                  ...SCORING_FIELDS.map((f) => ({
+                    key: f,
+                    header: T.mapping.fields[f],
+                    align: "right" as const,
+                    cell: (r: { v: (typeof history.data.items)[number]; changed: ScoringField[] }) => (
+                      <span className="mono">
+                        {r.changed.includes(f) ? (
+                          <span className={s.changed} title={T.mapping.changedMark}>
+                            {weightText(scoringValue(r.v, f))}
+                            <span className="visually-hidden"> ({T.mapping.changedMark})</span>
+                          </span>
+                        ) : (
+                          weightText(scoringValue(r.v, f))
+                        )}
+                      </span>
+                    ),
+                  })),
+                ]}
+              />
+              <Pagination offset={offset} limit={HISTORY_PAGE} total={history.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

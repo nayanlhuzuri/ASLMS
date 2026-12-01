@@ -31,12 +31,14 @@ import {
   EmptyState,
   ErrorBanner,
   FilterCard,
+  isUpdating,
   Loading,
   Notice,
   PageHeader,
   Pagination,
   SelectField,
   TextField,
+  Updating,
 } from "@/components/ui";
 import {
   CAUSELISTS_KEY,
@@ -108,9 +110,10 @@ export function CauseList({ params }: { params: Params }) {
   const urlDate = validDate(params.date);
   const dates = useCauselistDates(undefined, undefined, !urlDate);
   const date = urlDate ?? dates.data?.default_date;
-  const day = useCauselistDay(date);
+  // the earlier day and page stay on screen, dimmed, while another loads (design filter-loading, decision 2)
+  const day = useCauselistDay(date, { keepPrevious: true });
   const query = toApiQuery(params);
-  const entries = useCauselistEntries(date, query);
+  const entries = useCauselistEntries(date, query, { keepPrevious: true });
   const departments = useDepartments();
   const [claiming, setClaiming] = useState<string | null>(null);
   const [words, setWords] = useState(params.q ?? "");
@@ -124,8 +127,14 @@ export function CauseList({ params }: { params: Params }) {
 
   const names: Record<string, string> = {};
   for (const d of departments.data?.departments ?? []) names[d.code] = d.name;
-  const benches = day.data?.benches ?? [];
+  // the controls (Bench, View Cause List, Lists Held, More Filters, the chooser and the modal) read only the day now
+  // chosen: while it loads they are empty and disabled, as before keepPrevious, so the new date is never paired with
+  // the earlier day's bench; the dimmed area below keeps showing the earlier day (review finding 1)
+  const current = day.isPlaceholderData ? undefined : day.data;
+  const benches = current?.benches ?? [];
   const bench = chosenBench(benches, params);
+  const shownBenches = day.data?.benches ?? [];
+  const shownBench = chosenBench(shownBenches, params);
   const scope = bench ? [bench] : benches;
   const courts = courtsOf(scope);
   const types = listTypesOf(scope);
@@ -139,7 +148,7 @@ export function CauseList({ params }: { params: Params }) {
   const canView = can(me.data, "documents.view");
   const canDownload = can(me.data, "documents.download");
   // design causelist-pdf-access, decision 1: what View Cause List does
-  const withLists = held ? benchesWithLists(benches) : [];
+  const withLists = current?.state === "held" ? benchesWithLists(benches) : [];
   const viewState: ViewState =
     bench && viewValue(bench) ? "bench" : withLists.length === 0 ? "none" : withLists.length === 1 ? "single" : "choose";
 
@@ -251,7 +260,7 @@ export function CauseList({ params }: { params: Params }) {
             hero={
               <DateHero
                 date={date}
-                day={day.data}
+                day={current}
                 viewState={viewState}
                 onDate={onDate}
                 onView={onView}
@@ -282,71 +291,73 @@ export function CauseList({ params }: { params: Params }) {
           </FilterCard>
           {day.isPending ? <Loading /> : null}
           <ErrorBanner error={day.error} onRetry={() => day.refetch()} />
-          <DayNotice date={date} day={day.data} canFetch={can(me.data, "admin.napix_refetch")} onDate={onDate} />
-          {held && !benchValueOf(params) ? <Notice>{T.causelist.allBenchesNote}</Notice> : null}
-          {bench ? (
-            <ListStrip
-              bench={bench}
-              canView={canView}
-              canDownload={canDownload}
-              onEarlier={(id) => setFilters({ list_id: id, bench_id: undefined, offset: undefined })}
-            />
-          ) : null}
-          {earlier ? (
-            <Notice tone="warning">
-              <span className="row">
-                <Badge tone="warning">{T.causelist.earlierBadge}</Badge>
-                <span>{T.causelist.earlierText(formatDateTime(earlier.superseded_at))}</span>
-                {earlier.has_pdf && canView ? (
-                  <a href={listFileUrl(earlier.id, "inline")} target="_blank" rel="noopener noreferrer">
-                    {T.causelist.view}
-                  </a>
-                ) : null}
-                {earlier.has_pdf && canDownload ? (
-                  <a href={listFileUrl(earlier.id, "attachment")} download>
-                    {T.causelist.download}
-                  </a>
-                ) : null}
-                <Button
-                  variant="link"
-                  onClick={() =>
-                    setFilters({
-                      list_id: undefined,
-                      bench_id: earlierBench !== null && earlierBench !== undefined ? String(earlierBench) : undefined,
-                      offset: undefined,
-                    })
-                  }
-                >
-                  {T.causelist.currentVersion}
-                </Button>
-              </span>
-            </Notice>
-          ) : null}
-          {held && entries.isPending ? <Loading /> : null}
-          {held ? <ErrorBanner error={entries.error} onRetry={() => entries.refetch()} /> : null}
-          {held && entries.data ? (
-            entries.data.items.length === 0 ? (
-              <EmptyState title={T.causelist.noEntriesTitle}>{T.causelist.noEntries}</EmptyState>
-            ) : (
-              <>
-                <EntryTable
-                  items={entries.data.items}
-                  names={names}
-                  onClaim={setClaiming}
-                  lists={listsById(benches)}
-                  canView={canView}
-                  canDownload={canDownload}
-                />
-                <Pagination
-                  offset={Number(query.offset ?? 0)}
-                  limit={ENTRY_PAGE}
-                  total={entries.data.total}
-                  onChange={(o) => setFilters({ offset: o ? String(o) : undefined })}
-                />
-              </>
-            )
-          ) : null}
-          {day.data && !held && benches.length === 0 ? <EmptyState>{T.causelist.nothingHeld}</EmptyState> : null}
+          <Updating active={isUpdating(day, entries)} className="stack">
+            <DayNotice date={date} day={day.data} canFetch={can(me.data, "admin.napix_refetch")} onDate={onDate} />
+            {held && !benchValueOf(params) ? <Notice>{T.causelist.allBenchesNote}</Notice> : null}
+            {shownBench ? (
+              <ListStrip
+                bench={shownBench}
+                canView={canView}
+                canDownload={canDownload}
+                onEarlier={(id) => setFilters({ list_id: id, bench_id: undefined, offset: undefined })}
+              />
+            ) : null}
+            {earlier ? (
+              <Notice tone="warning">
+                <span className="row">
+                  <Badge tone="warning">{T.causelist.earlierBadge}</Badge>
+                  <span>{T.causelist.earlierText(formatDateTime(earlier.superseded_at))}</span>
+                  {earlier.has_pdf && canView ? (
+                    <a href={listFileUrl(earlier.id, "inline")} target="_blank" rel="noopener noreferrer">
+                      {T.causelist.view}
+                    </a>
+                  ) : null}
+                  {earlier.has_pdf && canDownload ? (
+                    <a href={listFileUrl(earlier.id, "attachment")} download>
+                      {T.causelist.download}
+                    </a>
+                  ) : null}
+                  <Button
+                    variant="link"
+                    onClick={() =>
+                      setFilters({
+                        list_id: undefined,
+                        bench_id: earlierBench !== null && earlierBench !== undefined ? String(earlierBench) : undefined,
+                        offset: undefined,
+                      })
+                    }
+                  >
+                    {T.causelist.currentVersion}
+                  </Button>
+                </span>
+              </Notice>
+            ) : null}
+            {held && entries.isPending ? <Loading /> : null}
+            {held ? <ErrorBanner error={entries.error} onRetry={() => entries.refetch()} /> : null}
+            {held && entries.data ? (
+              entries.data.items.length === 0 ? (
+                <EmptyState title={T.causelist.noEntriesTitle}>{T.causelist.noEntries}</EmptyState>
+              ) : (
+                <>
+                  <EntryTable
+                    items={entries.data.items}
+                    names={names}
+                    onClaim={setClaiming}
+                    lists={listsById(shownBenches)}
+                    canView={canView}
+                    canDownload={canDownload}
+                  />
+                  <Pagination
+                    offset={Number(query.offset ?? 0)}
+                    limit={ENTRY_PAGE}
+                    total={entries.data.total}
+                    onChange={(o) => setFilters({ offset: o ? String(o) : undefined })}
+                  />
+                </>
+              )
+            ) : null}
+            {day.data && !held && shownBenches.length === 0 ? <EmptyState>{T.causelist.nothingHeld}</EmptyState> : null}
+          </Updating>
           {viewBench ? (
             <ViewCauseList
               date={date}

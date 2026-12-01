@@ -12,12 +12,38 @@
  * codes, sorted by Name, Last Searched or Cases Found; a name's cases by the case search (CNR, case number or party
  * words) beside Show, sorted by Last Found, Case Number or Year.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 
 import { ClaimDialog } from "@/components/inbox/dialogs";
 import { PartiesLine } from "@/components/inbox/common";
-import { Badge, Button, CaseLink, type Column, DataTable, EmptyState, ErrorBanner, ListCount, ListSearch, ListSort, ListToolbar, Loading, NoMatches, Notice, OfficeName, OrderLine, Pagination, ScoreBadge, SelectField, sortOptionsOf, TextField, useOfficeName } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  CaseLink,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
+  ListCount,
+  ListSearch,
+  ListSort,
+  ListToolbar,
+  Loading,
+  NoMatches,
+  Notice,
+  OfficeName,
+  OrderLine,
+  Pagination,
+  ScoreBadge,
+  SelectField,
+  sortOptionsOf,
+  TextField,
+  Updating,
+  useOfficeName,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { INBOX_KEY, MAPPING_KEY } from "@/lib/api/hooks";
 import type { DiscoveryCase, DiscoveryCaseList, DiscoverySearch, DiscoveryTerm, DiscoveryTermList } from "@/lib/api/types";
@@ -51,7 +77,7 @@ export function CourtSearch() {
   const state = useListState({ mode: "local", search: "server", sortKeys: TERM_SORTS });
   // every name for the Name field's suggestions; the list below follows its own search and sort
   const allTerms = useQuery(termsQuery("", undefined, undefined));
-  const terms = useQuery(termsQuery(state.applied, state.sort?.key, state.sort?.dir));
+  const terms = useQuery({ ...termsQuery(state.applied, state.sort?.key, state.sort?.dir), placeholderData: keepPreviousData });
   const refresh = () => queryClient.invalidateQueries({ queryKey: DISCOVERY_KEY });
   const searching = state.applied !== "";
   const unfiltered = terms.data ? (terms.data.total_all ?? terms.data.total) : allTerms.data?.total;
@@ -143,24 +169,26 @@ export function CourtSearch() {
       {terms.isPending ? <Loading /> : null}
       <ErrorBanner error={terms.error} onRetry={() => terms.refetch()} />
       {terms.data ? (
-        terms.data.items.length === 0 ? (
-          searching ? (
-            <NoMatches q={state.applied} onClear={state.clear} />
+        <Updating active={isUpdating(terms)} className="stack">
+          {terms.data.items.length === 0 ? (
+            searching ? (
+              <NoMatches q={state.applied} onClear={state.clear} />
+            ) : (
+              <EmptyState>{T.discovery.noTerms}</EmptyState>
+            )
           ) : (
-            <EmptyState>{T.discovery.noTerms}</EmptyState>
-          )
-        ) : (
-          <DataTable
-            caption={T.discovery.terms}
-            rows={terms.data.items}
-            rowKey={(t) => t.id}
-            columns={columns}
-            sort={state.sort}
-            onSort={state.setSort}
-            defaultSort={{ key: "name", dir: "asc" }}
-            onStackedChange={state.setStacked}
-          />
-        )
+            <DataTable
+              caption={T.discovery.terms}
+              rows={terms.data.items}
+              rowKey={(t) => t.id}
+              columns={columns}
+              sort={state.sort}
+              onSort={state.setSort}
+              defaultSort={{ key: "name", dir: "asc" }}
+              onStackedChange={state.setStacked}
+            />
+          )}
+        </Updating>
       ) : null}
       {selected ? <TermCases key={selected.id} term={selected} /> : null}
     </section>
@@ -242,8 +270,11 @@ function TermCases({ term }: { term: DiscoveryTerm }) {
   const state = useListState({ mode: "local", search: "server", sortKeys: CASE_SORTS, minChars: CASE_MIN_CHARS });
   const q = state.applied;
   const sort = state.sort;
+  const casesKey = [...DISCOVERY_KEY, "cases", term.id, only, offset, q, sort?.key ?? null, sort?.dir ?? null];
   const list = useQuery({
-    queryKey: [...DISCOVERY_KEY, "cases", term.id, only, offset, q, sort?.key ?? null, sort?.dir ?? null],
+    queryKey: casesKey,
+    // the name's earlier page stays on screen while another loads, never another name's (design filter-loading)
+    placeholderData: keepPreviousWithin(casesKey, DISCOVERY_KEY.length + 2),
     queryFn: () =>
       api<DiscoveryCaseList>(`/admin/discovery/terms/${term.id}/cases`, {
         query: { only, limit: LIMIT, offset, q: q || undefined, sort: sort?.key, dir: sort?.dir },
@@ -335,27 +366,29 @@ function TermCases({ term }: { term: DiscoveryTerm }) {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
-        list.data.items.length === 0 ? (
-          searching ? (
-            <NoMatches q={q} onClear={state.clear} />
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            searching ? (
+              <NoMatches q={q} onClear={state.clear} />
+            ) : (
+              <EmptyState>{T.discovery.noCases}</EmptyState>
+            )
           ) : (
-            <EmptyState>{T.discovery.noCases}</EmptyState>
-          )
-        ) : (
-          <>
-            <DataTable
-              caption={T.discovery.casesOf(term.term)}
-              rows={list.data.items}
-              rowKey={(item) => item.case.id}
-              columns={columns}
-              sort={sort}
-              onSort={state.setSort}
-              defaultSort={{ key: "last_found", dir: "desc" }}
-              onStackedChange={state.setStacked}
-            />
-            <Pagination offset={offset} limit={LIMIT} total={list.data.total} onChange={setOffset} />
-          </>
-        )
+            <>
+              <DataTable
+                caption={T.discovery.casesOf(term.term)}
+                rows={list.data.items}
+                rowKey={(item) => item.case.id}
+                columns={columns}
+                sort={sort}
+                onSort={state.setSort}
+                defaultSort={{ key: "last_found", dir: "desc" }}
+                onStackedChange={state.setStacked}
+              />
+              <Pagination offset={offset} limit={LIMIT} total={list.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
       {claiming ? (
         <ClaimDialog

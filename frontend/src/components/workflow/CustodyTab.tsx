@@ -13,7 +13,21 @@
  */
 import { useState } from "react";
 
-import { Badge, Button, DataTable, EmptyState, ErrorBanner, ItemHead, Loading, OfficeName, Pagination, useOfficeName, useToast } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  ItemHead,
+  Loading,
+  OfficeName,
+  Pagination,
+  Updating,
+  useOfficeName,
+  useToast,
+} from "@/components/ui";
 import { useCase, useJourney, useStages, useWorkflowCodes } from "@/lib/api/hooks";
 import type { CaseDetail, CustodyCard } from "@/lib/api/types";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -81,7 +95,7 @@ function Movement({ caseRef, detail }: { caseRef: string; detail: CaseDetail }) 
   const nameOf = useOfficeName();
   const [offset, setOffset] = useState(0);
   // newest first: the current move leads page 1, under the card that shows where the file is now
-  const history = useJourney(caseRef, PAGE, offset);
+  const history = useJourney(caseRef, PAGE, offset, true, { keepPrevious: true });
   if (history.isPending) return <Loading />;
   if (history.error || !history.data) return <ErrorBanner error={history.error} onRetry={() => history.refetch()} />;
   const { card, legs, total } = history.data;
@@ -94,47 +108,49 @@ function Movement({ caseRef, detail }: { caseRef: string; detail: CaseDetail }) 
       </section>
       <section aria-label={T.wf.movement} className="stack">
         <h2>{T.wf.movement}</h2>
-        {legs.length === 0 ? (
-          <EmptyState title={T.wf.noLegsTitle}>{T.wf.noLegs}</EmptyState>
-        ) : (
-          <>
-            <DataTable
-              caption={T.wf.movement}
-              rows={legs}
-              rowKey={(leg) => String(leg.seq_no)}
-              columns={[
-                { key: "seq", header: T.wf.seq, align: "right", cell: (leg) => <span className="mono">{leg.seq_no}</span> },
-                {
-                  key: "holder",
-                  header: T.wf.holderCol,
-                  primary: true,
-                  cell: (leg) => (
-                    <>
-                      <OfficeName code={leg.holder_office.code} name={leg.holder_office.name} />
-                      {leg.holder_user ? (
-                        <div>
-                          {leg.holder_user.full_name}
-                          {leg.holder_designation ? `, ${leg.holder_designation}` : ""}
-                        </div>
-                      ) : null}
-                    </>
-                  ),
-                },
-                { key: "reason", header: T.wf.reason, cell: (leg) => serverLabel(leg.reason_label) },
-                { key: "action", header: T.case.pendingAction, cell: (leg) => serverLabel(leg.pending_action_label) },
-                { key: "due", header: T.case.due, cell: (leg) => formatDate(leg.due_date) },
-                { key: "started", header: T.wf.started, cell: (leg) => formatDateTime(leg.started_at) },
-                {
-                  key: "by",
-                  header: T.wf.sentByCol,
-                  cell: (leg) => [leg.actor_name, leg.actor_designation, leg.actor_office_code ? nameOf(leg.actor_office_code) : null].filter(Boolean).join(", ") || "—",
-                },
-                { key: "remark", header: T.wf.remarkCol, cell: (leg) => leg.remark ?? <span className="muted">{T.wf.notShown}</span> },
-              ]}
-            />
-            <Pagination offset={offset} limit={PAGE} total={total} onChange={setOffset} />
-          </>
-        )}
+        <Updating active={isUpdating(history)} className="stack">
+          {legs.length === 0 ? (
+            <EmptyState title={T.wf.noLegsTitle}>{T.wf.noLegs}</EmptyState>
+          ) : (
+            <>
+              <DataTable
+                caption={T.wf.movement}
+                rows={legs}
+                rowKey={(leg) => String(leg.seq_no)}
+                columns={[
+                  { key: "seq", header: T.wf.seq, align: "right", cell: (leg) => <span className="mono">{leg.seq_no}</span> },
+                  {
+                    key: "holder",
+                    header: T.wf.holderCol,
+                    primary: true,
+                    cell: (leg) => (
+                      <>
+                        <OfficeName code={leg.holder_office.code} name={leg.holder_office.name} />
+                        {leg.holder_user ? (
+                          <div>
+                            {leg.holder_user.full_name}
+                            {leg.holder_designation ? `, ${leg.holder_designation}` : ""}
+                          </div>
+                        ) : null}
+                      </>
+                    ),
+                  },
+                  { key: "reason", header: T.wf.reason, cell: (leg) => serverLabel(leg.reason_label) },
+                  { key: "action", header: T.case.pendingAction, cell: (leg) => serverLabel(leg.pending_action_label) },
+                  { key: "due", header: T.case.due, cell: (leg) => formatDate(leg.due_date) },
+                  { key: "started", header: T.wf.started, cell: (leg) => formatDateTime(leg.started_at) },
+                  {
+                    key: "by",
+                    header: T.wf.sentByCol,
+                    cell: (leg) => [leg.actor_name, leg.actor_designation, leg.actor_office_code ? nameOf(leg.actor_office_code) : null].filter(Boolean).join(", ") || "—",
+                  },
+                  { key: "remark", header: T.wf.remarkCol, cell: (leg) => leg.remark ?? <span className="muted">{T.wf.notShown}</span> },
+                ]}
+              />
+              <Pagination offset={offset} limit={PAGE} total={total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       </section>
     </>
   );

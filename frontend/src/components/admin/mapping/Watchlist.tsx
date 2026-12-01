@@ -9,7 +9,7 @@
  * Case references link through search. No weight or reason is sent from the forms. The list is held whole and
  * searched and sorted in the browser (design list-search, decision 14): headers CNR, Case and Office.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
 import {
@@ -19,6 +19,7 @@ import {
   DataTable,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   ListCount,
   ListSort,
   Loading,
@@ -29,6 +30,7 @@ import {
   sortByColumn,
   sortOptionsOf,
   TextField,
+  Updating,
   useToast,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -69,6 +71,7 @@ export function Watchlist() {
   const [inactive, setInactive] = useState(false);
   const list = useQuery({
     queryKey: [...WATCH_KEY, { inactive }],
+    placeholderData: keepPreviousData,
     queryFn: () => api<WatchList>("/admin/watchlist", { query: { include_inactive: inactive || undefined } }),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: WATCH_KEY });
@@ -151,25 +154,27 @@ export function Watchlist() {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={given(list.error)} onRetry={() => list.refetch()} />
       {list.data ? (
-        rows.length === 0 ? (
-          searching ? (
-            <NoMatches q={state.applied} onClear={state.clear} />
+        <Updating active={isUpdating(list)} className="stack">
+          {rows.length === 0 ? (
+            searching ? (
+              <NoMatches q={state.applied} onClear={state.clear} />
+            ) : (
+              <EmptyState>{T.mapping.empty}</EmptyState>
+            )
           ) : (
-            <EmptyState>{T.mapping.empty}</EmptyState>
-          )
-        ) : (
-          <ScrollBox label={T.mapping.watchlist}>
-            <DataTable
-              caption={T.mapping.watchlist}
-              rows={rows}
-              rowKey={(row) => row.id}
-              columns={columns}
-              sort={state.sort}
-              onSort={state.setSort}
-              onStackedChange={state.setStacked}
-            />
-          </ScrollBox>
-        )
+            <ScrollBox label={T.mapping.watchlist}>
+              <DataTable
+                caption={T.mapping.watchlist}
+                rows={rows}
+                rowKey={(row) => row.id}
+                columns={columns}
+                sort={state.sort}
+                onSort={state.setSort}
+                onStackedChange={state.setStacked}
+              />
+            </ScrollBox>
+          )}
+        </Updating>
       ) : null}
     </section>
   );

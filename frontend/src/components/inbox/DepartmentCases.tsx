@@ -15,11 +15,24 @@
  * (a closed case does not move); m is `claimed_open` or `claimed_closed`. `case_status=disposed` (the dashboard's
  * Ready to Close link) narrows Open to the cases ready to close.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
-import { Chip, ChipGroup, type Column, DataTable, EmptyState, ErrorBanner, HearingDate, Loading, OfficeName, Pagination } from "@/components/ui";
+import {
+  Chip,
+  ChipGroup,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  HearingDate,
+  isUpdating,
+  Loading,
+  OfficeName,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { INBOX_KEY, useDepartmentPeople } from "@/lib/api/hooks";
 import type { InboxCounts, Ownership, OwnershipList } from "@/lib/api/types";
@@ -119,6 +132,7 @@ export function DepartmentCases({ params, department, block }: { params: Params;
   const list = useQuery({
     queryKey: [...INBOX_KEY, "claimed", query],
     queryFn: () => api<OwnershipList>("/inbox/claimed", { query }),
+    placeholderData: keepPreviousData,
   });
   const officers = new Map<string, string>();
   for (const p of people.data?.items ?? []) if (!officers.has(p.user_id)) officers.set(p.user_id, p.full_name);
@@ -199,7 +213,7 @@ export function DepartmentCases({ params, department, block }: { params: Params;
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <DataTable
             caption={T.tabs.inbox.department}
             columns={columns}
@@ -218,7 +232,7 @@ export function DepartmentCases({ params, department, block }: { params: Params;
             }
           />
           <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-        </>
+        </Updating>
       ) : null}
     </section>
   );

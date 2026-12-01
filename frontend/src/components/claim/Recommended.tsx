@@ -8,12 +8,25 @@
  * of this list. Rows carry no buttons or signal chips: a click (or Enter on the focused row) opens the details modal,
  * where the signals and the actions are.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { FilterBar } from "@/components/filters/FilterBar";
 import { CaseCell } from "@/components/inbox/rows";
 import { useFilters } from "@/components/inbox/common";
-import { Chip, ChipGroup, DataTable, EmptyState, ErrorBanner, HearingDate, Loading, Pagination, ScoreBadge, type Column } from "@/components/ui";
+import {
+  Chip,
+  ChipGroup,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  HearingDate,
+  isUpdating,
+  Loading,
+  Pagination,
+  ScoreBadge,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { INBOX_KEY } from "@/lib/api/hooks";
 import type { Recommendation, RecommendationList } from "@/lib/api/types";
@@ -46,6 +59,7 @@ export function Recommended({ params, department, onOpen }: { params: Params; de
   const list = useQuery({
     queryKey: [...INBOX_KEY, "recommended", query],
     queryFn: () => api<RecommendationList>("/inbox/recommended", { query }),
+    placeholderData: keepPreviousData,
   });
   const band = params.band;
   const weekOn = params.listed === "d7" && !params.listed_from && !params.listed_to;
@@ -92,7 +106,7 @@ export function Recommended({ params, department, onOpen }: { params: Params; de
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <DataTable
             caption={T.tabs.claim.recommended}
             columns={columns}
@@ -109,7 +123,7 @@ export function Recommended({ params, department, onOpen }: { params: Params; de
             }
           />
           <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-        </>
+        </Updating>
       ) : null}
     </section>
   );

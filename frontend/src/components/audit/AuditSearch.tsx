@@ -9,10 +9,10 @@
  * template (design portal-ui-redesign, decision 26): the filters in Layout B's Filter Card on top (design
  * portal-ui-polish-2, decision 23), the rows below as a table that becomes cards on phones.
  */
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
-import { Button, EmptyState, ErrorBanner, Loading, PageHeader } from "@/components/ui";
+import { Button, EmptyState, ErrorBanner, isUpdating, Loading, PageHeader, Updating } from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useAuditActions } from "@/lib/api/hooks";
 import type { AuditPage } from "@/lib/api/types";
@@ -63,6 +63,8 @@ export function AuditSearch({ params }: { params: Params }) {
     staleTime: 30_000,
     retry: noRetry,
     enabled: !urlProblems,
+    // the earlier rows stay on screen, dimmed, while a changed search loads (design filter-loading, decision 2)
+    placeholderData: keepPreviousData,
   });
   const forbidden = search.error instanceof ApiError && search.error.status === 403;
   // the action list once the search has answered (a 403 requests nothing more)
@@ -100,19 +102,22 @@ export function AuditSearch({ params }: { params: Params }) {
       />
       {error && fields.length === 0 ? <ErrorBanner error={error} messages={ERROR_TEXTS} onRetry={() => void search.refetch()} /> : null}
       {!urlProblems && search.isPending && !error ? <Loading lines={6} /> : null}
-      {search.data && fields.length === 0 ? (
-        items.length === 0 ? (
-          <EmptyState title={T.audit.emptyTitle}>{T.audit.empty}</EmptyState>
-        ) : (
-          <>
-            <p className="muted" aria-live="polite">
-              {T.audit.shown(formatNumber(items.length), !!search.hasNextPage)}
-            </p>
-            <AuditTable rows={items} params={apiParams} />
-          </>
-        )
+      {!urlProblems && search.data && fields.length === 0 ? (
+        <Updating active={isUpdating(search)} className="stack">
+          {items.length === 0 ? (
+            <EmptyState title={T.audit.emptyTitle}>{T.audit.empty}</EmptyState>
+          ) : (
+            <>
+              <p className="muted" aria-live="polite">
+                {T.audit.shown(formatNumber(items.length), !!search.hasNextPage)}
+              </p>
+              <AuditTable rows={items} params={apiParams} />
+            </>
+          )}
+        </Updating>
       ) : null}
-      {search.hasNextPage && fields.length === 0 ? (
+      {/* More Rows belongs to the search on screen, not to the earlier one kept while a new search loads */}
+      {search.hasNextPage && !search.isPlaceholderData && fields.length === 0 ? (
         <div>
           <Button variant="secondary" busy={search.isFetchingNextPage} onClick={() => void search.fetchNextPage()}>
             {T.audit.moreRows}

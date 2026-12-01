@@ -9,7 +9,7 @@
  */
 import { useState, type ReactNode } from "react";
 
-import { Button, type Column, DataTable, numCell } from "@/components/ui";
+import { Button, type Column, DataTable, numCell, Updating } from "@/components/ui";
 import {
   ChartCard,
   GroupedBarChart,
@@ -145,7 +145,21 @@ function BarCard({
   );
 }
 
-export function InsightsCharts({ data, params, onChange }: { data: InsightsOverview; params: Params; onChange: Change }) {
+/**
+ * The charts and the accountability section. `updating` (design filter-loading, decision 3) dims each section while
+ * the figures count again; the bars stay clickable, because each bar is a filter.
+ */
+export function InsightsCharts({
+  data,
+  params,
+  onChange,
+  updating = false,
+}: {
+  data: InsightsOverview;
+  params: Params;
+  onChange: Change;
+  updating?: boolean;
+}) {
   const coverage = data.coverage.line;
   const pick = (key: DimensionKey) => (value: string) => onChange(toggled(params, key, value));
   const status = statusOf(params);
@@ -154,44 +168,46 @@ export function InsightsCharts({ data, params, onChange }: { data: InsightsOverv
   return (
     <>
       <section className={s.section} aria-label={C.heading}>
-        <div className={s.grid}>
-          <div className={s.gridInner}>
-            <KindByAge data={data} params={params} onChange={onChange} />
-            <BarCard title={C.next} coverage={coverage} rows={bars(data.next_hearing)} selected={params.next} onSelect={pick("next")} colourOf={hearingColour} />
-            <BarCard title={ageTitle} coverage={coverage} rows={bars(data.age)} selected={params.age} onSelect={pick("age")} />
-            <BarCard title={C.filed} coverage={coverage} rows={bars(data.filed)} selected={params.filed} onSelect={pick("filed")} />
-            {state ? <Departments data={data} params={params} onChange={onChange} /> : <Units data={data} params={params} onChange={onChange} />}
-            <BarCard
-              title={C.posts}
-              coverage={coverage}
-              note={T.insights.chartNotes.postsNote}
-              rows={bars(data.posts)}
-              selected={params.post}
-              onSelect={pick("post")}
-            />
-            <BarCard title={C.subjects} coverage={coverage} rows={bars(data.subjects)} selected={params.subject} onSelect={pick("subject")} />
-            <BarCard
-              title={C.counsel}
-              coverage={coverage}
-              note={T.insights.chartNotes.counselNote}
-              rows={bars(data.counsel, false)}
-              selected={params.counsel}
-              onSelect={pick("counsel")}
-              limit={TOP_COUNSEL}
-            />
-            <Trend data={data} params={params} onChange={onChange} />
-            <BarCard
-              title={C.outcomes}
-              coverage={coverage}
-              note={T.insights.chartNotes.outcomesNote}
-              rows={bars(data.outcomes)}
-              selected={params.outcome}
-              onSelect={pick("outcome")}
-            />
+        <Updating active={updating} interactive>
+          <div className={s.grid}>
+            <div className={s.gridInner}>
+              <KindByAge data={data} params={params} onChange={onChange} />
+              <BarCard title={C.next} coverage={coverage} rows={bars(data.next_hearing)} selected={params.next} onSelect={pick("next")} colourOf={hearingColour} />
+              <BarCard title={ageTitle} coverage={coverage} rows={bars(data.age)} selected={params.age} onSelect={pick("age")} />
+              <BarCard title={C.filed} coverage={coverage} rows={bars(data.filed)} selected={params.filed} onSelect={pick("filed")} />
+              {state ? <Departments data={data} params={params} onChange={onChange} /> : <Units data={data} params={params} onChange={onChange} />}
+              <BarCard
+                title={C.posts}
+                coverage={coverage}
+                note={T.insights.chartNotes.postsNote}
+                rows={bars(data.posts)}
+                selected={params.post}
+                onSelect={pick("post")}
+              />
+              <BarCard title={C.subjects} coverage={coverage} rows={bars(data.subjects)} selected={params.subject} onSelect={pick("subject")} />
+              <BarCard
+                title={C.counsel}
+                coverage={coverage}
+                note={T.insights.chartNotes.counselNote}
+                rows={bars(data.counsel, false)}
+                selected={params.counsel}
+                onSelect={pick("counsel")}
+                limit={TOP_COUNSEL}
+              />
+              <Trend data={data} params={params} onChange={onChange} />
+              <BarCard
+                title={C.outcomes}
+                coverage={coverage}
+                note={T.insights.chartNotes.outcomesNote}
+                rows={bars(data.outcomes)}
+                selected={params.outcome}
+                onSelect={pick("outcome")}
+              />
+            </div>
           </div>
-        </div>
+        </Updating>
       </section>
-      <Accountability data={data} params={params} onChange={onChange} />
+      <Accountability data={data} params={params} onChange={onChange} updating={updating} />
     </>
   );
 }
@@ -393,7 +409,17 @@ function Trend({ data, params, onChange }: { data: InsightsOverview; params: Par
 const A = T.insights.accountability;
 
 /** The accountability section (decision 23): action status, compliance, who is holding cases and the scorecard. */
-function Accountability({ data, params, onChange }: { data: InsightsOverview; params: Params; onChange: Change }) {
+function Accountability({
+  data,
+  params,
+  onChange,
+  updating,
+}: {
+  data: InsightsOverview;
+  params: Params;
+  onChange: Change;
+  updating: boolean;
+}) {
   const acc = data.accountability;
   const coverage = data.coverage.line;
   const state = data.scope.kind === "state";
@@ -401,27 +427,29 @@ function Accountability({ data, params, onChange }: { data: InsightsOverview; pa
   return (
     <section className={s.section} aria-labelledby="insights-accountability">
       <h2 id="insights-accountability">{A.heading}</h2>
-      <div className={s.grid}>
-        <div className={s.gridInner}>
-          <BarCard
-            title={A.action}
-            coverage={coverage}
-            rows={bars(acc.action)}
-            selected={params.action}
-            onSelect={(key) => onChange(toggled(params, "action", key))}
-          />
-          <Compliance data={data} params={params} onChange={onChange} />
-          <BarCard
-            title={A.holders}
-            coverage={coverage}
-            note={A.holdersNote}
-            rows={holders}
-            selected={params.holder}
-            onSelect={(key) => onChange(holderToggled(params, key))}
-          />
-          {state && acc.scorecard ? <Scorecard data={data} params={params} onChange={onChange} /> : null}
+      <Updating active={updating} interactive>
+        <div className={s.grid}>
+          <div className={s.gridInner}>
+            <BarCard
+              title={A.action}
+              coverage={coverage}
+              rows={bars(acc.action)}
+              selected={params.action}
+              onSelect={(key) => onChange(toggled(params, "action", key))}
+            />
+            <Compliance data={data} params={params} onChange={onChange} />
+            <BarCard
+              title={A.holders}
+              coverage={coverage}
+              note={A.holdersNote}
+              rows={holders}
+              selected={params.holder}
+              onSelect={(key) => onChange(holderToggled(params, key))}
+            />
+            {state && acc.scorecard ? <Scorecard data={data} params={params} onChange={onChange} /> : null}
+          </div>
         </div>
-      </div>
+      </Updating>
     </section>
   );
 }

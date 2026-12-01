@@ -8,7 +8,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { DateChip, EmptyState, ErrorBanner, ListRow, Loading, Pagination } from "@/components/ui";
+import {
+  DateChip,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
+  ListRow,
+  Loading,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey, useLabels, useOfficeNames, useWorkflowCodes } from "@/lib/api/hooks";
 import type { TimelineList } from "@/lib/api/types";
@@ -45,6 +55,7 @@ export function Timeline({ caseRef }: { caseRef: string }) {
   const labels = useTimelineLabels();
   const list = useQuery({
     queryKey: [...caseKey(caseRef), "timeline", offset],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () => api<TimelineList>(`${apiCasePath(caseRef)}/timeline`, { query: { limit: PAGE, offset } }),
   });
   return (
@@ -52,28 +63,30 @@ export function Timeline({ caseRef }: { caseRef: string }) {
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
-        list.data.items.length === 0 ? (
-          <EmptyState title={T.case.noTimelineTitle}>{T.case.noTimeline}</EmptyState>
-        ) : (
-          <>
-            <ol className={s.plainList} aria-label={T.case.timeline}>
-              {list.data.items.map((e, i) => {
-                const detail = timelineDetail(e.type, e.payload, labels);
-                return (
-                  <ListRow key={`${e.occurred_at}-${i}`} as="li" lead={<DateChip date={e.occurred_at} />}>
-                    <div className={s.noteHead}>
-                      <strong>{serverLabel(e.label)}</strong>
-                      <span className="muted">{formatDateTime(e.occurred_at)}</span>
-                      {e.actor_name ? <span>{e.actor_name}</span> : null}
-                    </div>
-                    {detail ? <div>{detail}</div> : null}
-                  </ListRow>
-                );
-              })}
-            </ol>
-            <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
-          </>
-        )
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            <EmptyState title={T.case.noTimelineTitle}>{T.case.noTimeline}</EmptyState>
+          ) : (
+            <>
+              <ol className={s.plainList} aria-label={T.case.timeline}>
+                {list.data.items.map((e, i) => {
+                  const detail = timelineDetail(e.type, e.payload, labels);
+                  return (
+                    <ListRow key={`${e.occurred_at}-${i}`} as="li" lead={<DateChip date={e.occurred_at} />}>
+                      <div className={s.noteHead}>
+                        <strong>{serverLabel(e.label)}</strong>
+                        <span className="muted">{formatDateTime(e.occurred_at)}</span>
+                        {e.actor_name ? <span>{e.actor_name}</span> : null}
+                      </div>
+                      {detail ? <div>{detail}</div> : null}
+                    </ListRow>
+                  );
+                })}
+              </ol>
+              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </div>
   );

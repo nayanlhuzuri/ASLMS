@@ -8,7 +8,7 @@
  * state. Every figure is shown to every reader; each button only to the holder of its function, and every action is an
  * existing endpoint with its own audit. The page has no primary.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -19,12 +19,14 @@ import {
   DataTable,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   Loading,
   Notice,
   Pagination,
   ScrollBox,
   SegmentedSwitch,
   TabToolbar,
+  Updating,
 } from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useMe } from "@/lib/api/hooks";
@@ -208,6 +210,7 @@ function FailedFetches({ data, healthReader }: { data: DataOverview; healthReade
   const byKind = data.waiting_work.filter((r) => r.failed > 0);
   const rows = useQuery({
     queryKey: [...DC_KEYS.failed, offset],
+    placeholderData: keepPreviousData,
     queryFn: () => api<QueueList>("/admin/napix/queue", { query: { status: "failed", limit: LIMIT, offset } }),
     enabled: healthReader && total > 0,
   });
@@ -273,7 +276,7 @@ function FailedFetches({ data, healthReader }: { data: DataOverview; healthReade
               <ErrorBanner error={rows.error} onRetry={() => rows.refetch()} />
               {rows.isPending ? <Loading /> : null}
               {rows.data ? (
-                <>
+                <Updating active={isUpdating(rows)} className="stack">
                   <ScrollBox label={T.pf.failedTitle}>
                     <DataTable
                       caption={T.pf.failedTitle}
@@ -316,7 +319,7 @@ function FailedFetches({ data, healthReader }: { data: DataOverview; healthReade
                     />
                   </ScrollBox>
                   <Pagination offset={offset} limit={LIMIT} total={rows.data.total} onChange={setOffset} />
-                </>
+                </Updating>
               ) : null}
             </>
           ) : (
@@ -401,6 +404,7 @@ function PossibleDuplicates({ review }: { review: number }) {
   const [message, setMessage] = useState<string | null>(null);
   const list = useQuery({
     queryKey: [...DC_KEYS.duplicates, kind, offset],
+    placeholderData: keepPreviousData,
     queryFn: () => api<DuplicatesList>("/admin/data-load/duplicates", { query: { kind, limit: LIMIT, offset } }),
   });
   async function scan() {
@@ -440,26 +444,28 @@ function PossibleDuplicates({ review }: { review: number }) {
       {message ? <Notice>{message}</Notice> : null}
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        list.data.items.length === 0 ? (
-          <EmptyState title={T.pf.dupNoneTitle}>{T.pf.dupNone[kind]}</EmptyState>
-        ) : (
-          <>
-            <ScrollBox label={T.pf.dupKinds[kind]!}>
-              <DataTable
-                caption={T.pf.dupKinds[kind]}
-                rows={list.data.items}
-                rowKey={(d) => `${d.case?.id ?? ""}-${d.other?.id ?? ""}-${d.at}`}
-                columns={[
-                  { key: "case", header: T.pf.cols.case, primary: true, cell: (d) => brief(d.case) },
-                  { key: "other", header: T.pf.cols.otherCase, cell: (d) => brief(d.other) },
-                  { key: "at", header: T.pf.cols.when, cell: (d) => formatDateTime(d.at) },
-                  { key: "reason", header: T.pf.cols.reason, cell: (d) => <span data-free-text="">{d.reasons ?? "—"}</span> },
-                ]}
-              />
-            </ScrollBox>
-            <Pagination offset={offset} limit={LIMIT} total={list.data.total} onChange={setOffset} />
-          </>
-        )
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            <EmptyState title={T.pf.dupNoneTitle}>{T.pf.dupNone[kind]}</EmptyState>
+          ) : (
+            <>
+              <ScrollBox label={T.pf.dupKinds[kind]!}>
+                <DataTable
+                  caption={T.pf.dupKinds[kind]}
+                  rows={list.data.items}
+                  rowKey={(d) => `${d.case?.id ?? ""}-${d.other?.id ?? ""}-${d.at}`}
+                  columns={[
+                    { key: "case", header: T.pf.cols.case, primary: true, cell: (d) => brief(d.case) },
+                    { key: "other", header: T.pf.cols.otherCase, cell: (d) => brief(d.other) },
+                    { key: "at", header: T.pf.cols.when, cell: (d) => formatDateTime(d.at) },
+                    { key: "reason", header: T.pf.cols.reason, cell: (d) => <span data-free-text="">{d.reasons ?? "—"}</span> },
+                  ]}
+                />
+              </ScrollBox>
+              <Pagination offset={offset} limit={LIMIT} total={list.data.total} onChange={setOffset} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </Section>
   );
@@ -472,6 +478,7 @@ const TEXT_KINDS = ["order", "upload", "attachment"] as const;
 function useGaps(kind: "cases" | "orders" | "order_checks", offset: number) {
   return useQuery({
     queryKey: [...DC_KEYS.gaps, kind, offset],
+    placeholderData: keepPreviousData,
     queryFn: () => api<DataGaps>("/admin/data-load/gaps", { query: { kind, limit: LIMIT, offset } }),
   });
 }
@@ -571,68 +578,70 @@ function CasesGap({ query, offset, onPage }: { query: GapsQuery; offset: number;
       </ConfirmDialog>
       {query.isPending ? <Loading /> : null}
       {query.data ? (
-        total === 0 ? (
-          <EmptyState>{T.pf.casesGapNone}</EmptyState>
-        ) : (
-          <>
-            <ul className={ds.chips} aria-label={T.pf.casesGapTitle}>
-              {Object.keys(T.pf.caseStates).map((state) => (
-                <li key={state}>
-                  <Badge tone={state === "failed" ? "danger" : state === "being_fetched" ? "info" : undefined}>
-                    {`${T.pf.caseStates[state]} · ${n(counts[state])}`}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-            <ScrollBox label={T.pf.casesGapTitle}>
-              <DataTable
-                caption={T.pf.casesGapTitle}
-                rows={items}
-                rowKey={(i) => i.case.id}
-                columns={[
-                  {
-                    key: "case",
-                    header: T.pf.cols.case,
-                    primary: true,
-                    cell: (i) => (
-                      <>
-                        <Link href={casePath(i.case.ref_no)} className="mono">
-                          {i.case.ref_no}
-                        </Link>
-                        {i.case.case_no_text ? (
-                          <>
-                            <br />
-                            <span className="mono muted">{i.case.case_no_text}</span>
-                          </>
-                        ) : null}
-                      </>
-                    ),
-                  },
-                  { key: "cnr", header: T.pf.cols.cnr, cell: (i) => <span className="mono">{i.case.cnr ?? "—"}</span> },
-                  { key: "first", header: T.pf.cols.firstSeen, cell: (i) => formatDate(i.first_seen_at) },
-                  {
-                    key: "state",
-                    header: T.pf.cols.state,
-                    cell: (i) => (
-                      <span title={i.problem ?? undefined}>
-                        <Badge tone={i.state === "failed" ? "danger" : i.state === "being_fetched" ? "info" : undefined}>
-                          {labelFor(T.pf.caseStates, i.state)}
-                        </Badge>
-                        {i.problem ? (
-                          <>
-                            <br />
-                            <span className={ds.line}>{i.problem}</span>
-                          </>
-                        ) : null}
-                      </span>
-                    ),
-                  },
-                ]}
-              />
-            </ScrollBox>
-            <Pagination offset={offset} limit={LIMIT} total={total} onChange={onPage} />
-          </>
-        )
+        <Updating active={isUpdating(query)} className="stack">
+          {total === 0 ? (
+            <EmptyState>{T.pf.casesGapNone}</EmptyState>
+          ) : (
+            <>
+              <ul className={ds.chips} aria-label={T.pf.casesGapTitle}>
+                {Object.keys(T.pf.caseStates).map((state) => (
+                  <li key={state}>
+                    <Badge tone={state === "failed" ? "danger" : state === "being_fetched" ? "info" : undefined}>
+                      {`${T.pf.caseStates[state]} · ${n(counts[state])}`}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+              <ScrollBox label={T.pf.casesGapTitle}>
+                <DataTable
+                  caption={T.pf.casesGapTitle}
+                  rows={items}
+                  rowKey={(i) => i.case.id}
+                  columns={[
+                    {
+                      key: "case",
+                      header: T.pf.cols.case,
+                      primary: true,
+                      cell: (i) => (
+                        <>
+                          <Link href={casePath(i.case.ref_no)} className="mono">
+                            {i.case.ref_no}
+                          </Link>
+                          {i.case.case_no_text ? (
+                            <>
+                              <br />
+                              <span className="mono muted">{i.case.case_no_text}</span>
+                            </>
+                          ) : null}
+                        </>
+                      ),
+                    },
+                    { key: "cnr", header: T.pf.cols.cnr, cell: (i) => <span className="mono">{i.case.cnr ?? "—"}</span> },
+                    { key: "first", header: T.pf.cols.firstSeen, cell: (i) => formatDate(i.first_seen_at) },
+                    {
+                      key: "state",
+                      header: T.pf.cols.state,
+                      cell: (i) => (
+                        <span title={i.problem ?? undefined}>
+                          <Badge tone={i.state === "failed" ? "danger" : i.state === "being_fetched" ? "info" : undefined}>
+                            {labelFor(T.pf.caseStates, i.state)}
+                          </Badge>
+                          {i.problem ? (
+                            <>
+                              <br />
+                              <span className={ds.line}>{i.problem}</span>
+                            </>
+                          ) : null}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+              </ScrollBox>
+              <Pagination offset={offset} limit={LIMIT} total={total} onChange={onPage} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </div>
   );
@@ -663,45 +672,47 @@ function OrdersGap({ query, offset, onPage }: { query: GapsQuery; offset: number
       {message ? <Notice>{message}</Notice> : null}
       {query.isPending ? <Loading /> : null}
       {query.data ? (
-        total === 0 ? (
-          <EmptyState>{T.pf.ordersGapNone}</EmptyState>
-        ) : (
-          <>
-            <ScrollBox label={T.pf.ordersGapTitle}>
-              <DataTable
-                caption={T.pf.ordersGapTitle}
-                rows={items}
-                rowKey={(o) => o.order_id}
-                columns={[
-                  { key: "case", header: T.pf.cols.case, cell: (o) => brief(o.case) },
-                  { key: "order", header: T.pf.cols.order, primary: true, cell: (o) => o.order_no },
-                  { key: "date", header: T.pf.cols.date, cell: (o) => formatDate(o.order_date) },
-                  {
-                    key: "state",
-                    header: T.pf.cols.state,
-                    cell: (o) => <Badge tone={o.state === "failed" ? "danger" : undefined}>{labelFor(T.pf.orderStates, o.state)}</Badge>,
-                  },
-                  { key: "problem", header: T.pf.cols.problem, cell: (o) => o.problem ?? "—" },
-                  ...(fixer
-                    ? [
-                        {
-                          key: "again",
-                          header: <span className="visually-hidden">{T.pf.tryAgain}</span>,
-                          label: T.pf.tryAgain,
-                          cell: (o: GapOrder) => (
-                            <Button variant="link" busy={action.busy} onClick={() => tryAgain(o)}>
-                              {T.pf.tryAgain}
-                            </Button>
-                          ),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </ScrollBox>
-            <Pagination offset={offset} limit={LIMIT} total={total} onChange={onPage} />
-          </>
-        )
+        <Updating active={isUpdating(query)} className="stack">
+          {total === 0 ? (
+            <EmptyState>{T.pf.ordersGapNone}</EmptyState>
+          ) : (
+            <>
+              <ScrollBox label={T.pf.ordersGapTitle}>
+                <DataTable
+                  caption={T.pf.ordersGapTitle}
+                  rows={items}
+                  rowKey={(o) => o.order_id}
+                  columns={[
+                    { key: "case", header: T.pf.cols.case, cell: (o) => brief(o.case) },
+                    { key: "order", header: T.pf.cols.order, primary: true, cell: (o) => o.order_no },
+                    { key: "date", header: T.pf.cols.date, cell: (o) => formatDate(o.order_date) },
+                    {
+                      key: "state",
+                      header: T.pf.cols.state,
+                      cell: (o) => <Badge tone={o.state === "failed" ? "danger" : undefined}>{labelFor(T.pf.orderStates, o.state)}</Badge>,
+                    },
+                    { key: "problem", header: T.pf.cols.problem, cell: (o) => o.problem ?? "—" },
+                    ...(fixer
+                      ? [
+                          {
+                            key: "again",
+                            header: <span className="visually-hidden">{T.pf.tryAgain}</span>,
+                            label: T.pf.tryAgain,
+                            cell: (o: GapOrder) => (
+                              <Button variant="link" busy={action.busy} onClick={() => tryAgain(o)}>
+                                {T.pf.tryAgain}
+                              </Button>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </ScrollBox>
+              <Pagination offset={offset} limit={LIMIT} total={total} onChange={onPage} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </div>
   );
@@ -746,38 +757,40 @@ function OrderChecksGap({ query, offset, onPage }: { query: GapsQuery; offset: n
         </div>
       ) : null}
       {query.data ? (
-        total === 0 ? (
-          <EmptyState>{T.pf.orderChecksNone}</EmptyState>
-        ) : (
-          <>
-            <ScrollBox label={T.pf.orderChecksTitle}>
-              <DataTable
-                caption={T.pf.orderChecksTitle}
-                rows={items}
-                rowKey={(o) => o.order_id}
-                columns={[
-                  { key: "case", header: T.pf.orderCheckCols.case, cell: (o) => brief(o.case) },
-                  {
-                    key: "order",
-                    header: T.pf.orderCheckCols.order,
-                    primary: true,
-                    cell: (o) => (
-                      <>
-                        {o.order_no}
-                        <br />
-                        <span className="muted">{formatDate(o.order_date)}</span>
-                      </>
-                    ),
-                  },
-                  { key: "what", header: T.pf.orderCheckCols.what, cell: (o) => checkWords(o) },
-                  { key: "printed", header: T.pf.orderCheckCols.printed, cell: (o) => <span className="mono">{printedLine(o.printed)}</span> },
-                  { key: "held", header: T.pf.orderCheckCols.held, cell: (o) => <span className="mono">{printedLine(o.held)}</span> },
-                ]}
-              />
-            </ScrollBox>
-            <Pagination offset={offset} limit={LIMIT} total={total} onChange={onPage} />
-          </>
-        )
+        <Updating active={isUpdating(query)} className="stack">
+          {total === 0 ? (
+            <EmptyState>{T.pf.orderChecksNone}</EmptyState>
+          ) : (
+            <>
+              <ScrollBox label={T.pf.orderChecksTitle}>
+                <DataTable
+                  caption={T.pf.orderChecksTitle}
+                  rows={items}
+                  rowKey={(o) => o.order_id}
+                  columns={[
+                    { key: "case", header: T.pf.orderCheckCols.case, cell: (o) => brief(o.case) },
+                    {
+                      key: "order",
+                      header: T.pf.orderCheckCols.order,
+                      primary: true,
+                      cell: (o) => (
+                        <>
+                          {o.order_no}
+                          <br />
+                          <span className="muted">{formatDate(o.order_date)}</span>
+                        </>
+                      ),
+                    },
+                    { key: "what", header: T.pf.orderCheckCols.what, cell: (o) => checkWords(o) },
+                    { key: "printed", header: T.pf.orderCheckCols.printed, cell: (o) => <span className="mono">{printedLine(o.printed)}</span> },
+                    { key: "held", header: T.pf.orderCheckCols.held, cell: (o) => <span className="mono">{printedLine(o.held)}</span> },
+                  ]}
+                />
+              </ScrollBox>
+              <Pagination offset={offset} limit={LIMIT} total={total} onChange={onPage} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </div>
   );

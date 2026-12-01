@@ -13,7 +13,16 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { NextDatesSection } from "@/components/nextdates/CaseNextDate";
-import { DataTable, EmptyState, ErrorBanner, Loading, Pagination } from "@/components/ui";
+import {
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
+  Loading,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey } from "@/lib/api/hooks";
 import { causelistHref } from "@/lib/causelist";
@@ -29,10 +38,12 @@ export function Hearings({ caseRef }: { caseRef: string }) {
   const base = apiCasePath(caseRef);
   const hearings = useQuery({
     queryKey: [...caseKey(caseRef), "hearings", "page", hOffset],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () => api<HearingList>(`${base}/hearings`, { query: { limit: PAGE, offset: hOffset } }),
   });
   const listings = useQuery({
     queryKey: [...caseKey(caseRef), "listings", "page", lOffset],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () => api<ListingList>(`${base}/listings`, { query: { limit: PAGE, offset: lOffset } }),
   });
   return (
@@ -42,47 +53,49 @@ export function Hearings({ caseRef }: { caseRef: string }) {
         {hearings.isPending ? <Loading /> : null}
         <ErrorBanner error={hearings.error} onRetry={() => hearings.refetch()} />
         {hearings.data ? (
-          hearings.data.items.length === 0 ? (
-            <EmptyState title={T.case.noHearingsTitle}>{T.case.noHearings}</EmptyState>
-          ) : (
-            <>
-              <DataTable
-                caption={T.case.hearings}
-                rows={hearings.data.items.map((h, i) => ({ h, i }))}
-                rowKey={(row) => String(row.i)}
-                columns={[
-                  { key: "date", header: T.case.businessDate, primary: true, cell: ({ h }) => formatDate(h.business_date ?? h.hearing_date) },
-                  { key: "purpose", header: T.case.purposeCol, cell: ({ h }) => h.purpose ?? "—" },
-                  {
-                    key: "bench",
-                    header: T.case.bench,
-                    cell: ({ h }) => (
-                      <>
-                        {h.bench_text ?? "—"}
-                        {h.judge_designation ? <div className="muted">{h.judge_designation}</div> : null}
-                      </>
-                    ),
-                  },
-                  { key: "next", header: T.case.nextDate, cell: ({ h }) => formatDate(h.next_date) },
-                  {
-                    key: "business",
-                    header: T.case.business,
-                    cell: ({ h }) => (
-                      <>
-                        {h.business_text ?? "—"}
-                        {h.short_order_text ? (
-                          <div className="muted">
-                            {T.case.shortOrder}: {h.short_order_text}
-                          </div>
-                        ) : null}
-                      </>
-                    ),
-                  },
-                ]}
-              />
-              <Pagination offset={hOffset} limit={PAGE} total={hearings.data.total} onChange={setHOffset} />
-            </>
-          )
+          <Updating active={isUpdating(hearings)} className="stack">
+            {hearings.data.items.length === 0 ? (
+              <EmptyState title={T.case.noHearingsTitle}>{T.case.noHearings}</EmptyState>
+            ) : (
+              <>
+                <DataTable
+                  caption={T.case.hearings}
+                  rows={hearings.data.items.map((h, i) => ({ h, i }))}
+                  rowKey={(row) => String(row.i)}
+                  columns={[
+                    { key: "date", header: T.case.businessDate, primary: true, cell: ({ h }) => formatDate(h.business_date ?? h.hearing_date) },
+                    { key: "purpose", header: T.case.purposeCol, cell: ({ h }) => h.purpose ?? "—" },
+                    {
+                      key: "bench",
+                      header: T.case.bench,
+                      cell: ({ h }) => (
+                        <>
+                          {h.bench_text ?? "—"}
+                          {h.judge_designation ? <div className="muted">{h.judge_designation}</div> : null}
+                        </>
+                      ),
+                    },
+                    { key: "next", header: T.case.nextDate, cell: ({ h }) => formatDate(h.next_date) },
+                    {
+                      key: "business",
+                      header: T.case.business,
+                      cell: ({ h }) => (
+                        <>
+                          {h.business_text ?? "—"}
+                          {h.short_order_text ? (
+                            <div className="muted">
+                              {T.case.shortOrder}: {h.short_order_text}
+                            </div>
+                          ) : null}
+                        </>
+                      ),
+                    },
+                  ]}
+                />
+                <Pagination offset={hOffset} limit={PAGE} total={hearings.data.total} onChange={setHOffset} />
+              </>
+            )}
+          </Updating>
         ) : null}
       </section>
       <NextDatesSection caseRef={caseRef} />
@@ -91,51 +104,53 @@ export function Hearings({ caseRef }: { caseRef: string }) {
         {listings.isPending ? <Loading /> : null}
         <ErrorBanner error={listings.error} onRetry={() => listings.refetch()} />
         {listings.data ? (
-          listings.data.items.length === 0 ? (
-            <EmptyState>{T.inbox.empty}</EmptyState>
-          ) : (
-            <>
-              <DataTable
-                caption={T.case.listings}
-                rows={listings.data.items.map((l, i) => ({ l, i }))}
-                rowKey={(row) => String(row.i)}
-                rowClassName={({ l }) => (l.superseded ? "muted" : undefined)}
-                columns={[
-                  {
-                    key: "date",
-                    header: T.case.listDate,
-                    primary: true,
-                    cell: ({ l }) => (
-                      <>
-                        {formatDate(l.list_date)}
-                        {l.superseded ? <div className="muted">{T.case.listingReplaced}</div> : null}
-                        <div>
-                          <Link href={causelistHref(l.list_date, l.bench_id)}>{T.causelist.openCauselist}</Link>
-                        </div>
-                      </>
-                    ),
-                  },
-                  { key: "type", header: T.case.listType, cell: ({ l }) => l.list_type },
-                  { key: "bench", header: T.case.bench, cell: ({ l }) => l.bench_label ?? "—" },
-                  { key: "court", header: T.case.court, cell: ({ l }) => l.court_no ?? "—" },
-                  {
-                    key: "item",
-                    header: T.case.item,
-                    cell: ({ l }) => (
-                      <>
-                        {l.printed_sr ?? l.sr_no}
-                        {l.is_connected ? <span className="muted"> ({T.case.connected})</span> : null}
-                      </>
-                    ),
-                  },
-                  { key: "section", header: T.case.section, cell: ({ l }) => l.section ?? "—" },
-                  { key: "codes", header: T.case.counselCodes, cell: ({ l }) => <span className="mono">{l.counsel_codes.join("; ") || "—"}</span> },
-                  { key: "remarks", header: T.case.remarks, cell: ({ l }) => l.remarks ?? "—" },
-                ]}
-              />
-              <Pagination offset={lOffset} limit={PAGE} total={listings.data.total} onChange={setLOffset} />
-            </>
-          )
+          <Updating active={isUpdating(listings)} className="stack">
+            {listings.data.items.length === 0 ? (
+              <EmptyState>{T.inbox.empty}</EmptyState>
+            ) : (
+              <>
+                <DataTable
+                  caption={T.case.listings}
+                  rows={listings.data.items.map((l, i) => ({ l, i }))}
+                  rowKey={(row) => String(row.i)}
+                  rowClassName={({ l }) => (l.superseded ? "muted" : undefined)}
+                  columns={[
+                    {
+                      key: "date",
+                      header: T.case.listDate,
+                      primary: true,
+                      cell: ({ l }) => (
+                        <>
+                          {formatDate(l.list_date)}
+                          {l.superseded ? <div className="muted">{T.case.listingReplaced}</div> : null}
+                          <div>
+                            <Link href={causelistHref(l.list_date, l.bench_id)}>{T.causelist.openCauselist}</Link>
+                          </div>
+                        </>
+                      ),
+                    },
+                    { key: "type", header: T.case.listType, cell: ({ l }) => l.list_type },
+                    { key: "bench", header: T.case.bench, cell: ({ l }) => l.bench_label ?? "—" },
+                    { key: "court", header: T.case.court, cell: ({ l }) => l.court_no ?? "—" },
+                    {
+                      key: "item",
+                      header: T.case.item,
+                      cell: ({ l }) => (
+                        <>
+                          {l.printed_sr ?? l.sr_no}
+                          {l.is_connected ? <span className="muted"> ({T.case.connected})</span> : null}
+                        </>
+                      ),
+                    },
+                    { key: "section", header: T.case.section, cell: ({ l }) => l.section ?? "—" },
+                    { key: "codes", header: T.case.counselCodes, cell: ({ l }) => <span className="mono">{l.counsel_codes.join("; ") || "—"}</span> },
+                    { key: "remarks", header: T.case.remarks, cell: ({ l }) => l.remarks ?? "—" },
+                  ]}
+                />
+                <Pagination offset={lOffset} limit={PAGE} total={listings.data.total} onChange={setLOffset} />
+              </>
+            )}
+          </Updating>
         ) : null}
       </section>
     </div>

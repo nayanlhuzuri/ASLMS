@@ -17,7 +17,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { fileState, fileUrl } from "@/components/case/Orders";
-import { buttonClass, Collapsible, EmptyState, ErrorBanner, Loading, Pagination } from "@/components/ui";
+import {
+  buttonClass,
+  Collapsible,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  keepPreviousWithin,
+  Loading,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey, useMe } from "@/lib/api/hooks";
 import type { Order, OrderList } from "@/lib/api/types";
@@ -102,6 +112,7 @@ export function OrderRows({ caseRef }: { caseRef: string }) {
   const [offset, setOffset] = useState(0);
   const list = useQuery({
     queryKey: [...caseKey(caseRef), "orders", "page", offset],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () => api<OrderList>(`${apiCasePath(caseRef)}/orders`, { query: { limit: PAGE, offset } }),
   });
   if (list.isPending) return <Loading />;
@@ -109,11 +120,13 @@ export function OrderRows({ caseRef }: { caseRef: string }) {
   if (list.data.items.length === 0) return <EmptyState>{T.case.noOrders}</EmptyState>;
   return (
     <div className="stack">
-      <div className={s.orders}>
-        {list.data.items.map((o) => (
-          <OrderRow key={o.id} caseRef={caseRef} order={o} />
-        ))}
-      </div>
+      <Updating active={isUpdating(list)}>
+        <div className={s.orders}>
+          {list.data.items.map((o) => (
+            <OrderRow key={o.id} caseRef={caseRef} order={o} />
+          ))}
+        </div>
+      </Updating>
       <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
     </div>
   );

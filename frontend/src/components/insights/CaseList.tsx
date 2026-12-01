@@ -17,10 +17,12 @@ import {
   EmptyState,
   ErrorBanner,
   HearingDate,
+  isUpdating,
   Loading,
   OfficeName,
   Pagination,
   SelectField,
+  Updating,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import type { InsightsCaseItem, InsightsCases } from "@/lib/api/types";
@@ -105,11 +107,14 @@ function NamedCell({ item }: { item: InsightsCaseItem }) {
 export function CaseList({
   params,
   settledFilters,
+  waiting = false,
   onChange,
 }: {
   params: Params;
   /** The filters as the overview last asked (debounced), so the list follows the same selection. */
   settledFilters: string;
+  /** The filters changed and the debounced request is not sent yet (design filter-loading, decision 3). */
+  waiting?: boolean;
   onChange: (next: Params) => void;
 }) {
   const page = pageOf(params);
@@ -180,19 +185,21 @@ export function CaseList({
       {cases.error ? <ErrorBanner error={cases.error} messages={INSIGHTS_ERRORS} onRetry={() => void cases.refetch()} /> : null}
       {cases.isPending && !cases.error ? <Loading /> : null}
       {data ? (
-        data.items.length === 0 ? (
-          <EmptyState title={T.insights.emptyNote} />
-        ) : (
-          <>
-            <DataTable caption={L.heading} rows={data.items} rowKey={(r) => r.case.id} columns={columns} />
-            <Pagination
-              offset={(page - 1) * CASE_PAGE_SIZE}
-              limit={CASE_PAGE_SIZE}
-              total={data.total}
-              onChange={(offset) => onChange({ ...insightsParams(params), page: offset > 0 ? String(offset / CASE_PAGE_SIZE + 1) : undefined })}
-            />
-          </>
-        )
+        <Updating active={waiting || isUpdating(cases)} className="stack">
+          {data.items.length === 0 ? (
+            <EmptyState title={T.insights.emptyNote} />
+          ) : (
+            <>
+              <DataTable caption={L.heading} rows={data.items} rowKey={(r) => r.case.id} columns={columns} />
+              <Pagination
+                offset={(page - 1) * CASE_PAGE_SIZE}
+                limit={CASE_PAGE_SIZE}
+                total={data.total}
+                onChange={(offset) => onChange({ ...insightsParams(params), page: offset > 0 ? String(offset / CASE_PAGE_SIZE + 1) : undefined })}
+              />
+            </>
+          )}
+        </Updating>
       ) : null}
       {exporting && data ? (
         <ExportDialog

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CaseSearchItem, Permission } from "@/lib/api/types";
 import { nav, resetNav } from "@/test/nav";
 import { browserApi, json, makeMe, renderWithClient } from "@/test/render";
+import { held, updatingBars } from "@/test/updating";
 
 import { Search } from "./Search";
 import { courtNext } from "@/test/nextHearing";
@@ -756,5 +757,44 @@ describe("one count and the case number first (portal-screen-fixes-oversight, de
     const panel = await screen.findByRole("dialog", { name: "WP(C)/4/2026" });
     expect(within(panel).getByText("Court Details Not Yet Fetched")).toBeInTheDocument();
     expect(within(panel).getByText("Court-public Summary Only")).toBeInTheDocument();
+  });
+});
+
+describe("a filter change keeps the results on screen (design filter-loading, decision 2)", () => {
+  it("shows the updating state over the earlier cases, then the new ones, with no skeleton", async () => {
+    const later = held<{ items: CaseSearchItem[]; total: number }>();
+    browserApi({
+      "GET /me": me(READER),
+      "GET /reference/case-types": TYPES,
+      "GET /cases": (call: { path: string }) => (call.path.includes("year=2025") ? later.promise : { items: [item(1)], total: 1 }),
+    });
+    const { rerender } = renderWithClient(<Search params={{}} />);
+    expect(await screen.findByRole("link", { name: "WP(C)/1/2026" })).toBeInTheDocument();
+    rerender(<Search params={{ year: "2025" }} />);
+    await waitFor(() => expect(updatingBars()).toHaveLength(1));
+    expect(screen.getByRole("link", { name: "WP(C)/1/2026" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading…")).toBeNull();
+    await later.release({ items: [item(2)], total: 1 });
+    expect(await screen.findByRole("link", { name: "WP(C)/2/2026" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "WP(C)/1/2026" })).toBeNull();
+    await waitFor(() => expect(updatingBars()).toHaveLength(0));
+  });
+
+  it("opens a single answer's case only once that answer is on screen, not from the earlier rows", async () => {
+    const later = held<{ items: CaseSearchItem[]; total: number }>();
+    browserApi({
+      "GET /me": me(READER),
+      "GET /reference/case-types": TYPES,
+      "GET /cases/search": (call: { path: string }) =>
+        call.path.includes("q=ASHC") ? later.promise : { items: [item(1), item(2)], total: 2 },
+    });
+    const { rerender } = renderWithClient(<Search params={{ q: "RAM KUMAR" }} />);
+    expect(await screen.findByRole("link", { name: "WP(C)/2/2026" })).toBeInTheDocument();
+    rerender(<Search params={{ q: "ASHC010003002026" }} />);
+    await waitFor(() => expect(updatingBars()).toHaveLength(1));
+    expect(nav.replace).not.toHaveBeenCalled();
+    await later.release({ items: [item(3, { match: "cnr" })], total: 1 });
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/cases/ASLMS-GHC-CASE-2026-000003"));
+    expect(nav.replace).toHaveBeenCalledTimes(1);
   });
 });

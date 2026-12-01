@@ -13,12 +13,28 @@
  * office, to be named head of a department being created; `?no_office=1` starts it ticked, `?return=` goes back with
  * `?head=<id>`); the list shows such a login with a No Office Yet badge and More Filters has a No Office Yet filter.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 
 import { Chevron } from "@/components/inbox/rows";
-import { Badge, Button, CheckField, DataTable, EmptyState, ErrorBanner, Loading, OfficeName, OfficePicker, Pagination, SelectField, SidePanel, TextField } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  CheckField,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  Loading,
+  OfficeName,
+  OfficePicker,
+  Pagination,
+  SelectField,
+  SidePanel,
+  TextField,
+  Updating,
+} from "@/components/ui";
 import { api, apiPage, ApiError } from "@/lib/api/client";
 import { useLabels, useMe } from "@/lib/api/hooks";
 import { labelOf } from "@/lib/displayLabels";
@@ -167,6 +183,7 @@ export function UsersList({ params = {}, userId }: { params?: Params; userId?: s
   const offset = offsetOf(params);
   const users = useQuery({
     queryKey: ["admin", "users", filters, offset],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       apiPage<UserOut[]>("/admin/users", {
         query: {
@@ -211,59 +228,61 @@ export function UsersList({ params = {}, userId }: { params?: Params; userId?: s
       {users.isPending ? <Loading /> : null}
       <ErrorBanner error={users.error} onRetry={() => users.refetch()} />
       {users.data ? (
-        users.data.items.length === 0 ? (
-          <EmptyState title={T.users.emptyTitle}>{T.users.empty}</EmptyState>
-        ) : (
-          <>
-            <DataTable
-              caption={T.users.title}
-              rows={users.data.items}
-              rowKey={(u) => u.id}
-              rowLabel={(u) => T.users.openUser(u.full_name)}
-              onRowClick={(u) => openUserDetails(router, u.id, list)}
-              columns={[
-                {
-                  key: "person",
-                  header: T.users.person,
-                  primary: true,
-                  // design portal-screen-fixes-oversight, decision 10: the avatar leads the person in the one cell, so
-                  // a card shows no labelled "Initials" row
-                  cell: (u) => {
-                    const m = primaryMembership(u);
-                    const post = [m?.designation ?? u.designation, m?.office.name ?? u.office?.name].filter(Boolean).join(", ");
-                    return (
-                      <span className={a.personRow}>
-                        <span className={a.avatar} data-lead="avatar" aria-hidden="true">
-                          {initials(u.full_name)}
+        <Updating active={isUpdating(users)} className="stack">
+          {users.data.items.length === 0 ? (
+            <EmptyState title={T.users.emptyTitle}>{T.users.empty}</EmptyState>
+          ) : (
+            <>
+              <DataTable
+                caption={T.users.title}
+                rows={users.data.items}
+                rowKey={(u) => u.id}
+                rowLabel={(u) => T.users.openUser(u.full_name)}
+                onRowClick={(u) => openUserDetails(router, u.id, list)}
+                columns={[
+                  {
+                    key: "person",
+                    header: T.users.person,
+                    primary: true,
+                    // design portal-screen-fixes-oversight, decision 10: the avatar leads the person in the one cell, so
+                    // a card shows no labelled "Initials" row
+                    cell: (u) => {
+                      const m = primaryMembership(u);
+                      const post = [m?.designation ?? u.designation, m?.office.name ?? u.office?.name].filter(Boolean).join(", ");
+                      return (
+                        <span className={a.personRow}>
+                          <span className={a.avatar} data-lead="avatar" aria-hidden="true">
+                            {initials(u.full_name)}
+                          </span>
+                          <span className={a.person}>
+                            <span>{u.full_name}</span>
+                            <span className="muted">{post || u.email}</span>
+                          </span>
                         </span>
-                        <span className={a.person}>
-                          <span>{u.full_name}</span>
-                          <span className="muted">{post || u.email}</span>
-                        </span>
-                      </span>
-                    );
+                      );
+                    },
                   },
-                },
-                { key: "types", header: T.users.types, cell: (u) => <TypeBadges user={u} types={types} /> },
-                { key: "status", header: T.users.status, width: "var(--lead-w)", cell: (u) => <StatusBadge user={u} /> },
-                {
-                  key: "open",
-                  header: <span className="visually-hidden">{T.users.open}</span>,
-                  label: T.users.open,
-                  hideOnPhone: true,
-                  width: "var(--s6)",
-                  cell: () => <Chevron />,
-                },
-              ]}
-            />
-            <Pagination
-              offset={offset}
-              limit={PAGE_SIZE}
-              total={users.data.total}
-              onChange={(next) => go({ ...paramsOf(filters), offset: next ? String(next) : undefined })}
-            />
-          </>
-        )
+                  { key: "types", header: T.users.types, cell: (u) => <TypeBadges user={u} types={types} /> },
+                  { key: "status", header: T.users.status, width: "var(--lead-w)", cell: (u) => <StatusBadge user={u} /> },
+                  {
+                    key: "open",
+                    header: <span className="visually-hidden">{T.users.open}</span>,
+                    label: T.users.open,
+                    hideOnPhone: true,
+                    width: "var(--s6)",
+                    cell: () => <Chevron />,
+                  },
+                ]}
+              />
+              <Pagination
+                offset={offset}
+                limit={PAGE_SIZE}
+                total={users.data.total}
+                onChange={(next) => go({ ...paramsOf(filters), offset: next ? String(next) : undefined })}
+              />
+            </>
+          )}
+        </Updating>
       ) : null}
       <NewUserPanel
         open={overlay.value === "new"}

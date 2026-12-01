@@ -14,7 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useContext, useEffect } from "react";
 
-import { EmptyState, ErrorBanner, Loading } from "@/components/ui";
+import { EmptyState, ErrorBanner, isUpdating, keepPreviousWithin, Loading, Updating } from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useDepartments, useMe, useReportCatalogue } from "@/lib/api/hooks";
 import type { Report } from "@/lib/api/types";
@@ -41,15 +41,20 @@ export function ReportPage({ reportKey, params }: { reportKey: ReportKey; params
       : undefined;
   const apiParams = reportParams(reportKey, params, today);
   const holders = useDepartments(reportKey === "pending-actions" && !!item);
+  const key = ["reports", reportKey, apiParams];
   const query = useQuery({
-    queryKey: ["reports", reportKey, apiParams],
+    queryKey: key,
+    // the report on screen stays, dimmed, while other parameters load (design filter-loading, decision 2)
+    placeholderData: keepPreviousWithin(key, 2),
     queryFn: () => api<Report>(`/reports/${reportKey}`, { query: apiParams }),
     staleTime: 60_000,
     enabled: !!item && !firstDepartment,
   });
 
   const setDownloads = useContext(DownloadsSlot);
-  const loaded = query.isSuccess && !!query.data;
+  const shown = query.isSuccess && !!query.data;
+  // the downloads follow the parameters asked, so they wait until the report on screen is the one asked for
+  const loaded = shown && !query.isPlaceholderData;
   const xlsx = exportUrl(reportKey, apiParams, "xlsx");
   const pdf = exportUrl(reportKey, apiParams, "pdf");
   // the frame's header offers the downloads of the report on screen only (decision 26: the Report template)
@@ -87,7 +92,7 @@ export function ReportPage({ reportKey, params }: { reportKey: ReportKey; params
         busy={query.isFetching}
         onShow={(next) => router.push(pathname + queryString(next))}
         onRefresh={() => void query.refetch()}
-        summary={loaded ? <span>{T.reports.scopeLine(scopeLabel(query.data, departments))}</span> : null}
+        summary={shown ? <span>{T.reports.scopeLine(scopeLabel(query.data, departments))}</span> : null}
       />
       {firstDepartment || query.isPending ? (
         error ? null : (
@@ -97,18 +102,20 @@ export function ReportPage({ reportKey, params }: { reportKey: ReportKey; params
         )
       ) : null}
       {error && !periodError ? <ErrorBanner error={error} onRetry={() => void query.refetch()} /> : null}
-      {loaded ? (
-        <ReportView
-          report={query.data}
-          departments={departments}
-          holderNames={holderNames}
-          actions={
-            <div className="stack">
-              {setDownloads ? null : <ReportDownloads downloads={{ xlsx, pdf }} />}
-              <p className="muted">{T.reports.downloadNote}</p>
-            </div>
-          }
-        />
+      {shown ? (
+        <Updating active={isUpdating(query)}>
+          <ReportView
+            report={query.data}
+            departments={departments}
+            holderNames={holderNames}
+            actions={
+              <div className="stack">
+                {setDownloads ? null : <ReportDownloads downloads={{ xlsx, pdf }} />}
+                <p className="muted">{T.reports.downloadNote}</p>
+              </div>
+            }
+          />
+        </Updating>
       ) : null}
       {reportKey === "data-health" ? (
         <p>

@@ -25,7 +25,19 @@ import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import inboxStyles from "@/components/inbox/inbox.module.css";
 import { ActionDueCell, briefDue, CaseCell, Chevron, closureMark, CountLine, custodyAction, DueLine } from "@/components/inbox/rows";
-import { Chip, ChipGroup, DataTable, EmptyState, ErrorBanner, HearingDate, Loading, Pagination, type Column } from "@/components/ui";
+import {
+  Chip,
+  ChipGroup,
+  type Column,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  HearingDate,
+  isUpdating,
+  Loading,
+  Pagination,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { useDepartments, useMe, useOfficeNames } from "@/lib/api/hooks";
 import type { HeldItem, HeldList, Me } from "@/lib/api/types";
@@ -213,7 +225,7 @@ export function Held({
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} messages={TRACK_ERRORS} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        <>
+        <Updating active={isUpdating(list)} className="stack">
           <DataTable
             caption={CAPTION[scope]}
             columns={columns}
@@ -232,7 +244,7 @@ export function Held({
           {list.data.items.length > 0 ? (
             <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
           ) : null}
-        </>
+        </Updating>
       ) : null}
       <FilePanel
         caseRef={open ? open.case : null}

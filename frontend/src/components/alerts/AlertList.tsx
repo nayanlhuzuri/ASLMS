@@ -20,10 +20,12 @@ import {
   CaseLink,
   EmptyState,
   ErrorBanner,
+  isUpdating,
   ItemHead,
   Loading,
   Pagination,
   SeverityBadge,
+  Updating,
 } from "@/components/ui";
 import { AlertActions } from "@/components/workflow/CaseAlerts";
 import { api } from "@/lib/api/client";
@@ -219,24 +221,26 @@ export function AlertList({ params }: { params: Params }) {
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.isPending ? <Loading /> : null}
       {list.data ? (
-        list.data.items.length === 0 ? (
-          defaults ? (
-            <EmptyState title={T.alerts.emptyTitle}>{T.alerts.emptyDefault}</EmptyState>
+        <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length === 0 ? (
+            defaults ? (
+              <EmptyState title={T.alerts.emptyTitle}>{T.alerts.emptyDefault}</EmptyState>
+            ) : (
+              <NoCaseMatches params={params} list="alerts">
+                {T.alerts.empty}
+              </NoCaseMatches>
+            )
           ) : (
-            <NoCaseMatches params={params} list="alerts">
-              {T.alerts.empty}
-            </NoCaseMatches>
-          )
-        ) : (
-          <>
-            <ul className="stack" style={{ listStyle: "none", padding: 0 }} aria-label={T.alerts.list}>
-              {list.data.items.map((a) => (
-                <AlertRow key={a.id} alert={a} />
-              ))}
-            </ul>
-            <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
-          </>
-        )
+            <>
+              <ul className="stack" style={{ listStyle: "none", padding: 0 }} aria-label={T.alerts.list}>
+                {list.data.items.map((a) => (
+                  <AlertRow key={a.id} alert={a} />
+                ))}
+              </ul>
+              <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
+            </>
+          )}
+        </Updating>
       ) : null}
     </div>
   );
