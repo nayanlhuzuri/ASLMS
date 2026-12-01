@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from aslms import __version__
+from aslms.api import apidocs
 from aslms.api import metrics as api_metrics
 from aslms.api.routers import access as access_router
 from aslms.api.routers import alerts as alerts_router
@@ -126,6 +127,7 @@ def create_app(settings: Settings | None = None, session_factory=None, apart_ses
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
 
+    apidocs.install(app)  # design api-reference: the written reference over the generated document
     return app
 
 

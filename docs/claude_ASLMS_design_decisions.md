@@ -4683,3 +4683,36 @@ Verification). Deploy is a `web` rebuild from `main` with the build ID checked.
   recommended reference plus a Word copy, `/docs` staying development-only in production, and the build next, before
   row 252. Design docs/design/api-reference.md (approved).
 - Build order now: 283, 252, 253, 284, 285, then the queue as before.
+
+## ASLMS API reference (2026-11-30)
+
+- Built (row 283 `api-reference`, branch `feature/api-reference`, in review, design `docs/design/api-reference.md`):
+  a reference for ASLMS's own API, 275 operations, in three copies of one document: `docs/api/openapi.json` (the
+  same as `frontend/openapi.json`), the self-contained `docs/api/ASLMS_API_Reference.html` (ReDoc 2.5.4 inlined, no
+  request to any server) and the Word copy `docs/ASLMS_API_Reference.docx` (owner's choice). Generators and lock
+  file in `docs/api/` (`build-html.js`, `build-docx.js`, `README.md`). No migration, no table, no endpoint, no
+  behaviour change; the NAPIX APIs stay documented by `docs/specs/` and `docs/napix_integration_notes.md`.
+- What each operation now carries: a written summary and plain description, `x-aslms-access` (functions,
+  `signed-in` or `public`), `x-aslms-court-call` where it can reach the court, its error answers with their `code`
+  values, and examples with masked sample data; the 26 tags have descriptions in a reader's order, and the
+  conventions section (sign-in, tokens, visibility, paging, filters, IST, append-only) is `info.description`.
+- Decisions (the design note's Deviations 1 to 9): the words live in `backend/aslms/api/apidocs/`, one module per
+  group keyed by `"METHOD /path"`, laid over the generated document by `apidocs.install(app)` in `create_app`, so
+  the 25 routers are untouched and no route can change by accident; router-wide error lists are cut to the statuses
+  each operation can give; plain-sentence `detail` answers are marked `x-aslms-plain-message` rather than given codes
+  they do not send, and the error schema is `ErrorAnswer` (`{detail: ErrorOut | string}`); tag names in words are
+  `x-displayName` with `x-tagGroups`; ReDoc inlined by `build-html.js` rather than `@redocly/cli`, `redoc` and
+  `docx` pinned exactly; function names in the text are the portal's labels; `/docs` stays development-only.
+- Generated types: request, parameter and success-answer types in `schema.d.ts` are unchanged (compared with
+  `main` once descriptions, examples, marks and errors are set aside); the error-answer types now name
+  `ErrorAnswer`; no portal code refers to them, typecheck, lint and tests pass with no code change.
+- Tests: `test_openapi_docs.py` (every operation has an entry and no entry is stale, tags in reading order, each
+  operation reads as documentation with no design or row references, guarded routes name their functions, court-call
+  marks match the routes reaching the NAPIX layer, every listed error has its codes, function labels, conventions,
+  sample data only, main operations carry examples, the published copy equals the snapshot) and
+  `test_api_reference_outputs.py` (HTML makes no external request and carries the current document, generators
+  pinned, Word build runs; skipped where Node.js or the packages are missing, as in CI's backend job).
+- Maintenance: a new or changed endpoint needs its entry in `apidocs/`; `backend/tools/export_openapi.py` rewrites
+  all three outputs when `docs/api/node_modules` is installed (`npm ci` in `docs/api`).
+- Left for later: the owner opens the HTML and Word copies and reads a few groups (design Verification 2). The
+  deploy needs no migration (the reference files are documents; the API image carries the `apidocs` modules).

@@ -12,9 +12,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Defaults
-         * @description The seed's default functions per user type over the active functions (the super admin all on): what "Changed
-         *     from default" and "Reset to default" measure against (design case-workspace-admin, decision 27).
+         * Read the Default Functions of Each User Type
+         * @description For every user type, which active functions it has by default (the Super Administrator has all). The portal compares the current settings with these to show "Changed From Default".
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`).
          */
         get: operations["get_defaults_admin_access_defaults_get"];
         put?: never;
@@ -33,9 +34,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Overview
-         * @description Per user type: the logins with an active membership of the type in the caller's scope (as `GET /admin/users`),
-         *     the functions on, the active functions in all and how many differ from the defaults.
+         * Summarise the User Types
+         * @description For every user type: how many logins in the caller's offices hold a membership of that type, how many functions are on out of all active functions, and how many differ from the defaults.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). Counts only logins in the offices the caller looks after.
          */
         get: operations["get_overview_admin_access_overview_get"];
         put?: never;
@@ -53,7 +55,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Matrix */
+        /**
+         * Read the Function Settings of All User Types
+         * @description The function settings of every user type: for each type, each function and whether it is on.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`).
+         */
         get: operations["get_matrix_admin_access_types_get"];
         put?: never;
         post?: never;
@@ -70,13 +77,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Role Matrix */
+        /**
+         * Read the Function Settings of One User Type
+         * @description Each function and whether it is on for the user type named in the path.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`).
+         */
         get: operations["get_role_matrix_admin_access_types__role__get"];
         /**
-         * Set Role Functions
-         * @description Several functions of one user type in one transaction (design case-workspace-admin, decision 27): each changed
-         *     function writes its own `access.matrix` audit row and `access_changed` event; unchanged entries are skipped; a
-         *     refusal (the super admin type 403, `admin.tickets` or a retired function 400) saves nothing.
+         * Save Several Functions of One User Type
+         * @description Turns several functions of one user type on or off in one save. Each changed function writes its own audit row; unchanged entries are skipped. If any entry is refused, nothing is saved: the Super Administrator type cannot be changed (403), and the ticket function or a retired function cannot be turned on (400).
+         *
+         *     **Who may call it.** Requires the function Change User Types (`access.manage_types`).
          */
         put: operations["set_role_functions_admin_access_types__role__put"];
         post?: never;
@@ -100,11 +112,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename Type
-         * @description Edit Name (design portal-ui-polish-2, decision 12): the display name and short description of a user type. The
-         *     code, the memberships and the functions never change. Audited `access.type_edited` when something changed; 409
-         *     `label_taken` when another type has the name without regard to case; 422 `label_required`, `label_too_long`,
-         *     `label_bad_characters` or `description_too_long`.
+         * Rename a User Type
+         * @description Changes the display name and short description of a user type. The code, the memberships and the functions never change. Audited when something changed. Another type with the same name, regardless of capitals, answers 409 `label_taken`.
+         *
+         *     **Who may call it.** Requires the function Change User Types (`access.manage_types`).
          */
         patch: operations["rename_type_admin_access_types__role__name_patch"];
         trace?: never;
@@ -117,7 +128,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Role Function */
+        /**
+         * Turn One Function On or Off for a User Type
+         * @description Turns one function on or off for one user type. Audited. The Super Administrator type cannot be changed, and the ticket function or a retired function cannot be turned on.
+         *
+         *     **Who may call it.** Requires the function Change User Types (`access.manage_types`).
+         */
         put: operations["set_role_function_admin_access_types__role___permission__put"];
         post?: never;
         delete?: never;
@@ -133,10 +149,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Counsel Codes */
+        /**
+         * List the Counsel Codes
+         * @description The counsel codes of the offices in the caller's scope. A counsel code is the code a government advocate's name is printed with in cause lists; a case listing a department's code is a strong sign the case is the department's. `office` narrows the list to one office; `include_inactive` adds turned-off rules. `q` (2 to 100 characters) searches the codes; the answer then also counts all codes without the search.
+         *
+         *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404, except the generic State codes, which every holder of the function may read.
+         */
         get: operations["list_counsel_codes_admin_counsel_codes_get"];
         put?: never;
-        /** Create Counsel Code */
+        /**
+         * Add a Counsel Code
+         * @description Adds a counsel code for an office in the caller's scope. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404, except the generic State codes, which every holder of the function may read.
+         */
         post: operations["create_counsel_code_admin_counsel_codes_post"];
         delete?: never;
         options?: never;
@@ -152,10 +178,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Unmapped Counsel Codes
-         * @description Codes seen in cause lists and dossiers with no mapping, most frequent first, each with the mappings in the
-         *     caller's office subtree that it partly matches. Nothing is mapped automatically. Kept for the CLI and older
-         *     clients; the portal reads `/counsel-codes/unmapped/page` (design list-search, decision 9).
+         * List Unmapped Counsel Codes (Short List)
+         * @description Counsel codes printed in cause lists and case records that no mapping names, most frequent first, each with the mappings in the caller's scope it partly matches. Nothing is mapped automatically. Kept for the command line and older clients; `GET /admin/counsel-codes/unmapped/page` is the paged list.
+         *
+         *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`).
          */
         get: operations["unmapped_counsel_codes_admin_counsel_codes_unmapped_get"];
         put?: never;
@@ -174,11 +200,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Unmapped Counsel Codes Page
-         * @description Every unmapped code, keyset-paged (design list-search, decisions 9-12 and 39): `q` matches the code ignoring
-         *     spaces and punctuation; `sort` is `entries`, `code` or `last_seen`; `next_cursor` carries the sort (400
-         *     `bad_cursor` when sent with another). Every holder of `admin.counsel_codes` sees every unmapped printed code;
-         *     partial matches stay inside the caller's office subtree. Nothing is mapped automatically.
+         * List Unmapped Counsel Codes
+         * @description Every unmapped printed counsel code, a page at a time: `q` matches the code ignoring spaces and punctuation; `sort` is `entries`, `code` or `last_seen`; `next_cursor` continues the list with the same sort. Each code carries an example case number and the mappings in the caller's scope it partly matches. Nothing is mapped automatically.
+         *
+         *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`). Every holder of the function sees every unmapped code; partial matches are only those inside the caller's offices.
          */
         get: operations["unmapped_counsel_codes_page_admin_counsel_codes_unmapped_page_get"];
         put?: never;
@@ -202,7 +227,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Counsel Code */
+        /**
+         * Change a Counsel Code
+         * @description Changes a counsel code. Only the fields sent change. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404, except the generic State codes, which every holder of the function may read.
+         */
         patch: operations["patch_counsel_code_admin_counsel_codes__rule_id__patch"];
         trace?: never;
     };
@@ -215,7 +245,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Counsel Code */
+        /**
+         * Turn a Counsel Code Off
+         * @description Turns a counsel code off; it stays on record and can be turned on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404, except the generic State codes, which every holder of the function may read.
+         */
         post: operations["deactivate_counsel_code_admin_counsel_codes__rule_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -232,7 +267,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Counsel Code */
+        /**
+         * Turn a Counsel Code On Again
+         * @description Turns a turned-off counsel code on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404, except the generic State codes, which every holder of the function may read.
+         */
         post: operations["reactivate_counsel_code_admin_counsel_codes__rule_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -248,9 +288,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Data Health
-         * @description The whole screen in one snapshot: NAPIX, queue depths, the daily cycle, status batches, masters, jobs, the
-         *     mail outbox, SourceTrace and open failures. Counts only.
+         * Read the Data Health Snapshot
+         * @description The data health screen in one snapshot: the court connection, queue depths, the daily court-data cycle, status batches, court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order readings, document text, the research index and open failures. Counts only.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_data_health_admin_data_health_get"];
         put?: never;
@@ -269,10 +310,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Progress
-         * @description Settings, the load period and its totals, work left by kind, failures, the hour's allowance by lane and the
-         *     estimated finish with its basis (or why there is none), and the collection's state as the Overview reads it;
-         *     503 `search_timeout` when the query takes too long. Never calls NAPIX.
+         * Read the Collection Progress
+         * @description The collection settings, the backdated load's period and totals, the work left by kind, failures, the hour's court allowance by queue lane, the estimated finish with its basis (or why there is none), and the state of the automatic collection. A query that runs too long answers 503 `search_timeout`. Never calls the court; writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_progress_admin_data_load_get"];
         put?: never;
@@ -293,11 +334,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Collect Now
-         * @description Collect at once (decisions 23-27): `cases` (1-20, each case's details unless fetched in the last 10 minutes,
-         *     then every order PDF it lacks, at priority 3), `list` or `day` (bulk, at priority 5, using the whole allowance; one
-         *     at a time: 409 `bulk_running` naming who asked, what and since when). The worker carries them out; the answer
-         *     comes at once with the request id. Audited `data_load.collect_requested`.
+         * Collect Court Data Now
+         * @description Collects at once: `cases` (1 to 20 cases: each case's details unless fetched in the last ten minutes, then every order PDF it lacks), or `list` or `day` (in bulk, using the whole allowance; one bulk request at a time, 409 `bulk_running` naming who asked, what and since when). The answer comes at once with the request id; the worker carries the request out. Nothing calls the court here: the work is queued for the background worker. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["collect_now_admin_data_load_collect_post"];
         delete?: never;
@@ -314,10 +354,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Check Day
-         * @description All Cases Listed on a Day, the check (decision 27): the day's current lists, the cases listed (not merged), with
-         *     details, never fetched, refreshed in the last 6 hours, without a court reference, and what the scope would fetch,
-         *     with the calls and the "use everything" panel. Writes nothing; 400 `no_lists`, `date_in_future`, `too_many`.
+         * Check a Day Before Collecting It
+         * @description For one date (`date`): the day's current lists and the cases listed, with details, never fetched, refreshed in the last six hours or without a court reference; what `scope` (`never` or `all`) would fetch, the calls it needs and the use-everything panel. Writes nothing.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         get: operations["check_day_admin_data_load_collect_day_get"];
         put?: never;
@@ -338,9 +378,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check List
-         * @description Several Cases, the check (decision 26): each line read as a case reference, id, CNR or case number, the counts
-         *     and the calls, and the "use everything" panel. Writes nothing.
+         * Check a List of Cases Before Collecting It
+         * @description Reads each line as an ASLMS reference number, id, CNR or case number and answers the counts, the calls and the use-everything panel. Writes nothing.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["check_list_admin_data_load_collect_list_check_post"];
         delete?: never;
@@ -357,9 +398,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Coverage
-         * @description Month by month (`YYYY-MM`, default the load period, at most 36 months): days, lists, entries, cases with and
-         *     without details, orders, work left and failures; 503 `search_timeout` when the query takes too long.
+         * Read Collection Coverage Month by Month
+         * @description For each month (`YYYY-MM`, by default the load period, at most 36 months): days, lists, entries, cases with and without details, orders, work left and failures. Never calls the court; writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_coverage_admin_data_load_coverage_get"];
         put?: never;
@@ -378,8 +420,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Duplicates
-         * @description Merged rows, court-duplicate links, or provisional rows waiting for review; ref, CNR and case number only.
+         * List Possible Duplicate Cases
+         * @description Merged cases, court-duplicate links, or provisional cases waiting for review (`kind`), with ASLMS reference number, CNR and case number only. Paging with `limit` and `offset`. Never calls the court; writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_duplicates_admin_data_load_duplicates_get"];
         put?: never;
@@ -400,8 +444,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Scan Duplicates
-         * @description Run the duplicate rules over every case now (merge, link, list for review); audited.
+         * Scan for Duplicate Cases Now
+         * @description Runs the duplicate rules over every case now: provisional cases merged into the court's case where the rules are sure, court duplicates linked, the rest listed for review. Nothing is deleted. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["scan_duplicates_admin_data_load_duplicates_scan_post"];
         delete?: never;
@@ -420,11 +466,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fetch
-         * @description Fetch cases from the court by CNR, case number or party name. Without `force`, a case already held with its
-         *     details answers 409 `already_held` and a party name searched before 409 `searched_before`, with no call. The
-         *     court-search guard applies (503 `napix_off` / `napix_budget`, 429 `search_limit`). Audited `case.search_court`
-         *     with `via: data_load`. Results are summaries with `visible`.
+         * Fetch Cases From the Court
+         * @description Fetches cases from the court by CNR, case number or party name. Without `force`, a case already held with its details answers 409 `already_held` (with the cases) and a party name searched before 409 `searched_before`, with no call; repeat with `force: true` to go ahead. Results are summaries with `visible`. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
+         *
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Guarded like a court search: refused when court collection is switched off (503 `napix_off`), when the hourly allowance is below its floor (503 `napix_budget`) or when the caller has used their court searches for the hour (429 `search_limit`).
          */
         post: operations["fetch_admin_data_load_fetch_post"];
         delete?: never;
@@ -443,9 +490,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fetch Details
-         * @description Queue the details (dossiers) of found cases in the request lane at priority 30; cases with details are
-         *     reported `already_held` and queued only with `force`. Audited `data_load.details_requested`.
+         * Queue the Details of Found Cases
+         * @description Queues the court records of found cases in the request lane. Cases whose details are held are reported as `already_held` and queued only with `force`. Nothing calls the court here: the work is queued for the background worker. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["fetch_details_admin_data_load_fetch_details_post"];
         delete?: never;
@@ -462,14 +510,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Gaps
-         * @description Problems and Fixes' Data Gaps (design data-collection-redesign, decision 45): the cases held without details
-         *     with the state of their dossier row (`kind=cases`), or the orders whose PDF is not available at the court or
-         *     failed (`kind=orders`), paged, with counts by state and the documents without searchable text; or the order
-         *     readings that differ from what is held or carry a flag about the text (`kind=order_checks`, optional `check`, else
-         *     400 `bad_input`; design order-sections, decision 21), with the order readings' block. References, CNRs, case
-         *     numbers, order numbers, dates and printed identifiers only, never body or title text. Never calls NAPIX; writes
-         *     nothing; 503 `search_timeout` when the query takes too long.
+         * List Data Gaps
+         * @description By `kind`: `cases` (cases held without their court record, with the state of the fetch), `orders` (orders whose PDF is not available at the court or failed) or `order_checks` (order readings that differ from what is held or carry a flag about the text; `check` names one), paged, with counts by state and the documents without searchable text. References, CNRs, case and order numbers, dates and printed identifiers only, never body or title text. Never calls the court; writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_gaps_admin_data_load_gaps_get"];
         put?: never;
@@ -489,9 +533,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Order
-         * @description What goes first: the preset and an optional period brought forward (inside the load period); every pending
-         *     load row is re-prioritised.
+         * Choose What the Load Fetches First
+         * @description Sets the load's order (a preset and an optional period inside the load period brought forward) and re-orders every waiting load entry. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         put: operations["set_order_admin_data_load_order_put"];
         post?: never;
@@ -509,11 +554,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Overview
-         * @description The Overview tab (design data-collection-redesign, decisions 14-16 and 21): the automatic collection's state
-         *     and position, cause-list days of the period up to today, every case and order held, what is still to fetch in
-         *     every lane, the problem counts and the two-date estimate; 503 `search_timeout` when the query takes too long.
-         *     Never calls NAPIX; writes nothing.
+         * Read the Collection Overview
+         * @description The Overview tab: the automatic collection's state and position, cause-list days of the period up to today, every case and order held, what is still to fetch in every lane, the problem counts and the estimate as two dates. Never calls the court; writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_overview_admin_data_load_overview_get"];
         put?: never;
@@ -534,8 +578,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Pause
-         * @description Pause the backdated load at the next claim of any worker; the daily cycle and requests keep running.
+         * Pause the Backdated Load
+         * @description Pauses the backdated load at the next pick-up by any worker; the daily cycle and requests keep running. A load already paused answers 409 `no_change`. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["pause_admin_data_load_pause_post"];
         delete?: never;
@@ -554,8 +600,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Preview
-         * @description The days of a range by state and the calls the new days need; writes nothing, makes no call.
+         * Preview a Backdated Load
+         * @description For a date range: the days by state and the court calls the new days would need. Writes nothing and makes no call.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["preview_admin_data_load_preview_post"];
         delete?: never;
@@ -572,10 +620,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Pulse
-         * @description The live figures polled every 5 s while the tab is visible (decisions 17-18): the quota window, the queue by
-         *     kind in every lane, what is fetching now (no references), recent calls and request-lane work. Polls never count as
-         *     activity for the session timeout (only `POST /me/activity` does).
+         * Read the Live Collection Figures
+         * @description The live figures a client polls every few seconds: the allowance window, the queue by kind in every lane, what is being fetched now (no references), recent calls and request-lane work. Polling never counts as the person's activity for the session time-out. Never calls the court; writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_pulse_admin_data_load_pulse_get"];
         put?: never;
@@ -594,9 +642,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Requests
-         * @description The last 7 days' requests with their live progress (decision 32): Collect Now's, the re-fetch and reference-list
-         *     buttons' and Fetch Details', each from its audit row; whether the collector is working and the court's limit.
+         * List Collection Requests
+         * @description The last seven days' collection requests (Collect Now, the refetch and reference-list buttons, Fetch Details) with their live progress, whether the collector is working, and the court's limit.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_requests_admin_data_load_requests_get"];
         put?: never;
@@ -615,9 +664,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Request
-         * @description One request: its items paged with their states, the per-case result of a small request and the steps for the
-         *     progress panel; 404 `not_found`.
+         * Read a Collection Request
+         * @description One request: its items, paged, with their states, the per-case result of a small request and the steps of its progress.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_request_admin_data_load_requests__request_id__get"];
         put?: never;
@@ -638,9 +688,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Stop Request
-         * @description Stop Using Everything (decision 31): the rest goes to the normal turn (priority 30, within the usual limits);
-         *     running rows finish; nothing is thrown away. 409 `not_running`; audited `data_load.collect_stopped`.
+         * Stop a Data Collection Request
+         * @description Stops a request using the whole allowance: the rest goes to the normal turn within the usual limits, running items finish, nothing is thrown away. A request not running answers 409 `not_running`. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["stop_request_admin_data_load_requests__request_id__stop_post"];
         delete?: never;
@@ -658,7 +709,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resume */
+        /**
+         * Resume the Backdated Load
+         * @description Resumes a paused backdated load. A load already running answers 409 `no_change`. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
+         */
         post: operations["resume_admin_data_load_resume_post"];
         delete?: never;
         options?: never;
@@ -674,9 +730,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Schedule
-         * @description The daily schedule in plain words with each entry's last run where one is recorded, and the daily updates of
-         *     the last 7 days (decision 40).
+         * Read the Collection Schedule
+         * @description The daily schedule of court-data jobs in plain words with each job's last run where one is recorded, and the daily updates of the last seven days. Never calls the court; writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_schedule_admin_data_load_schedule_get"];
         put?: never;
@@ -697,9 +754,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start
-         * @description Queue every day of the range in the load lane; 409 `already_held` with the counts when the range holds days
-         *     already in the database and `held` (skip / refetch) is absent. Audited `data_load.started`.
+         * Start a Backdated Load
+         * @description Queues every day of the range in the load lane. A range holding days already collected answers 409 `already_held` with the counts, writing nothing, until `held` says whether to skip or refetch them. Nothing calls the court here: the work is queued for the background worker. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["start_admin_data_load_start_post"];
         delete?: never;
@@ -716,12 +774,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Designations
-         * @description The State-wide designation list, for profile and user-creation pickers.
+         * List the Designations
+         * @description The State-wide designation list, for profile and user forms. `include_inactive` adds turned-off designations.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. `include_inactive` needs Manage Designations (`admin.designations`).
          */
         get: operations["list_designations_admin_designations_get"];
         put?: never;
-        /** Create Designation */
+        /**
+         * Add a Designation
+         * @description Adds a designation to the State-wide list. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Designations (`admin.designations`).
+         */
         post: operations["create_designation_admin_designations_post"];
         delete?: never;
         options?: never;
@@ -742,7 +807,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Designation */
+        /**
+         * Rename a Designation
+         * @description Changes a designation's name or order. The code does not change. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Designations (`admin.designations`).
+         */
         patch: operations["patch_designation_admin_designations__code__patch"];
         trace?: never;
     };
@@ -755,7 +825,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Designation */
+        /**
+         * Turn a Designation Off
+         * @description Stops a designation from being offered for new memberships; existing memberships keep it. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Designations (`admin.designations`).
+         */
         post: operations["deactivate_designation_admin_designations__code__deactivate_post"];
         delete?: never;
         options?: never;
@@ -772,7 +847,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Designation */
+        /**
+         * Turn a Designation On Again
+         * @description Offers a turned-off designation again. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Designations (`admin.designations`).
+         */
         post: operations["reactivate_designation_admin_designations__code__reactivate_post"];
         delete?: never;
         options?: never;
@@ -788,9 +868,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Summary
-         * @description The discovery block of the Data collection screens: the share and the discovery calls of the current window,
-         *     discovery-lane rows by kind, terms, cases found and created, the latest failures. No case data.
+         * Read the Discovery Summary
+         * @description The discovery block of the data collection screens: its share of the hourly court allowance and its calls in the current window, the waiting discovery searches by kind, terms, cases found and created, and the latest failures. No case data.
+         *
+         *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_summary_admin_discovery_get"];
         put?: never;
@@ -811,11 +892,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Search Years
-         * @description Search the court for one of the department's names in the chosen years (older years included). The searches
-         *     are queued; found cases appear on the term's list as they arrive. A year already searched simply runs again,
-         *     with no warning (owner, 14 Oct 2026). 400 `not_a_term` when the name is not an active rule ticked "Search the
-         *     court" in the caller's offices. Audited `discovery.sweep`.
+         * Search the Court for a Department Name
+         * @description Queues court searches for one of the department's names in the chosen years (older years included). Nothing is called here: the searches run in the background and found cases appear on the term's list as they arrive. A year already searched runs again, with no warning. A name that is not an active rule ticked Search the Court in the caller's offices answers 400 `not_a_term`. Audited.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`).
          */
         post: operations["search_years_admin_discovery_search_post"];
         delete?: never;
@@ -834,9 +914,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Post Sweep
-         * @description Queue a sweep (2025 to the current year) of one term or of every active term; 404 unknown term, 409
-         *     `term_inactive`. Audited `discovery.sweep`.
+         * Queue a Discovery Sweep
+         * @description Queues a sweep (2025 to the current year) of one term or of every active term, run in the background. An unknown term answers 404; a turned-off term 409 `term_inactive`. Audited.
+         *
+         *     **Who may call it.** Requires the function Data Collection (`admin.data_load`).
          */
         post: operations["post_sweep_admin_discovery_sweep_post"];
         delete?: never;
@@ -853,11 +934,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Terms
-         * @description The terms with at least one rule ticked "Search the court" in the caller's subtree (all for the super admin):
-         *     their rules and departments inside that subtree, years searched / waiting / failed, the last search and the
-         *     cases found. `status` is `active` (default), `inactive` or `all`. `q`, `sort` and `dir` search and order the list
-         *     (design list-search, decision 15); `total_all` is the count without `q`.
+         * List Discovery Terms
+         * @description The department names ticked Search the Court in the caller's offices (every office for the Super Administrator): their rules and departments, the years searched, waiting and failed, the last search and the cases found. `status` is `active` (default), `inactive` or `all`; `q`, `sort` and `dir` search and order the list; `total_all` is the count without `q`.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`).
          */
         get: operations["list_terms_admin_discovery_terms_get"];
         put?: never;
@@ -876,11 +956,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Term Cases
-         * @description The cases a term found (summaries), latest found first, with the owner, the caller's departments'
-         *     recommendation (every department's with `cases.view_all`) and `claimable`. `only` is `all`, `pool`,
-         *     `recommended` or `owned`. 404 when the term has no rule in the caller's subtree. `q` (the case search) only
-         *     narrows; `sort` and `dir` order the list (design list-search, decision 15).
+         * List the Cases a Term Found
+         * @description The cases a discovery term found (summaries only), latest first, with the owner, the caller's departments' recommendations (every department's with See All Cases (`cases.view_all`)) and `claimable`. `only` is `all`, `pool`, `recommended` or `owned`; `q` narrows; `sort` and `dir` order. Case details stay behind the case visibility rule.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). 404 when the term has no rule in the caller's offices.
          */
         get: operations["term_cases_admin_discovery_terms__term_id__cases_get"];
         put?: never;
@@ -899,8 +978,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Failures
-         * @description Source failures (open by default); rows naming a document only when the document is visible to you.
+         * List Source Failures
+         * @description Recorded failures to collect or store court data (open by default; `status` for others), newest first. A row naming a document appears only when the caller may see that document. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["list_failures_admin_failures_get"];
         put?: never;
@@ -918,12 +999,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Case Types */
+        /**
+         * List Case Types and Their Groups
+         * @description Every case type, with its group (or Other), full name, case count and pending count. `q` and `sort` search and order the list.
+         *
+         *     **Who may call it.** Requires the function Insights Groups (`admin.insights_groups`).
+         */
         get: operations["list_case_types_admin_insights_case_types_get"];
         /**
-         * Put Case Types
-         * @description A batch Save: one `insights.case_type_grouped` audit row per changed line (`group` null = Other). Answers each
-         *     changed line with its full name, cases and pending.
+         * Save the Groups of Case Types
+         * @description Saves several case types' groups at once (`group` null is Other). One audit entry per changed line. Answers each changed line with its full name and counts.
+         *
+         *     **Who may call it.** Requires the function Insights Groups (`admin.insights_groups`).
          */
         put: operations["put_case_types_admin_insights_case_types_put"];
         post?: never;
@@ -940,12 +1027,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Categories */
+        /**
+         * List Case Categories and Their Groups
+         * @description Every case category the court uses, with its group (or Not Grouped), case count and pending count. `q` and `sort` search and order the list.
+         *
+         *     **Who may call it.** Requires the function Insights Groups (`admin.insights_groups`).
+         */
         get: operations["list_categories_admin_insights_categories_get"];
         /**
-         * Put Categories
-         * @description A batch Save: one `insights.category_grouped` audit row per changed line (`group` null = Not Grouped); takes
-         *     effect at once. Answers each changed line with its cases and pending.
+         * Save the Groups of Case Categories
+         * @description Saves several categories' groups at once (`group` null is Not Grouped); takes effect at once. One audit entry per changed line. Answers each changed line with its counts.
+         *
+         *     **Who may call it.** Requires the function Insights Groups (`admin.insights_groups`).
          */
         put: operations["put_categories_admin_insights_categories_put"];
         post?: never;
@@ -963,15 +1056,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Groups
-         * @description The groups of one kind in their order, with their categories or case types and case counts.
+         * List Insights Groups
+         * @description The groups of one `kind` (categories or case types) in their order, with what is in each and the case counts.
+         *
+         *     **Who may call it.** Requires the function Insights Groups (`admin.insights_groups`).
          */
         get: operations["list_groups_admin_insights_groups_get"];
         put?: never;
         /**
-         * Create Group
-         * @description A new group (never reserved); 409 `code_taken` / `label_taken`, 400 `bad_sort_order` outside 0 to 10,000;
-         *     audited `insights.group_created`. Answers the group's line with its counts.
+         * Add an Insights Group
+         * @description Adds a group with a code, a label and a place in the order (0 to 10,000). A code or label already used answers 409. Audited. Answers the group with its counts.
+         *
+         *     **Who may call it.** Requires the function Insights Groups (`admin.insights_groups`).
          */
         post: operations["create_group_admin_insights_groups_post"];
         delete?: never;
@@ -994,9 +1090,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Patch Group
-         * @description Rename, reorder or (de)activate; a reserved group cannot be deactivated (409 `reserved_group`), 400
-         *     `bad_sort_order` outside 0 to 10,000; audited `insights.group_updated`. Answers the group's line with its counts.
+         * Change an Insights Group
+         * @description Renames, reorders or turns a group off or on. A reserved group cannot be turned off (409 `reserved_group`). Audited. Answers the group with its counts.
+         *
+         *     **Who may call it.** Requires the function Insights Groups (`admin.insights_groups`).
          */
         patch: operations["patch_group_admin_insights_groups__group_id__patch"];
         trace?: never;
@@ -1008,10 +1105,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Keywords */
+        /**
+         * List the Keywords
+         * @description The keywords of the offices in the caller's scope. A keyword is a word or phrase that, found in a case's parties or cause title, points to a department. `discover` narrows to keywords used by department discovery. `office` narrows the list to one office; `include_inactive` adds turned-off rules.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         get: operations["list_keywords_admin_keywords_get"];
         put?: never;
-        /** Create Keyword */
+        /**
+         * Add a Keyword
+         * @description Adds a keyword for an office in the caller's scope. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["create_keyword_admin_keywords_post"];
         delete?: never;
         options?: never;
@@ -1032,7 +1139,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Keyword */
+        /**
+         * Change a Keyword
+         * @description Changes a keyword. Only the fields sent change. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         patch: operations["patch_keyword_admin_keywords__rule_id__patch"];
         trace?: never;
     };
@@ -1045,7 +1157,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Keyword */
+        /**
+         * Turn a Keyword Off
+         * @description Turns a keyword off; it stays on record and can be turned on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["deactivate_keyword_admin_keywords__rule_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -1062,7 +1179,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Keyword */
+        /**
+         * Turn a Keyword On Again
+         * @description Turns a turned-off keyword on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["reactivate_keyword_admin_keywords__rule_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -1078,8 +1200,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Scores
-         * @description Every department's score for a case with the signals behind it; State-wide readers only.
+         * Read Every Department's Score for a Case
+         * @description For one case (by ASLMS reference number or CNR): every department's matching score with the signals behind it.
+         *
+         *     **Who may call it.** Requires the function See All Cases (`cases.view_all`).
          */
         get: operations["case_scores_admin_matching_cases__ref__scores_get"];
         put?: never;
@@ -1097,10 +1221,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Name Patterns */
+        /**
+         * List the Name Patterns
+         * @description The name patterns of the offices in the caller's scope. A name pattern matches a party name (for example a respondent's title) that points to a department. `office` narrows the list to one office; `include_inactive` adds turned-off rules.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         get: operations["list_name_patterns_admin_name_patterns_get"];
         put?: never;
-        /** Create Name Pattern */
+        /**
+         * Add a Name Pattern
+         * @description Adds a name pattern for an office in the caller's scope. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["create_name_pattern_admin_name_patterns_post"];
         delete?: never;
         options?: never;
@@ -1121,7 +1255,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Name Pattern */
+        /**
+         * Change a Name Pattern
+         * @description Changes a name pattern. Only the fields sent change. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         patch: operations["patch_name_pattern_admin_name_patterns__rule_id__patch"];
         trace?: never;
     };
@@ -1134,7 +1273,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Name Pattern */
+        /**
+         * Turn a Name Pattern Off
+         * @description Turns a name pattern off; it stays on record and can be turned on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["deactivate_name_pattern_admin_name_patterns__rule_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -1151,7 +1295,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Name Pattern */
+        /**
+         * Turn a Name Pattern On Again
+         * @description Turns a turned-off name pattern on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["reactivate_name_pattern_admin_name_patterns__rule_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -1167,11 +1316,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Calls
-         * @description Call log rows of an IST period (default today), newest first, with their lane; never the parameters. The
-         *     user who caused each call (`user_id`, `user_name`) and the `user_id` filter only for `admin.napix_refetch` /
-         *     `admin.masters_sync` holders: the user fields are null for other readers, and their `user_id` filter answers 403
-         *     `forbidden`.
+         * List Court Calls
+         * @description The court call log of an IST period (`from` and `to`, default today), newest first, with each call's API, outcome, timing and queue lane; never its parameters. The person who caused each call (`user_id`, `user_name`) and the `user_id` filter only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`): for other readers the person fields are null and the filter answers 403 `forbidden`. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["list_calls_admin_napix_calls_get"];
         put?: never;
@@ -1190,11 +1338,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Napix Health
-         * @description The NAPIX block: the switch as this API sees it, the detected quota window (status, start, expected next
-         *     reset, recent resets), today (IST), the last call, success, failure and connectivity check. `by_user` (calls by
-         *     the person who caused them, this window and today) only for `admin.napix_refetch` / `admin.masters_sync`
-         *     holders, else null. Never calls NAPIX.
+         * Read the Court Connection State
+         * @description The court connection as this API sees it: whether court collection is switched on, the detected hourly allowance window (state, start, expected next reset, recent resets), today's calls (IST), the last call, success, failure and connection check. `by_user` (calls by the person who caused them, this window and today) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls the court.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["get_napix_health_admin_napix_health_get"];
         put?: never;
@@ -1215,13 +1362,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Health Check
-         * @description One Overview call through the integration layer (logged in `napix_call_log`, audited); refused without a
-         *     call when the switch is off (409 `napix_off`), a connectivity check or a test of the connection is running (409
-         *     `check_running`), a check ran in the last minute (429 `check_too_soon`; the runner's window probes do not count)
-         *     or the detected window's remaining quota is below the floor (429 `napix_budget`, `retry_after` to the expected
-         *     reset). The call carries the caller's id. The payload is not returned. The call rows and the audit row are
-         *     committed before the answer is built.
+         * Check the Court Connection
+         * @description Makes one Overview call to the court through the integration layer, logged and audited, and reports whether it answered and how fast; the court's answer itself is not returned. Refused without a call when court collection is switched off (409 `napix_off`), a connection check or test is running (409 `check_running`), a check ran in the last minute (429 `check_too_soon`) or the window's remaining allowance is below its floor (429 `napix_budget`, with `retry_after` to the expected reset).
+         *
+         *     **Who may call it.** Requires one of the functions Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
+         *
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header.
          */
         post: operations["health_check_admin_napix_health_check_post"];
         delete?: never;
@@ -1238,8 +1384,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Queue
-         * @description Queue rows by kind, status, lane and ref prefix, in run order, with `total`.
+         * List the Court Queue
+         * @description Court-data queue entries filtered by `kind`, `status`, `lane` and reference prefix, in the order they will run, with `total`. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         get: operations["list_queue_admin_napix_queue_get"];
         put?: never;
@@ -1260,9 +1408,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Retry Failed
-         * @description Every failed row of one kind (of one lane when given) back to pending with no attempts (`masters` needs
-         *     `admin.masters_sync`).
+         * Retry Every Failed Queue Entry of a Kind
+         * @description Puts every failed queue entry of one `kind` (of one `lane` when given) back to waiting with its attempts reset, and answers how many. Audited.
+         *
+         *     **Who may call it.** Requires one of the functions Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`). The court reference lists kind (`masters`) needs Refresh Court Masters (`admin.masters_sync`).
          */
         post: operations["retry_failed_admin_napix_queue_retry_failed_post"];
         delete?: never;
@@ -1281,8 +1430,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Retry Item
-         * @description A failed or skipped row back to pending with no attempts; 409 `not_retryable` otherwise.
+         * Retry a Queue Entry
+         * @description Puts one failed or skipped queue entry back to waiting with its attempts reset; any other entry answers 409 `not_retryable`. Audited.
+         *
+         *     **Who may call it.** Requires one of the functions Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
         post: operations["retry_item_admin_napix_queue__item_id__retry_post"];
         delete?: never;
@@ -1301,10 +1452,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Refetch Case
-         * @description Queue the dossier of a case you may see at priority 30 (by CNR, or by the printed number for a provisional
-         *     case); 409 `merged` with the surviving case's `ref_no`, 409 `no_reference`, 409 `already_held` for a case
-         *     whose details are held unless `force`.
+         * Queue a Case Record Refetch
+         * @description Queues the court record of a case the caller may open, by CNR, or by its printed number for a provisional case. A merged case answers 409 `merged` with the surviving case's reference number; a case with neither CNR nor number 409 `no_reference`; a case whose details are held 409 `already_held` unless `force`. Nothing calls the court here: a queue entry is added for the background worker, and the answer (202) is the entry's state. Audited.
+         *
+         *     **Who may call it.** Requires the function Fetch Court Data Again (`admin.napix_refetch`). Only a case the caller may open (404 `not_found`).
          */
         post: operations["refetch_case_admin_napix_refetch_case_post"];
         delete?: never;
@@ -1323,9 +1474,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Refetch Day
-         * @description Queue `causelist_day/<date>` at priority 20 in the request lane (not after tomorrow, IST); 409
-         *     `already_held` for a day already in the database (done with lists, or skipped) unless `force`.
+         * Queue a Cause-List Day Refetch
+         * @description Queues the cause lists of one date (up to tomorrow, IST) in the request lane. A day already held (done with lists, or skipped) answers 409 `already_held` unless `force` is set. Nothing calls the court here: a queue entry is added for the background worker, and the answer (202) is the entry's state. Audited.
+         *
+         *     **Who may call it.** Requires the function Fetch Court Data Again (`admin.napix_refetch`).
          */
         post: operations["refetch_day_admin_napix_refetch_day_post"];
         delete?: never;
@@ -1344,8 +1496,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Refetch Order
-         * @description Queue the PDF of an order of a case you may see at priority 30; 409 `already_stored`, `no_reference`.
+         * Queue an Order PDF Refetch
+         * @description Queues the PDF of one order of a case the caller may open. An order whose PDF is stored answers 409 `already_stored`. Nothing calls the court here: a queue entry is added for the background worker, and the answer (202) is the entry's state. Audited.
+         *
+         *     **Who may call it.** Requires the function Fetch Court Data Again (`admin.napix_refetch`). Only a case the caller may open (404 `not_found`).
          */
         post: operations["refetch_order_admin_napix_refetch_order_post"];
         delete?: never;
@@ -1364,8 +1518,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sync Masters
-         * @description Queue `masters/all` at priority 10 (re-queued when done); the worker fetches it.
+         * Queue a Court Reference Lists Refresh
+         * @description Queues the refresh of the court's reference lists (case types, benches and others) at high priority. Nothing calls the court here: a queue entry is added for the background worker, and the answer (202) is the entry's state. Audited.
+         *
+         *     **Who may call it.** Requires the function Refresh Court Masters (`admin.masters_sync`).
          */
         post: operations["sync_masters_admin_napix_sync_masters_post"];
         delete?: never;
@@ -1382,13 +1538,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Offices
-         * @description The offices in the caller's scope, ordered by path. `missing_head=true` (`offices.manage`): the active
-         *     departments without a head (design `user-memberships`, decision 24).
+         * List the Offices
+         * @description The offices in the caller's scope, in tree order, each with its code, name, kind and path. `include_inactive` adds inactive offices; `missing_head=true` lists only the active departments that have no head.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). `include_inactive` and `missing_head` need Manage Offices (`offices.manage`).
          */
         get: operations["list_offices_admin_offices_get"];
         put?: never;
-        /** Create Office */
+        /**
+         * Create an Office
+         * @description Creates an office under a parent office the caller looks after. A department is created with its head, chosen from existing logins by `user_id` or `email` with a designation; no login is created here. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Offices (`offices.manage`). The parent must be inside the caller's offices.
+         */
         post: operations["create_office_admin_offices_post"];
         delete?: never;
         options?: never;
@@ -1404,13 +1566,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Office Choices
-         * @description The offices one Office Picker may offer (design `portal-ui-polish-2`, decision 29), in tree order: `users`
-         *     (`users.view`, the scope of `GET /admin/users`), `membership` (`users.create`), `office_parent`
-         *     (`offices.manage`), `counsel_codes` / `keywords` / `watchlist` (that mapping function), each the subtrees of
-         *     the caller's memberships holding the function (everything for the super admin), active only; `audit`
-         *     (`audit.view` in a State-wide membership, else 403 `audit_scope`): every office, inactive ones included.
-         *     `include_inactive=true` needs `offices.manage` and widens `users` only. Reads only.
+         * List the Offices an Office Picker May Offer
+         * @description The offices one picker may offer, in tree order, chosen by `purpose`: `users` (the scope of the user list), `membership` (offices where the caller may add a membership), `office_parent` (where a new office may be placed), `counsel_codes`, `keywords` and `watchlist` (where the caller may keep that mapping), each the offices under the caller's memberships that hold the function, active only; `audit`: every office, inactive ones included. `include_inactive=true` widens `users` only.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. Each purpose needs its function: `users` See Users (`users.view`), `membership` Add Users (`users.create`) (`users.create`), `office_parent` Manage Offices (`offices.manage`), the mapping purposes their mapping function, `audit` the audit function in a State-wide membership (403 `audit_scope`). `include_inactive` needs Manage Offices.
          */
         get: operations["office_choices_admin_offices_choices_get"];
         put?: never;
@@ -1429,8 +1588,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Office Tree
-         * @description The caller's scope as a tree: the root office(s) for a State-wide view, else the caller's own office.
+         * Read the Office Tree
+         * @description The caller's scope as a tree: the root office for a State-wide view, otherwise the caller's own offices, each with its children.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). `include_inactive` needs Manage Offices (`offices.manage`).
          */
         get: operations["office_tree_admin_offices_tree_get"];
         put?: never;
@@ -1448,14 +1609,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Office */
+        /**
+         * Read an Office
+         * @description One office with its parent, tier, depth, notes, validity dates, the counts of what depends on it and, for a department, whether it has no head.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). Only offices inside the caller's offices are visible (everything for a State-wide view); an inactive office only to holders of Manage Offices (`offices.manage`). Any other office answers 404.
+         */
         get: operations["get_office_admin_offices__code__get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Office */
+        /**
+         * Update an Office
+         * @description Changes an office's name, notes or the date it is valid from. Only the fields sent change; the code and the place in the tree do not. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Offices (`offices.manage`). The office must be inside the caller's offices and may not be the caller's own office. Only offices inside the caller's offices are visible (everything for a State-wide view); an inactive office only to holders of Manage Offices (`offices.manage`). Any other office answers 404.
+         */
         patch: operations["patch_office_admin_offices__code__patch"];
         trace?: never;
     };
@@ -1468,10 +1639,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace Department Admin
-         * @description The super admin's swap (design `user-memberships`, decision 14): the outgoing admin becomes an officer
-         *     (`dept_officer`, default) or leaves through the per-item exit (`end`, with `assignments` and the
-         *     `items_fingerprint` of the exit preview), then the incoming admin is made; 403 for anyone else.
+         * Replace a Department's Administrator
+         * @description Replaces the Department Administrator: the outgoing administrator becomes an officer (`dept_officer`, the default) or leaves through the per-item exit (`end`, with `assignments` and the `items_fingerprint` of the exit preview), then the incoming administrator is made. Audited.
+         *
+         *     **Who may call it.** Requires the function Add Users (`users.create`). The Super Administrator only.
          */
         put: operations["replace_department_admin_admin_offices__code__admin_put"];
         post?: never;
@@ -1489,15 +1660,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Department Admins
-         * @description Who runs this department: its admin (zero or one).
+         * Read a Department's Administrator
+         * @description The Department Administrator of the department: none or one login.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). Only offices inside the caller's offices are visible (everything for a State-wide view); an inactive office only to holders of Manage Offices (`offices.manage`). Any other office answers 404.
          */
         get: operations["list_department_admins_admin_offices__code__admins_get"];
         put?: never;
         /**
-         * Add Department Admin
-         * @description The first department admin (type `dept_admin`) of a Department-tier office; super admin only; 409
-         *     `admin_exists` when the department has one (use the swap).
+         * Name a Department's First Administrator
+         * @description Gives an active department its Department Administrator (an existing login, or a new one with e-mail and full name). A department that already has one answers 409 `admin_exists`; use the replacement. Audited.
+         *
+         *     **Who may call it.** Requires the function Add Users (`users.create`). The Super Administrator only.
          */
         post: operations["add_department_admin_admin_offices__code__admins_post"];
         delete?: never;
@@ -1515,7 +1689,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Office */
+        /**
+         * Deactivate an Office
+         * @description Marks an office inactive. Nothing is deleted; it can be reactivated. An office that still has active memberships, child offices or claimed cases answers 409 with a message and `counts` of what holds it. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Offices (`offices.manage`). The root office and the caller's own office cannot be deactivated. The office must be inside the caller's offices and may not be the caller's own office. Only offices inside the caller's offices are visible (everything for a State-wide view); an inactive office only to holders of Manage Offices (`offices.manage`). Any other office answers 404.
+         */
         post: operations["deactivate_office_admin_offices__code__deactivate_post"];
         delete?: never;
         options?: never;
@@ -1533,8 +1712,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reactivate Office
-         * @description A Department-tier office is reactivated with its head (`head`, as in creation).
+         * Reactivate an Office
+         * @description Makes an inactive office active again. A department is reactivated with its head (`head`, as in creation); the parent office must be active. Audited.
+         *
+         *     **Who may call it.** Requires the function Manage Offices (`offices.manage`). The office must be inside the caller's offices and may not be the caller's own office. Only offices inside the caller's offices are visible (everything for a State-wide view); an inactive office only to holders of Manage Offices (`offices.manage`). Any other office answers 404.
          */
         post: operations["reactivate_office_admin_offices__code__reactivate_post"];
         delete?: never;
@@ -1550,7 +1731,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Permissions */
+        /**
+         * List the Functions
+         * @description Every function a user type or a person can be given, with its label, its one-line explanation and the plain-language group it is shown in.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
         get: operations["list_permissions_admin_permissions_get"];
         put?: never;
         post?: never;
@@ -1568,13 +1754,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Scoring Settings
-         * @description The current weights and thresholds (State-wide); read-only without `admin.scoring`.
+         * Read the Scoring Settings
+         * @description The current State-wide scoring settings: the weight of each matching signal, the strong and possible recommendation bands, and the version. Read-only for callers without Scoring Weights and Bands (`admin.scoring`).
+         *
+         *     **Who may call it.** Requires one of the functions Scoring Weights and Bands (`admin.scoring`), Counsel Codes (`admin.counsel_codes`) or Keywords and Name Patterns (`admin.keywords`).
          */
         get: operations["get_scoring_settings_admin_scoring_settings_get"];
         /**
-         * Put Scoring Settings
-         * @description Saves a new settings version, then dispatches the rescore after the commit.
+         * Save New Scoring Settings
+         * @description Saves a new version of the weights and bands. The version read must be sent back; a newer save in between answers 409. Audited. After the save one rescore of every case not yet claimed starts; the recommendation bands change, but no case is ever assigned to a department automatically.
+         *
+         *     **Who may call it.** Requires the function Scoring Weights and Bands (`admin.scoring`).
          */
         put: operations["put_scoring_settings_admin_scoring_settings_put"];
         post?: never;
@@ -1591,7 +1781,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Scoring Settings History */
+        /**
+         * List Earlier Scoring Settings
+         * @description Every saved version of the scoring settings, newest first, with who saved it and when.
+         *
+         *     **Who may call it.** Requires the function Scoring Weights and Bands (`admin.scoring`).
+         */
         get: operations["scoring_settings_history_admin_scoring_settings_history_get"];
         put?: never;
         post?: never;
@@ -1611,8 +1806,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Retry Document
-         * @description A failed document (or one waiting on back-off) goes back to the queue with no attempts; audited.
+         * Retry Sending a Document to SourceTrace
+         * @description Puts a failed document (or one waiting to try again) back in the queue with its attempts reset. Any other document answers 409 `not_retryable`. Audited.
+         *
+         *     **Who may call it.** Requires the function Case Assistant Intake (`admin.sourcetrace`). An unknown document and one the caller may not see both answer 404 `not_found`.
          */
         post: operations["retry_document_admin_sourcetrace_documents__doc__retry_post"];
         delete?: never;
@@ -1629,8 +1826,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Failed
-         * @description Failed documents of the cases the caller may see, with the latest attempt's error, family and time.
+         * List Documents SourceTrace Refused
+         * @description Failed documents of the cases the caller may open, with the latest attempt's error, kind and time.
+         *
+         *     **Who may call it.** Requires the function Case Assistant Intake (`admin.sourcetrace`). Only documents of cases the caller may open.
          */
         get: operations["list_failed_admin_sourcetrace_failed_get"];
         put?: never;
@@ -1649,9 +1848,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Status
-         * @description The connector state, the counts by status (orders and uploads), the filings waiting for a CNR, the documents
-         *     due now, the oldest pending document and the last run. Totals only, so no visibility filter.
+         * Read the SourceTrace Sending State
+         * @description The connector's state, the counts by sending state (orders and uploaded court filings), the filings waiting for a CNR, the documents due now, the oldest waiting document and the last run. Totals only. Only court orders and uploaded court filings are ever sent; case notes and internal documents never are.
+         *
+         *     **Who may call it.** Requires the function Case Assistant Intake (`admin.sourcetrace`).
          */
         get: operations["get_status_admin_sourcetrace_status_get"];
         put?: never;
@@ -1670,9 +1870,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get System Health
-         * @description The 17 court cards in four groups, read from the call log of the last 7 days, the detected quota window and
-         *     the summary. Never calls NAPIX and never probes the services.
+         * Read System Health
+         * @description The court API cards in four groups, read from the call log of the last seven days, the detected hourly allowance window and the summary. Never calls the court. Does not probe the services either.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["get_system_health_admin_system_health_get"];
         put?: never;
@@ -1691,8 +1892,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Docs
-         * @description The three NAPIX documents and whether each is installed on this server (pinned by SHA-256).
+         * List the Court API Documents
+         * @description The court API specification documents and whether each is installed on this server, checked against its pinned fingerprint.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["list_docs_admin_system_health_docs_get"];
         put?: never;
@@ -1711,10 +1914,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Doc
-         * @description One NAPIX document, inline (`#page=N` opens it at a page), behind the function; never from a public path. 404
-         *     `not_found` for an unknown id, 404 `doc_missing` when the file is absent or not the pinned edition. Not
-         *     audited.
+         * Open a Court API Document
+         * @description One specification document as a PDF shown in the browser (`#page=N` opens it at a page), never from a public path. 404 `not_found` for an unknown id; 404 `doc_missing` when the file is absent or not the pinned edition. Not audited.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["get_doc_admin_system_health_docs__doc__get"];
         put?: never;
@@ -1733,10 +1936,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Api Detail
-         * @description One card with its 7 daily buckets, its last 10 calls, the held sample the test would use (a case is named
-         *     only when the caller may see it; a name never) and the technical details. 404 for an unknown key. Never calls
-         *     NAPIX.
+         * Read One Court API's Health
+         * @description One court API's card with its seven daily buckets, its last ten calls, the held sample a test would use (a case is named only when the caller may open it; a person's name never) and the technical details. `{api}` is the key of one court API (an unknown key answers 404 `not_found`). Never calls the court.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["get_api_detail_admin_system_health_napix__api__get"];
         put?: never;
@@ -1755,11 +1958,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Console
-         * @description The request console of one court API: the form pre-filled with the held sample (a name, a CNR, a case or a
-         *     filing number only when the caller may see the case), the request built from the code that sends it (method, URL,
-         *     plain string, the masked envelope, `request_token`, the cURL template), the Send state, the last send, the latest
-         *     stored answer and the documentation link. Never calls NAPIX; not audited.
+         * Read a Court API's Request Console
+         * @description The request console of one court API: the form filled with the held sample (a name, CNR, case or filing number only when the caller may open the case), the request as the sending code builds it (method, URL, plain string, the masked envelope, the cURL template), the Send state, the last send, the latest stored answer and the documentation link. Not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`). Never calls the court.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["get_console_admin_system_health_napix__api__console_get"];
         put?: never;
@@ -1780,10 +1982,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Export Postman
-         * @description A Postman v2.1 collection for this API and the form's values (checked as the preview): the token request, this
-         *     request with `input=<plain string>` and the collection's encrypt and verify scripts. Every secret variable is
-         *     empty. No call; not audited.
+         * Export a Court API Request for Postman
+         * @description A Postman v2.1 collection for this API and the form's values: the token request, this request and the collection's encryption scripts. Every secret variable is left empty. No call; not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         post: operations["export_postman_admin_system_health_napix__api__postman_post"];
         delete?: never;
@@ -1802,8 +2004,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Preview Request
-         * @description The request for the form's values (422 `invalid_input` with a message per parameter). No call; not audited.
+         * Preview a Court API Request
+         * @description The request the form's values would make (422 `invalid_input` with a message per parameter). No call; not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         post: operations["preview_request_admin_system_health_napix__api__preview_post"];
         delete?: never;
@@ -1820,9 +2024,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Reference
-         * @description The in-app NAPIX reference of one court API (inputs, outputs, statuses, how a request is built and an answer
-         *     read, the document links), or of the token request with `api=token`. Static.
+         * Read a Court API's Reference
+         * @description The in-app reference of one court API (inputs, outputs, statuses, how a request is built and an answer read, the document links), or of the token request with `api=token`. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["get_reference_admin_system_health_napix__api__reference_get"];
         put?: never;
@@ -1841,11 +2046,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Stored Response
-         * @description The full decrypted answer of a send (`source=send&response_id=…`) or the latest stored answer
-         *     (`source=latest`), verbatim from `napix_responses`. Also needs `cases.view_all` (403 `forbidden`): a search answer
-         *     names cases the caller might not otherwise see. Each opening is audited `napix.response_viewed` (never the
-         *     payload). 404 `no_response`; 413 `too_large` over `HEALTH_RAW_MAX_BYTES`.
+         * Read a Stored Court Answer
+         * @description The full decrypted answer of a send (`source=send` with `response_id`) or the latest stored answer (`source=latest`), exactly as stored. Each opening is audited (never the content). 404 `no_response` when none is stored; 413 `too_large` for an answer too large to show. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`). Also needs See All Cases (`cases.view_all`, 403 `forbidden`): a search answer names cases the caller might not otherwise see.
          */
         get: operations["get_stored_response_admin_system_health_napix__api__response_get"];
         put?: never;
@@ -1866,14 +2070,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Test Api
-         * @description Send: ONE court call to this API, on a fresh client with no retry, logged and audited. With a body, the values
-         *     in the console's form (any parameter, checked first: 422 `invalid_input`); without one, an input ASLMS holds (the
-         *     server picks it). Refused with no call and nothing written: 404 `not_found`; 409 `napix_off`, `no_sample` (no body
-         *     and nothing held), `sample_hidden` (no body and the held sample belongs to a case you cannot see), `test_running`, `user_test_running` (your other test is still running: one test at a time per
-         *     person); 429 `test_too_soon`, `test_limit`, `napix_budget`. The court's own failure is a 200 with `ok: false`.
-         *     Nothing is applied to case data. ASLMS's own failure after the call answers 500: the call and its audit row are
-         *     recorded before the error.
+         * Send One Test Call to a Court API
+         * @description Sends one call to this court API, on a fresh client with no retry, logged and audited. With a body, the values of the console's form (checked first: 422 `invalid_input` with a message per parameter); without one, an input ASLMS holds, chosen by the server. The court's own failure is a 200 with `ok: false`. Nothing is applied to case data. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
+         *
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused with no call and nothing written: 409 `napix_off`, `no_sample` (no body and nothing held), `sample_hidden` (the held sample belongs to a case the caller cannot open), `test_running`, `user_test_running` (one test at a time per person); 429 `test_too_soon`, `test_limit`, `napix_budget`.
          */
         post: operations["test_api_admin_system_health_napix__api__test_post"];
         delete?: never;
@@ -1890,9 +2092,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Services
-         * @description The ten ASLMS service checks (in parallel, each within the probe timeout) and the overall line across the
-         *     court cards and the services. Never calls NAPIX; not audited.
+         * Check the ASLMS Services
+         * @description Runs the ASLMS service checks in parallel, each within a time limit (the API, the database through the pool and directly, Redis, the workers, the scheduler, the virus scanner, backups, the document store, the portal and the local models), and answers the overall line across the court cards and the services. Never calls the court. Not audited.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["get_services_admin_system_health_services_get"];
         put?: never;
@@ -1911,9 +2114,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Token
-         * @description The access token's state (held, minutes left, issued, expires, accepted by the gateway since issue, the last
-         *     renewal), read with no call and no token request; never the token. Not audited.
+         * Read the Court Access Token State
+         * @description Whether a court access token is held, minutes left, when it was issued and expires, whether the gateway accepted it since, and the last renewal; never the token itself. No token request. Not audited.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
         get: operations["get_token_admin_system_health_token_get"];
         put?: never;
@@ -1934,10 +2138,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check Token
-         * @description Check token: ONE token request (no retry) that replaces the shared token, audited `napix.token_checked`.
-         *     Refused before any request and writing nothing: 409 `napix_off`, `check_running`; 429 `check_too_soon`,
-         *     `test_limit` (shared with sends), `napix_budget`. A token-service failure is a 200 with `ok: false`.
+         * Check the Court Access Token
+         * @description Makes one token request (no retry) that replaces the shared token. A token-service failure is a 200 with `ok: false`. Audited.
+         *
+         *     **Who may call it.** Requires the function System Health (`admin.service_health`).
+         *
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused before any request and writing nothing: 409 `napix_off`, `check_running`; 429 `check_too_soon`, `test_limit` (shared with test calls), `napix_budget`.
          */
         post: operations["check_token_admin_system_health_token_check_post"];
         delete?: never;
@@ -1954,8 +2160,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Tickets
-         * @description Oldest first; `status` = `open` (default), `approved`, `rejected`, `withdrawn` or `all`.
+         * List Head-Change Requests
+         * @description Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
          */
         get: operations["list_tickets_admin_tickets_get"];
         put?: never;
@@ -1974,8 +2182,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Ticket Counts
-         * @description For the dashboard panel; `departments_without_head` only for the super admin (decision 24).
+         * Count Head-Change Requests
+         * @description The counts for the dashboard panel; `departments_without_head` only for the Super Administrator.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`).
          */
         get: operations["ticket_counts_admin_tickets_counts_get"];
         put?: never;
@@ -1996,10 +2206,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request Head Change
-         * @description A department admin's request → 202 with an open ticket (nothing changes until the super admin
-         *     approves); the super admin's → 201 with the ticket already `approved` and the change applied. `end` (leave
-         *     the department without a head) is the super admin's only (403 `super_admin_only`).
+         * Request a Change of Department Head
+         * @description Asks for a department's head to be named, replaced or (Super Administrator only) ended, with the government orders behind it. Sent as `multipart/form-data`: the `request` field holds the request as JSON (`department`, `operation`, `incoming`, `outgoing`, `request_remark` and `files`, describing each uploaded part in order) and `files` the uploaded orders (at most 5, PDF, Word or images, scanned for viruses). A department administrator's request answers 202 with an open request and changes nothing until the Super Administrator approves; the Super Administrator's own request answers 201, already approved and applied. Audited.
+         *
+         *     **Who may call it.** Requires one of the functions Propose a New Head (`users.propose_head`) or Decide Admin Tickets (`admin.tickets`). Ending a head (`end`) is the Super Administrator's only (403 `super_admin_only`); a department administrator asks only for their own department.
          */
         post: operations["request_head_change_admin_tickets_head_change_post"];
         delete?: never;
@@ -2015,7 +2225,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Ticket */
+        /**
+         * Read a Head-Change Request
+         * @description One request with what it proposes, who asked and when, its documents, its state and the decision with its remark. `{ref}` is the request's id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         */
         get: operations["get_ticket_admin_tickets__ref__get"];
         put?: never;
         post?: never;
@@ -2035,9 +2250,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Approve
-         * @description The super admin applies exactly what was proposed; 409 `ticket_closed`, `ticket_stale` (with the
-         *     reason; audited, the ticket stays open).
+         * Approve a Head-Change Request
+         * @description Applies exactly what was proposed, after checking it against the current state. A request no longer open answers 409 `ticket_closed`; one the world has moved past answers 409 `ticket_stale` with the reason (the refusal is audited and the request stays open). Audited. `{ref}` is the request's id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["approve_admin_tickets__ref__approve_post"];
         delete?: never;
@@ -2056,8 +2272,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Attach Document
-         * @description While the ticket is open (409 `ticket_closed` after any decision); the kind's types only.
+         * Attach a Document to a Head-Change Request
+         * @description Adds a supporting order to an open request (409 `ticket_closed` after any decision), as `multipart/form-data`; only the request kind's document types, scanned before storage. Audited. `{ref}` is the request's id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["attach_document_admin_tickets__ref__documents_post"];
         delete?: never;
@@ -2076,8 +2294,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Archive Document
-         * @description The uploader or the super admin, while the ticket is open; the document stays, listed as archived.
+         * Archive a Head-Change Request's Document
+         * @description Archives a supporting document while the request is open; it stays, listed as archived. Audited. `{ref}` is the request's id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The uploader or the Super Administrator. The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["archive_document_admin_tickets__ref__documents__doc__archive_post"];
         delete?: never;
@@ -2094,8 +2314,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Document File
-         * @description The file, audited (`document.downloaded`).
+         * Download a Head-Change Request's Document
+         * @description The file of one supporting document. Audited. `{ref}` is the request's id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
          */
         get: operations["document_file_admin_tickets__ref__documents__doc__file_get"];
         put?: never;
@@ -2115,7 +2337,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reject */
+        /**
+         * Reject a Head-Change Request
+         * @description Refuses the request with a remark (required). Nothing changes. Audited. `{ref}` is the request's id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         */
         post: operations["reject_admin_tickets__ref__reject_post"];
         delete?: never;
         options?: never;
@@ -2132,7 +2359,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw */
+        /**
+         * Withdraw a Head-Change Request
+         * @description The person who asked withdraws their open request. Audited. `{ref}` is the request's id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). Only the requester, while their membership is active. The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         */
         post: operations["withdraw_admin_tickets__ref__withdraw_post"];
         delete?: never;
         options?: never;
@@ -2147,13 +2379,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Title Names */
+        /**
+         * List Names in Cause Titles
+         * @description The mappings from a department name as printed in cause titles to an office, in the caller's scope. `q` searches the phrase; `sort` is `phrase` (default), `office` or `cases`; `active` is true (default), false or empty for both.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         get: operations["list_title_names_admin_title_names_get"];
         put?: never;
         /**
-         * Create Title Name
-         * @description Maps a printed department name (normalised by the server) to an office in the caller's subtree; 409
-         *     `phrase_taken`, 400 `bad_phrase`; audited `title_name.create`.
+         * Map a Name in Cause Titles
+         * @description Maps a department name as printed in cause titles (the server normalises it) to an office in the caller's scope. A phrase already mapped answers 409 `phrase_taken`; one that cannot be used 400 `bad_phrase`. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
          */
         post: operations["create_title_name_admin_title_names_post"];
         delete?: never;
@@ -2170,10 +2408,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Unmapped Title Names
-         * @description Phrases read from cause titles and respondent names that no mapping and no automatic match on a department's
-         *     name names, most cases first, counted over the cases the caller may see only (100 a page). Nothing is mapped
-         *     automatically.
+         * List Unmapped Names in Cause Titles
+         * @description Phrases read from cause titles and respondent names that no mapping and no automatic match on a department's name covers, most cases first, counted over the cases the caller may see (100 a page). Nothing is mapped automatically.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`).
          */
         get: operations["unmapped_title_names_admin_title_names_unmapped_get"];
         put?: never;
@@ -2197,7 +2435,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Title Name */
+        /**
+         * Change a Name in Cause Titles
+         * @description Changes a mapped phrase or its office. Only the fields sent change. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         patch: operations["patch_title_name_admin_title_names__rule_id__patch"];
         trace?: never;
     };
@@ -2210,7 +2453,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Title Name */
+        /**
+         * Turn a Name in Cause Titles Off
+         * @description Turns a mapping off; it stays on record and can be turned on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["deactivate_title_name_admin_title_names__rule_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -2227,7 +2475,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Title Name */
+        /**
+         * Turn a Name in Cause Titles On Again
+         * @description Turns a turned-off mapping on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Keywords and Name Patterns (`admin.keywords`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["reactivate_title_name_admin_title_names__rule_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -2243,25 +2496,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Users
-         * @description Logins with an active membership in the caller's scope (optionally under `office`), each with all of its
-         *     memberships (decision 8). Design `portal-shell`, decision 16b: `q` (2+ characters, name or e-mail), `role`
-         *     (of an active membership in scope), `include_ended` (State-wide scope only: logins with no active membership
-         *     too), `limit` (1-200) and `offset`; `X-Total-Count` counts the same filters. Without `limit` every row.
-         *     Design case-workspace-admin, decision 23: `status` — `active` (sign-in on and signed in at least once),
-         *     `not_signed_in` (on, never signed in) or `off` (sign-in turned off). Design `portal-ui-polish-2`, decision 30:
-         *     `subtree=false` narrows `office` to that office exactly (default `true`, its whole subtree). Design
-         *     `office-head-picker`, decision 17: a State-wide caller's list without `office` or `role` also lists logins with
-         *     no office yet; `no_office=true` lists only those (State-wide scope only, else 403 `scope`; 400 `bad_field` with
-         *     `office` or `role`).
+         * List Logins
+         * @description Logins with an active membership in the caller's offices, each with all of its memberships. Filters: `office` (that office and the offices under it, or that office alone with `subtree=false`), `q` (at least 2 characters, matched against name and e-mail), `role` (the user type of an active membership), `status` (`active`: sign-in on and signed in at least once; `not_signed_in`; `off`: sign-in turned off), `include_ended` (also logins with no active membership) and `no_office` (only logins with no office yet). Paging with `limit` (1 to 200) and `offset`; the `X-Total-Count` header counts the same filters. Without `limit` every row is returned.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). `include_ended` and `no_office` need a State-wide view (403 `scope`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         get: operations["list_users_admin_users_get"];
         put?: never;
         /**
-         * Create
-         * @description A login with its first membership (`office_code` and `role`), or with both null a login with no office yet
-         *     (design `office-head-picker`, decision 15): the Super Administrator only (403 `super_admin_only`); a
-         *     designation or functions with no office answer 400 `bad_field`; only one of the two, 400 `bad_field`.
+         * Create a Login
+         * @description Creates a login with its first membership (`office_code`, `role` and optionally a designation and functions). With both `office_code` and `role` left empty it creates a login with no office yet, which can sign in and sees nothing until it is named head of an office or added to one. A welcome e-mail is sent. Audited.
+         *
+         *     **Who may call it.** Requires the function Add Users (`users.create`). A login with no office yet: the Super Administrator only. Functions given with the membership need Give or Take Single Functions (`users.grant`), and the type must be one the caller may give (`not_delegable`). The caller's offices must cover the office.
          */
         post: operations["create_admin_users_post"];
         delete?: never;
@@ -2278,9 +2524,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lookup
-         * @description A person by exact e-mail, to add a membership for one's own offices to someone from elsewhere: the id,
-         *     name and memberships (office code, designation, type); 404 otherwise. No list of other departments' users.
+         * Find a Person by E-Mail
+         * @description Finds one person by exact e-mail address, so a membership in the caller's own offices can be added for someone from elsewhere: the login's id, name and memberships (office code, designation, user type). There is no list of other departments' logins.
+         *
+         *     **Who may call it.** Requires the function Add Users (`users.create`).
          */
         get: operations["lookup_admin_users_lookup_get"];
         put?: never;
@@ -2298,7 +2545,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get User */
+        /**
+         * Read a Login
+         * @description One login with all of its memberships (office, designation, user type, active or ended), its contact details and sign-in state.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
+         */
         get: operations["get_user_admin_users__user_id__get"];
         put?: never;
         post?: never;
@@ -2306,11 +2558,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Patch User
-         * @description Login-level fields (name, mobile, e-mail; `designation` changes the primary membership's): the super admin
-         *     or a caller whose scope covers the primary membership's office. An e-mail change (design `otp-and-profile`,
-         *     decision 13) ends the login's sessions and mails a notice to the old address; 409 `email_taken`; the super
-         *     admin's own login 403 `super_admin_cli_only`.
+         * Update a Login
+         * @description Changes login-level fields: name, mobile number, e-mail address, and the designation of the primary membership. Only the fields sent change. An e-mail change ends the login's sessions and sends a notice to the old address. Audited.
+         *
+         *     **Who may call it.** Requires the function Edit User Details (`users.edit`). The Super Administrator's own login is changed only from the command line (`super_admin_cli_only`). The caller's offices must cover the office of the login's primary membership (the Super Administrator may act on any login). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         patch: operations["patch_user_admin_users__user_id__patch"];
         trace?: never;
@@ -2324,7 +2575,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Disable */
+        /**
+         * Turn Sign-In Off for a Login
+         * @description Stops the login from signing in and ends its sessions. Its records, memberships and history stay. Audited.
+         *
+         *     **Who may call it.** Requires the function Turn Sign-in on or Off (`users.enable_disable`). The Super Administrator's login is changed only from the command line, a department head's login cannot be turned off until the head is replaced, and nobody can turn off their own login. The caller's offices must cover the office of the login's primary membership (the Super Administrator may act on any login). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
+         */
         post: operations["disable_admin_users__user_id__disable_post"];
         delete?: never;
         options?: never;
@@ -2341,7 +2597,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enable */
+        /**
+         * Turn Sign-In On for a Login
+         * @description Lets the login sign in again. Audited.
+         *
+         *     **Who may call it.** Requires the function Turn Sign-in on or Off (`users.enable_disable`). The Super Administrator's login is changed only from the command line. The caller's offices must cover the office of the login's primary membership (the Super Administrator may act on any login). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
+         */
         post: operations["enable_admin_users__user_id__enable_post"];
         delete?: never;
         options?: never;
@@ -2356,14 +2617,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Memberships */
+        /**
+         * List a Login's Memberships
+         * @description Every membership of the login, active and ended: office, designation, user type, primary or not, and when it began and ended.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
+         */
         get: operations["list_memberships_admin_users__user_id__memberships_get"];
         put?: never;
         /**
-         * Add Membership
-         * @description Decision 8: a membership for an office the caller's membership covers, of a delegable type (the super
-         *     admin: any but `super_admin`); 409 `one_per_department`, `super_admin_single`, `one_dept_admin`,
-         *     `use_head_change` (a head is set through the head-change request).
+         * Add a Membership
+         * @description Adds a membership for the login in an office the caller looks after, with its own designation and user type. A department head is named only through the head-change request (`use_head_change`). Audited.
+         *
+         *     **Who may call it.** Requires the function Add Users (`users.create`). The type must be one the caller may give; the Super Administrator may give any type but Super Administrator.
          */
         post: operations["add_membership_admin_users__user_id__memberships_post"];
         delete?: never;
@@ -2386,9 +2652,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Patch Membership
-         * @description Designation (`users.edit`) or type (`users.set_type`); 409 `use_head_change` for a change to
-         *     `dept_head`, `head_required` for the current head's type.
+         * Change a Membership
+         * @description Changes a membership's designation (needs Edit User Details, `users.edit`) or user type (needs Change a User's Type, `users.set_type`). A change to department head goes through the head-change request (`use_head_change`); the current head's type cannot be changed away (`head_required`). Audited.
+         *
+         *     **Who may call it.** Requires one of the functions Edit User Details (`users.edit`) or Change a User's Type (`users.set_type`). The caller's offices must cover the membership's office. Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         patch: operations["patch_membership_admin_users__user_id__memberships__membership_id__patch"];
         trace?: never;
@@ -2401,9 +2668,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Membership Documents
-         * @description Decision 20: the orders that authorised the membership's changes; 404 unless the caller is the super
-         *     admin or holds `users.propose_head` in its department.
+         * List the Orders Behind a Membership
+         * @description The orders uploaded with the head-change requests that changed this membership.
+         *
+         *     **Who may call it.** Requires one of the functions Propose a New Head (`users.propose_head`) or Decide Admin Tickets (`admin.tickets`). The Super Administrator, or a caller holding Propose a New Head (`users.propose_head`) in the membership's department; any other caller gets 404.
          */
         get: operations["membership_documents_admin_users__user_id__memberships__membership_id__documents_get"];
         put?: never;
@@ -2424,9 +2692,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * End Membership
-         * @description Decision 21: ends the membership once every item has a target officer (empty list when nothing is held);
-         *     409 `unassigned_items`, `stale_exit`, `head_required`; 400 `bad_target`, `duplicate_item`.
+         * End a Membership
+         * @description Ends a membership once every assigned case and case with it has a target officer (an empty list when nothing is held). The list must match the preview's fingerprint (`stale_exit`). Each item moves to its target and the move is recorded. Audited.
+         *
+         *     **Who may call it.** Requires the function Turn Sign-in on or Off (`users.enable_disable`). The caller's offices must cover the membership's office. Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         post: operations["end_membership_admin_users__user_id__memberships__membership_id__end_post"];
         delete?: never;
@@ -2443,9 +2712,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Exit Preview
-         * @description Decision 22: every allotted case and held file of the membership, the counts, the fingerprint and the
-         *     eligible officers of the department; writes nothing.
+         * Preview Ending a Membership
+         * @description Before a membership ends: every case assigned to it and every case with it, the counts, a fingerprint of that list (sent back with the end request) and the officers of the department who may take each item. Writes nothing.
+         *
+         *     **Who may call it.** Requires the function Turn Sign-in on or Off (`users.enable_disable`). The caller's offices must cover the membership's office. Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         get: operations["exit_preview_admin_users__user_id__memberships__membership_id__exit_preview_get"];
         put?: never;
@@ -2463,7 +2733,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Membership Functions */
+        /**
+         * Read the Functions of a Membership
+         * @description The functions of one membership: those of its user type, the per-person changes and the result.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). The caller's offices must cover the membership's office. Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
+         */
         get: operations["membership_functions_admin_users__user_id__memberships__membership_id__permissions_get"];
         put?: never;
         post?: never;
@@ -2482,9 +2757,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Membership Function
-         * @description Decision 8: an override on one membership, only within the caller's scope over it and only functions held
-         *     in the acting membership; 400 `reserved_function` for `admin.tickets`.
+         * Change One Function of a Membership
+         * @description Turns one function on or off for one membership, or returns it to its user type's setting. Audited.
+         *
+         *     **Who may call it.** Requires the function Give or Take Single Functions (`users.grant`). Only functions the caller's acting membership holds may be given. The caller's offices must cover the membership's office. Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         put: operations["set_membership_function_admin_users__user_id__memberships__membership_id__permissions__permission__put"];
         post?: never;
@@ -2503,7 +2779,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Membership */
+        /**
+         * Reactivate an Ended Membership
+         * @description Makes an ended membership active again, with the same office, designation and user type. Audited.
+         *
+         *     **Who may call it.** Requires the function Turn Sign-in on or Off (`users.enable_disable`). The caller's offices must cover the membership's office. Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
+         */
         post: operations["reactivate_membership_admin_users__user_id__memberships__membership_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -2521,10 +2802,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reset Password
-         * @description Login-level: the super admin or a caller whose scope covers the primary membership's office. Sets
-         *     `must_change_password` and ends the login's sessions (design `otp-and-profile`, decisions 9, 14); 422
-         *     `weak_password`.
+         * Set a Temporary Password
+         * @description Sets a new password for the login, which must change it at its next sign-in; every session of the login ends. Audited.
+         *
+         *     **Who may call it.** Requires the function Reset Passwords (`users.reset_password`). The Super Administrator's password is set only by the Super Administrator. The caller's offices must cover the office of the login's primary membership (the Super Administrator may act on any login). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         post: operations["reset_password_admin_users__user_id__password_post"];
         delete?: never;
@@ -2541,8 +2822,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Functions
-         * @description Compatibility: the primary membership's functions and overrides.
+         * Read the Functions of the Primary Membership
+         * @description The functions of the login's primary membership: those of its user type, the per-person changes and the result. Kept for older clients; the membership operation is the current way.
+         *
+         *     **Who may call it.** Requires the function See Users (`users.view`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         get: operations["get_functions_admin_users__user_id__permissions_get"];
         put?: never;
@@ -2562,8 +2845,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Function
-         * @description Compatibility: an override on the primary membership.
+         * Change One Function of the Primary Membership
+         * @description Turns one function on or off for the login's primary membership only, or returns it to its user type's setting. Kept for older clients. Audited.
+         *
+         *     **Who may call it.** Requires the function Give or Take Single Functions (`users.grant`). Only functions the caller's acting membership holds may be given. The caller's offices must cover the office of the login's primary membership (the Super Administrator may act on any login). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         put: operations["set_function_admin_users__user_id__permissions__permission__put"];
         post?: never;
@@ -2581,7 +2866,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Make Primary */
+        /**
+         * Choose the Primary Membership
+         * @description Makes one of the login's active memberships its primary one, which decides the office shown by default and the scope of login-level changes. Audited.
+         *
+         *     **Who may call it.** Requires the function Edit User Details (`users.edit`). The caller's offices must cover the office of the login's primary membership (the Super Administrator may act on any login). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
+         */
         put: operations["make_primary_admin_users__user_id__primary_membership_put"];
         post?: never;
         delete?: never;
@@ -2599,8 +2889,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Type
-         * @description Compatibility: changes the type of the login's primary membership (same limits).
+         * Change the User Type of the Primary Membership
+         * @description Changes the user type of the login's primary membership, with the same limits as changing a membership. Kept for older clients; the membership operations are the current way. Audited.
+         *
+         *     **Who may call it.** Requires the function Change a User's Type (`users.set_type`). The type must be one the caller may give. The caller's offices must cover the office of the login's primary membership (the Super Administrator may act on any login). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
         put: operations["set_type_admin_users__user_id__type_put"];
         post?: never;
@@ -2617,12 +2909,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Watchlist */
+        /**
+         * List the Watched Cases
+         * @description The watched cases of the offices in the caller's scope. A watched case is a CNR a department asks to follow; it is recommended to that department. `office` narrows the list to one office; `include_inactive` adds turned-off rules.
+         *
+         *     **Who may call it.** Requires the function Watchlist (`admin.watchlist`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         get: operations["list_watchlist_admin_watchlist_get"];
         put?: never;
         /**
-         * Add Watch
-         * @description Watch a CNR. An unknown CNR queues a dossier fetch (`dossier_queued`); a held case is scored at once.
+         * Watch a Case
+         * @description Adds a CNR to an office's watchlist. A CNR not held yet is queued for fetching from the court in the background (`dossier_queued`); a held case is scored at once. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Watchlist (`admin.watchlist`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
          */
         post: operations["add_watch_admin_watchlist_post"];
         delete?: never;
@@ -2644,7 +2943,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Watch */
+        /**
+         * Change a Watched Case
+         * @description Changes a watched case. Only the fields sent change. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Watchlist (`admin.watchlist`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         patch: operations["patch_watch_admin_watchlist__rule_id__patch"];
         trace?: never;
     };
@@ -2657,7 +2961,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Watch */
+        /**
+         * Turn a Watched Case Off
+         * @description Turns a watched case off; it stays on record and can be turned on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Watchlist (`admin.watchlist`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["deactivate_watch_admin_watchlist__rule_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -2674,7 +2983,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Watch */
+        /**
+         * Turn a Watched Case On Again
+         * @description Turns a turned-off watched case on again. Audited. Each save starts one rescore of the recommendations; nothing is ever assigned to a department by it.
+         *
+         *     **Who may call it.** Requires the function Watchlist (`admin.watchlist`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404.
+         */
         post: operations["reactivate_watch_admin_watchlist__rule_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -2690,10 +3004,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Alerts
-         * @description The caller's own in-app notifications (the latest per alert), newest first; `status` defaults to
-         *     open and acknowledged (`all` for every state). The shared case filters narrow them; with any set, alerts
-         *     without a case drop out.
+         * List My Alerts
+         * @description The caller's own in-app alerts (the latest notice of each alert), newest first: hearings due, new orders, next-date changes, status changes, recommendations, ownership events, new documents and notes, and dates from orders. `status` is open and acknowledged by default (`all` for every state); `kind` narrows by kind. The shared case filters narrow the list; with any of them set, alerts without a case drop out. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). An alert the caller may not see answers 404 `not_found`.
          */
         get: operations["list_alerts_alerts_get"];
         put?: never;
@@ -2711,7 +3025,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Alert Counts */
+        /**
+         * Count My Alerts
+         * @description The caller's unread and open alert counts, for the bell and the dashboard.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
+         */
         get: operations["alert_counts_alerts_counts_get"];
         put?: never;
         post?: never;
@@ -2731,8 +3050,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Mark Read
-         * @description Own in-app rows only.
+         * Mark My Alerts as Read
+         * @description Marks the caller's own in-app notices read: those named, or all of them. Only the caller's own notices change; nothing else is affected.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
          */
         post: operations["mark_read_alerts_read_post"];
         delete?: never;
@@ -2748,7 +3069,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Alert */
+        /**
+         * Read an Alert
+         * @description One alert with its case, kind, title, summary, due date, state, who acknowledged or closed it and when. `{alr}` is an alert's id or its reference number in dash form.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). An alert the caller may not see answers 404 `not_found`.
+         */
         get: operations["get_alert_alerts__alr__get"];
         put?: never;
         post?: never;
@@ -2767,7 +3093,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Acknowledge */
+        /**
+         * Acknowledge an Alert
+         * @description Marks an open alert as seen and being handled. Only an open alert can be acknowledged (409 `not_open`). Audited. `{alr}` is an alert's id or its reference number in dash form.
+         *
+         *     **Who may call it.** Requires the function Acknowledge Alerts (`alerts.acknowledge`). An alert the caller may not see answers 404 `not_found`.
+         */
         post: operations["acknowledge_alerts__alr__acknowledge_post"];
         delete?: never;
         options?: never;
@@ -2784,7 +3115,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Done */
+        /**
+         * Close an Alert
+         * @description Marks an alert done, with an optional remark. An alert already closed answers 409 `closed`. Audited. `{alr}` is an alert's id or its reference number in dash form.
+         *
+         *     **Who may call it.** Requires the function Acknowledge Alerts (`alerts.acknowledge`). An alert the caller may not see answers 404 `not_found`.
+         */
         post: operations["done_alerts__alr__done_post"];
         delete?: never;
         options?: never;
@@ -2802,23 +3138,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask
-         * @description Ask a question in one of four scopes: `case` (one case the caller can see; court orders of other cases too
-         *     with `include_related`), `my_cases` (the caller's own cases) or `research` (every court order, and the court
-         *     filings the caller may see). Court orders are court-public; court filings follow the document visibility; notes
-         *     and internal documents are never searched or sent. A connector failure is still 200, with `answer.outcome`
-         *     `failed` and `answer.error`. Refused before anything is stored: 503 `assistant_off`; 422 `scope_mismatch` (a
-         *     `case` outside the case scope, refused before the case is looked up, or a scope or case other than the
-         *     conversation's); 404 (a case unknown or not visible, answered alike, or a conversation not the caller's); 422
-         *     `bad_question` (length, control characters with `reason` `control_characters`); 409 `question_in_flight` (one
-         *     unanswered question per user across all conversations) / `conversation_full`; 429 `assistant_limit`. Scope
-         *     `my_work` (design assistant-ollama-work): the caller's own work from the existing screens' lists, the count and
-         *     the rows written by the server, the local model only choosing the list; 422 `scope_unavailable` outside ollama and
-         *     preview modes and `scope_mismatch` with a `case`; never `assistant_loading`, `assistant_unavailable` or
-         *     `assistant_busy`. In ollama
-         *     mode: 503 `assistant_loading` (`Retry-After` 30), `assistant_unavailable` and `assistant_busy` (`Retry-After` 5),
-         *     none stored or counted; internal records only for a case-scope conversation switched on through
-         *     `POST /assistant/internal-records` (extra fields are refused with 422). Audited without the text.
+         * Ask the Case Assistant
+         * @description Asks a question in one of four scopes: `case` (one case the caller may open; court orders of linked cases too with `include_related`), `my_cases` (the caller's own cases), `research` (every court order, and the court filings the caller may see) or `my_work` (the caller's own work from the existing screens' lists, the count and rows written by the server, the local model only choosing the list). `filters` (acts, judgments, dates and others) apply to `my_cases` and `research` only. Each answer cites its sources by page and excerpt; sentences the server cannot match to a source are removed. Court orders are court-public; court filings follow the document visibility; case notes and internal documents are never sent to SourceTrace, and the local model reads one case's internal records only after the switch is turned on for that conversation. A failure of the answering service is still a 200, with `answer.outcome` `failed` and `answer.error`. Refused before anything is stored: 503 `assistant_off`; 422 `scope_mismatch`, `scope_unavailable` or `bad_question`; 404 for a case or conversation the caller may not see; 409 `question_in_flight` (one unanswered question per person) or `conversation_full`; 429 `assistant_limit`. In local-model mode also 503 `assistant_loading`, `assistant_unavailable` or `assistant_busy` (with `Retry-After`), none stored or counted. Audited without the text.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Conversations are private: no operation reads another person's conversations, whoever asks. An unknown item and one the caller may not see both answer 404 `not_found`.
          */
         post: operations["ask_assistant_ask_post"];
         delete?: never;
@@ -2835,9 +3158,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Conversations
-         * @description The caller's own conversations, newest first; case conversations of cases the caller can no longer see are
-         *     left out. Nobody reads another user's conversations.
+         * List My Assistant Conversations
+         * @description The caller's own conversations, newest first, narrowed by `scope` and `case`; case conversations of cases the caller can no longer open are left out. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Conversations are private: no operation reads another person's conversations, whoever asks.
          */
         get: operations["list_conversations_assistant_conversations_get"];
         put?: never;
@@ -2856,11 +3180,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read Conversation
-         * @description One of the caller's conversations with its messages, oldest first (the latest `limit` before the message
-         *     `before`). Court-filing citations are re-checked against the caller's current document visibility: one that no
-         *     longer passes shows unavailable and hides its answer's text. 404 when the conversation is not the caller's, or
-         *     is a case conversation whose case they can no longer see. Writes nothing.
+         * Read an Assistant Conversation
+         * @description One of the caller's conversations with its messages, oldest first (the latest `limit` before the message `before`). Court-filing citations are checked again against the caller's current document visibility: one that no longer passes shows as unavailable and hides its answer's text. Writes nothing.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Conversations are private: no operation reads another person's conversations, whoever asks. A case conversation whose case the caller can no longer open answers 404.
          */
         get: operations["read_conversation_assistant_conversations__conversation_id__get"];
         put?: never;
@@ -2879,11 +3202,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Court Order
-         * @description The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public
-         *     facts, whoever owns the case. 404 unless the order is a court record in the assistant's corpus and the caller's
-         *     own answer `message` cites it. Never the owner, custody, stage, notes, documents or `ref_no`. Audited
-         *     (`assistant.court_order_opened`).
+         * Read a Cited Court Order
+         * @description The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public facts, whoever owns the case. Never the owner, movement record, stage, notes, documents or the ASLMS reference number. Audited.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it.
          */
         get: operations["court_order_assistant_court_orders__order_id__get"];
         put?: never;
@@ -2902,9 +3224,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Court Order File
-         * @description The cited order's PDF from the store, with the headers of the documents file route (`inline` only for PDF).
-         *     The same rule as the court-record view; audited.
+         * Download a Cited Court Order's PDF
+         * @description The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for PDF only). Audited.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order.
          */
         get: operations["court_order_file_assistant_court_orders__order_id__file_get"];
         put?: never;
@@ -2923,14 +3246,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Filter Choices
-         * @description The acts and cited judgments the filters of My Cases and All Court Orders pick from (design
-         *     research-index-portal, decision 10): court-public values from current court-order readings (row 250's facts),
-         *     the same for every assistant user; never notes, remarks, internal documents or drafts. For an act `value` is the
-         *     key the filter takes and `label` its most common printed name; for a citation `value` is the citation as stored
-         *     and `detail` its most common printed case name. Matched on `q` as a folded substring, most named first. `ready`
-         *     false with no items while the list is being built (one build at a time, kept 6 hours per process) or after its
-         *     statement ran out of time. Not audited.
+         * List the Assistant's Filter Choices
+         * @description The acts and cited judgments the filters of My Cases and All Court Orders pick from: court-public values read from court orders, the same for every Case Assistant user; never notes, remarks, internal documents or drafts. For an act `value` is the key the filter takes and `label` its most common printed name; for a citation `value` is the citation as stored and `detail` its most common printed case name. Matched on `q`, most named first. `ready` is false, with no items, while the list is being built. Not audited.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).
          */
         get: operations["filter_choices_assistant_filter_choices_get"];
         put?: never;
@@ -2951,16 +3270,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Include Internal
-         * @description Switch on "Include This Case's Internal Records" for the caller's own case-tab conversation of `case`
-         *     (`conversation_id`), or for a new empty one (design assistant-ollama, decision 4). From then on that conversation's
-         *     questions also read the case's notes, file movement with remarks, pending actions and department documents the
-         *     caller may open on the case page (never drafts, never another case's). It cannot be switched off: a court-only
-         *     conversation is a new conversation. Idempotent (200 with the existing time, no second audit row). 422
-         *     `internal_unavailable` outside ollama mode; 404 when the case is unknown or not visible, or the conversation is not
-         *     the caller's; 422 `scope_mismatch` for a conversation of another case or scope; 403 `internal_not_permitted`
-         *     without `cases.view_scope` or `cases.view_all`; 422 `no_internal_records` when the caller can open none. No model
-         *     call. Audited `assistant.internal_included` (ids only).
+         * Include a Case's Internal Records
+         * @description Turns on Include This Case's Internal Records for the caller's own case conversation (`case` and `conversation_id`), or for a new empty one. From then on that conversation's questions also read the case's notes, movement record with remarks, pending actions and department documents the caller may open on the case page (never drafts, never another case's). It cannot be turned off: a court-only conversation is a new conversation. Repeating it changes nothing. No model call. Audited (ids only).
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Local-model mode only (422 `internal_unavailable`); needs See the Office's Cases (`cases.view_scope`) or View All Cases (403 `internal_not_permitted`); 422 `no_internal_records` when the caller can open none. Conversations are private: no operation reads another person's conversations, whoever asks. An unknown item and one the caller may not see both answer 404 `not_found`.
          */
         post: operations["include_internal_assistant_internal_records_post"];
         delete?: never;
@@ -2977,11 +3290,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Source Passage
-         * @description The passage of a court-order source of the caller's own answer (design research-index, API): the stored text of
-         *     its page with the passage and matched quotes as page-relative offsets, and `text_changed`. 404 for another user's
-         *     message, a source that is not a court order found through the research index, or an order no longer in the
-         *     court-order corpus. Court-public text; not audited.
+         * Read the Passage Behind a Source
+         * @description For a court-order source of the caller's own answer: the stored text of its page with the passage and the matched quotes marked by position, and `text_changed` when the order's text has changed since. Court-public text; not audited.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Conversations are private: no operation reads another person's conversations, whoever asks. 404 for another person's message, a source that is not a court order, or an order no longer held.
          */
         get: operations["source_passage_assistant_messages__message_id__sources__label__passage_get"];
         put?: never;
@@ -3000,10 +3312,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Status
-         * @description The mode, the state (`not_implemented` while SourceTrace is chosen and no connector exists), the banner, the
-         *     limits with the caller's questions of the last hour, the scopes, and in ollama mode the local model's readiness
-         *     (`engine`; reading it may start loading the model) and `internal_records` `switch`.
+         * Read the Case Assistant's State
+         * @description The answering mode (`preview`, `sourcetrace` or `ollama`), its state (`not_implemented` while SourceTrace is chosen and no connector exists), the banner, the limits with the caller's questions in the last hour, the scopes, and in local-model mode the model's readiness (reading it may start loading the model) and the internal-records switch.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).
          */
         get: operations["get_status_assistant_status_get"];
         put?: never;
@@ -3022,8 +3334,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search
-         * @description Newest first; filters AND together; pass `next_cursor` back as `cursor` for the next page (no total).
+         * Search the Audit Log
+         * @description Audit entries newest first. Filters, all applied together: `user` (the acting login, by id or e-mail), `actor` (words of the actor's name), `about_user`, `case` (with the cases merged into it), `office` (the actor's office and, unless `office_subtree=false`, the offices under it), `action` (an exact code or a prefix ending in `.`), `entity_type`, `entity_id`, `from` and `to` (IST dates). Pages of up to `limit` entries; pass `next_cursor` back as `cursor` for the next page (there is no total). Reading the log is not itself audited. A search that runs too long answers 503 `search_timeout`.
+         *
+         *     **Who may call it.** Requires the function Read the Audit Log (`audit.view`). Read the Audit Log (`audit.view`) must be held in a State-wide membership (the Super Administrator, or a membership with See All Cases (`cases.view_all`)): otherwise 403 `audit_scope`.
          */
         get: operations["search_audit_get"];
         put?: never;
@@ -3042,8 +3356,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Actions
-         * @description The distinct action codes, for the filter list.
+         * List the Audit Action Codes
+         * @description The distinct action codes in the log, for the filter list.
+         *
+         *     **Who may call it.** Requires the function Read the Audit Log (`audit.view`). Read the Audit Log (`audit.view`) must be held in a State-wide membership (the Super Administrator, or a membership with See All Cases (`cases.view_all`)): otherwise 403 `audit_scope`.
          */
         get: operations["list_actions_audit_actions_get"];
         put?: never;
@@ -3062,8 +3378,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Row
-         * @description One audit row (deep links).
+         * Read an Audit Entry
+         * @description One audit entry with its actor, office, action, the record it is about, and the values before and after.
+         *
+         *     **Who may call it.** Requires the function Read the Audit Log (`audit.view`). Read the Audit Log (`audit.view`) must be held in a State-wide membership (the Super Administrator, or a membership with See All Cases (`cases.view_all`)): otherwise 403 `audit_scope`.
          */
         get: operations["get_row_audit__row_id__get"];
         put?: never;
@@ -3084,10 +3402,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Login
-         * @description Step one: e-mail and password; a 6-digit code is e-mailed (every sign-in). 401 `invalid_credentials`
-         *     (one answer for a wrong e-mail, a wrong password and a disabled login), 429 `locked` / `too_many_codes`,
-         *     502 `mail_failed`, 503 `mail_not_configured`.
+         * Sign In: Step One (Password)
+         * @description Checks the e-mail address and password and e-mails a six-digit code to the login's address; a code is sent at every sign-in. The answer names the challenge to complete with `POST /auth/otp/verify`, where the code was sent (masked), how long the code lasts and when a new one may be asked for. A wrong e-mail, a wrong password and a turned-off login all give the same answer, `invalid_credentials`. Repeated failures lock the login for a while (`locked`, with `retry_after`). The attempt is counted and audited.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
          */
         post: operations["login_auth_login_post"];
         delete?: never;
@@ -3106,8 +3424,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Logout
-         * @description Revokes the refresh token and ends the caller's session (`signed_out`, design `session-timeout`).
+         * Sign Out
+         * @description Withdraws the refresh token and ends the caller's session. Audited.
+         *
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         post: operations["logout_auth_logout_post"];
         delete?: never;
@@ -3126,9 +3446,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Resend Code
-         * @description A new code for a challenge (the old one ends). Sign-in: 429 `too_many_codes` with `retry_after` inside
-         *     the wait. A reset challenge (or an unknown id): the neutral 202 answer of the reset request.
+         * Send a New Sign-In Code
+         * @description Sends a new code for a sign-in challenge; the previous code stops working. Inside the waiting time the answer is 429 `too_many_codes` with `retry_after`. For a password-reset challenge, or an unknown challenge, the answer is the same neutral 202 answer as `POST /auth/password-reset/request`, so nobody can learn whether an account exists.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
          */
         post: operations["resend_code_auth_otp_resend_post"];
         delete?: never;
@@ -3147,9 +3468,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Verify Code
-         * @description Step two: the code; the tokens, `next_step`, and a `device_token` when the device is new. 401
-         *     `otp_invalid` with `attempts_left`, 401 `otp_expired` (expired or spent), 429 `locked`.
+         * Sign In: Step Two (E-Mailed Code)
+         * @description Completes the sign-in with the six-digit code. Answers the access token (a bearer token sent as `Authorization: Bearer <token>`), the refresh token, the login, `next_step` (`ready`, `change_password` or `confirm_profile`) and, when the device is new, a `device_token` to keep and send at the next sign-in (a new device also gets an e-mailed notice). A wrong code answers `otp_invalid` with `attempts_left`; an expired or used code `otp_expired`.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
          */
         post: operations["verify_code_auth_otp_verify_post"];
         delete?: never;
@@ -3168,9 +3490,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Password Reset Confirm
-         * @description The code and a new password; every session ends; the user signs in again. 401 `otp_invalid`, 429
-         *     `locked`, 422 `weak_password`.
+         * Set a New Password With the Reset Code
+         * @description Takes the reset code and the new password. On success every session of the login ends and the person signs in again with the new password. Audited.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
          */
         post: operations["password_reset_confirm_auth_password_reset_confirm_post"];
         delete?: never;
@@ -3189,8 +3512,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Password Reset Request
-         * @description Always 202 with a challenge id and the same timings, whether or not the account exists.
+         * Ask for a Password Reset Code
+         * @description E-mails a six-digit reset code when the address belongs to an active login. The answer is always 202 with a challenge id and the same timings, whether or not the account exists.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
          */
         post: operations["password_reset_request_auth_password_reset_request_post"];
         delete?: never;
@@ -3209,10 +3534,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Refresh
-         * @description Rotation. 401 `refresh_invalid`; an already-rotated token ends every session of the login (401
-         *     `session_ended`); 401 `session_idle` or `session_limit` once the token's session has lapsed (design
-         *     `session-timeout`, decision 9). The new pair keeps the session; a refresh is not activity.
+         * Renew the Access Token
+         * @description Exchanges a refresh token for a new access token and refresh token; the old refresh token stops working. Presenting a refresh token that was already exchanged ends every session of the login (`session_ended`), since it may have been copied. Once the session has lapsed (30 minutes without the person's own activity, or 12 hours after the code sign-in) the answer is `session_idle` or `session_limit`. A renewal is not counted as activity.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
          */
         post: operations["refresh_auth_refresh_post"];
         delete?: never;
@@ -3229,9 +3554,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Hearing Calendar
-         * @description The caller's hearings (working cases) from `from` to `to` (at most 62 days, default today … +7),
-         *     each flagged critical (within 48 hours) or this week; State-wide readers pass `office`.
+         * Read the Hearing Calendar
+         * @description The hearings of the caller's working cases from `from` to `to` (at most 62 days; by default today to seven days ahead), each flagged critical (within 48 hours) or this week. State-wide readers pass `office` to read a department.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["hearing_calendar_calendar_get"];
         put?: never;
@@ -3250,9 +3576,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Cases
-         * @description The caller's visible cases (the work list of officers, directorate users, standing counsel and the
-         *     State-wide readers); `q` is optional, filters alone are fine; `total` is counted up to 10,000.
+         * List My Visible Cases
+         * @description The cases the caller may open: the work list of officers, directorate users, standing counsel and State-wide readers. `q` is optional (a CNR, a case number, an ASLMS reference number or words from the parties and advocates; `field` narrows what it is matched against); the shared case filters, `case_state` (`active`, `disposed` or `all`) and `owner` narrow the list. `total` is counted up to 10,000 (`total_capped`). Paging with `limit` and `offset`; `total` counts every item.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Returns only cases the caller may open.
          */
         get: operations["list_cases_cases_get"];
         put?: never;
@@ -3271,9 +3598,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search Cases
-         * @description One box: a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, an id, or party / advocate words;
-         *     every matching case as a court-public summary with `visible`, `owner_office_code`, `in_pool`, `claimable`.
+         * Search All Cases
+         * @description One search box over every case held: a CNR, a case number (`WP(C) 4326/2025` or `WP(C)/4326/2025`), an ASLMS reference number, an id, or words from the parties and advocates. Every match comes back as a court-public summary with `visible` (whether the caller may open it), the owning department's code, `in_pool` and `claimable`. `visible_only=true` keeps only the cases the caller may open. The shared case filters narrow the list. Paging with `limit` and `offset`; `total` counts every item.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Rows the caller may not open carry court-public summary data only.
          */
         get: operations["search_cases_cases_search_get"];
         put?: never;
@@ -3294,16 +3622,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Search Court
-         * @description Search the court through NAPIX: by CNR (the dossier is fetched and stored), by case number or filing
-         *     number (every row stored, the asked row's dossier fetched; a held case with its dossier answers locally) or
-         *     by party name or advocate name (rows stored, dossiers on demand through `fetch-court`; an advocate search stores
-         *     the first `NAPIX_ADVOCATE_STORE_NOW` new cases now and the rest in the background, or none beyond them when the
-         *     court found more than `NAPIX_ADVOCATE_STORE_MAX`: `court_cases`, `queued`, `not_stored`). Refused when the switch is off (503 `napix_off`), the hourly quota is below the floor (503
-         *     `napix_budget`) or the caller used their hourly searches (429 `search_limit`). A CNR, case-number or filing
-         *     search that the ASLMS database answers returns `source: "local"`, `calls: 0` before any guard: never refused by
-         *     the switch, the floor or the hourly limit, and not counted (design `ownership-refinements`, decisions 4 to 6).
-         *     Audited.
+         * Search the Court
+         * @description Searches the High Court's records through NAPIX by one of five kinds: `cnr` (the case record is fetched and stored), `case_number` or `filing` (every row is stored and the asked row's record fetched), `party` or `advocate` (rows stored, records fetched on demand with `POST /cases/{ref}/fetch-court`; an advocate search stores the first new cases now and the rest in the background, or none beyond a cap: `court_cases`, `queued`, `not_stored`). Rows the court gives that cannot be matched to a case type are in `unmatched`. Audited.
+         *
+         *     **Who may call it.** Requires the function Search the High Court (`cases.search_court`).
+         *
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. A CNR, case-number or filing search that the ASLMS database answers is answered from held data (`source: "local"`, `calls: 0`) before any guard, and is not counted. Otherwise it is refused when court collection is switched off (503 `napix_off`), when the hourly allowance is below its floor (503 `napix_budget`) or when the caller has used their court searches for the hour (429 `search_limit`, with `retry_after`).
          */
         post: operations["search_court_cases_search_court_post"];
         delete?: never;
@@ -3320,9 +3644,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Overview
-         * @description Every typed column of the case, the court and bench, the small child lists, the compact ownership, the
-         *     custody card, `access_basis` (why the caller sees it), `claimable`, `dossier_status` and the tab counts.
+         * Read a Case
+         * @description Everything held about the case: court identity and status, classification, place, the parties and advocates, acts, lower courts, applications and other court lists, the owning department and watchers, the current task (who has the case, the pending action and due date), the stage, `access_basis` (why the caller may open it), `claimable`, the record's fetch state, the counts of each tab, the actions the caller may take, the next hearing and the closure. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
         get: operations["case_overview_cases__ref__get"];
         put?: never;
@@ -3341,8 +3666,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Alerts
-         * @description The alerts of a visible case for callers who work on it or read State-wide; others get an empty list.
+         * List a Case's Alerts
+         * @description The alerts of one case, newest first, for callers who work on the case or read State-wide; other callers who may open the case get an empty list. `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case (404 `not_found` otherwise).
          */
         get: operations["case_alerts_cases__ref__alerts_get"];
         put?: never;
@@ -3363,9 +3690,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Allot
-         * @description Allot the department's row to a unit and/or an officer; a field left out is unchanged, `null` clears.
-         *     `office_code` names which of the caller's departments acts (the inbox sends the one on screen).
+         * Assign a Case
+         * @description Assigns the department's case to a unit, a dealing officer or both; a field left out is unchanged and `null` clears it. A closed case cannot be assigned. Audited; the officer is alerted. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function Assign Cases (`cases.allot`). The caller's department must hold the case. A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["allot_cases__ref__allot_post"];
         delete?: never;
@@ -3384,9 +3712,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Claim
-         * @description Claim for the caller's department (the super admin names `office_code`): primary when the case has no
-         *     primary owner, else watcher. `unit_code` / `officer_user_id` allot in the same step (needs `cases.allot`).
+         * Claim a Case
+         * @description Claims the case for the caller's department: as owner when no department owns it, otherwise as a watcher. A case belongs to a department only after it claims it, and once claimed it never returns to the unclaimed pool. An owning claim closes the other departments' recommendations as claimed elsewhere and queues a refresh of the court record. `unit_code` and `officer_user_id` assign the case in the same step (needs Assign Cases, `cases.allot`). Audited; joins the timeline. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function Claim Cases (`cases.claim`). The Super Administrator names `office_code` for any department. A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["claim_cases__ref__claim_post"];
         delete?: never;
@@ -3405,12 +3734,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Case Close
-         * @description Close a claimed case the court has disposed of (design close-case), with the reason why: the officer of the
-         *     owning department who has it, the department's head wherever it is, or the Super Administrator. The case comes to
-         *     rest with the owning department's office with nothing pending, the remark becomes a note everyone who can open the
-         *     case can read, and the holder's drafts become permanent. `visible` is false when the closer can no longer open
-         *     the case.
+         * Close a Case
+         * @description Closes a claimed case the court has disposed of, with the reason. The case comes to rest with the owning department's office with nothing pending, the remark becomes a note everyone who can open the case can read, and the drafts of the person who had it become permanent. Nothing is deleted. `visible` is false when the caller can no longer open the case. Audited. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires the function Close Cases (`cases.close`). The officer of the owning department who has the case, the department's head wherever the case is, or the Super Administrator (403 `not_closer`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         post: operations["case_close_cases__ref__close_post"];
         delete?: never;
@@ -3427,10 +3754,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Custody History
-         * @description The custody card and the legs by `seq_no` (the case's movement record), oldest first or with
-         *     `order=desc` newest first; the remark only for callers working on the case and State-wide readers holding
-         *     `cases.view_private_all`, which `remarks_shown` states.
+         * Read a Case's Movement Record
+         * @description The current task (who has the case now, the pending action, the due date) and every movement in order, oldest first or newest first with `order=desc`. Remarks are shown only to callers working on the case and to State-wide readers holding See Private Records Too (`cases.view_private_all`); `remarks_shown` says which. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         get: operations["custody_history_cases__ref__custody_get"];
         put?: never;
@@ -3451,9 +3778,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Custody Recall
-         * @description Call the file back from wherever it is (`custody.recall` in a membership of the owning department); the
-         *     recaller becomes the holder with `examine` pending.
+         * Recall a Case
+         * @description Calls the case back from whoever has it, with a remark; the caller then has it with Examine pending. The person who had it is told. Audited; joins the timeline. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Needs Recall Cases (`custody.recall`, 403 `function_missing`) in a membership of the owning department (403 `not_owner_department`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         post: operations["custody_recall_cases__ref__custody_recall_post"];
         delete?: never;
@@ -3472,10 +3800,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Custody Send
-         * @description Send the file to an officer of any department with a remark, a pending action and an optional due date
-         *     (and optionally record a stage). The holder sends without any function; a file held by an office alone is
-         *     sent by a `custody.move` holder who controls that office. The holder's drafts become permanent notes.
+         * Send a Case
+         * @description Sends the case to an officer of any department (`to_membership`) with a remark, a pending action and an optional due date, and optionally records a stage (needs Set the Stage, `stages.set`). The sender's drafts become permanent notes (`finalised_notes`). The receiver is alerted. Audited; joins the timeline. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`). Only the officer who has the case sends it, needing no function; a case with an office alone is sent by a holder of Send Cases Held by an Office (`custody.move`) who controls that office (403 `not_in_control`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         post: operations["custody_send_cases__ref__custody_send_post"];
         delete?: never;
@@ -3494,9 +3822,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Dismiss
-         * @description Dismiss the recommendation of the caller's department; `office_code` names which of the caller's
-         *     departments (the inbox sends the one on screen), else decision 6 picks it.
+         * Dismiss a Recommendation
+         * @description Dismisses the caller's department's recommendation for the case, with an optional reason. The case stays unclaimed for other departments. Audited. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function Dismiss Recommendations (`cases.dismiss`). A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["dismiss_cases__ref__dismiss_post"];
         delete?: never;
@@ -3513,18 +3842,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Case Documents
-         * @description The uploads of the case and the stored PDFs of its orders, newest `doc_date` first, each one passed
-         *     through the document visibility rule; archived ones only with `include_archived=true`.
+         * List a Case's Documents
+         * @description The case's uploads and the stored PDFs of its orders, newest document date first, each with its type, group, visibility, text state and the Case Assistant state. Archived documents only with `include_archived=true`. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         *
+         *     **Who may call it.** Requires the function See Documents (`documents.view`). The caller must be able to open the case. Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
          */
         get: operations["list_case_documents_cases__ref__documents_get"];
         put?: never;
         /**
-         * Upload Document
-         * @description Upload a court filing or an internal document to a case the caller works on (owner, allotted, custody,
-         *     request or appearing counsel). The bytes decide the type (PDF, Word, JPEG, PNG), the size limit is
-         *     `UPLOAD_MAX_BYTES`, and the file is scanned by ClamAV before anything is stored: `infected` → 422,
-         *     scanner down → 503, nothing written. Audited; `document_uploaded` joins the timeline.
+         * Upload a Document
+         * @description Uploads a court filing or an internal document to a case the caller works on (owning department, assigned, with the case now, or appearing counsel), as `multipart/form-data` with `file`, `doc_type`, `doc_date`, `description`, `visibility` and, for type `other`, `doc_group`. The content decides the type: PDF, Word, JPEG or PNG only (415 `type_not_allowed`); the size limit is 20 MB (413 `too_large`); the file is scanned for viruses before anything is stored (422 `infected`, 503 `scanner_unavailable` when the scanner cannot answer; nothing is written). The same file on the same case answers 409 `duplicate`. Audited, also when refused; the upload joins the case timeline. A court filing may later be sent to SourceTrace; internal documents never are. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         *
+         *     **Who may call it.** Requires the function Upload Documents (`documents.upload`). The caller must work on the case (403 `not_working_on_case`).
          */
         post: operations["upload_document_cases__ref__documents_post"];
         delete?: never;
@@ -3543,10 +3872,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fetch Court
-         * @description Fetch the dossier of a case that has none (a provisional case is resolved by its number first; the CNR
-         *     always comes from the court). The case need not be visible: the call only fills court data. A case that already
-         *     has its dossier answers 409 `already_fetched` before the guard (design `ownership-refinements`, decision 7).
+         * Fetch a Case's Record From the Court
+         * @description Fetches and stores the court record of a case that has none yet; a provisional case (no CNR yet) is first found at the court by its number, and the CNR always comes from the court. The caller need not be able to open the case: the call only fills court data. A case that already has its record answers 409 `already_fetched` before any guard. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Search the High Court (`cases.search_court`).
+         *
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused like a court search: 503 `napix_off` or `napix_budget`, 429 `search_limit`.
          */
         post: operations["fetch_court_cases__ref__fetch_court_post"];
         delete?: never;
@@ -3562,7 +3893,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Case Hearings */
+        /**
+         * List a Case's Hearings
+         * @description The case's hearing history from the court, newest first: business date, purpose, bench, next date and the business and short order texts. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
         get: operations["case_hearings_cases__ref__hearings_get"];
         put?: never;
         post?: never;
@@ -3579,7 +3915,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Case Links */
+        /**
+         * List a Case's Linked Cases
+         * @description Cases the court links to this one (connected, tagged or earlier cases) and the court duplicates and merges ASLMS recorded, with whether the caller may open each. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
         get: operations["case_links_cases__ref__links_get"];
         put?: never;
         post?: never;
@@ -3596,7 +3937,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Case Link Graph */
+        /**
+         * Read a Case's Link Graph
+         * @description The linked cases as a graph of nodes and edges, `depth` 1 to 3 steps from the case. Cases the caller may not open appear with court-public data only. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
         get: operations["case_link_graph_cases__ref__links_graph_get"];
         put?: never;
         post?: never;
@@ -3613,7 +3959,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Case Listings */
+        /**
+         * List a Case's Cause-List Entries
+         * @description Every cause-list entry of the case, newest first: date, list type, court number, bench and item number, as printed in the current version of each list. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
         get: operations["case_listings_cases__ref__listings_get"];
         put?: never;
         post?: never;
@@ -3631,16 +3982,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Next Dates
-         * @description Every next date of the case (court status, orders, manual), newest first; `effective` marks the next date
-         *     from orders that drives the calendar.
+         * List a Case's Next Dates
+         * @description Every next date of the case (from the court's record, from orders, entered by hand), newest first; `effective` marks the one that drives the calendar. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case (404 `not_found`).
          */
         get: operations["case_next_dates_cases__ref__next_dates_get"];
         put?: never;
         /**
-         * Enter
-         * @description Enter the next date of a claimed case you work on (today up to about 18 months ahead). The note is shown to
-         *     everyone who can see the case.
+         * Enter a Case's Next Date
+         * @description Enters the next date of a claimed case the caller works on, from today up to about 18 months ahead, with an optional order it comes from and a note shown to everyone who can open the case. A date the court itself gave cannot be overridden (409 `court_date_fixed`). Audited. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
         post: operations["enter_cases__ref__next_dates_post"];
         delete?: never;
@@ -3657,16 +4010,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Notes
-         * @description The notes trail by `seq_no`, each note passed through the note visibility rule; drafts never listed.
+         * List a Case's Notes
+         * @description The case's notes in order, each passed through the note visibility rule (case-wide, shared with counsel, or private to an office), with their attachments, links and corrections. Notes are never edited or deleted; a correction is a new note that supersedes the earlier one. Drafts are never listed here. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         get: operations["list_notes_cases__ref__notes_get"];
         put?: never;
         /**
-         * Add Note
-         * @description Write a note. The holder of the file writes a draft (`draft: true`; links to case documents only), made
-         *     permanent when the file moves; anyone else working on the case writes a permanent note (`draft: false`)
-         *     with optional files (checked and virus-scanned before anything is written) and links.
+         * Add a Note
+         * @description Writes a note on the case as `multipart/form-data`: `kind`, `body`, `visibility` (`case_scope`, `counsel_shared` or `private_to_office`, chosen every time), optionally `supersedes` (the note it corrects, keeping its kind and visibility), `files` with their `file_doc_types`, and `document_refs` linking existing documents. The person who has the case writes a draft, which becomes permanent when the case moves (links to case documents only, no attached files); anyone else working on the case writes a permanent note. Attached files are checked and scanned before anything is written. Notes are never sent to SourceTrace. Audited; joins the timeline. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires the function Add Notes (`notes.add`). The caller must work on the case (403 `not_working_on_case`); only the author or the department's nodal officer may correct a note (403 `not_author`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         post: operations["add_note_cases__ref__notes_post"];
         delete?: never;
@@ -3683,8 +4038,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Drafts
-         * @description The caller's own drafts on the case (nobody else, State-wide readers included, sees them).
+         * List My Drafts on a Case
+         * @description The caller's own drafts on the case. Nobody else sees them, State-wide readers included. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires the function Add Notes (`notes.add`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         get: operations["list_drafts_cases__ref__notes_drafts_get"];
         put?: never;
@@ -3703,9 +4060,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Orders
-         * @description The orders the dossier lists, newest first, with `download_status` and `document_id`; the file itself
-         *     comes with `documents-uploads`.
+         * List a Case's Orders
+         * @description The court orders the court's record lists, newest first, each with its date, whether the PDF is stored (`download_status`), the document id for the file, and the state of its reading. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
         get: operations["case_orders_cases__ref__orders_get"];
         put?: never;
@@ -3724,9 +4082,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Order File
-         * @description The order's PDF from the store; 404 `not_stored` (with `download_status`) when the court has not
-         *     published it or the fetch is still pending. Court records are not audited on download.
+         * Download an Order's PDF
+         * @description The court order's PDF from ASLMS's store, shown (`disposition=inline`, needs See Documents (`documents.view`)) or downloaded (`attachment`, needs Download Documents). 404 `not_stored` (with `download_status`) when the court has not published it or the fetch is still waiting. Court records are not audited on download. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions See Documents (`documents.view`) or Download Documents (`documents.download`). The caller must be able to open the case.
          */
         get: operations["order_file_cases__ref__orders__order_id__file_get"];
         put?: never;
@@ -3745,11 +4104,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Order Sections
-         * @description "What the Order Says" (design order-sections, decisions 19 and 20): the order's reading by rules, with no AI,
-         *     for a caller who may open the case, holds `documents.view` and may open the order's PDF; otherwise 404 "no such
-         *     case". 404 `no_reading` (with `text_status` and `reading_state`) when the order is not read yet or has no text
-         *     layer. Not audited (viewing a court record writes no audit row); never calls NAPIX.
+         * Read What an Order Says
+         * @description The parts of a court order as read from its stored text by rules (no AI and no court call), each with its page and position, the PDF's fingerprint and the reader's version. An order not read yet, or with no text layer, answers 404 `no_reading` with `text_status` and `reading_state`. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs See Documents (`documents.view`) and leave to open the order's PDF; otherwise 404. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
         get: operations["case_order_sections_cases__ref__orders__order_id__sections_get"];
         put?: never;
@@ -3768,11 +4126,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Ownership
-         * @description Primary owner, watchers, recommendations and the open transfer of a case. Visible when the caller's
-         *     department owns, watches or is recommended the case, the case is in the pool and the caller holds
-         *     `cases.claim`, or the caller holds `cases.view_all`; other departments' recommendations only with
-         *     `cases.view_all`. `actions` says which ownership actions the caller may take now.
+         * Read a Case's Ownership
+         * @description The owning (primary) department with its unit and dealing officer, the watching departments, the recommendations, the open transfer, and `actions`: which ownership actions the caller may take now and for which departments. `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`). Visible when the caller's department owns, watches or is recommended the case, when the case is unclaimed and the caller holds Claim Cases (`cases.claim`), or with See All Cases (`cases.view_all`); other departments' recommendations only with See All Cases (`cases.view_all`). A case the caller's department may not act on answers 404, never 403.
          */
         get: operations["case_ownership_cases__ref__ownership_get"];
         put?: never;
@@ -3790,7 +4147,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Case Parties */
+        /**
+         * List a Case's Parties and Advocates
+         * @description The parties on each side, in court order, and the advocates with their counsel codes, current and earlier. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
         get: operations["case_parties_cases__ref__parties_get"];
         put?: never;
         post?: never;
@@ -3810,10 +4172,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Case Reopen
-         * @description Reopen a closed case with the reason why (design close-case): a membership of the owning department holding
-         *     `cases.reopen`, or the Super Administrator for any case. The case goes to the department's office with
-         *     'Examine' pending and the department is alerted.
+         * Reopen a Closed Case
+         * @description Reopens a closed case with the reason. The case goes to the department's office with Examine pending and the department is alerted. Audited. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires the function Reopen Cases (`cases.reopen`). A membership of the owning department holding the function, or the Super Administrator for any case (403 `not_reopener`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         post: operations["case_reopen_cases__ref__reopen_post"];
         delete?: never;
@@ -3830,14 +4192,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Stage History
-         * @description The current stage, the history (newest first) and the gaps (main-phase stages never recorded).
+         * Read a Case's Stages
+         * @description The current stage, the history newest first, and the gaps (main-phase stages never recorded). `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         get: operations["stage_history_cases__ref__stages_get"];
         put?: never;
         /**
-         * Stage Set
-         * @description Record the case stage (any stage, guided not enforced) on a claimed case you work on.
+         * Set a Case's Stage
+         * @description Records the stage of a claimed case the caller works on, with the response mode and an optional remark. Any stage may be chosen; the order is guided, not enforced. Audited; joins the timeline. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         *
+         *     **Who may call it.** Requires the function Set the Stage (`stages.set`). The caller must work on the case (403 `not_working_on_case`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         post: operations["stage_set_cases__ref__stages_post"];
         delete?: never;
@@ -3856,9 +4222,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Stop Watching
-         * @description End the department's watcher role (`office_code` names which of the caller's departments). On a
-         *     primary row → 409 `primary_cannot_release`.
+         * Stop Watching a Case
+         * @description Ends the department's watcher role on the case. The owning department cannot let go this way (409 `primary_cannot_release`); it transfers the case instead. Audited. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function Stop Watching (`cases.release`). A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["stop_watching_cases__ref__stop_watching_post"];
         delete?: never;
@@ -3877,10 +4244,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Suggest
-         * @description Suggest another department: the caller's recommendation (if any) closes as `suggested_elsewhere` and
-         *     the target receives a `suggestion` recommendation. `from_office_code` names which of the caller's
-         *     departments the suggestion comes from.
+         * Suggest Another Department
+         * @description Suggests the case to another department: the caller's recommendation (if any) closes as suggested elsewhere and the target department receives a suggestion and an alert. `from_office_code` names which of the caller's departments suggests. Audited. `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function Suggest Another Department (`cases.suggest_elsewhere`). A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["suggest_cases__ref__suggest_post"];
         delete?: never;
@@ -3899,9 +4266,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Take Over
-         * @description Take over a case allotted to a colleague of the same department; the unit follows the taker.
-         *     `office_code` names which of the caller's departments acts.
+         * Take Over a Case
+         * @description Takes over a case assigned to a colleague in the same department; the unit follows the person taking it. Audited; the colleague is alerted. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function Take Over a Case (`cases.take_over`). A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["take_over_cases__ref__take_over_post"];
         delete?: never;
@@ -3918,9 +4286,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Timeline
-         * @description Court and ownership events, newest first; other departments' recommendations only with
-         *     `cases.view_all`; notes, documents, requests, stages and alerts join in their own items.
+         * Read a Case's Timeline
+         * @description Court and ownership events, newest first, with notes, documents, movements, stages and alerts as their own items. Other departments' recommendations appear only for See All Cases (`cases.view_all`); private notes and documents only for those who may see them. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
         get: operations["case_timeline_cases__ref__timeline_get"];
         put?: never;
@@ -3941,9 +4310,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request Transfer
-         * @description The primary owner asks another department to take the case; one open request per case. A caller with
-         *     a membership in the primary owner's department acts for it.
+         * Ask Another Department to Take a Case
+         * @description The owning department asks another department to take the case, with a reason; one open request per case. A caller with a membership in the owning department acts for it. Audited; the target department is alerted. `{ref}` is the case's ASLMS reference number, id or CNR.
+         *
+         *     **Who may call it.** Requires the function Ask for a Transfer (`cases.transfer_request`). A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["request_transfer_cases__ref__transfers_post"];
         delete?: never;
@@ -3960,10 +4330,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Causelist Dates
-         * @description Decision 4: the dates of the range (at most 400 days; default today − 60 to today + 7, IST) with lists or
-         *     a queue row, each with its state, and `default_date` — the first date on or after today with lists, else the
-         *     latest.
+         * List Cause-List Dates
+         * @description The dates between `from` and `to` (at most 400 days; by default 60 days back to 7 days ahead, in IST) that have cause lists or are waiting for them, each with its state, and `default_date`: the first date from today that has lists, otherwise the latest.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["causelist_dates_causelists_dates_get"];
         put?: never;
@@ -3982,10 +4352,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Causelist File
-         * @description Decision 9: the list's original PDF, `inline` (`documents.view`) or `attachment` (`documents.download`);
-         *     404 `no_pdf` (with the list's `fetch_status`) when the court's PDF is not stored, 404 `file_missing` when the
-         *     stored file is gone (a `source_failures` row is kept). Not audited.
+         * Download a Cause List's PDF
+         * @description The court's original PDF of one cause list, shown in the browser (`disposition=inline`) or downloaded (`attachment`, the default). 404 `no_pdf` (with the list's `fetch_status`) when the court's PDF is not stored, 404 `file_missing` when the stored file is gone. Not audited.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Showing needs See Documents (`documents.view`), downloading Download Documents (`documents.download`).
          */
         get: operations["causelist_file_causelists_lists__causelist_id__file_get"];
         put?: never;
@@ -4004,9 +4374,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Causelist Day
-         * @description Decision 2: the day's benches ordered by court number, each with its label, court numbers, entry count and
-         *     lists; a day with nothing is an empty answer with its state, never 404.
+         * Read a Day's Benches and Lists
+         * @description The benches of one date in court-number order, each with its label, court numbers, number of entries and its lists. A date with nothing is an empty answer with its state, never 404.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["causelist_day_causelists__list_date__get"];
         put?: never;
@@ -4025,11 +4396,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Causelist Entries
-         * @description Decisions 1, 3, 6-8: every stored row of the date (narrowed by bench or list, list type and court), in
-         *     court order, with `visible`, the owner, `held_by_you`, the recommendations the caller is shown and
-         *     `claimable`; `q` (words over the printed row, or a CNR / case number) and `only` (`recommended`, `mine`,
-         *     `claimable`, `unclaimed`, `claimed`, `visible`) narrow the page; `counts` are for the place.
+         * List a Day's Cause-List Entries
+         * @description Every entry of the date as printed, in court order, narrowed by `bench_id`, `list_type` and `court_no`. Each row carries whether the caller may open the case (`visible`), the owning department, whether the case is with the caller, the recommendations the caller is shown and `claimable`. `q` (words of the printed row, or a CNR or case number) and `only` (`recommended`, `mine`, `claimable`, `unclaimed`, `claimed` or `visible`) narrow the page; `counts` are for the whole place. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Rows of cases the caller may not open carry the printed entry only.
          */
         get: operations["causelist_entries_causelists__list_date__entries_get"];
         put?: never;
@@ -4048,9 +4418,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Custody Held
-         * @description Files held by the caller (`me`), by their offices (`office`), or owned by a department they track
-         *     (`owned`, needs `custody.track` there), ordered by due date then since; visible cases only.
+         * List Cases With Me
+         * @description Cases with the caller (`scope=me`, the default), with the caller's offices (`office`), or owned by a department the caller tracks (`owned`), ordered by due date then by how long they have been there. Only cases the caller may open. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). `scope=owned` needs Track Pending Cases (`custody.track`) in the department (403 `forbidden`).
          */
         get: operations["custody_held_custody_held_get"];
         put?: never;
@@ -4069,10 +4440,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Custody Recipients
-         * @description Without `department`: the departments a file may be sent to; with it: that department's officers (one
-         *     row per membership, with the person's `user_id`; State-wide types excluded) and `units`, the active offices
-         *     inside the department.
+         * List Where a Case May Be Sent
+         * @description Without `department`: the departments a case may be sent to. With it: that department's officers (one row per membership, with the person's `user_id`; State-wide user types left out) and `units`, the active offices inside the department.
+         *
+         *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`).
          */
         get: operations["custody_recipients_custody_recipients_get"];
         put?: never;
@@ -4091,10 +4462,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Custody Sent
-         * @description The legs the caller wrote (sends and recalls) with the case summary and `visible`: whether the caller can
-         *     open the case now (the sender usually loses sight of a case sent on). The shared case filters narrow them.
-         *     `still_out` keeps the files still out (design case-inbox-simplify, decisions 6 and 7).
+         * List Cases I Sent
+         * @description The movements the caller made (sends and recalls), newest first, each with the case summary and `visible` (whether the caller can still open the case; the sender usually loses sight of a case sent on). `still_out` keeps only cases not yet back. The shared case filters narrow the list. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["custody_sent_custody_sent_get"];
         put?: never;
@@ -4113,9 +4484,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Custody Summary
-         * @description Counts only, per department the caller tracks: files held, due soon, overdue, by holder department and
-         *     by holder office/officer.
+         * Summarise Who Has the Cases
+         * @description Counts only, for each department the caller tracks: cases with someone, due soon and overdue, by the department of the person who has them department and by holding office or officer.
+         *
+         *     **Who may call it.** Requires the function Track Pending Cases (`custody.track`). Only departments where the caller holds the function (403 `forbidden`).
          */
         get: operations["custody_summary_custody_summary_get"];
         put?: never;
@@ -4134,9 +4506,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Index
-         * @description Which blocks the caller has: always `me`, one department block per eligible department, `state` with
-         *     `dashboard.state`.
+         * List My Dashboard Blocks
+         * @description Which dashboard blocks the caller has: always `me`, one department block for each department the caller may read, and `state` with State Dashboard (`dashboard.state`).
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["index_dashboard_get"];
         put?: never;
@@ -4155,9 +4528,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Department
-         * @description One department's block; each section is null when the caller lacks its function there. Without
-         *     `department` and with several eligible departments: 400 `department_required` with the candidates.
+         * Read a Department's Dashboard
+         * @description One department's block: claimed, recommended and unclaimed counts, hearings, cases with a pending action and overdue, compliance. Each section is null when the caller lacks its function there. Without `department` and with several departments to choose from: 400 `department_required` with the candidates.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). A membership in the department that may read it, or State Dashboard (`dashboard.state`).
          */
         get: operations["department_dashboard_department_get"];
         put?: never;
@@ -4176,8 +4550,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Me
-         * @description Own cases per department membership, files held, own alerts, own hearings in the next 7 days, drafts.
+         * Read My Dashboard
+         * @description The caller's own work: cases per department membership, cases with me and their due dates, own alerts, own hearings in the next seven days and drafts. Lists contain only cases the caller may open.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["me_dashboard_me_get"];
         put?: never;
@@ -4196,9 +4572,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * State
-         * @description Per Department-tier office: claimed, recommended, hearings in 7 days, files with a pending action and
-         *     overdue, compliance; the not-claimed row; hearings across the State; overdue files; compliance totals.
+         * Read the State Dashboard
+         * @description For each department: claimed, recommended, hearings in the next seven days, cases with a pending action and overdue, and compliance; the not-claimed row; hearings across the State; overdue cases; compliance totals. Counts only.
+         *
+         *     **Who may call it.** Requires the function State Dashboard (`dashboard.state`).
          */
         get: operations["state_dashboard_state_get"];
         put?: never;
@@ -4217,8 +4594,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search Documents
-         * @description Word search over the extracted text of orders and uploads the caller may see, with a snippet.
+         * Search the Text of Documents
+         * @description Word search over the text read from orders and uploads the caller may see, each hit with a snippet. `q` needs at least a few characters. Scanned pages without a text layer are not searchable.
+         *
+         *     **Who may call it.** Requires the function See Documents (`documents.view`). Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
          */
         get: operations["search_documents_documents_search_get"];
         put?: never;
@@ -4237,10 +4616,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Document Types
-         * @description The uploadable document types with their group; `other` lets the uploader choose the group. `upload`:
-         *     the size limit and the permitted extensions, for the portal's checks before sending (the API still decides
-         *     by content).
+         * List the Document Types
+         * @description The document types a person may upload, each with its group (`other` lets the uploader choose the group), and `upload`: the size limit and the permitted file extensions, so a client can check before sending. The server still decides by content.
+         *
+         *     **Who may call it.** Requires the function See Documents (`documents.view`).
          */
         get: operations["document_types_documents_types_get"];
         put?: never;
@@ -4258,7 +4637,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Document Detail */
+        /**
+         * Read a Document's Details
+         * @description One document's details: type, group, date, description, file name, size, visibility, uploader, scan and text state, and the Case Assistant state. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         *
+         *     **Who may call it.** Requires the function See Documents (`documents.view`). Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
+         */
         get: operations["document_detail_documents__doc__get"];
         put?: never;
         post?: never;
@@ -4266,9 +4650,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change Visibility
-         * @description Change the visibility (the uploader, the department's head or admin, the super admin). A court filing
-         *     widened from private becomes pending for SourceTrace; one already ingested cannot be narrowed (409).
+         * Change a Document's Visibility
+         * @description Changes who may see a document. A court filing widened from private becomes due for SourceTrace; one already sent cannot be narrowed (409 `already_ingested`). An attachment's visibility follows its note (409 `attachment_follows_note`). Court records cannot be changed. Audited. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         *
+         *     **Who may call it.** Requires the function Upload Documents (`documents.upload`). The uploader, the department's head or administrator, or the Super Administrator (403 `forbidden`). Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
          */
         patch: operations["change_visibility_documents__doc__patch"];
         trace?: never;
@@ -4283,8 +4668,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Archive Document
-         * @description Archive with a reason: hidden from the tab, still readable, never deleted, never unarchived.
+         * Archive a Document
+         * @description Archives a document with a reason: it leaves the Documents tab but stays readable, is never deleted and is never unarchived. Audited. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         *
+         *     **Who may call it.** Requires the function Upload Documents (`documents.upload`). The uploader, the department's head or administrator, or the Super Administrator (403 `forbidden`). Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
          */
         post: operations["archive_document_documents__doc__archive_post"];
         delete?: never;
@@ -4301,9 +4688,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Document File
-         * @description The file: `inline` (PDF, JPEG, PNG; `documents.view`) or `attachment` (`documents.download`), under the
-         *     document's visibility. Downloads of uploaded documents are audited.
+         * Download a Document
+         * @description The document's file, shown in the browser (`disposition=inline`, PDF, JPEG and PNG only, needs View Documents) or downloaded (`attachment`, needs Download Documents). Downloads of uploaded documents are audited. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         *
+         *     **Who may call it.** Requires one of the functions See Documents (`documents.view`) or Download Documents (`documents.download`). Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
          */
         get: operations["document_file_documents__doc__file_get"];
         put?: never;
@@ -4321,7 +4709,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Check the API Is Up
+         * @description Answers `{"status": "ok"}` with the running version when the API process is up. Checks nothing else; for the services use System Health.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
+         */
         get: operations["health_health_get"];
         put?: never;
         post?: never;
@@ -4339,12 +4732,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Claimed
-         * @description The department's active ownership rows the caller may see: the whole department for holders of
-         *     `cases.claim` or `cases.allot`, otherwise the cases allotted to the caller or to a unit in their subtree.
-         *     `case_state` splits Active (`pending` / `unknown`) from Disposed; `all` lists both, active first (design
-         *     case-inbox-simplify, decision 13). With `action`, the file's due date orders next. Each item carries the
-         *     case's stage and where its file is.
+         * List the Department's Cases
+         * @description The cases the department has claimed. Holders of Claim Cases (`cases.claim`) or Assign Cases (`cases.allot`) (`cases.allot`) see the whole department; other members see the cases assigned to them or to a unit under them. `case_state` is `active` (default), `disposed` or `all`; further filters: `role` (primary or supporting), `unit`, `officer_user_id`, `unallotted`, `stage`, `holder`, `action` (overdue or due this week on the case) and `closure` (open, closed or all). Each item carries the case's stage and who has it. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         *
+         *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`).
          */
         get: operations["claimed_inbox_claimed_get"];
         put?: never;
@@ -4363,9 +4754,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Counts
-         * @description The dashboard counters, one block per department the caller works in (design `user-memberships`); a
-         *     count is null when the caller lacks that tab's function in that department.
+         * Count the Inbox Tabs
+         * @description The inbox counters, one block per department the caller works in (or the department named by `office`): recommended, claimed, unclaimed, transfers and cases with the caller. A count is null when the caller lacks that tab's function in that department.
+         *
+         *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`). Another department needs See All Cases (`cases.view_all`).
          */
         get: operations["counts_inbox_counts_get"];
         put?: never;
@@ -4384,12 +4776,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Mine
-         * @description The caller's own cases (design portal-ui-redesign, A1): `working` (active cases allotted to me, and every
-         *     case whose file I hold whatever its status, my own due date first: design case-inbox-merge, decisions 3 and 4),
-         *     `files` (every file I hold), `claimed` (active cases I claimed or whose transfer I accepted), `disposed`
-         *     (disposed cases of the three sets), `all` (the three sets whatever the court status, active cases first: design
-         *     case-inbox-simplify, decision 4). Visibility applies; nothing is written.
+         * List My Cases
+         * @description The caller's own cases, by `view`: `working` (open cases assigned to me and every case with me, my own due date first), `files` (every case with me), `claimed` (cases I claimed or whose transfer I accepted), `disposed`, or `all` (the three sets whatever the court status, active first). Further filters: `stage`, `action` (overdue or due this week) and `closure`. Visibility applies; nothing is written. The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         *
+         *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`).
          */
         get: operations["mine_inbox_mine_get"];
         put?: never;
@@ -4408,9 +4798,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Mine Counts
-         * @description The unfiltered totals of the views of `/inbox/mine`: `files` is the With Me count, `all` the My Cases
-         *     total (design case-inbox-simplify, decision 3), split into `all_open` and `all_closed` (design close-case).
+         * Count My Cases
+         * @description The unfiltered totals of each view of `GET /inbox/mine`: `files` is the count of cases with me, `all` the total of my cases, split into `all_open` and `all_closed`.
+         *
+         *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`).
          */
         get: operations["mine_counts_inbox_mine_counts_get"];
         put?: never;
@@ -4429,8 +4820,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Pool
-         * @description The unclaimed pool: non-merged cases that have never had a primary owner, next hearing first.
+         * List the Unclaimed Cases
+         * @description Cases no department has ever claimed (a claimed case never returns here), next hearing first. Further filters: `min_score`, `scored_for` (a department with a score), `state_party` (the State is a party) and `found_for` (cases found by a department's court searches). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         *
+         *     **Who may call it.** Requires one of the functions Claim Cases (`cases.claim`) or See All Cases (`cases.view_all`). `found_for` another department needs See All Cases (`cases.view_all`).
          */
         get: operations["pool_inbox_pool_get"];
         put?: never;
@@ -4449,9 +4842,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Recommended
-         * @description The department's active recommendations, strongest first, each with the signals behind its score;
-         *     the shared case filters narrow them.
+         * List the Department's Recommended Cases
+         * @description The department's open recommendations, strongest first, each with its score, band (strong or possible) and the signals behind the score. A recommendation never assigns a case: the department claims it or dismisses it. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         *
+         *     **Who may call it.** Requires one of the functions Claim Cases (`cases.claim`) or See All Cases (`cases.view_all`). Claim Cases (`cases.claim`) in the department, or See All Cases (`cases.view_all`).
          */
         get: operations["recommended_inbox_recommended_get"];
         put?: never;
@@ -4470,8 +4864,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Transfers
-         * @description Transfers in (`to` the department) or out (`from` it), newest first.
+         * List the Department's Transfers
+         * @description Transfer requests into the department (`direction=to`) or out of it (`from`), newest first; `status` and `other_office` narrow them. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         *
+         *     **Who may call it.** Requires one of the functions Ask for a Transfer (`cases.transfer_request`), Decide Transfers (`cases.transfer_decide`) or See All Cases (`cases.view_all`). Ask for a Transfer (`cases.transfer_request`) or Decide Transfers (`cases.transfer_decide`) in the department, or See All Cases (`cases.view_all`).
          */
         get: operations["transfers_inbox_transfers_get"];
         put?: never;
@@ -4490,9 +4886,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Overview
-         * @description The headline figures, every chart and the accountability section; each chart counts with every filter except
-         *     its own dimension (decision 22). Writes nothing.
+         * Read State Insights
+         * @description The headline figures, every chart and the accountability section for the chosen view. Each chart counts with every filter except its own dimension, so a chart can be used to filter the others. Read by rules from held data; no AI. Writes nothing. The filters are query parameters (scope, department, period, case groups, status, court and others, see the parameters below); a bad filter answers 400 `bad_filter` or `bad_dates` naming the parameter. A query that runs too long answers 503 `insights_timeout`.
+         *
+         *     **Who may call it.** Requires one of the functions View State Insights (`insights.state`) or View Department Insights (`insights.department`). The State view needs View State Insights in a State-wide membership (403 `state_scope_not_state_wide`); a department view needs the department function in that department (403 `department_not_yours`). Only cases the caller may open are counted and listed.
          */
         get: operations["overview_insights_get"];
         put?: never;
@@ -4511,8 +4908,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Cases
-         * @description 20 cases a page of the filtered selection, with who has each case (decision 26). Writes nothing.
+         * List the Cases Behind State Insights
+         * @description The filtered cases, 20 a page (`page`), with who has each case; `sort` orders them. Writes nothing. The filters are query parameters (scope, department, period, case groups, status, court and others, see the parameters below); a bad filter answers 400 `bad_filter` or `bad_dates` naming the parameter. A query that runs too long answers 503 `insights_timeout`.
+         *
+         *     **Who may call it.** Requires one of the functions View State Insights (`insights.state`) or View Department Insights (`insights.department`). The State view needs View State Insights in a State-wide membership (403 `state_scope_not_state_wide`); a department view needs the department function in that department (403 `department_not_yours`). Only cases the caller may open are counted and listed.
          */
         get: operations["cases_insights_cases_get"];
         put?: never;
@@ -4531,9 +4930,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export
-         * @description The filtered list as Excel (up to INSIGHTS_XLSX_MAX_ROWS) or PDF (up to INSIGHTS_PDF_MAX_ROWS), only cases of
-         *     the scope the viewer may open; audited `insights.exported` after the file is built.
+         * Export the Insights Case List
+         * @description The filtered case list as Excel (`format=xlsx`) or PDF (`pdf`), with the chosen `fields`, up to a set number of rows, only cases of the view the caller may open. Audited once the file is built; unknown fields answer 400 `bad_field`. The filters are query parameters (scope, department, period, case groups, status, court and others, see the parameters below); a bad filter answers 400 `bad_filter` or `bad_dates` naming the parameter. A query that runs too long answers 503 `insights_timeout`.
+         *
+         *     **Who may call it.** Requires one of the functions View State Insights (`insights.state`) or View Department Insights (`insights.department`). The State view needs View State Insights in a State-wide membership (403 `state_scope_not_state_wide`); a department view needs the department function in that department (403 `department_not_yours`). Only cases the caller may open are counted and listed.
          */
         get: operations["export_insights_export_get"];
         put?: never;
@@ -4552,9 +4952,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fields
-         * @description The export field registry: the owner's 33 numbered fields in four groups, the defaults marked, then
-         *     Applications Pending.
+         * List the Insights Export Fields
+         * @description The fields an export may include, in four groups with the defaults marked, then Applications Pending.
+         *
+         *     **Who may call it.** Requires one of the functions View State Insights (`insights.state`) or View Department Insights (`insights.department`).
          */
         get: operations["fields_insights_fields_get"];
         put?: never;
@@ -4573,9 +4974,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Scopes
-         * @description Whether the State view is open (a State-wide membership holding View State Insights), the departments of the
-         *     switch and the default view.
+         * List My Insights Views
+         * @description Whether the State view is open to the caller, the departments the caller may switch to, and the default view.
+         *
+         *     **Who may call it.** Requires one of the functions View State Insights (`insights.state`) or View Department Insights (`insights.department`).
          */
         get: operations["scopes_insights_scopes_get"];
         put?: never;
@@ -4594,10 +4996,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Me
-         * @description The caller's own login, each active membership with its functions, and the union (the gate). Empty
-         *     `memberships` for a login after its last exit (design `user-memberships`, decision 22). `assistant_mode` says
-         *     whether the portal shows the Case Assistant (design `assistant`, "API").
+         * Read My Login
+         * @description The caller's own login, each active membership (office, designation, user type) with its functions, and the union of those functions, which decides what the caller may do. `memberships` is empty for a login that has left its last office. `assistant_mode` says whether the Case Assistant is offered.
+         *
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         get: operations["me_me_get"];
         put?: never;
@@ -4618,11 +5020,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Activity
-         * @description The person acted (a click, typing, navigation): the caller's session's `last_activity_at` moves to now. Any
-         *     signed-in login, also before the first-sign-in steps. No other request counts as activity. 401 `session_idle`
-         *     or `session_limit` once lapsed: a ping cannot revive a session (design `session-timeout`, decision 14). Not
-         *     audited; the session row is its record.
+         * Record the Person's Activity
+         * @description Tells ASLMS the person acted (a click, typing, moving to another page), so the session's 30-minute idle time starts again. No other request counts as activity. A lapsed session cannot be revived this way: the answer is 401 `session_idle` or `session_limit`. Not audited.
+         *
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         post: operations["activity_me_activity_post"];
         delete?: never;
@@ -4639,10 +5040,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * My Calendar
-         * @description My calendar (design `portal-ui-redesign`, A6): hearings of my cases, due dates of the files I hold, and the
-         *     next dates waiting for my confirmation, from `from` to `to` (IST dates, at most 62 days; default the current
-         *     month's grid, Monday to Sunday). Ordered by date, kind, then case. Reading writes nothing.
+         * Read My Calendar
+         * @description The caller's calendar from `from` to `to` (IST dates, at most 62 days; by default the current month's grid, Monday to Sunday): hearings of my cases, due dates of the cases with me, and next dates waiting for my confirmation, ordered by date, kind and case. Writes nothing.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["my_calendar_me_calendar_get"];
         put?: never;
@@ -4661,8 +5062,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * My Devices
-         * @description The caller's own devices; `current` marks the one named by the `X-Device-Token` header.
+         * List My Devices
+         * @description The devices the caller has signed in from, newest first; `current` marks the device named by the `X-Device-Token` header.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
          */
         get: operations["my_devices_me_devices_get"];
         put?: never;
@@ -4683,8 +5086,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Revoke My Device
-         * @description Signs the device out (the device and its refresh tokens); 404 for another login's device.
+         * Sign a Device Out
+         * @description Signs one of the caller's devices out: the device record and its refresh tokens stop working. Another login's device answers 404. Audited.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
          */
         post: operations["revoke_my_device_me_devices__device_id__revoke_post"];
         delete?: never;
@@ -4700,9 +5105,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Preferences */
+        /**
+         * Read My Notification Preferences
+         * @description For each alert kind, which channels (in-app, e-mail, daily digest) the caller receives it on.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
         get: operations["get_preferences_me_notification_preferences_get"];
-        /** Set Preferences */
+        /**
+         * Save My Notification Preferences
+         * @description Sets the channels for each alert kind. In-app delivery cannot be turned off (422 `in_app_required`), and a channel not offered for a kind is refused (422 `channel_not_available`). Audited.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
         put: operations["set_preferences_me_notification_preferences_put"];
         post?: never;
         delete?: never;
@@ -4721,9 +5136,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Change Password
-         * @description The caller's own password (also the first-sign-in step): every other session ends and a fresh pair for
-         *     this device is returned. 401 `wrong_password` (counted as a failure), 422 `weak_password`, 429 `locked`.
+         * Change My Password
+         * @description Changes the caller's own password (also the first-sign-in step). Every other session of the login ends and a fresh token pair for this device is returned. A wrong current password counts as a failed attempt. Audited.
+         *
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         post: operations["change_password_me_password_post"];
         delete?: never;
@@ -4739,14 +5155,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Profile */
+        /**
+         * Read My Profile
+         * @description The caller's name, designation, e-mail address and mobile number, and whether the profile has been confirmed.
+         *
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
+         */
         get: operations["get_profile_me_profile_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Profile */
+        /**
+         * Update My Profile
+         * @description Changes the caller's own name or mobile number. Only the fields sent change. Audited.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
         patch: operations["patch_profile_me_profile_patch"];
         trace?: never;
     };
@@ -4760,9 +5186,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm Profile
-         * @description 409 `password_change_required` before the own password, 409 `already_confirmed`, 422 `invalid_mobile`
-         *     (mandatory, an Indian 10-digit number).
+         * Confirm My Profile
+         * @description The first-sign-in step after the password: the person checks the name and gives a mobile number (mandatory, an Indian 10-digit number). Refused before the own password is set (`password_change_required`) and when already confirmed (`already_confirmed`). Audited.
+         *
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         post: operations["confirm_profile_me_profile_confirm_post"];
         delete?: never;
@@ -4779,11 +5206,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Review Queue
-         * @description Orders whose next date a person must enter (the order gives no clear date, no date at all, is a scanned copy,
-         *     or its date was marked wrong), on claimed cases with no next hearing from the court where one of your memberships
-         *     holding `next_dates.review` works on the case; sorted by the date to act by, then the case. `kind=confirm` is
-         *     accepted and always empty (design next-date-direct, decision 9).
+         * List Next Dates to Enter
+         * @description Orders whose next date a person must enter (the order gives no clear date, no date at all, is a scanned copy, or its date was marked wrong), on claimed cases with no next hearing from the court that the caller works on, sorted by the date to act by, then the case. `kind=confirm` is accepted and always empty. Paging with `limit` and `offset`.
+         *
+         *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
         get: operations["review_queue_next_dates_review_get"];
         put?: never;
@@ -4804,8 +5230,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm
-         * @description Confirm a next date read from an order: it then feeds the calendar and the hearing alerts.
+         * Confirm a Next Date From an Order
+         * @description Confirms a next date read from an order; it then feeds the calendar and the hearing alerts. Only a date waiting for review (409 `not_pending`) and not yet passed (409 `date_passed`). Audited. `{id}` is a next date's id or its reference number (dash form).
+         *
+         *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
         post: operations["confirm_next_dates__id__confirm_post"];
         delete?: never;
@@ -4824,9 +5252,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Correct
-         * @description Mark the next date read from the latest order as wrong, with a reason, and enter the right date when the
-         *     order shows it. The court's own records cannot be changed.
+         * Correct a Misread Next Date
+         * @description Marks the next date read from the latest order as wrong, with a reason, and enters the right date when the order shows it. The court's own record cannot be changed (409 `not_order_reading`). Audited. `{id}` is a next date's id or its reference number (dash form).
+         *
+         *     **Who may call it.** Requires the function Correct Misread Next Date (`next_dates.correct`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
         post: operations["correct_next_dates__id__correct_post"];
         delete?: never;
@@ -4845,8 +5274,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Keep
-         * @description Reading Is Right: close the open reports of this date; the date read from the order stays.
+         * Keep a Reported Next Date
+         * @description The reading is right: closes the open reports on this date, and the date read from the order stays. Audited. `{id}` is a next date's id or its reference number (dash form).
+         *
+         *     **Who may call it.** Requires the function Correct Misread Next Date (`next_dates.correct`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
         post: operations["keep_next_dates__id__keep_post"];
         delete?: never;
@@ -4865,8 +5296,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reject
-         * @description Reject a next date read from an order, optionally giving the correct date (entered as a manual date).
+         * Reject a Next Date From an Order
+         * @description Rejects a next date read from an order, optionally giving the correct date, which is entered as a manual next date. Audited. `{id}` is a next date's id or its reference number (dash form).
+         *
+         *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
         post: operations["reject_next_dates__id__reject_post"];
         delete?: never;
@@ -4885,9 +5318,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Report
-         * @description Report that the next date read from the latest order looks wrong. Nothing changes: the people who correct
-         *     dates are told, with your reason (10 to 300 characters).
+         * Report a Wrong Next Date
+         * @description Reports that the next date read from the latest order looks wrong, with a reason (10 to 300 characters). Nothing changes: the people who correct dates are alerted. Audited. `{id}` is a next date's id or its reference number (dash form).
+         *
+         *     **Who may call it.** Requires the function Report Wrong Next Date (`next_dates.report_wrong`). The caller must be able to open the case (404 `not_found`).
          */
         post: operations["report_next_dates__id__report_post"];
         delete?: never;
@@ -4907,16 +5341,19 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete Draft
-         * @description Delete your draft while your membership holds the file: the only delete in a case's records.
+         * Delete My Draft
+         * @description Deletes the caller's own draft while the case is with the caller's membership: the only deletion in a case's records. Anyone else's draft answers 404.
+         *
+         *     **Who may call it.** Requires the function Add Notes (`notes.add`).
          */
         delete: operations["delete_draft_notes_drafts__draft__delete"];
         options?: never;
         head?: never;
         /**
-         * Update Draft
-         * @description Edit your draft while your membership holds the file (404 for anyone else; 409 `draft_finalised` once the
-         *     file has moved).
+         * Edit My Draft
+         * @description Changes the caller's own draft while the case is with the caller's membership. Once the case has moved the draft is a permanent note (409 `draft_finalised`). Anyone else's draft answers 404.
+         *
+         *     **Who may call it.** Requires the function Add Notes (`notes.add`).
          */
         patch: operations["update_draft_notes_drafts__draft__patch"];
         trace?: never;
@@ -4929,8 +5366,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Note
-         * @description One note by id or `ref_no` (404 when it is not visible to you).
+         * Read a Note
+         * @description One note by id or reference number (dash form), with its attachments, links and corrections.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). A note the caller may not see answers 404.
          */
         get: operations["get_note_notes__note__get"];
         put?: never;
@@ -4949,10 +5388,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Benches
-         * @description The court numbers and bench texts printed in the cause lists of the last `days` days up to today (IST),
-         *     each with the last date it appeared and its entry count; court numbers numerically, benches by text.
-         *     Court-public data, the same for every reader.
+         * List Recent Court Numbers and Benches
+         * @description The court numbers and bench texts printed in the cause lists of the last `days` days up to today, each with the last date it appeared and its number of entries, for the filter pickers. Court numbers are in numeric order, benches by text. Court-public data, the same for every reader.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["benches_reference_benches_get"];
         put?: never;
@@ -4971,9 +5410,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Case Types
-         * @description The active case types of the High Court master (code, short and full name, the master's name), for the
-         *     search filter and the court search form. The same for every reader.
+         * List the High Court's Case Types
+         * @description The active case types of the High Court (code, short name, full name), for search filters and the court search form. The same for every reader.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["case_types_reference_case_types_get"];
         put?: never;
@@ -4991,7 +5431,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Labels */
+        /**
+         * Read the Display Labels
+         * @description The labels the portal shows for codes: user types (with their descriptions and, for each, whether the caller may give it), office kinds and request kinds.
+         *
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
+         */
         get: operations["labels_reference_labels_get"];
         put?: never;
         post?: never;
@@ -5009,10 +5454,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Offices
-         * @description The name of every office, active and inactive, at every tier, ordered by path, with its kind, tier,
-         *     Department-tier code and whether it is active. Office names only, the same for every caller who passes the
-         *     gate; no case data. Reads only; no audit row.
+         * List the Names of All Offices
+         * @description The name of every office, active and inactive, at every tier, in tree order, with its kind, tier, the code of its department and whether it is active, so a client can show names where answers carry office codes. Office names only; no case data.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`), See All Cases (`cases.view_all`), See Users (`users.view`) or Read the Audit Log (`audit.view`).
          */
         get: operations["offices_reference_offices_get"];
         put?: never;
@@ -5031,9 +5476,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Catalogue
-         * @description The reports the caller may run, their parameters, scopes and the departments they may name; `departments`
-         *     names every code the items list (with `is_active`).
+         * List the Reports I May Run
+         * @description The reports the caller may run, with their parameters, scopes and the departments the caller may name; `departments` names every department code the list uses, with whether it is active.
+         *
+         *     **Who may call it.** Requires one of the functions Department Reports (`reports.department`) or State Reports (`reports.state`).
          */
         get: operations["catalogue_reports_get"];
         put?: never;
@@ -5052,9 +5498,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Data Health
-         * @description The daily data cycle per date, NAPIX calls by API, open source failures, SourceTrace status (State scope;
-         *     default the last 7 days; `department` refused with 400; 503 `report_timeout` past the statement timeout).
+         * Report: Data Health
+         * @description The daily court-data cycle per date, court calls by API, open source failures and the SourceTrace state, by default for the last seven days. State scope only: a `department` is refused (400 `department_not_allowed`). `format` is `json` (default), `xlsx` or `pdf`, each with the same content; a file is downloaded with `Content-Disposition: attachment` and is audited, a JSON report writes nothing. `department` names the department (400 `department_required`, with the candidates, when the caller may read several and names none). A report that runs too long answers 503 `report_timeout`.
+         *
+         *     **Who may call it.** Requires one of the functions Department Reports (`reports.department`) or State Reports (`reports.state`). State Reports (`reports.state`).
          */
         get: operations["data_health_reports_data_health_get"];
         put?: never;
@@ -5073,9 +5520,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Hearings Disposals
-         * @description Listings, proceedings, cases listed and disposals in the period, by group and by month (422 on a bad
-         *     period; 503 `report_timeout` past the statement timeout).
+         * Report: Hearings and Disposals
+         * @description Listings, proceedings, cases listed and disposals between `from` and `to`, by group and by month (422 `bad_period` for a missing, reversed, too long or future period). `format` is `json` (default), `xlsx` or `pdf`, each with the same content; a file is downloaded with `Content-Disposition: attachment` and is audited, a JSON report writes nothing. `department` names the department (400 `department_required`, with the candidates, when the caller may read several and names none). A report that runs too long answers 503 `report_timeout`.
+         *
+         *     **Who may call it.** Requires one of the functions Department Reports (`reports.department`) or State Reports (`reports.state`). Department scope needs Department Reports (`reports.department`) in that department, or State Reports (`reports.state`); State scope needs State Reports.
          */
         get: operations["hearings_disposals_reports_hearings_disposals_get"];
         put?: never;
@@ -5094,10 +5542,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Pending Actions
-         * @description Files with a pending action by holder office and officer, overdue compliance by office, and with
-         *     `include_cases=true` one row per file the caller may open (never the remark); 503 `report_timeout` past the
-         *     statement timeout.
+         * Report: Pending Actions
+         * @description Cases with a pending action by the office and officer who have them, overdue compliance by office, and with `include_cases=true` one row per case the caller may open (never the remark). `format` is `json` (default), `xlsx` or `pdf`, each with the same content; a file is downloaded with `Content-Disposition: attachment` and is audited, a JSON report writes nothing. `department` names the department (400 `department_required`, with the candidates, when the caller may read several and names none). A report that runs too long answers 503 `report_timeout`.
+         *
+         *     **Who may call it.** Requires one of the functions Department Reports (`reports.department`) or State Reports (`reports.state`). Department scope needs Department Reports (`reports.department`) in that department, or State Reports (`reports.state`); State scope needs State Reports.
          */
         get: operations["pending_actions_reports_pending_actions_get"];
         put?: never;
@@ -5116,9 +5564,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Pending Cases
-         * @description Active cases (pending or unknown) by department (or unit), court and NJDG age band, as of now (503 `report_timeout`
-         *     past the statement timeout).
+         * Report: Pending Cases
+         * @description Active cases (pending or unknown) by department or unit, court and age band, as of now. `format` is `json` (default), `xlsx` or `pdf`, each with the same content; a file is downloaded with `Content-Disposition: attachment` and is audited, a JSON report writes nothing. `department` names the department (400 `department_required`, with the candidates, when the caller may read several and names none). A report that runs too long answers 503 `report_timeout`.
+         *
+         *     **Who may call it.** Requires one of the functions Department Reports (`reports.department`) or State Reports (`reports.state`). Department scope needs Department Reports (`reports.department`) in that department, or State Reports (`reports.state`); State scope needs State Reports.
          */
         get: operations["pending_cases_reports_pending_cases_get"];
         put?: never;
@@ -5138,7 +5587,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept Transfer */
+        /**
+         * Accept a Transfer
+         * @description The target department accepts the case: it becomes the owner, the earlier owner's row ends, and a refresh of the court record is queued. Audited. `{trf}` is the transfer's id or reference number.
+         *
+         *     **Who may call it.** Requires the function Decide Transfers (`cases.transfer_decide`). A membership in the target department.
+         */
         post: operations["accept_transfer_transfers__trf__accept_post"];
         delete?: never;
         options?: never;
@@ -5155,7 +5609,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Decline Transfer */
+        /**
+         * Decline a Transfer
+         * @description The target department declines the case, with an optional reason; the owner keeps it. Audited. `{trf}` is the transfer's id or reference number.
+         *
+         *     **Who may call it.** Requires the function Decide Transfers (`cases.transfer_decide`). A membership in the target department.
+         */
         post: operations["decline_transfer_transfers__trf__decline_post"];
         delete?: never;
         options?: never;
@@ -5172,7 +5631,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw Transfer */
+        /**
+         * Withdraw a Transfer Request
+         * @description The requesting department withdraws its open request. Audited. `{trf}` is the transfer's id or reference number.
+         *
+         *     **Who may call it.** Requires the function Ask for a Transfer (`cases.transfer_request`). A membership in the requesting department.
+         */
         post: operations["withdraw_transfer_transfers__trf__withdraw_post"];
         delete?: never;
         options?: never;
@@ -5188,9 +5652,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Codes
-         * @description Note kinds (with `selectable`), pending actions with labels, stages with phase, response modes, custody
-         *     reasons and the note limits (`note_max_chars`, `attachments_max_files`, `note_drafts_max`).
+         * List the Workflow Codes
+         * @description The codes the workflow screens use, with their labels: note kinds (with whether a person may choose each), pending actions, stages with their phase, response modes, reasons a case moves, and the note limits (`note_max_chars`, `attachments_max_files`, `note_drafts_max`).
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
         get: operations["codes_workflow_codes_get"];
         put?: never;
@@ -10014,6 +10479,11 @@ export interface components {
              * @description the value as shown: dept_id masked, request_str never
              */
             shown: string;
+        };
+        /** ErrorAnswer */
+        ErrorAnswer: {
+            /** @description The error: an object with a machine-readable `code` and a `message` (some codes add fields, such as `retry_after`, `candidates` or `allowed`), or a plain sentence. */
+            detail: components["schemas"]["ErrorOut"] | string;
         };
         /** ErrorOut */
         ErrorOut: {
@@ -15753,6 +16223,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     get_overview_admin_access_overview_get: {
@@ -15771,6 +16259,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserTypeCardOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -15797,6 +16303,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     get_role_matrix_admin_access_types__role__get: {
@@ -15819,6 +16343,24 @@ export interface operations {
                     "application/json": {
                         [key: string]: boolean;
                     };
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -15858,22 +16400,31 @@ export interface operations {
                     };
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `reserved_function`, `retired_function`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -15911,31 +16462,40 @@ export interface operations {
                     "application/json": components["schemas"]["UserTypeNameOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `label_taken`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `description_too_long`, `label_bad_characters`, `label_required`, `label_too_long`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -15965,6 +16525,33 @@ export interface operations {
                     "application/json": {
                         [key: string]: boolean;
                     };
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `reserved_function`, `retired_function`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16000,13 +16587,31 @@ export interface operations {
                     "application/json": components["schemas"]["CounselCodeListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16042,6 +16647,42 @@ export interface operations {
                     "application/json": components["schemas"]["CounselCodeOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -16071,6 +16712,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnmappedCodeOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16110,13 +16769,31 @@ export interface operations {
                     "application/json": components["schemas"]["UnmappedCodePageOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_cursor`, `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16154,6 +16831,51 @@ export interface operations {
                     "application/json": components["schemas"]["CounselCodeOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -16183,6 +16905,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CounselCodeOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16216,6 +16974,42 @@ export interface operations {
                     "application/json": components["schemas"]["CounselCodeOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -16245,6 +17039,24 @@ export interface operations {
                     "application/json": components["schemas"]["DataHealthOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     get_progress_admin_data_load_get: {
@@ -16265,76 +17077,31 @@ export interface operations {
                     "application/json": components["schemas"]["DataLoadOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -16361,40 +17128,40 @@ export interface operations {
                     "application/json": components["schemas"]["CollectOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `date_in_future`, `no_lists`, `too_many`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `bulk_running`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16404,42 +17171,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -16465,40 +17196,31 @@ export interface operations {
                     "application/json": components["schemas"]["CollectDayCheckOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `date_in_future`, `no_lists`, `too_many`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16508,42 +17230,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -16570,40 +17256,31 @@ export interface operations {
                     "application/json": components["schemas"]["CollectListCheckOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `too_many`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16613,42 +17290,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -16674,40 +17315,31 @@ export interface operations {
                     "application/json": components["schemas"]["CoverageOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_period`, `bad_range`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16719,40 +17351,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -16779,40 +17384,31 @@ export interface operations {
                     "application/json": components["schemas"]["DuplicatesOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -16822,42 +17418,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -16880,76 +17440,22 @@ export interface operations {
                     "application/json": components["schemas"]["DedupeScanOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -16976,40 +17482,40 @@ export interface operations {
                     "application/json": components["schemas"]["CourtSearchOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_held`, `searched_before`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17021,40 +17527,40 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Too Many Requests */
+            /** @description Refused for now: too many attempts; try again later. Codes: `search_limit`. */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Bad Gateway */
+            /** @description A service ASLMS depends on failed. Codes: `napix_unavailable`. */
             502: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `napix_budget`, `napix_busy`, `napix_off`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Gateway Timeout */
+            /** @description The answer took too long. Codes: `napix_timeout`. */
             504: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -17081,40 +17587,31 @@ export interface operations {
                     "application/json": components["schemas"]["FetchDetailsOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17124,42 +17621,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -17187,40 +17648,31 @@ export interface operations {
                     "application/json": components["schemas"]["DataGapsOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17232,40 +17684,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -17292,40 +17717,31 @@ export interface operations {
                     "application/json": components["schemas"]["LoadOrderOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_period`, `bad_range`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17335,42 +17751,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -17393,76 +17773,31 @@ export interface operations {
                     "application/json": components["schemas"]["DataLoadOverviewOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -17489,40 +17824,40 @@ export interface operations {
                     "application/json": components["schemas"]["DataLoadSettingsOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_reason`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `no_change`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17532,42 +17867,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -17594,40 +17893,31 @@ export interface operations {
                     "application/json": components["schemas"]["LoadPreviewOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_range`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17637,42 +17927,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -17695,76 +17949,22 @@ export interface operations {
                     "application/json": components["schemas"]["DataLoadPulseOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -17789,40 +17989,22 @@ export interface operations {
                     "application/json": components["schemas"]["CollectRequestsOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17832,42 +18014,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -17895,40 +18041,31 @@ export interface operations {
                     "application/json": components["schemas"]["CollectRequestOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -17938,42 +18075,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -17998,40 +18099,40 @@ export interface operations {
                     "application/json": components["schemas"]["CollectStopOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `not_running`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18041,42 +18142,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -18103,40 +18168,31 @@ export interface operations {
                     "application/json": components["schemas"]["DataLoadSettingsOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `no_change`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18146,42 +18202,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -18204,76 +18224,22 @@ export interface operations {
                     "application/json": components["schemas"]["DataLoadScheduleOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -18300,40 +18266,40 @@ export interface operations {
                     "application/json": components["schemas"]["LoadStartOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_range`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_held`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18343,42 +18309,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -18401,6 +18331,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignationOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18434,6 +18382,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignationOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18471,6 +18455,42 @@ export interface operations {
                     "application/json": components["schemas"]["DesignationOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -18500,6 +18520,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignationOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18533,6 +18589,42 @@ export interface operations {
                     "application/json": components["schemas"]["DesignationOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -18562,40 +18654,22 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoverySummaryOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -18622,40 +18696,31 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoverySearchOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_years`, `not_a_term`, `not_discoverable`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18691,40 +18756,49 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoverySweepOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `term_inactive`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18768,40 +18842,31 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoveryTermListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18845,40 +18910,40 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoveryCaseListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18913,6 +18978,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FailureListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18950,22 +19033,31 @@ export interface operations {
                     "application/json": components["schemas"]["InsightCaseTypeOut"][];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -18975,15 +19067,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19010,31 +19093,40 @@ export interface operations {
                     "application/json": components["schemas"]["InsightCaseTypeOut"][];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_group`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19044,15 +19136,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19081,22 +19164,31 @@ export interface operations {
                     "application/json": components["schemas"]["InsightCategoryOut"][];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19106,15 +19198,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19141,31 +19224,40 @@ export interface operations {
                     "application/json": components["schemas"]["InsightCategoryOut"][];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_group`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19175,15 +19267,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19209,22 +19292,31 @@ export interface operations {
                     "application/json": components["schemas"]["InsightGroupOut"][];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_kind`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19234,15 +19326,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19269,31 +19352,40 @@ export interface operations {
                     "application/json": components["schemas"]["InsightGroupOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_kind`, `bad_label`, `bad_sort_order`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `code_taken`, `label_taken`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19303,15 +19395,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19340,40 +19423,49 @@ export interface operations {
                     "application/json": components["schemas"]["InsightGroupOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_label`, `bad_sort_order`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `label_taken`, `reserved_group`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19383,15 +19475,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19416,6 +19499,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KeywordListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19449,6 +19559,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KeywordOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `not_discoverable`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19486,6 +19632,51 @@ export interface operations {
                     "application/json": components["schemas"]["KeywordOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `not_discoverable`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -19515,6 +19706,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KeywordOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19548,6 +19775,42 @@ export interface operations {
                     "application/json": components["schemas"]["KeywordOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -19577,6 +19840,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaseScoreOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19612,6 +19902,33 @@ export interface operations {
                     "application/json": components["schemas"]["NamePatternListOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -19643,6 +19960,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NamePatternOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `not_discoverable`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19680,6 +20033,51 @@ export interface operations {
                     "application/json": components["schemas"]["NamePatternOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `not_discoverable`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -19711,6 +20109,42 @@ export interface operations {
                     "application/json": components["schemas"]["NamePatternOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -19740,6 +20174,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NamePatternOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19780,40 +20250,31 @@ export interface operations {
                     "application/json": components["schemas"]["CallListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_period`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19823,15 +20284,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -19854,6 +20306,24 @@ export interface operations {
                     "application/json": components["schemas"]["NapixHealthOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     health_check_admin_napix_health_check_post: {
@@ -19874,49 +20344,49 @@ export interface operations {
                     "application/json": components["schemas"]["HealthCheckOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `check_running`, `napix_off`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Too Many Requests */
+            /** @description Refused for now: too many attempts; try again later. Codes: `check_too_soon`, `napix_budget`. */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `napix_busy`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -19945,6 +20415,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -19980,40 +20468,22 @@ export interface operations {
                     "application/json": components["schemas"]["RetryFailedOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20023,15 +20493,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -20056,40 +20517,40 @@ export interface operations {
                     "application/json": components["schemas"]["QueueStateOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `not_retryable`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20099,15 +20560,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -20134,40 +20586,40 @@ export interface operations {
                     "application/json": components["schemas"]["QueueStateOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_held`, `merged`, `no_reference`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20177,15 +20629,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -20212,40 +20655,40 @@ export interface operations {
                     "application/json": components["schemas"]["QueueStateOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `date_in_future`, `date_out_of_range`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_held`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20255,15 +20698,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -20290,40 +20724,40 @@ export interface operations {
                     "application/json": components["schemas"]["QueueStateOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_stored`, `no_reference`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20333,15 +20767,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -20364,49 +20789,22 @@ export interface operations {
                     "application/json": components["schemas"]["QueueStateOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -20431,6 +20829,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficeOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20466,6 +20882,42 @@ export interface operations {
                     "application/json": components["schemas"]["OfficeDetailOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `head_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `login_inactive`, `super_admin_single`. It may also be a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20496,6 +20948,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficeChoicesOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `audit_scope`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20529,6 +21008,24 @@ export interface operations {
                     "application/json": components["schemas"]["OfficeNodeOut"][];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20558,6 +21055,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficeDetailOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20595,6 +21119,42 @@ export interface operations {
                     "application/json": components["schemas"]["OfficeDetailOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20630,6 +21190,51 @@ export interface operations {
                     "application/json": components["schemas"]["AdminSwapOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_target`, `duplicate_item`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `login_inactive`, `stale_exit`, `unassigned_items`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20659,6 +21264,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20696,6 +21328,51 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `admin_exists`, `login_inactive`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20725,6 +21402,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficeDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20762,6 +21484,51 @@ export interface operations {
                     "application/json": components["schemas"]["OfficeDetailOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `head_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `login_inactive`, `super_admin_single`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20791,6 +21558,24 @@ export interface operations {
                     "application/json": components["schemas"]["PermissionOut"][];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     get_scoring_settings_admin_scoring_settings_get: {
@@ -20809,6 +21594,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoringSettingsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -20833,6 +21636,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoringSettingsSavedOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20867,6 +21706,24 @@ export interface operations {
                     "application/json": components["schemas"]["ScoringSettingsHistoryOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20898,22 +21755,40 @@ export interface operations {
                     "application/json": components["schemas"]["SourcetraceRetryOut"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `not_retryable`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -20948,6 +21823,24 @@ export interface operations {
                     "application/json": components["schemas"]["SourcetraceFailedOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20977,6 +21870,24 @@ export interface operations {
                     "application/json": components["schemas"]["SourcetraceStatusOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     get_system_health_admin_system_health_get: {
@@ -20997,6 +21908,24 @@ export interface operations {
                     "application/json": components["schemas"]["SystemHealthOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     list_docs_admin_system_health_docs_get: {
@@ -21015,6 +21944,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NapixDocOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21040,22 +21987,31 @@ export interface operations {
                     "application/pdf": unknown;
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `doc_missing`, `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -21089,49 +22045,31 @@ export interface operations {
                     "application/json": components["schemas"]["ApiDetailOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21156,49 +22094,31 @@ export interface operations {
                     "application/json": components["schemas"]["ConsoleOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21227,49 +22147,40 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `invalid_input`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21298,49 +22209,40 @@ export interface operations {
                     "application/json": components["schemas"]["ConsoleRequestOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `invalid_input`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21365,49 +22267,31 @@ export interface operations {
                     "application/json": components["schemas"]["ReferenceOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21435,58 +22319,40 @@ export interface operations {
                     "application/json": components["schemas"]["StoredResponseOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `no_response`, `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Content Too Large */
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21515,49 +22381,67 @@ export interface operations {
                     "application/json": components["schemas"]["ApiTestOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `napix_off`, `no_sample`, `sample_hidden`, `test_running`, `user_test_running`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `invalid_input`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Too Many Requests */
+            /** @description Refused for now: too many attempts; try again later. Codes: `napix_budget`, `test_limit`, `test_too_soon`. */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `napix_busy`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21580,6 +22464,24 @@ export interface operations {
                     "application/json": components["schemas"]["ServicesOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     get_token_admin_system_health_token_get: {
@@ -21598,6 +22500,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NapixTokenOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21620,49 +22540,49 @@ export interface operations {
                     "application/json": components["schemas"]["NapixTokenCheckOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `check_running`, `napix_off`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
+            /** @description Refused for now: too many attempts; try again later. Codes: `check_too_soon`, `napix_budget`, `test_limit`. */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `napix_busy`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21690,6 +22610,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -21721,6 +22668,24 @@ export interface operations {
                     "application/json": components["schemas"]["TicketCountsOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     request_head_change_admin_tickets_head_change_post: {
@@ -21745,13 +22710,76 @@ export interface operations {
                     "application/json": components["schemas"]["TicketDetailOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `duplicate`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`, `super_admin_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `head_exists`, `login_inactive`, `no_head`, `one_dept_head`, `super_admin_single`, `ticket_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21774,6 +22802,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketDetailOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -21811,6 +22866,42 @@ export interface operations {
                     "application/json": components["schemas"]["TicketDetailOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`, `super_admin_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `requester_ended`, `ticket_closed`, `ticket_stale`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -21846,13 +22937,85 @@ export interface operations {
                     "application/json": components["schemas"]["TicketDocumentOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `uploads_not_allowed`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `duplicate`, `ticket_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21880,6 +23043,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketDocumentOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `ticket_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -21916,6 +23115,42 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `inline_not_supported`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -21923,6 +23158,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description ASLMS failed to complete the request. Codes: `file_missing`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -21949,6 +23193,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`, `super_admin_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `ticket_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -21984,6 +23273,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketDetailOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `requester_ended`, `ticket_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22022,13 +23347,31 @@ export interface operations {
                     "application/json": components["schemas"]["TitleNameListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22064,22 +23407,40 @@ export interface operations {
                     "application/json": components["schemas"]["TitleNameOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_phrase`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `phrase_taken`. It may also be a plain sentence. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22114,13 +23475,31 @@ export interface operations {
                     "application/json": components["schemas"]["UnmappedTitleNamePageOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22158,22 +23537,49 @@ export interface operations {
                     "application/json": components["schemas"]["TitleNameOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_phrase`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `phrase_taken`. It may also be a plain sentence. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22207,6 +23613,42 @@ export interface operations {
                     "application/json": components["schemas"]["TitleNameOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22236,6 +23678,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleNameOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22279,6 +23757,42 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"][];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`, `scope`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22312,13 +23826,49 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `not_delegable`, `password_change_required`, `profile_confirmation_required`, `super_admin_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `email_taken`, `one_dept_admin`, `one_per_department`, `super_admin_single`, `use_head_change`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `weak_password`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -22341,6 +23891,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserLookupOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22372,6 +23949,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22409,6 +24013,51 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `invalid_mobile`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`, `super_admin_cli_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `email_taken`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22440,6 +24089,42 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`, `super_admin_cli_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `head_required`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22469,6 +24154,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`, `super_admin_cli_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22504,6 +24216,33 @@ export interface operations {
                     "application/json": components["schemas"]["MembershipOut"][];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22537,6 +24276,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `not_delegable`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `login_inactive`, `one_dept_admin`, `one_per_department`, `super_admin_single`, `use_head_change`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22575,6 +24359,51 @@ export interface operations {
                     "application/json": components["schemas"]["MembershipOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `not_delegable`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `head_required`, `membership_ended`, `one_dept_admin`, `use_head_change`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22605,6 +24434,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipDocumentOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22643,6 +24499,51 @@ export interface operations {
                     "application/json": components["schemas"]["MembershipEndOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_target`, `duplicate_item`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `head_required`, `membership_ended`, `stale_exit`, `unassigned_items`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22675,6 +24576,42 @@ export interface operations {
                     "application/json": components["schemas"]["ExitPreviewOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `membership_ended`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22705,6 +24642,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipFunctionsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22744,6 +24708,42 @@ export interface operations {
                     "application/json": components["schemas"]["MembershipFunctionsOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `reserved_function`, `retired_function`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22774,6 +24774,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `login_inactive`, `membership_active`, `one_dept_admin`, `one_per_department`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22809,13 +24845,40 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `weak_password`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -22838,6 +24901,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserFunctionsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22876,6 +24966,42 @@ export interface operations {
                     "application/json": components["schemas"]["UserFunctionsOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `reserved_function`, `retired_function`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22909,6 +25035,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `membership_ended`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -22946,6 +25108,42 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `not_delegable`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `head_required`, `one_dept_admin`, `use_head_change`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22976,6 +25174,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -23009,6 +25234,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -23046,6 +25307,51 @@ export interface operations {
                     "application/json": components["schemas"]["WatchOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -23077,6 +25383,42 @@ export interface operations {
                     "application/json": components["schemas"]["WatchOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -23106,6 +25448,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -23169,6 +25547,33 @@ export interface operations {
                     "application/json": components["schemas"]["AlertListOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_request`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -23198,6 +25603,24 @@ export interface operations {
                     "application/json": components["schemas"]["AlertCountsOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     mark_read_alerts_read_post: {
@@ -23220,6 +25643,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertsReadOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_request`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -23251,6 +25701,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertDetailOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -23288,6 +25765,42 @@ export interface operations {
                     "application/json": components["schemas"]["AlertDetailOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -23323,6 +25836,42 @@ export interface operations {
                     "application/json": components["schemas"]["AlertDetailOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -23343,6 +25892,16 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "case": "ASLMS/GHC/CASE/2026/XXXXXX",
+                 *       "conversation_id": null,
+                 *       "filters": null,
+                 *       "include_related": true,
+                 *       "question": "What did the court direct the respondents to file, and by when?",
+                 *       "scope": "case"
+                 *     }
+                 */
                 "application/json": components["schemas"]["AssistantAskIn"];
             };
         };
@@ -23353,61 +25912,112 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "answer": {
+                     *         "citations": [],
+                     *         "content": "The court directed the respondents to file their affidavit within three weeks [S1].",
+                     *         "created_at": "2026-11-21T10:00:08+05:30",
+                     *         "id": "0190f7a2-0000-7000-8000-0000000000f3",
+                     *         "mode": "ollama",
+                     *         "outcome": "answered",
+                     *         "role": "assistant"
+                     *       },
+                     *       "conversation": {
+                     *         "case": {
+                     *           "case_no_text": "WP(C)/XXXX/2026",
+                     *           "id": "0190f7a2-0000-7000-8000-00000000ca5e",
+                     *           "ref_no": "ASLMS/GHC/CASE/2026/XXXXXX"
+                     *         },
+                     *         "created_at": "2026-11-21T10:00:00+05:30",
+                     *         "id": "0190f7a2-0000-7000-8000-0000000000f1",
+                     *         "last_message_at": null,
+                     *         "message_count": 2,
+                     *         "scope": "case",
+                     *         "title": "What did the court direct the respondents to file"
+                     *       },
+                     *       "question": {
+                     *         "citations": [],
+                     *         "content": "What did the court direct the respondents to file, and by when?",
+                     *         "created_at": "2026-11-21T10:00:00+05:30",
+                     *         "id": "0190f7a2-0000-7000-8000-0000000000f2",
+                     *         "role": "user"
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["AssistantAskOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_filter`, `filters_not_allowed`, `filters_unavailable`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `conversation_full`, `question_in_flight`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `bad_question`, `scope_mismatch`, `scope_unavailable`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Too Many Requests */
+            /** @description Refused for now: too many attempts; try again later. Codes: `assistant_limit`. */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `assistant_busy`, `assistant_loading`, `assistant_off`, `assistant_unavailable`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23435,58 +26045,31 @@ export interface operations {
                     "application/json": components["schemas"]["AssistantConversationListOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23514,58 +26097,31 @@ export interface operations {
                     "application/json": components["schemas"]["AssistantThreadOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23592,58 +26148,31 @@ export interface operations {
                     "application/json": components["schemas"]["AssistantCourtOrderViewOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23671,67 +26200,49 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_request`, `inline_not_supported`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
-            409: {
+            /** @description ASLMS failed to complete the request. Codes: `file_missing`. */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23758,58 +26269,22 @@ export interface operations {
                     "application/json": components["schemas"]["AssistantFilterChoicesOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23836,58 +26311,40 @@ export interface operations {
                     "application/json": components["schemas"]["AssistantInternalOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `internal_not_permitted`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `internal_unavailable`, `no_internal_records`, `scope_mismatch`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23913,58 +26370,31 @@ export interface operations {
                     "application/json": components["schemas"]["AssistantPassageOut"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -23985,6 +26415,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantStatusOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24028,31 +26476,40 @@ export interface operations {
                     "application/json": components["schemas"]["AuditPageOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_actor`, `bad_cursor`, `bad_office`, `bad_period`, `unknown_user`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `audit_scope`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24064,13 +26521,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24093,40 +26550,31 @@ export interface operations {
                     "application/json": components["schemas"]["AuditActionsOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `audit_scope`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24151,31 +26599,31 @@ export interface operations {
                     "application/json": components["schemas"]["AuditRowOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `audit_scope`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24185,15 +26633,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -24207,6 +26646,13 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "device_token": null,
+                 *       "email": "officer@example.org",
+                 *       "password": "your password"
+                 *     }
+                 */
                 "application/json": components["schemas"]["LoginIn"];
             };
         };
@@ -24217,7 +26663,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "challenge_id": "0190f7a2-0000-7000-8000-0000000000c1",
+                     *       "expires_in": 600,
+                     *       "purpose": "login",
+                     *       "resend_after": 120,
+                     *       "sent_to": "o***@example.org",
+                     *       "step": "otp"
+                     *     }
+                     */
                     "application/json": components["schemas"]["LoginStepOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `invalid_credentials`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24227,6 +26692,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`, `too_many_codes`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A service ASLMS depends on failed. Codes: `mail_failed`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `mail_not_configured`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24250,6 +26742,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -24284,6 +26785,15 @@ export interface operations {
                     "application/json": components["schemas"]["LoginStepOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -24291,6 +26801,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`, `too_many_codes`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A service ASLMS depends on failed. Codes: `mail_failed`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `mail_not_configured`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24304,6 +26841,12 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "challenge_id": "0190f7a2-0000-7000-8000-0000000000c1",
+                 *       "code": "123456"
+                 *     }
+                 */
                 "application/json": components["schemas"]["OtpVerifyIn"];
             };
         };
@@ -24314,7 +26857,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "access_token": "eyJ...",
+                     *       "device_token": null,
+                     *       "expires_in": 1800,
+                     *       "next_step": "ready",
+                     *       "refresh_token": "rt_...",
+                     *       "session_expires_in": 43200,
+                     *       "token_type": "bearer",
+                     *       "user": {
+                     *         "created_at": "2026-10-01T09:00:00+05:30",
+                     *         "designation": "Under Secretary",
+                     *         "email": "officer@example.org",
+                     *         "full_name": "Officer A",
+                     *         "id": "0190f7a2-0000-7000-8000-000000000001",
+                     *         "is_active": true,
+                     *         "last_login_at": "2026-11-25T09:30:00+05:30",
+                     *         "memberships": [],
+                     *         "mobile": "9XXXXXXXXX",
+                     *         "must_change_password": false,
+                     *         "must_confirm_profile": false,
+                     *         "office": {
+                     *           "code": "DEPT-X",
+                     *           "id": "0190f7a2-0000-7000-8000-0000000000a1",
+                     *           "is_active": true,
+                     *           "kind": "department",
+                     *           "name": "Example Department",
+                     *           "path": "STATE.DEPT-X"
+                     *         },
+                     *         "profile_confirmed_at": "2026-10-01T10:00:00+05:30",
+                     *         "role": "dept_officer"
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `invalid_credentials`, `otp_expired`, `otp_invalid`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24324,6 +26910,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24348,13 +26943,31 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_expired`, `otp_invalid`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `weak_password`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24390,6 +27003,33 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Refused for now: too many attempts; try again later. Codes: `too_many_codes`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A service ASLMS depends on failed. Codes: `mail_failed`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `mail_not_configured`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     refresh_auth_refresh_post: {
@@ -24412,6 +27052,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `refresh_invalid`, `session_ended`, `session_idle`, `session_invalid`, `session_limit`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24447,13 +27096,40 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_request`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_range`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -24512,7 +27188,78 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "case": {
+                     *             "case_no_text": "WP(C)/XXXX/2026",
+                     *             "closed": false,
+                     *             "cnr": null,
+                     *             "id": "0190f7a2-0000-7000-8000-00000000ca5e",
+                     *             "is_provisional": false,
+                     *             "last_listed_on": "2026-11-20",
+                     *             "last_listing": {
+                     *               "court_no": "3",
+                     *               "list_date": "2026-11-20",
+                     *               "list_type": "daily",
+                     *               "sr_no": 12
+                     *             },
+                     *             "next_hearing": {
+                     *               "approximate": false,
+                     *               "basis": "court",
+                     *               "basis_words": null,
+                     *               "date": "2026-12-02",
+                     *               "differs": null,
+                     *               "order": null,
+                     *               "rule": null
+                     *             },
+                     *             "petitioner_summary": "Petitioner A",
+                     *             "ref_no": "ASLMS/GHC/CASE/2026/XXXXXX",
+                     *             "respondent_summary": "The State of Assam and others",
+                     *             "status": "pending"
+                     *           },
+                     *           "claimable": false,
+                     *           "dossier_fetched_at": "2026-11-20T21:05:00+05:30",
+                     *           "dossier_status": "fetched",
+                     *           "in_pool": false,
+                     *           "match": "party",
+                     *           "owner_office_code": "DEPT-X",
+                     *           "visible": true
+                     *         }
+                     *       ],
+                     *       "total": 1,
+                     *       "total_capped": false
+                     *     }
+                     */
                     "application/json": components["schemas"]["CaseSearchListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24580,7 +27327,78 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "case": {
+                     *             "case_no_text": "WP(C)/XXXX/2026",
+                     *             "closed": false,
+                     *             "cnr": null,
+                     *             "id": "0190f7a2-0000-7000-8000-00000000ca5e",
+                     *             "is_provisional": false,
+                     *             "last_listed_on": "2026-11-20",
+                     *             "last_listing": {
+                     *               "court_no": "3",
+                     *               "list_date": "2026-11-20",
+                     *               "list_type": "daily",
+                     *               "sr_no": 12
+                     *             },
+                     *             "next_hearing": {
+                     *               "approximate": false,
+                     *               "basis": "court",
+                     *               "basis_words": null,
+                     *               "date": "2026-12-02",
+                     *               "differs": null,
+                     *               "order": null,
+                     *               "rule": null
+                     *             },
+                     *             "petitioner_summary": "Petitioner A",
+                     *             "ref_no": "ASLMS/GHC/CASE/2026/XXXXXX",
+                     *             "respondent_summary": "The State of Assam and others",
+                     *             "status": "pending"
+                     *           },
+                     *           "claimable": false,
+                     *           "dossier_fetched_at": "2026-11-20T21:05:00+05:30",
+                     *           "dossier_status": "fetched",
+                     *           "in_pool": false,
+                     *           "match": "party",
+                     *           "owner_office_code": "DEPT-X",
+                     *           "visible": true
+                     *         }
+                     *       ],
+                     *       "total": 1,
+                     *       "total_capped": false
+                     *     }
+                     */
                     "application/json": components["schemas"]["CaseSearchListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24603,6 +27421,15 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "case_type": "WP(C)",
+                 *       "cnr": "string",
+                 *       "kind": "case_number",
+                 *       "reg_no": 1234,
+                 *       "reg_year": 2026
+                 *     }
+                 */
                 "application/json": components["schemas"]["CourtSearchCnrIn"] | components["schemas"]["CourtSearchCaseNumberIn"] | components["schemas"]["CourtSearchFilingIn"] | components["schemas"]["CourtSearchPartyIn"] | components["schemas"]["CourtSearchAdvocateIn"];
             };
         };
@@ -24613,7 +27440,83 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "calls": 0,
+                     *       "court_cases": 0,
+                     *       "created": 0,
+                     *       "items": [
+                     *         {
+                     *           "case": {
+                     *             "case_no_text": "WP(C)/XXXX/2026",
+                     *             "closed": false,
+                     *             "cnr": null,
+                     *             "id": "0190f7a2-0000-7000-8000-00000000ca5e",
+                     *             "is_provisional": false,
+                     *             "last_listed_on": "2026-11-20",
+                     *             "last_listing": {
+                     *               "court_no": "3",
+                     *               "list_date": "2026-11-20",
+                     *               "list_type": "daily",
+                     *               "sr_no": 12
+                     *             },
+                     *             "next_hearing": {
+                     *               "approximate": false,
+                     *               "basis": "court",
+                     *               "basis_words": null,
+                     *               "date": "2026-12-02",
+                     *               "differs": null,
+                     *               "order": null,
+                     *               "rule": null
+                     *             },
+                     *             "petitioner_summary": "Petitioner A",
+                     *             "ref_no": "ASLMS/GHC/CASE/2026/XXXXXX",
+                     *             "respondent_summary": "The State of Assam and others",
+                     *             "status": "pending"
+                     *           },
+                     *           "claimable": false,
+                     *           "dossier_fetched_at": "2026-11-20T21:05:00+05:30",
+                     *           "dossier_status": "fetched",
+                     *           "in_pool": false,
+                     *           "match": "party",
+                     *           "owner_office_code": "DEPT-X",
+                     *           "visible": true
+                     *         }
+                     *       ],
+                     *       "not_stored": 0,
+                     *       "queued": 0,
+                     *       "source": "local",
+                     *       "unmatched": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["CourtSearchOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24625,13 +27528,40 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Refused for now: too many attempts; try again later. Codes: `search_limit`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A service ASLMS depends on failed. Codes: `napix_unavailable`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `napix_budget`, `napix_busy`, `napix_off`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description The answer took too long. Codes: `napix_timeout`. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -24653,7 +27583,185 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "access_basis": [
+                     *         "owner"
+                     *       ],
+                     *       "acts": [],
+                     *       "advocates": [],
+                     *       "applications": [],
+                     *       "bench": null,
+                     *       "claimable": false,
+                     *       "classification": {
+                     *         "bench_id": null,
+                     *         "bench_name": null,
+                     *         "bench_type_code": null,
+                     *         "category": null,
+                     *         "category_code": null,
+                     *         "coram": null,
+                     *         "coram_designation": null,
+                     *         "judicial_branch": null,
+                     *         "napix_bench_id": null,
+                     *         "sub_category": null
+                     *       },
+                     *       "counts": {
+                     *         "documents": 0,
+                     *         "hearings": 0,
+                     *         "links": 0,
+                     *         "listings": 0,
+                     *         "my_drafts": 0,
+                     *         "notes": 0,
+                     *         "orders": 0,
+                     *         "timeline": 0
+                     *       },
+                     *       "court": {
+                     *         "est_code": "GAHC01",
+                     *         "name": "Gauhati High Court"
+                     *       },
+                     *       "court_transfers": [],
+                     *       "custody": null,
+                     *       "dossier_status": "fetched",
+                     *       "id": "0190f7a2-0000-7000-8000-00000000ca5e",
+                     *       "identity": {
+                     *         "case_no_text": "WP(C)/XXXX/2026",
+                     *         "case_type_id": null,
+                     *         "case_type_text": null,
+                     *         "cnr": null,
+                     *         "court_est_name": null,
+                     *         "date_first_list": null,
+                     *         "filing_case_type_id": null,
+                     *         "filing_case_type_text": null,
+                     *         "filing_date": "2026-03-02",
+                     *         "filing_no": null,
+                     *         "filing_no_text": null,
+                     *         "filing_year": null,
+                     *         "reg_no": null,
+                     *         "reg_year": 2026,
+                     *         "registration_date": null
+                     *       },
+                     *       "lower_courts": [],
+                     *       "merged_into_ref_no": null,
+                     *       "next_hearing": {
+                     *         "approximate": false,
+                     *         "basis": "court",
+                     *         "basis_words": null,
+                     *         "date": "2026-12-02",
+                     *         "differs": null,
+                     *         "order": null,
+                     *         "rule": null
+                     *       },
+                     *       "objections": [],
+                     *       "ownership": {
+                     *         "primary": null,
+                     *         "watchers": []
+                     *       },
+                     *       "parties": [
+                     *         {
+                     *           "address": null,
+                     *           "has_legal_heir": null,
+                     *           "is_current": true,
+                     *           "name": "Petitioner A",
+                     *           "party_no": 1,
+                     *           "role": "petitioner"
+                     *         },
+                     *         {
+                     *           "address": null,
+                     *           "has_legal_heir": null,
+                     *           "is_current": true,
+                     *           "name": "The State of Assam",
+                     *           "party_no": 1,
+                     *           "role": "respondent"
+                     *         }
+                     *       ],
+                     *       "parties_as_printed": {
+                     *         "pet_advocate": null,
+                     *         "petitioner_summary": null,
+                     *         "res_advocate": null,
+                     *         "respondent_summary": null
+                     *       },
+                     *       "place": {
+                     *         "district_id": null,
+                     *         "district_name_as_listed": null,
+                     *         "filing_district_code": null,
+                     *         "filing_state_code": null,
+                     *         "fir_no": null,
+                     *         "fir_year": null,
+                     *         "main_matter_text": null,
+                     *         "police_st_code": null,
+                     *         "police_station": null,
+                     *         "state_id": null,
+                     *         "state_name_as_listed": null,
+                     *         "uniform_code": null
+                     *       },
+                     *       "portal": {
+                     *         "closed_at": null,
+                     *         "created_at": "2026-11-20T10:00:00+05:30",
+                     *         "created_by": null,
+                     *         "dossier_stale": false,
+                     *         "first_seen_source": "string",
+                     *         "is_provisional": false,
+                     *         "is_tracked": false,
+                     *         "last_full_refresh_at": null,
+                     *         "last_status_refresh_at": null,
+                     *         "merged_into_case_id": null,
+                     *         "updated_at": "2026-11-20T10:00:00+05:30",
+                     *         "updated_by": null
+                     *       },
+                     *       "ref_no": "ASLMS/GHC/CASE/2026/XXXXXX",
+                     *       "stage": null,
+                     *       "status": {
+                     *         "date_filing_disp": null,
+                     *         "date_judgement_pronounced": null,
+                     *         "date_judgement_reserved": null,
+                     *         "disposal_date": null,
+                     *         "disposal_nature": null,
+                     *         "disposal_type": null,
+                     *         "goshwara_no": null,
+                     *         "last_hearing_date": null,
+                     *         "next_hearing_date": "2026-12-02",
+                     *         "next_purpose": "For Orders",
+                     *         "reason_for_rej": null,
+                     *         "short_order": null,
+                     *         "status": "pending"
+                     *       },
+                     *       "workflow": {
+                     *         "next_dates": false,
+                     *         "note_mode": null,
+                     *         "set_stage": false,
+                     *         "upload": false
+                     *       },
+                     *       "writ_info": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["CaseDetailOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24691,6 +27799,33 @@ export interface operations {
                     "application/json": components["schemas"]["AlertListOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -24726,6 +27861,51 @@ export interface operations {
                     "application/json": components["schemas"]["OwnershipOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `case_closed`, `concurrent_change`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -24748,6 +27928,14 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "note": null,
+                 *       "office_code": "DEPT-X",
+                 *       "officer_user_id": null,
+                 *       "unit_code": null
+                 *     }
+                 */
                 "application/json": components["schemas"]["ClaimIn"];
             };
         };
@@ -24758,7 +27946,93 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "allotted_at": null,
+                     *       "case": {
+                     *         "case_no_text": "WP(C)/XXXX/2026",
+                     *         "closed": false,
+                     *         "cnr": null,
+                     *         "id": "0190f7a2-0000-7000-8000-00000000ca5e",
+                     *         "is_provisional": false,
+                     *         "last_listed_on": "2026-11-20",
+                     *         "last_listing": {
+                     *           "court_no": "3",
+                     *           "list_date": "2026-11-20",
+                     *           "list_type": "daily",
+                     *           "sr_no": 12
+                     *         },
+                     *         "next_hearing": {
+                     *           "approximate": false,
+                     *           "basis": "court",
+                     *           "basis_words": null,
+                     *           "date": "2026-12-02",
+                     *           "differs": null,
+                     *           "order": null,
+                     *           "rule": null
+                     *         },
+                     *         "petitioner_summary": "Petitioner A",
+                     *         "ref_no": "ASLMS/GHC/CASE/2026/XXXXXX",
+                     *         "respondent_summary": "The State of Assam and others",
+                     *         "status": "pending"
+                     *       },
+                     *       "claimed_at": "2026-11-21T11:00:00+05:30",
+                     *       "id": "0190f7a2-0000-7000-8000-0000000000e1",
+                     *       "office_code": "DEPT-X",
+                     *       "officer": null,
+                     *       "release_reason": null,
+                     *       "released_at": null,
+                     *       "role": "primary",
+                     *       "status": "active",
+                     *       "unit": null
+                     *     }
+                     */
                     "application/json": components["schemas"]["OwnershipOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_claimed`, `claimed_elsewhere`, `concurrent_change`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24796,40 +28070,49 @@ export interface operations {
                     "application/json": components["schemas"]["CaseCloseOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `function_missing`, `not_closer`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_closed`, `concurrent_change`, `not_disposed`, `not_owned`, `transfer_open`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24867,40 +28150,40 @@ export interface operations {
                     "application/json": components["schemas"]["CustodyHistoryOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24938,40 +28221,49 @@ export interface operations {
                     "application/json": components["schemas"]["CustodyMoveOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `function_missing`, `not_owner_department`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `case_closed`, `not_owned`, `unchanged`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -24996,6 +28288,15 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "due_date": "2026-12-01",
+                 *       "pending_action": "parawise_comments",
+                 *       "remark": "Please send the parawise comments before the next date.",
+                 *       "stage": null,
+                 *       "to_membership": "0190f7a2-0000-7000-8000-0000000000b2"
+                 *     }
+                 */
                 "application/json": components["schemas"]["CustodySendIn"];
             };
         };
@@ -25009,40 +28310,49 @@ export interface operations {
                     "application/json": components["schemas"]["CustodyMoveOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_due_date`, `bad_field`, `bad_target`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_in_control`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `case_closed`, `not_owned`, `unchanged`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25078,6 +28388,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecommendationOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `claimed_elsewhere`, `concurrent_change`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25117,6 +28472,42 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentListOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25149,70 +28540,121 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "archive_reason": null,
+                     *       "archived_at": null,
+                     *       "assistant_available": false,
+                     *       "can_manage": false,
+                     *       "case": null,
+                     *       "description": "Affidavit filed for the respondents",
+                     *       "doc_date": "2026-11-20",
+                     *       "doc_group": "court_filing",
+                     *       "doc_type": "counter_affidavit",
+                     *       "doc_type_label": "Counter Affidavit",
+                     *       "id": "0190f7a2-0000-7000-8000-0000000000d1",
+                     *       "kind": "upload",
+                     *       "mime": "application/pdf",
+                     *       "office": {
+                     *         "code": "DEPT-X",
+                     *         "name": "Example Department"
+                     *       },
+                     *       "order": null,
+                     *       "original_filename": "affidavit.pdf",
+                     *       "page_count": null,
+                     *       "ref_no": "ASLMS/DOC/2026/XXXXXX",
+                     *       "size_bytes": 482133,
+                     *       "sourcetrace_status": "pending",
+                     *       "text_extracted_at": null,
+                     *       "text_status": "pending",
+                     *       "uploaded_at": "2026-11-20T15:10:00+05:30",
+                     *       "uploaded_by": null,
+                     *       "virus_scan_status": "clean",
+                     *       "visibility": "department"
+                     *     }
+                     */
                     "application/json": components["schemas"]["DocumentOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `not_working_on_case`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `duplicate`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Content Too Large */
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unsupported Media Type */
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
             415: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `infected`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -25237,13 +28679,49 @@ export interface operations {
                     "application/json": components["schemas"]["CaseSearchItemOut"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found_at_court`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_fetched`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25253,6 +28731,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `search_limit`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A service ASLMS depends on failed. Codes: `napix_unavailable`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `napix_budget`, `napix_busy`, `napix_off`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description The answer took too long. Codes: `napix_timeout`. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -25278,6 +28792,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HearingListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25311,6 +28852,33 @@ export interface operations {
                     "application/json": components["schemas"]["LinkListOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25342,6 +28910,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkGraphOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25378,6 +28973,33 @@ export interface operations {
                     "application/json": components["schemas"]["ListingListOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25412,40 +29034,31 @@ export interface operations {
                     "application/json": components["schemas"]["CaseNextDateListOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25483,40 +29096,49 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_working_on_case`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `court_date_fixed`, `not_owned`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25555,40 +29177,40 @@ export interface operations {
                     "application/json": components["schemas"]["NoteListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25613,6 +29235,15 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "body": "Parawise comments received from the district office; draft reply under preparation.",
+                 *       "document_refs": [],
+                 *       "kind": "general",
+                 *       "supersedes": null,
+                 *       "visibility": "case_scope"
+                 *     }
+                 */
                 "multipart/form-data": components["schemas"]["Body_add_note_cases__ref__notes_post"];
             };
         };
@@ -25626,76 +29257,85 @@ export interface operations {
                     "application/json": components["schemas"]["NoteOut"] | components["schemas"]["DraftOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_author`, `not_working_on_case`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_superseded`, `concurrent_change`, `duplicate`, `too_many_drafts`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Content Too Large */
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unsupported Media Type */
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
             415: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Refused: the content is not acceptable. Codes: `infected`. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -25720,40 +29360,40 @@ export interface operations {
                     "application/json": components["schemas"]["DraftListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25790,6 +29430,33 @@ export interface operations {
                     "application/json": components["schemas"]["OrderListOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25824,13 +29491,40 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Not Found */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `inline_not_supported`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`, `not_stored`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25865,13 +29559,31 @@ export interface operations {
                     "application/json": components["schemas"]["OrderSectionsOut"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `no_reading`. It may also be a plain sentence. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25905,6 +29617,33 @@ export interface operations {
                     "application/json": components["schemas"]["CaseOwnershipViewOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25936,6 +29675,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartiesOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -25973,40 +29739,49 @@ export interface operations {
                     "application/json": components["schemas"]["CaseReopenOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `function_missing`, `not_reopener`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `not_closed`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26040,40 +29815,40 @@ export interface operations {
                     "application/json": components["schemas"]["StageHistoryOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26111,40 +29886,49 @@ export interface operations {
                     "application/json": components["schemas"]["StageSetOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_working_on_case`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `case_closed`, `not_owned`, `unchanged`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26182,6 +29966,51 @@ export interface operations {
                     "application/json": components["schemas"]["OwnershipOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `concurrent_change`, `primary_cannot_release`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -26215,6 +30044,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuggestOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `claimed_elsewhere`, `concurrent_change`, `target_owns`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26252,6 +30126,51 @@ export interface operations {
                     "application/json": components["schemas"]["TakeOverOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_holder`, `case_closed`, `concurrent_change`, `not_allotted`, `stale`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -26284,6 +30203,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelineListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26321,6 +30267,51 @@ export interface operations {
                     "application/json": components["schemas"]["TransferOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `case_closed`, `concurrent_change`, `not_primary`, `target_owns`, `transfer_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -26353,12 +30344,32 @@ export interface operations {
                     "application/json": components["schemas"]["CauselistDatesOut"];
                 };
             };
-            /** @description bad range */
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -26393,27 +30404,40 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description bad disposition */
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
             };
-            /** @description without the file function */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `file_missing`, `no_pdf`. It may also be a plain sentence. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26445,6 +30469,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CauselistDayOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26487,12 +30529,32 @@ export interface operations {
                     "application/json": components["schemas"]["CauselistEntriesOut"];
                 };
             };
-            /** @description bad filter */
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -26553,40 +30615,31 @@ export interface operations {
                     "application/json": components["schemas"]["HeldListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26623,40 +30676,31 @@ export interface operations {
                     "application/json": components["schemas"]["RecipientListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26717,40 +30761,31 @@ export interface operations {
                     "application/json": components["schemas"]["SentListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26784,40 +30819,22 @@ export interface operations {
                     "application/json": components["schemas"]["CustodySummaryOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26849,6 +30866,24 @@ export interface operations {
                     "application/json": components["schemas"]["DashboardIndexOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     department_dashboard_department_get: {
@@ -26869,6 +30904,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardDepartmentOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_department`, `department_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -26900,6 +30962,24 @@ export interface operations {
                     "application/json": components["schemas"]["DashboardMeOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     state_dashboard_state_get: {
@@ -26918,6 +30998,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardStateOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -26949,6 +31047,33 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentSearchOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_request`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -26978,6 +31103,24 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentTypesOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     document_detail_documents__doc__get: {
@@ -27000,13 +31143,31 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentOut"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27044,31 +31205,49 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_request`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_ingested`, `attachment_follows_note`, `document_busy`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27106,31 +31285,49 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_request`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `attachment_follows_note`, `document_busy`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27166,22 +31363,40 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_request`, `inline_not_supported`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27191,6 +31406,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description ASLMS failed to complete the request. Codes: `file_missing`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -27275,6 +31499,33 @@ export interface operations {
                     "application/json": components["schemas"]["OwnershipListOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -27304,6 +31555,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InboxCountsListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27368,6 +31646,33 @@ export interface operations {
                     "application/json": components["schemas"]["MyCaseListOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -27395,6 +31700,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyCaseCountsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -27453,6 +31776,33 @@ export interface operations {
                     "application/json": components["schemas"]["PoolListOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -27507,6 +31857,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecommendationListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27567,6 +31944,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransferListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27643,22 +32047,31 @@ export interface operations {
                     "application/json": components["schemas"]["InsightsOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_dates`, `bad_filter`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `department_not_yours`, `no_insights_function`, `password_change_required`, `profile_confirmation_required`, `state_scope_not_state_wide`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27670,13 +32083,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `insights_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -27747,22 +32160,31 @@ export interface operations {
                     "application/json": components["schemas"]["InsightsCasesOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_dates`, `bad_filter`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `department_not_yours`, `no_insights_function`, `password_change_required`, `profile_confirmation_required`, `state_scope_not_state_wide`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27774,13 +32196,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `insights_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -27854,22 +32276,31 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_dates`, `bad_field`, `bad_filter`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `department_not_yours`, `no_insights_function`, `password_change_required`, `profile_confirmation_required`, `state_scope_not_state_wide`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -27881,13 +32312,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Not available just now; try again shortly. Codes: `insights_timeout`. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -27910,31 +32341,22 @@ export interface operations {
                     "application/json": components["schemas"]["InsightsFieldOut"][];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `no_insights_function`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -27957,31 +32379,22 @@ export interface operations {
                     "application/json": components["schemas"]["InsightsScopesOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `no_insights_function`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -28004,6 +32417,15 @@ export interface operations {
                     "application/json": components["schemas"]["MeOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     activity_me_activity_post: {
@@ -28022,6 +32444,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -28047,13 +32478,31 @@ export interface operations {
                     "application/json": components["schemas"]["MyCalendarOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_range`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -28076,6 +32525,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceOut"][];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28107,6 +32574,33 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -28136,6 +32630,24 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationPreferencesOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     set_preferences_me_notification_preferences_put: {
@@ -28160,13 +32672,31 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationPreferencesOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `channel_not_available`, `in_app_required`, `invalid`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -28193,13 +32723,31 @@ export interface operations {
                     "application/json": components["schemas"]["TokenOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`, `wrong_password`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `weak_password`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -28220,6 +32768,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -28244,6 +32801,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `invalid_mobile`, `invalid_name`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28277,6 +32861,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `invalid_mobile`, `invalid_name`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_confirmed`, `password_change_required`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28337,40 +32948,31 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateReviewListOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28408,40 +33010,40 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_working_on_case`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `court_date_fixed`, `date_passed`, `not_pending`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28479,40 +33081,49 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateCorrectOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `court_date_fixed`, `not_order_reading`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28550,40 +33161,40 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateKeepOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `not_reported`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28621,40 +33232,49 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateRejectOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_working_on_case`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `court_date_fixed`, `not_pending`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28692,40 +33312,49 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateReportOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `not_reportable`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28757,40 +33386,40 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `draft_finalised`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28828,40 +33457,49 @@ export interface operations {
                     "application/json": components["schemas"]["DraftOut"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Conflict */
+            /** @description Refused: the current state does not allow it. Codes: `draft_finalised`. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28895,40 +33533,31 @@ export interface operations {
                     "application/json": components["schemas"]["NoteOut"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -28963,6 +33592,33 @@ export interface operations {
                     "application/json": components["schemas"]["BenchesOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -28992,6 +33648,24 @@ export interface operations {
                     "application/json": components["schemas"]["CaseTypeOut"][];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     labels_reference_labels_get: {
@@ -29010,6 +33684,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceLabelsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -29032,6 +33715,24 @@ export interface operations {
                     "application/json": components["schemas"]["OfficeNamesOut"];
                 };
             };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     catalogue_reports_get: {
@@ -29050,6 +33751,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportCatalogueOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -29079,13 +33798,49 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_department`, `department_not_allowed`, `department_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_period`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `report_timeout`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -29115,13 +33870,49 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_department`, `department_not_allowed`, `department_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_period`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `report_timeout`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -29151,13 +33942,49 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_department`, `department_not_allowed`, `department_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_period`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `report_timeout`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -29185,13 +34012,49 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_department`, `department_not_allowed`, `department_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_period`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `report_timeout`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };
@@ -29218,6 +34081,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `concurrent_change`, `not_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -29255,6 +34163,51 @@ export interface operations {
                     "application/json": components["schemas"]["TransferOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `concurrent_change`, `not_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -29286,6 +34239,51 @@ export interface operations {
                     "application/json": components["schemas"]["TransferOut"];
                 };
             };
+            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `concurrent_change`, `not_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -29313,6 +34311,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowCodesOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };

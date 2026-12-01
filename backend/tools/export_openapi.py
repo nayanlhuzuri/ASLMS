@@ -1,16 +1,23 @@
 """Writes the API's OpenAPI document to `frontend/openapi.json` (design `portal-shell`, decision 19): sorted keys,
-2-space indent, a trailing newline. `npm run gen:api` turns it into the portal's types. Run from anywhere:
-`backend/.venv/Scripts/python backend/tools/export_openapi.py`. No database or secret is needed: the app is only
-built, never started."""
+2-space indent, a trailing newline. `npm run gen:api` turns it into the portal's types. The same document goes to
+`docs/api/openapi.json`, the published copy of the API reference (design `api-reference`, decision 8), and when
+Node.js and the reference's pinned packages are installed (`npm ci` in `docs/api`) the HTML and Word copies are rebuilt
+from it; otherwise the tool says so. Run from anywhere: `backend/.venv/Scripts/python backend/tools/export_openapi.py`.
+No database or secret is needed: the app is only built, never started."""
 
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 TARGET = BACKEND.parent / "frontend" / "openapi.json"
+DOCS_API = BACKEND.parent / "docs" / "api"
+PUBLISHED = DOCS_API / "openapi.json"
+BUILDERS = ("build-html.js", "build-docx.js")
 # FastAPI describes a declared response that has no description by `http.HTTPStatus(code).phrase`, and Python 3.13
 # renamed these phrases to RFC 9110's. The image and CI run Python 3.12, development 3.13: the document keeps RFC
 # 9110's names whichever Python builds it (design github-and-ci, deviation 11).
@@ -48,9 +55,22 @@ def openapi_text() -> str:
 
 
 def main() -> None:
-    TARGET.parent.mkdir(parents=True, exist_ok=True)
-    TARGET.write_text(openapi_text(), encoding="utf-8", newline="\n")
-    print(f"wrote {TARGET}")
+    text = openapi_text()
+    for target in (TARGET, PUBLISHED):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {target}")
+    build_reference()
+
+
+def build_reference() -> None:
+    """The HTML and Word copies from `docs/api/openapi.json`, when Node.js and the pinned packages are present."""
+    node = shutil.which("node")
+    if node is None or not (DOCS_API / "node_modules" / "redoc").is_dir():
+        print("API reference copies not rebuilt: run `npm ci` then `npm run build` in docs/api")
+        return
+    for script in BUILDERS:
+        subprocess.run([node, script], cwd=DOCS_API, check=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+{
+  "name": "aslms-api-reference",
+  "private": true,
+  "description": "Builds the ASLMS API reference (HTML and Word) from docs/api/openapi.json.",
+  "scripts": {
+    "build": "node build-html.js && node build-docx.js"
+  },
+  "dependencies": {
+    "docx": "9.5.1",
+    "redoc": "2.5.4"
+  }
+}

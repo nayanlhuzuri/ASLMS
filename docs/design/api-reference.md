@@ -89,3 +89,45 @@ generated types must not change shape).
 
 ## Open questions
 None. The owner's choices of 26 Nov 2026 settle the scope.
+
+## Deviations
+Recorded by the developer on 27 Nov 2026. None changes behaviour: paths, methods, parameters, schemas, status codes
+and checks are as the routers define them.
+
+1. **Where the words live (decisions 1 and 3).** The summaries, descriptions, `x-aslms-access`, court marks, error
+   answers and examples are written in `backend/aslms/api/apidocs/` (one module per group, keyed by
+   `"METHOD /path"`) and laid over the generated document by `apidocs.install(app)` in `create_app`, rather than as
+   `summary=` / `openapi_extra` on each route decorator. The document is the same; the 25 routers are untouched, so
+   no route can change by accident. The routers' docstrings stay where they are as developers' notes instead of
+   moving to comments: every operation's description is replaced by the written one, so none of them reaches the
+   reference, and the test refuses `decision N`, `design`, `row N` and backticked slugs in every description.
+2. **Router-wide error lists (decision 5).** Several routers declare one error list for every route
+   (`responses=ERRORS`, for example 502 and 504 on every Data Collection read). The reference lists, per operation,
+   the statuses it can give and drops the others. FastAPI's own 422 validation answer stays on every operation that
+   has one; where the operation also gives coded 422 answers, both are offered (`anyOf`).
+3. **Plain-sentence answers (decision 5).** Some existing answers carry a plain sentence as `detail` rather than
+   `{code, message}` (the 403 of `require`, several 404s and 400s). They are marked `x-aslms-plain-message` and
+   described as "a plain sentence" rather than given codes they do not send. The shared schema is `ErrorAnswer`:
+   `{detail: ErrorOut | string}`. The codes listed are those found in each router, its error mapping and the service
+   paths it calls; the 401 session codes and the first-sign-in 403 codes are added to every signed-in operation.
+4. **Group names (decision 2).** Tag codes are unchanged; the names in words are `x-displayName` on each tag, and
+   ReDoc's `x-tagGroups` puts the groups under Signing In, Case Work, Oversight, Administration and Operations.
+5. **The HTML generator (decision 8).** `docs/api/build-html.js` inlines the ReDoc 2.5.4 standalone script
+   (published 10 Sep 2026) and the document into one HTML file, rather than running `@redocly/cli`: a smaller
+   toolchain with the same result. `redoc` and `docx` are pinned exactly in `docs/api/package.json` with a lock
+   file. Checked offline in headless Chromium with every host unresolvable: the page renders.
+6. **Regeneration.** `backend/tools/export_openapi.py` also writes `docs/api/openapi.json` and, when
+   `docs/api/node_modules` is installed, rebuilds the HTML and Word copies. A test fails while the HTML carries an
+   older document; the Word copy (a binary with dates inside) is not compared, only its build is tested, and that
+   test is skipped where Node.js or the packages are missing (the CI backend job).
+7. **Wording.** Case movement follows the portal's words ("the case is with", Send a Case, Recall a Case, Movement
+   Record), never "file" in that sense; function names in the text are the portal's labels from
+   `access_seed.PERMISSION_LABELS`, checked by a test.
+8. **Examples (decision 7).** Each example is completed from its schema when the document is built (required fields
+   the example leaves out get placeholder values), so every example has the full shape.
+9. **Generated types (Data, Services, API, Jobs).** The request, parameter and success-answer types of
+   `schema.d.ts` are unchanged (checked by comparing the document with `main`'s once descriptions, examples, `x-`
+   marks and error answers are set aside: equal). The error-answer types do change, as decisions 5 and deviation 3
+   require: each listed error now names `ErrorAnswer` (`{detail: ErrorOut | string}`, the body the API really
+   sends) instead of the bare `ErrorOut`, and the statuses listed per operation follow deviation 2. No portal code
+   refers to these types; `npm run typecheck`, `lint` and `test` pass with no code change.
