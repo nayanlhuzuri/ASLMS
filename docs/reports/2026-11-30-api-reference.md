@@ -17,7 +17,7 @@
 - `git status` clean on the branch except the untracked `.claude/skills/design-taste-frontend/` (not part of the branch, not committed). Design status approved; decisions-log entry and backlog row present.
 
 ## Review findings
-Two advisories, both recorded, not fixed in this cycle; follow-up row 286:
+Two advisories, both recorded, not fixed in this cycle; follow-up row 289:
 1. `GET`/`PUT /me/notification-preferences` documented with `before_gate=False` though the routes use `current_user_pending`.
 2. The court-call test finds only routes with `napix_request(` in their own endpoint source.
 
@@ -25,7 +25,7 @@ Two advisories, both recorded, not fixed in this cycle; follow-up row 286:
 None. Test database was a throwaway container, not the shared stack's.
 
 ## Follow-up rows
-286 `api-reference-followups`.
+289 `api-reference-followups`.
 
 ## Load status
 `aslms queue-status` (run in the api container): dossier done 73,397, pending 12,417, skipped 70; order_pdf done 337,794, pending 64,434; status_batch done 4,781, pending 538, skipped 10; masters done 1.
