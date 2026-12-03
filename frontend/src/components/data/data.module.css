@@ -23,7 +23,9 @@
   /* design portal-ui-kit-fixes, decision 15: words and numbers break only between them, so a table column keeps
      "October" and "1,23,456" whole; long machine text carries [data-free-text] */
   overflow-wrap: break-word;
-  animation: dc-in var(--slow) var(--ease) both;
+  /* `backwards`, not `both`: a card left holding a transform becomes the containing block of a fixed dialog inside it
+     (Chrome), which boxed the Already in the Database dialog into the card under the next one (hotfix, 3 Dec 2026) */
+  animation: dc-in var(--slow) var(--ease) backwards;
   animation-delay: calc(var(--i, 0) * 40ms);
 }
 

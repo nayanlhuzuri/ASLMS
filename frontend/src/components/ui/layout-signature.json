@@ -665,7 +665,7 @@
   "components/data/data.module.css": [
     ".board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start }",
     ".wide { grid-column: 1 / -1 }",
-    ".panel { min-width: 0; padding: var(--s4) var(--s5); background: <c>; border: 1px solid <c>; border-radius: var(--r-lg); overflow-wrap: break-word; animation: dc-in var(--slow) var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms) }",
+    ".panel { min-width: 0; padding: var(--s4) var(--s5); background: <c>; border: 1px solid <c>; border-radius: var(--r-lg); overflow-wrap: break-word; animation: dc-in var(--slow) var(--ease) backwards; animation-delay: calc(var(--i, 0) * 40ms) }",
     ".panel > h2 { margin: 0; font-size: var(--t-lg) }",
     ".panel > h3, .panelHead > h3 { margin: 0; font-size: var(--t-md) }",
     ".panelHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3) }",
