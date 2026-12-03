@@ -4803,3 +4803,13 @@ withdrawn requests.
 
 **Left for later.** The portal screens (row 288); the guides and portal walk-throughs once they exist (row 290).
 Deploy: migrate 0043, `init` for the seed, recreate the app services.
+
+## Hotfix: Data Collection dialogs boxed into their card (2026-12-03)
+
+The owner reported the Already in the Database dialog on Data Collection → Collect Now cut off at the bottom. Cause:
+the cards' entrance animation `dc-in` moves them with `transform` and was held with `both`, and in Chrome an element
+holding a transform is the containing block of a `position: fixed` descendant, so the kit `Dialog` (not portalled)
+was boxed into the One Case card under the next card. Fix: `backwards` in place of `both` (the stagger stays, nothing
+is held afterwards), proven in Chromium; a guard test `animationFillGuard.test.ts` refuses a held transform outside an
+allowed list of elements that never hold a dialog. Frontend only, no migration; deployed 3 Dec 2026 as a `web`
+rebuild with the build ID checked. Portalling the kit `Dialog` itself is left for a later polish row.
