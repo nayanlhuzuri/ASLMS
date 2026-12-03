@@ -575,6 +575,17 @@ A login that holds both a State-wide membership and a department membership sees
 works on through the department membership, as a department-only login does; its calendar and working alerts
 include those cases too. Without a working membership, the State-wide rule above applies.
 
+**General requests** (built in the backend, 1 Dec 2026; the screens come with the portal round). Any signed-in officer can
+raise a request to the administrators: a new user, a change to access, a case data correction, a problem with the portal
+or anything else, with up to five attachments. It goes first to the Department Administrator of the requester's
+department, who resolves it or forwards it to the Super Administrator with a remark. A request from a Department
+Administrator, a State-level officer, a login with no office yet, or a department with no administrator goes straight to
+the Super Administrator, who resolves it or sends it back to the Department Administrator with a required remark. The
+requester sees every step (who, when, the remark) and can add a remark, withdraw, close a resolved request or reopen it
+within 14 days; a resolved request nobody closes closes itself after 14 days. A request still open after 30 days sends
+one alert to the department's Head of Department, who may read it but not act; the request does not move. Handlers do the
+work on the existing screens, then mark the request resolved.
+
 ---
 
 ## 4. Walk-throughs by user type

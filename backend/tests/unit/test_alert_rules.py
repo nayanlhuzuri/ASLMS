@@ -392,7 +392,8 @@ SAMPLES: list[tuple[AlertKind, dict]] = [
 
 
 def test_title_without_case_round_trip_for_every_kind_with_a_case():
-    assert {k for k, _ in SAMPLES} == set(AlertKind) - {AlertKind.ADMIN_TICKET}
+    # the case-less kinds (admin tickets; general requests, design general-requests) carry no case number
+    assert {k for k, _ in SAMPLES} == set(AlertKind) - {AlertKind.ADMIN_TICKET, AlertKind.GENERAL_REQUEST}
     cases = [
         CASE,
         SimpleNamespace(case_no_text=None, cnr="GAHC010000012025", ref_no="ASLMS/GHC/CASE/2026/000001"),

@@ -69,6 +69,9 @@ APPEND_ONLY_TABLES = (
     "case_note_attachments",
     "sourcetrace_ingestions",  # design sourcetrace-connector, migration 0011
     "assistant_messages",  # design assistant, migration 0024
+    "general_request_steps",  # design general-requests, migration 0043
+    "general_request_head_alerts",
+    "general_request_documents",
 )
 # Tables `aslms_app` may DELETE from although they belong to a case: unfinished drafts, not legal records
 # (design custody-workflow, decisions 12-13; the owner's deviation from DB_STANDARD §6 / §9).

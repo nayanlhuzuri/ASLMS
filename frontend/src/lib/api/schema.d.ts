@@ -1746,6 +1746,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the General Requests Queue
+         * @description The handler's queue, oldest waiting first. `tab` for a department's handlers: `waiting` (with the department), `forwarded` (with the Super Administrator) or `done`; for the Super Administrator: `waiting` (at the State level), `departments` (with departments) or `done`. Filters `kind`, `department`, `status`, `waiting_over_days`, the shared search `q` and the allow-listed `sort` and `dir`.
+         *
+         *     **Who may call it.** Requires one of the functions Handle General Requests (`requests.handle`) or General Requests at the State Level (`admin.requests`). A department's handler sees the requests of their own departments only.
+         */
+        get: operations["request_queue_admin_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/requests/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the General Requests Queue
+         * @description The caller's waiting requests, those waiting more than 3 and 7 days, by kind, and for the Super Administrator by department and the departments with requests waiting but no active administrator.
+         *
+         *     **Who may call it.** Requires one of the functions Handle General Requests (`requests.handle`) or General Requests at the State Level (`admin.requests`).
+         */
+        get: operations["request_queue_counts_admin_requests_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/scoring-settings": {
         parameters: {
             query?: never;
@@ -5578,6 +5622,336 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Raise a General Request
+         * @description Raises a request from one of the caller's offices. Sent as `multipart/form-data`: the `request` field holds the request as JSON (`kind`, `subject` of 5 to 150 characters, `description` of 10 to 4,000 characters, `details` with the kind's extra fields, `case_ref` for a Correct Case Data request about a case the caller may open, and `membership_id`, required when the caller works in several offices). It goes to the department's administrator, or straight to the Super Administrator when the caller is the department's administrator, has no department or no office yet, or the department has no active administrator (a routed step then says so). Answers 201 with the request page. Audited. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. Any signed-in login except the Super Administrator (409 `no_higher_level`); at most 20 open requests per login (409 `too_many_open`).
+         */
+        post: operations["raise_request_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Kinds of General Request
+         * @description The kinds of request offered (New User, Change to My Access, Correct Case Data, Problem With the Portal, Other), in order, each with its label, description and the JSON schema of its extra fields (null when it has none). A kind only shapes the form; every kind goes to the same people.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        get: operations["request_kinds_requests_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My General Requests
+         * @description The caller's own requests, newest first, whatever offices they hold now; `status` is `open`, `resolved`, `closed`, `withdrawn` or `all` (default), with `kind`, the shared search `q` and the allow-listed `sort` (`raised`, `waiting`, `subject`, `ref`, `kind`, `send_backs`) and `dir`.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        get: operations["my_requests_requests_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/mine/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count My General Requests
+         * @description The caller's open requests and the resolved ones waiting for them to close or reopen (the menu's count).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        get: operations["my_request_counts_requests_mine_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See Where a Request Would Go
+         * @description Where a request raised from the given office would go now: the level (`department` or `state`), the department and the reason it goes straight to the Super Administrator (`raised_by_admin`, `no_department`, `no_office` or `no_handler`), or null when it goes to the Department Administrator. `membership_id` is required when the caller works in several offices.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator has no higher level (409 `no_higher_level`).
+         */
+        get: operations["request_routing_requests_routing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a General Request
+         * @description One request with its description and extra fields, the linked case as the reader may see it, the whole track (each step with who took it, when, the remark and its documents), the documents, the reopen deadline, the number to send as `expected_seq` and the actions this caller may take now. A Head of Department alerted about the request reads it with no actions. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        get: operations["get_request_requests__ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/attachments/{doc}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a General Request's Document
+         * @description The stored copy of one supporting document of the request (`inline` for PDF and images when asked). Audited. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        get: operations["attachment_file_requests__ref__attachments__doc__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a General Request
+         * @description The requester closes a resolved request, with an optional remark. Closed is final. JSON: `expected_seq` and `remark`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester only (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["close_requests__ref__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/forward": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forward a General Request to the Super Administrator
+         * @description A department's handler sends a request waiting with the department to the Super Administrator, with a remark saying why the department cannot resolve it. Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. A holder of Handle General Requests in the request's department, while it waits with the department (409 `bad_transition` otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["forward_requests__ref__forward_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/remarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a Remark to a General Request
+         * @description Adds a remark (3 to 2,000 characters) to an open request. A handler's remark alerts the requester; the requester's alerts the handlers of the level it waits at. Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester, or a handler of the level the request is at (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["add_remark_requests__ref__remarks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen a General Request
+         * @description The requester reopens a resolved request within 14 days of its resolution, with a required remark; it goes back to the level that resolved it (or to the Super Administrator when the department has no active administrator). Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester only (403 otherwise); after the window 409 `reopen_window_passed`. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["reopen_requests__ref__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a General Request
+         * @description A handler of the level the request waits at marks it resolved, `outcome` `done` or `not_possible`, with a required remark saying what was done or why not. Nothing else changes: the work itself is done on the existing screens. Multipart: `expected_seq`, `outcome`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. A handler of the level the request is at (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["resolve_requests__ref__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a General Request Back to the Department
+         * @description The Super Administrator sends a request waiting at the State level back to its department's administrator, with a required remark. Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator (General Requests at the State Level), while the request waits at the State level; a request with no department answers 409 `no_department`, a department with no active administrator 409 `no_department_handler`. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["send_back_requests__ref__send_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a General Request to the State Level
+         * @description The Super Administrator takes a request waiting with a department that has no active administrator, with a required remark, so no request is left stranded. JSON: `expected_seq` and `remark`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator, only while the department has no active administrator (409 `bad_transition` otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["take_requests__ref__take_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{ref}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a General Request
+         * @description The requester withdraws an open request, with an optional remark. Withdrawn is final; nothing is deleted. JSON: `expected_seq` and `remark`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester only (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.
+         */
+        post: operations["withdraw_requests__ref__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transfers/{trf}/accept": {
         parameters: {
             query?: never;
@@ -5822,6 +6196,8 @@ export interface components {
             recipients_count: number;
             /** Ref No */
             ref_no: string;
+            /** Request Ref */
+            request_ref?: string | null;
             /** Severity */
             severity: string;
             /** Status */
@@ -5873,6 +6249,8 @@ export interface components {
             read_at: string | null;
             /** Ref No */
             ref_no: string;
+            /** Request Ref */
+            request_ref?: string | null;
             /** Severity */
             severity: string;
             /** Status */
@@ -7008,6 +7386,15 @@ export interface components {
             /** Visibility */
             visibility: string;
         };
+        /** Body_add_remark_requests__ref__remarks_post */
+        Body_add_remark_requests__ref__remarks_post: {
+            /** Expected Seq */
+            expected_seq: number;
+            /** Files */
+            files?: string[] | null;
+            /** Remark */
+            remark?: string | null;
+        };
         /** Body_attach_document_admin_tickets__ref__documents_post */
         Body_attach_document_admin_tickets__ref__documents_post: {
             /** Description */
@@ -7022,12 +7409,57 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_forward_requests__ref__forward_post */
+        Body_forward_requests__ref__forward_post: {
+            /** Expected Seq */
+            expected_seq: number;
+            /** Files */
+            files?: string[] | null;
+            /** Remark */
+            remark?: string | null;
+        };
+        /** Body_raise_request_requests_post */
+        Body_raise_request_requests_post: {
+            /** Files */
+            files?: string[] | null;
+            /** Request */
+            request: string;
+        };
+        /** Body_reopen_requests__ref__reopen_post */
+        Body_reopen_requests__ref__reopen_post: {
+            /** Expected Seq */
+            expected_seq: number;
+            /** Files */
+            files?: string[] | null;
+            /** Remark */
+            remark?: string | null;
+        };
         /** Body_request_head_change_admin_tickets_head_change_post */
         Body_request_head_change_admin_tickets_head_change_post: {
             /** Files */
             files?: string[] | null;
             /** Request */
             request: string;
+        };
+        /** Body_resolve_requests__ref__resolve_post */
+        Body_resolve_requests__ref__resolve_post: {
+            /** Expected Seq */
+            expected_seq: number;
+            /** Files */
+            files?: string[] | null;
+            /** Outcome */
+            outcome?: string | null;
+            /** Remark */
+            remark?: string | null;
+        };
+        /** Body_send_back_requests__ref__send_back_post */
+        Body_send_back_requests__ref__send_back_post: {
+            /** Expected Seq */
+            expected_seq: number;
+            /** Files */
+            files?: string[] | null;
+            /** Remark */
+            remark?: string | null;
         };
         /** Body_upload_document_cases__ref__documents_post */
         Body_upload_document_cases__ref__documents_post: {
@@ -10860,6 +11292,303 @@ export interface components {
             /** Reserved On */
             reserved_on?: string | null;
         };
+        /** GeneralRequestAttachmentOut */
+        GeneralRequestAttachmentOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Filename */
+            filename?: string | null;
+            /** Mime */
+            mime: string;
+            /** Ref No */
+            ref_no: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Step Seq */
+            step_seq?: number | null;
+            /** Uploaded By */
+            uploaded_by?: string | null;
+        };
+        /** GeneralRequestCaseOut */
+        GeneralRequestCaseOut: {
+            /** Case No Text */
+            case_no_text?: string | null;
+            /** Hidden */
+            hidden: boolean;
+            /** Ref No */
+            ref_no?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** GeneralRequestCountItemOut */
+        GeneralRequestCountItemOut: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+            /** Label */
+            label?: string | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** GeneralRequestCountsOut */
+        GeneralRequestCountsOut: {
+            /**
+             * By Department
+             * @default []
+             */
+            by_department: components["schemas"]["GeneralRequestCountItemOut"][];
+            /** By Kind */
+            by_kind: components["schemas"]["GeneralRequestCountItemOut"][];
+            /**
+             * Departments Without Handler
+             * @default []
+             */
+            departments_without_handler: components["schemas"]["GeneralRequestCountItemOut"][];
+            /** Waiting */
+            waiting: number;
+            /** Waiting Over 3 Days */
+            waiting_over_3_days: number;
+            /** Waiting Over 7 Days */
+            waiting_over_7_days: number;
+        };
+        /** GeneralRequestDepartmentOut */
+        GeneralRequestDepartmentOut: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /** GeneralRequestDetailOut */
+        GeneralRequestDetailOut: {
+            /** Actions */
+            actions: string[];
+            /** Attachments */
+            attachments: components["schemas"]["GeneralRequestAttachmentOut"][];
+            case?: components["schemas"]["GeneralRequestCaseOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            department?: components["schemas"]["GeneralRequestDepartmentOut"] | null;
+            /** Description */
+            description: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            } | null;
+            /** Expected Seq */
+            expected_seq: number;
+            /**
+             * Head View
+             * @default false
+             */
+            head_view: boolean;
+            /** Kind */
+            kind: string;
+            /** Kind Label */
+            kind_label: string;
+            last_step?: components["schemas"]["GeneralRequestLastStepOut"] | null;
+            /** Level */
+            level: string;
+            /** Outcome */
+            outcome?: string | null;
+            /** Ref No */
+            ref_no: string;
+            /**
+             * Reopen Count
+             * @default 0
+             */
+            reopen_count: number;
+            /** Reopen Until */
+            reopen_until?: string | null;
+            requester: components["schemas"]["GeneralRequestPersonOut"];
+            /** Send Back Count */
+            send_back_count: number;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Steps */
+            steps: components["schemas"]["GeneralRequestStepOut"][];
+            /** Subject */
+            subject: string;
+            /** Waiting Days */
+            waiting_days?: number | null;
+            /**
+             * Waiting Since
+             * Format: date-time
+             */
+            waiting_since: string;
+        };
+        /** GeneralRequestItemOut */
+        GeneralRequestItemOut: {
+            /** Attachments */
+            attachments: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            department?: components["schemas"]["GeneralRequestDepartmentOut"] | null;
+            /** Kind */
+            kind: string;
+            /** Kind Label */
+            kind_label: string;
+            last_step?: components["schemas"]["GeneralRequestLastStepOut"] | null;
+            /** Level */
+            level: string;
+            /** Outcome */
+            outcome?: string | null;
+            /** Ref No */
+            ref_no: string;
+            requester: components["schemas"]["GeneralRequestPersonOut"];
+            /** Send Back Count */
+            send_back_count: number;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Subject */
+            subject: string;
+            /** Waiting Days */
+            waiting_days?: number | null;
+            /**
+             * Waiting Since
+             * Format: date-time
+             */
+            waiting_since: string;
+        };
+        /** GeneralRequestKindOut */
+        GeneralRequestKindOut: {
+            /** Code */
+            code: string;
+            /** Description */
+            description?: string | null;
+            /** Fields */
+            fields?: {
+                [key: string]: unknown;
+            } | null;
+            /** Label */
+            label: string;
+            /**
+             * Links Case
+             * @default false
+             */
+            links_case: boolean;
+        };
+        /** GeneralRequestKindsOut */
+        GeneralRequestKindsOut: {
+            /** Items */
+            items: components["schemas"]["GeneralRequestKindOut"][];
+        };
+        /** GeneralRequestLastStepOut */
+        GeneralRequestLastStepOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /** Kind Label */
+            kind_label: string;
+        };
+        /** GeneralRequestListOut */
+        GeneralRequestListOut: {
+            /** Items */
+            items: components["schemas"]["GeneralRequestItemOut"][];
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+        };
+        /** GeneralRequestMineCountsOut */
+        GeneralRequestMineCountsOut: {
+            /** Open */
+            open: number;
+            /** Resolved Waiting */
+            resolved_waiting: number;
+        };
+        /** GeneralRequestPersonOut */
+        GeneralRequestPersonOut: {
+            /** Designation */
+            designation?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Office Code */
+            office_code?: string | null;
+        };
+        /** GeneralRequestRoutingOut */
+        GeneralRequestRoutingOut: {
+            department?: components["schemas"]["GeneralRequestDepartmentOut"] | null;
+            /** Level */
+            level: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** GeneralRequestStepActorOut */
+        GeneralRequestStepActorOut: {
+            /** Designation */
+            designation?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Office Code */
+            office_code?: string | null;
+            /**
+             * System
+             * @default false
+             */
+            system: boolean;
+        };
+        /**
+         * GeneralRequestStepIn
+         * @description The JSON body of Take, Close and Withdraw.
+         */
+        GeneralRequestStepIn: {
+            /** Expected Seq */
+            expected_seq: number;
+            /** Remark */
+            remark?: string | null;
+        };
+        /** GeneralRequestStepOut */
+        GeneralRequestStepOut: {
+            actor: components["schemas"]["GeneralRequestStepActorOut"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Attachments
+             * @default []
+             */
+            attachments: components["schemas"]["GeneralRequestAttachmentOut"][];
+            /** From Level */
+            from_level?: string | null;
+            /** Kind */
+            kind: string;
+            /** Kind Label */
+            kind_label: string;
+            /** Note */
+            note?: string | null;
+            /** Outcome */
+            outcome?: string | null;
+            /** Remark */
+            remark?: string | null;
+            /** Seq */
+            seq: number;
+            /** Status After */
+            status_after: string;
+            /** To Level */
+            to_level?: string | null;
+        };
         /** GraphEdgeOut */
         GraphEdgeOut: {
             /** From */
@@ -14044,7 +14773,7 @@ export interface components {
          *     (`user_permissions`). The part before the dot is the module.
          * @enum {string}
          */
-        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups";
+        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests";
         /** PermissionOut */
         PermissionOut: {
             code: components["schemas"]["Permission"];
@@ -21568,6 +22297,111 @@ export interface operations {
                 };
             };
             /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    request_queue_admin_requests_get: {
+        parameters: {
+            query?: {
+                tab?: string;
+                kind?: string | null;
+                department?: string | null;
+                status?: string | null;
+                waiting_over_days?: number | null;
+                q?: string | null;
+                sort?: string | null;
+                dir?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_queue_counts_admin_requests_counts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestCountsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34055,6 +34889,1302 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    raise_request_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_raise_request_requests_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "actions": [
+                     *         "remark",
+                     *         "withdraw"
+                     *       ],
+                     *       "attachments": [],
+                     *       "created_at": "2026-11-20T10:00:00+05:30",
+                     *       "description": "string",
+                     *       "expected_seq": 1,
+                     *       "kind": "new_user",
+                     *       "kind_label": "New User",
+                     *       "level": "department",
+                     *       "ref_no": "ASLMS/HOME/GRQ/2026/000012",
+                     *       "requester": {},
+                     *       "send_back_count": 0,
+                     *       "status": "open",
+                     *       "status_label": "With Department Administrator",
+                     *       "steps": [],
+                     *       "subject": "string",
+                     *       "waiting_since": "2026-11-20T10:00:00+05:30"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_case`, `bad_field`, `bad_membership`, `membership_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `duplicate`, `no_higher_level`, `too_many_files`, `too_many_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    request_kinds_requests_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestKindsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    my_requests_requests_mine_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                kind?: string | null;
+                q?: string | null;
+                sort?: string | null;
+                dir?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_request_counts_requests_mine_counts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestMineCountsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    request_routing_requests_routing_get: {
+        parameters: {
+            query?: {
+                membership_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "department": {
+                     *         "code": "HOME",
+                     *         "name": "Home"
+                     *       },
+                     *       "level": "department",
+                     *       "reason": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["GeneralRequestRoutingOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_membership`, `membership_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `no_higher_level`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_request_requests__ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attachment_file_requests__ref__attachments__doc__file_get: {
+        parameters: {
+            query?: {
+                disposition?: string;
+            };
+            header?: never;
+            path: {
+                ref: string;
+                doc: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `inline_not_supported`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description ASLMS failed to complete the request. Codes: `file_missing`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    close_requests__ref__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeneralRequestStepIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `request_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forward_requests__ref__forward_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_forward_requests__ref__forward_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "actions": [
+                     *         "remark",
+                     *         "send_back",
+                     *         "resolve"
+                     *       ],
+                     *       "attachments": [],
+                     *       "created_at": "2026-11-20T10:00:00+05:30",
+                     *       "description": "string",
+                     *       "expected_seq": 2,
+                     *       "kind": "string",
+                     *       "kind_label": "string",
+                     *       "level": "state",
+                     *       "ref_no": "string",
+                     *       "requester": {},
+                     *       "send_back_count": 0,
+                     *       "status": "open",
+                     *       "status_label": "With Super Administrator",
+                     *       "steps": [],
+                     *       "subject": "string",
+                     *       "waiting_since": "2026-11-20T10:00:00+05:30"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `request_changed`, `too_many_files`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    add_remark_requests__ref__remarks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_remark_requests__ref__remarks_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "actions": [
+                     *         "remark",
+                     *         "send_back",
+                     *         "resolve"
+                     *       ],
+                     *       "attachments": [],
+                     *       "created_at": "2026-11-20T10:00:00+05:30",
+                     *       "description": "string",
+                     *       "expected_seq": 2,
+                     *       "kind": "string",
+                     *       "kind_label": "string",
+                     *       "level": "state",
+                     *       "ref_no": "string",
+                     *       "requester": {},
+                     *       "send_back_count": 0,
+                     *       "status": "open",
+                     *       "status_label": "With Super Administrator",
+                     *       "steps": [],
+                     *       "subject": "string",
+                     *       "waiting_since": "2026-11-20T10:00:00+05:30"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `request_changed`, `too_many_files`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    reopen_requests__ref__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_reopen_requests__ref__reopen_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `reopen_window_passed`, `request_changed`, `too_many_files`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    resolve_requests__ref__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_resolve_requests__ref__resolve_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `request_changed`, `too_many_files`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    send_back_requests__ref__send_back_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_send_back_requests__ref__send_back_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `no_department`, `no_department_handler`, `request_changed`, `too_many_files`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file type is not permitted. Codes: `type_not_allowed`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    take_requests__ref__take_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeneralRequestStepIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `request_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_requests__ref__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeneralRequestStepIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralRequestDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `bad_transition`, `request_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

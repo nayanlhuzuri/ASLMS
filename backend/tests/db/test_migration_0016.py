@@ -21,6 +21,7 @@ from aslms.db.base import Base
 from aslms.services import seed as seed_module
 from aslms.services.seed import seed_all
 from tests.db.conftest import BACKEND, alembic_config, head_revision, wipe_if_migrated
+from tests.db.requests_support import seed_ref_tables_present
 
 pytestmark = pytest.mark.migration_cycle
 
@@ -72,6 +73,8 @@ def _seed(engine) -> None:
             )
         if not has_ref_code:
             stack.enter_context(patch.object(seed_module, "seed_courts", lambda s, report: None))
+        # below 0043 (design general-requests) there is no ref_general_request_kind to seed
+        stack.enter_context(seed_ref_tables_present(engine))
         with sessionmaker(bind=engine)() as s:
             seed_all(s)
             s.commit()

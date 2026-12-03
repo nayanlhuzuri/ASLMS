@@ -56,7 +56,8 @@ from aslms.services.visibility import (
 )
 
 SYSTEM_TYPES = frozenset({DocType.CAUSELIST, DocType.ORDER, DocType.JUDGMENT})
-ADMIN_TYPES = frozenset({DocType.GOVERNMENT_ORDER})  # supporting documents of admin tickets, never of a case
+# supporting documents of admin tickets and general requests (design general-requests, decision 16), never of a case
+ADMIN_TYPES = frozenset({DocType.GOVERNMENT_ORDER, DocType.REQUEST_ATTACHMENT})
 USER_KINDS = (DocKind.UPLOAD, DocKind.ATTACHMENT)
 WRITE_KINDS = (DocKind.UPLOAD, DocKind.ATTACHMENT, DocKind.ADMIN)
 EARLIEST_DOC_DATE = date(1950, 1, 1)
@@ -331,17 +332,20 @@ def upload(
     member: Member | None = None,
     allowed_types: frozenset[DocType] | None = None,
     inspected=None,
+    office: Office | None = None,
 ) -> Document:
     """Decisions 3–6, 9, 12. Order: fields → working relation → size → type → scan → store → row, event,
     audit. Raises `NotVisibleCase` (404) or `UploadRefused`. Kind `admin` (design `user-memberships`, decision
-    20): `member` is the uploader's acting membership and `allowed_types` the ticket kind's `doc_types`."""
+    20): `member` is the uploader's acting membership and `allowed_types` the ticket kind's `doc_types`; a general
+    request raised by a login with No Office Yet has no membership, and `office` (the State root) carries the `DOC`
+    number instead (design `general-requests`, decision 16)."""
     if kind not in WRITE_KINDS:
         raise ValueError("upload() writes upload, attachment and admin rows only")
     if kind == DocKind.UPLOAD and case is None:
         raise UploadRefused("bad_field", "an upload needs a case")
     if kind == DocKind.ADMIN:
-        if case is not None or member is None:
-            raise ValueError("an admin document has no case and needs the acting membership")
+        if case is not None or (member is None and office is None):
+            raise ValueError("an admin document has no case and needs the acting membership or an office")
         type_row = _doc_type(session, doc_type, allowed_types or frozenset())
         group = DocGroup.INTERNAL
         vis = Visibility.PRIVATE_TO_OFFICE
@@ -366,9 +370,9 @@ def upload(
                 "your office does not own, hold or appear in this case",
                 extra={"access_basis": bases},
             )
-    if member is None:
+    if member is None and kind != DocKind.ADMIN:
         member = access.primary_member(session, user)
-    office = member.office if member is not None else None
+    office = member.office if member is not None else office
     if office is None:
         raise UploadRefused("bad_field", "the uploader has no office")
     actor = access.actor_as(actor, member)

@@ -18,6 +18,7 @@ from aslms.cli.data_load import data_load_app
 from aslms.cli.db import db_check, db_roles, seed
 from aslms.cli.discovery import discovery_app
 from aslms.cli.documents import documents_app
+from aslms.cli.general_requests import general_requests_app
 from aslms.cli.insights import insights_app
 from aslms.cli.matching import close_claimed_recommendations, codes_app, rescore
 from aslms.cli.napix_check import napix_check
@@ -86,6 +87,7 @@ app.add_typer(research_app, name="research-index")
 app.add_typer(insights_app, name="insights")
 app.add_typer(ops_app, name="ops")
 app.add_typer(sessions_app, name="sessions")
+app.add_typer(general_requests_app, name="general-requests")
 
 
 @app.callback()

@@ -131,6 +131,12 @@ export const SERVER_LABELLED: Record<string, string> = {
   ResponseMode: "GET /workflow/codes response_modes and response_mode_label",
   Permission: "the function labels of GET /admin/access (ref_permission)",
   EventType: "the timeline label of each event (ref_event_type)",
+  // design general-requests: the server words a request's kind, state and steps
+  GeneralRequestKind: "GET /requests/kinds and the requests' kind_label (ref_general_request_kind)",
+  GeneralRequestStatus: "the requests' status_label (With Department Administrator, Resolved: Done and so on)",
+  GeneralRequestLevel: "worded inside the requests' status_label",
+  GeneralRequestOutcome: "worded inside the requests' status_label (Resolved: Done, Resolved: Not Possible)",
+  GeneralRequestStepKind: "the kind_label of each step of a request's track",
 };
 
 /** Never shown to a reader as a word of its own (the reason). */

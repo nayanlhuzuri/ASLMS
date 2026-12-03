@@ -31,8 +31,9 @@ from aslms.domain.documents import DocKind, Document
 from aslms.domain.org import Office, User, UserMembership
 from aslms.domain.reference import AlertKind, DocType, Permission, RecordType, RefTicketKind, Role, TicketKind
 from aslms.domain.tickets import AdminTicket, AdminTicketDocument, MembershipDocument, TicketStatus
-from aslms.services import access, memberships
+from aslms.services import access, admin_files, memberships
 from aslms.services.access import DELEGABLE_ROLES, Conflict, Forbidden, Member
+from aslms.services.admin_files import IncomingFile
 from aslms.services.audit import Actor, snapshot, write_audit
 from aslms.services.memberships import MembershipError
 from aslms.services.refno import allocate_ref_no
@@ -476,15 +477,6 @@ def _raise_decided_alert(session: Session, t: AdminTicket) -> None:
 # ------------------------------------------------------------------------------------------------ documents
 
 
-@dataclass
-class IncomingFile:
-    data: bytes
-    filename: str
-    doc_type: str = DocType.GOVERNMENT_ORDER.value
-    doc_date: date | None = None
-    description: str | None = None
-
-
 def _inspect_files(
     session: Session,
     actor: Actor,
@@ -495,32 +487,17 @@ def _inspect_files(
     max_bytes: int,
 ) -> list[Any]:
     """Every file is checked (type by content, size) and scanned before anything is written; one refusal refuses
-    the whole request (decision 20)."""
-    from aslms.services import documents
-
-    if len(files) > MAX_FILES:
-        raise TicketError("bad_field", f"at most {MAX_FILES} files per request")
-    if files and not kind.doc_types:
-        raise TicketError("uploads_not_allowed", "this kind of ticket takes no documents", 409)
-    shas: set[str] = set()
-    out = []
-    for f in files:
-        try:
-            dt = DocType(str(f.doc_type or "").strip().lower())
-        except ValueError as exc:
-            raise TicketError("bad_field", f"unknown doc_type {f.doc_type!r}") from exc
-        if dt not in kind.doc_types:
-            raise TicketError("bad_field", f"doc_type {dt.value} is not taken by this ticket")
-        sha = hashlib.sha256(f.data).hexdigest()
-        if sha in shas:
-            raise TicketError("duplicate", "the same file is attached twice", 409)
-        shas.add(sha)
-        out.append(
-            documents.inspect_file(
-                session, actor, None, data=f.data, filename=f.filename, scanner=scanner, max_bytes=max_bytes
-            )
-        )
-    return out
+    the whole request (decision 20). The shared helper of `services/admin_files.py`."""
+    return admin_files.inspect_files(
+        session,
+        actor,
+        files,
+        allowed_types=kind.doc_types,
+        scanner=scanner,
+        max_bytes=max_bytes,
+        max_files=MAX_FILES,
+        error=TicketError,
+    )
 
 
 def _store_file(
@@ -535,8 +512,6 @@ def _store_file(
     max_bytes: int,
     inspected: Any = None,
 ) -> Document:
-    from aslms.services import documents
-
     sha = hashlib.sha256(f.data).hexdigest()
     dup = session.scalar(
         select(Document.id)
@@ -545,24 +520,16 @@ def _store_file(
     )
     if dup is not None:
         raise TicketError("duplicate", "this file is already on the ticket", 409)
-    doc = documents.upload(
+    doc = admin_files.store_file(
         session,
         actor,
         member.user,
-        None,
-        data=f.data,
-        filename=f.filename,
-        doc_type=f.doc_type,
-        doc_group=None,
-        doc_date=f.doc_date,
-        description=f.description,
-        visibility="private_to_office",
+        member,
+        f,
+        allowed_types=handler(t.kind).doc_types,
         scanner=scanner,
         store=store,
-        kind=DocKind.ADMIN,
         max_bytes=max_bytes,
-        member=member,
-        allowed_types=handler(t.kind).doc_types,
         inspected=inspected,
     )
     a = access.actor_as(actor, member)

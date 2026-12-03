@@ -174,6 +174,15 @@ PERMISSION_LABELS: dict[P, tuple[str, str]] = {
         "Insights Groups",
         "Group the court's subject categories and case types for Insights.",
     ),
+    # design general-requests, decision 21
+    P.REQUESTS_HANDLE: (
+        "Handle General Requests",
+        "Read, remark on, forward and resolve the general requests of your department.",
+    ),
+    P.ADMIN_REQUESTS: (
+        "General Requests at the State Level",
+        "Read every general request; remark, send back, take and resolve at the State level (Super Administrator).",
+    ),
 }
 
 # design case-workspace-admin, decision 26: the plain-language groups of the user-type page, in order; every active
@@ -264,6 +273,8 @@ PERMISSION_GROUPS: tuple[tuple[str, str, tuple[P, ...]], ...] = (
             P.ADMIN_SERVICE_HEALTH,
             P.ADMIN_TICKETS,
             P.ADMIN_INSIGHTS_GROUPS,  # design state-insights, decision 14 (reserved)
+            P.REQUESTS_HANDLE,  # design general-requests, decision 21
+            P.ADMIN_REQUESTS,  # (reserved)
         ),
     ),
 )
@@ -342,7 +353,8 @@ DEFAULT_MATRIX: dict[Role, set[P]] = {
     Role.DEPT_ADMIN: _CASE_WORK
     | _OWNERSHIP
     | _DEPT_ADMIN
-    | {P.CUSTODY_RECALL, P.CUSTODY_TRACK, P.CASES_REOPEN, P.INSIGHTS_DEPARTMENT},
+    | {P.CUSTODY_RECALL, P.CUSTODY_TRACK, P.CASES_REOPEN, P.INSIGHTS_DEPARTMENT}
+    | {P.REQUESTS_HANDLE},  # design general-requests, decision 21
     Role.DEPT_OFFICER: _CASE_WORK | {P.CASES_CLOSE},
     Role.DIRECTORATE_USER: _CASE_WORK - {P.CASES_SEARCH_COURT},
     Role.REFERRAL_REVIEWER: _READ_CASES | {P.NOTES_ADD, P.STAGES_SET, P.ALERTS_ACKNOWLEDGE},

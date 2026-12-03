@@ -238,6 +238,8 @@ def render_alert(kind: AlertKind | str, case: Any, data: dict[str, Any]) -> tupl
     d = data or {}
     if kind == AlertKind.ADMIN_TICKET:
         return render_ticket_alert(d)
+    if kind == AlertKind.GENERAL_REQUEST:
+        return render_general_request_alert(d)
     label = case_label(case)
     if kind == AlertKind.HEARING_DUE:
         title = f"Hearing on {_d(d.get('hearing_date'))}: {label}"
@@ -529,6 +531,89 @@ def render_ticket_mail(alert: Any, portal_base_url: str) -> tuple[str, str]:
     lines += [
         "",
         f"Open: {portal_base_url.rstrip('/')}/admin/tickets/{ticket_url_ref(d.get('ticket_ref'))}",
+        "",
+        "ASLMS - Assam State Litigation Management System",
+    ]
+    return subject, "\n".join(lines)
+
+
+# design general-requests, decisions 18 and 19: the step in words; never the request's text
+GENERAL_REQUEST_STEP_WORDS = {
+    "raised": "raised",
+    "routed": "routed to the Super Administrator",
+    "forwarded": "forwarded to the Super Administrator",
+    "sent_back": "sent back to the Department Administrator",
+    "taken": "taken to the State level",
+    "remark": "has a new remark",
+    "resolved": "resolved",
+    "reopened": "reopened",
+    "head_alerted": "open too long",
+}
+
+
+def _by(d: dict[str, Any]) -> str:
+    name = d.get("actor_name")
+    if not name:
+        return "ASLMS"
+    return f"{name} ({d['actor_designation']})" if d.get("actor_designation") else name
+
+
+def render_general_request_alert(d: dict[str, Any]) -> tuple[str, str]:
+    """A `general_request` alert (design `general-requests`, decision 18): the reference number, the kind, the step
+    and who took it; never the subject, description, remarks or documents."""
+    ref = d.get("request_ref") or "?"
+    kind = d.get("kind_label") or d.get("kind") or "Request"
+    step = d.get("step") or "raised"
+    words = GENERAL_REQUEST_STEP_WORDS.get(step, step.replace("_", " "))
+    dept = d.get("department_code")
+    where = f", {dept}" if dept else ""
+    event = d.get("event") or "update"
+    if event == "queue":
+        title = f"General request {ref} waits for you: {kind}{where}"
+        body = f"The request was {words} by {_by(d)}. Open the request to act on it."
+        if step == "routed":
+            body = "The department has no Department Administrator, so the request came to you. Open it to act on it."
+    elif event == "reply":
+        title = f"General request {ref}: a new remark from the requester ({kind})"
+        body = f"Remark added by {_by(d)}. Open the request to read it."
+    elif event == "head":
+        days = d.get("days_open")
+        title = f"General request {ref} open for {days} days: {kind}{where}"
+        requester = d.get("requester_name") or "an officer"
+        if d.get("requester_designation"):
+            requester += f" ({d['requester_designation']})"
+        body = (
+            f"Raised by {requester}; {str(d.get('level_label') or 'waiting').lower()}. The request has not moved; "
+            "you are told so you know of it. Open it to read the track."
+        )
+    else:
+        title = f"General request {ref} {words}: {kind}"
+        body = f"By {_by(d)}. Open the request to read the track."
+    return _title(title), body
+
+
+def general_request_url_ref(ref: str | None) -> str:
+    return (ref or "").replace("/", "-")
+
+
+def render_general_request_mail(alert: Any, portal_base_url: str) -> tuple[str, str]:
+    """Subject and text of a single `general_request` alert mail (decision 19): the reference number, the kind, the
+    step, who took it and the portal link; never the request's text."""
+    d = alert.data or {}
+    sev = Severity(alert.severity).value.upper()
+    subject = _title(f"[ASLMS {sev}] {alert.title}")
+    lines = [
+        alert.title,
+        "",
+        f"Request: {d.get('request_ref') or '-'}",
+        f"Kind: {d.get('kind_label') or d.get('kind') or '-'}",
+        f"Department: {d.get('department_code') or '-'}",
+    ]
+    if alert.body:
+        lines += ["", alert.body]
+    lines += [
+        "",
+        f"Open: {portal_base_url.rstrip('/')}/requests/{general_request_url_ref(d.get('request_ref'))}",
         "",
         "ASLMS - Assam State Litigation Management System",
     ]

@@ -476,10 +476,11 @@ def test_seed_is_idempotent_with_the_43rd_function(session):
     wipe(session)
     first = seed_all(session)
     # state-insights: + insights.state, insights.department, admin.insights_groups
-    assert first.inserted["ref_permission"] == 60 and first.inserted["role_permissions"] == 9 * 60
+    # general-requests: + requests.handle, admin.requests
+    assert first.inserted["ref_permission"] == 62 and first.inserted["role_permissions"] == 9 * 62
     second = seed_all(session)
     assert second.total == 0
-    assert session.scalar(sa.select(sa.func.count()).select_from(RolePermission)) == len(DEFAULT_MATRIX) * 60
+    assert session.scalar(sa.select(sa.func.count()).select_from(RolePermission)) == len(DEFAULT_MATRIX) * 62
     assert (
         session.scalar(
             sa.select(RolePermission.is_enabled).where(

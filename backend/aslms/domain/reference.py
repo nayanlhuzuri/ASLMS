@@ -110,6 +110,9 @@ class DocType(enum.StrEnum):
     INSTRUCTIONS_TO_COUNSEL = "instructions_to_counsel"
     OTHER = "other"
     GOVERNMENT_ORDER = "government_order"  # supporting order of an admin ticket (design user-memberships)
+    REQUEST_ATTACHMENT = (
+        "request_attachment"  # a general request's supporting document (design general-requests)
+    )
 
 
 class AlertKind(enum.StrEnum):
@@ -132,6 +135,7 @@ class AlertKind(enum.StrEnum):
     NEXT_DATE_REPORTED = (
         "next_date_reported"  # a next date read from an order reported as wrong (next-date-direct)
     )
+    GENERAL_REQUEST = "general_request"  # case-less: a general request's step (design general-requests)
 
 
 class EventType(enum.StrEnum):
@@ -264,6 +268,9 @@ class Permission(enum.StrEnum):
     ADMIN_INSIGHTS_GROUPS = (
         "admin.insights_groups"  # reserved: the super admin's Insights Groups, never granted
     )
+    # General requests (design general-requests, decision 21; appended so earlier sort orders stay)
+    REQUESTS_HANDLE = "requests.handle"  # the department's first level
+    ADMIN_REQUESTS = "admin.requests"  # reserved: the State level, the super admin's alone
 
     @property
     def module(self) -> str:
@@ -279,12 +286,24 @@ class RecordType(enum.StrEnum):
     NXT = "NXT"
     ALR = "ALR"
     TKT = "TKT"
+    GRQ = "GRQ"  # general requests (design general-requests)
 
 
 class TicketKind(enum.StrEnum):
     """Requests that need the super admin's decision (design `user-memberships`, decision 17)."""
 
     HEAD_CHANGE = "head_change"
+
+
+class GeneralRequestKind(enum.StrEnum):
+    """The kinds of general request (design `general-requests`, decision 13); a kind shapes the form and the queue
+    filter only, every kind routes alike."""
+
+    NEW_USER = "new_user"
+    ACCESS_CHANGE = "access_change"
+    CASE_DATA = "case_data"
+    PORTAL_PROBLEM = "portal_problem"
+    OTHER = "other"
 
 
 # ---------------------------------------------------------------------- tables
@@ -343,6 +362,10 @@ class RefTicketKind(RefMixin, Base):
     __tablename__ = "ref_ticket_kind"
 
 
+class RefGeneralRequestKind(RefMixin, Base):
+    __tablename__ = "ref_general_request_kind"
+
+
 class RefPermission(RefMixin, Base):
     __tablename__ = "ref_permission"
     module: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
@@ -372,6 +395,7 @@ REF_TABLES: dict[str, tuple[type, type[enum.Enum]]] = {
     "ref_record_type": (RefRecordType, RecordType),
     "ref_permission": (RefPermission, Permission),
     "ref_ticket_kind": (RefTicketKind, TicketKind),
+    "ref_general_request_kind": (RefGeneralRequestKind, GeneralRequestKind),
 }
 
 # Codes kept as Python members (old rows still load) but retired: `aslms seed` sets their `ref_*` rows

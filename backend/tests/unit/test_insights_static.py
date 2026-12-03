@@ -149,7 +149,8 @@ def test_permissions_seed_defaults():
         assert label and len(description) <= 120
     reports = next(members for code, _, members in PERMISSION_GROUPS if code == "reports")
     assert reports.index(Permission.INSIGHTS_STATE) == reports.index(Permission.DASHBOARD_STATE) + 1
-    assert list(Permission)[-3:] == [
+    # appended after them: general-requests' two functions
+    assert list(Permission)[-5:-2] == [
         Permission.INSIGHTS_STATE,
         Permission.INSIGHTS_DEPARTMENT,
         Permission.ADMIN_INSIGHTS_GROUPS,

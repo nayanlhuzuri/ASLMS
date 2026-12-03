@@ -1964,6 +1964,7 @@ class AlertItemOut(BaseModel):
     due_at: datetime | None
     case: AlertCaseOut | None
     ticket_ref: str | None = None
+    request_ref: str | None = None  # a general_request alert's request (design general-requests, decision 25)
     data: dict[str, Any]
     notified_at: datetime | None
     read_at: datetime | None
@@ -5895,3 +5896,166 @@ class InsightsStatusOut(BaseModel):
     named_rescore_waiting: int
     last_refresh: InsightsRunOut | None = None
     last_rebuild: InsightsRunOut | None = None
+
+
+# ------------------------------------------------------------------------------------------------ general requests
+# design general-requests ("API"): the requester's own requests, the handlers' queue and the request page
+
+
+class GeneralRequestKindOut(BaseModel):
+    code: str
+    label: str
+    description: str | None = None
+    fields: dict[str, Any] | None = None  # the JSON schema of the kind's extra fields, or null
+    links_case: bool = False
+
+
+class GeneralRequestKindsOut(BaseModel):
+    items: list[GeneralRequestKindOut]
+
+
+class GeneralRequestDepartmentOut(BaseModel):
+    code: str
+    name: str
+
+
+class GeneralRequestRoutingOut(BaseModel):
+    level: str  # department | state
+    department: GeneralRequestDepartmentOut | None = None
+    # null (to the department), raised_by_admin, no_department, no_office or no_handler
+    reason: str | None = None
+
+
+class GeneralRequestPersonOut(BaseModel):
+    name: str | None = None
+    designation: str | None = None
+    office_code: str | None = None
+
+
+class GeneralRequestLastStepOut(BaseModel):
+    kind: str
+    kind_label: str
+    at: datetime
+    actor_name: str | None = None
+
+
+class GeneralRequestItemOut(BaseModel):
+    ref_no: str
+    kind: str
+    kind_label: str
+    subject: str
+    status: str
+    level: str
+    status_label: str
+    department: GeneralRequestDepartmentOut | None = None
+    requester: GeneralRequestPersonOut
+    created_at: datetime
+    waiting_since: datetime
+    waiting_days: int | None = None
+    last_step: GeneralRequestLastStepOut | None = None
+    send_back_count: int
+    outcome: str | None = None
+    attachments: int
+
+
+class GeneralRequestListOut(BaseModel):
+    items: list[GeneralRequestItemOut]
+    total: int
+    page: int
+
+
+class GeneralRequestAttachmentOut(BaseModel):
+    ref_no: str | None
+    filename: str | None = None
+    mime: str
+    size_bytes: int
+    step_seq: int | None = None
+    uploaded_by: str | None = None
+    at: datetime
+
+
+class GeneralRequestStepActorOut(BaseModel):
+    system: bool = False
+    name: str | None = None
+    designation: str | None = None
+    office_code: str | None = None
+
+
+class GeneralRequestStepOut(BaseModel):
+    seq: int
+    kind: str
+    kind_label: str
+    from_level: str | None = None
+    to_level: str | None = None
+    status_after: str
+    outcome: str | None = None
+    remark: str | None = None
+    note: str | None = (
+        None  # a fixed line under a `raised` step that went straight to the Super Administrator
+    )
+    actor: GeneralRequestStepActorOut
+    at: datetime
+    attachments: list[GeneralRequestAttachmentOut] = []
+
+
+class GeneralRequestCaseOut(BaseModel):
+    hidden: bool  # true: "A Linked Case You Cannot Open", no number
+    ref_no: str | None = None
+    case_no_text: str | None = None
+    title: str | None = None
+
+
+class GeneralRequestDetailOut(BaseModel):
+    ref_no: str
+    kind: str
+    kind_label: str
+    subject: str
+    status: str
+    level: str
+    status_label: str
+    department: GeneralRequestDepartmentOut | None = None
+    requester: GeneralRequestPersonOut
+    created_at: datetime
+    waiting_since: datetime
+    waiting_days: int | None = None
+    last_step: GeneralRequestLastStepOut | None = None
+    send_back_count: int
+    reopen_count: int = 0
+    outcome: str | None = None
+    description: str
+    details: dict[str, Any] | None = None
+    case: GeneralRequestCaseOut | None = None
+    steps: list[GeneralRequestStepOut]
+    attachments: list[GeneralRequestAttachmentOut]
+    reopen_until: datetime | None = None
+    expected_seq: int  # send this as `expected_seq` with the next action
+    actions: list[str]  # remark, forward, send_back, take, resolve, reopen, close, withdraw
+    head_view: bool = False  # read-only sight of an alerted Head of Department
+
+
+class GeneralRequestMineCountsOut(BaseModel):
+    open: int
+    resolved_waiting: int
+
+
+class GeneralRequestCountItemOut(BaseModel):
+    code: str
+    label: str | None = None
+    name: str | None = None
+    count: int
+
+
+class GeneralRequestCountsOut(BaseModel):
+    waiting: int
+    waiting_over_3_days: int
+    waiting_over_7_days: int
+    by_kind: list[GeneralRequestCountItemOut]
+    by_department: list[GeneralRequestCountItemOut] = []
+    departments_without_handler: list[GeneralRequestCountItemOut] = []
+
+
+class GeneralRequestStepIn(BaseModel):
+    """The JSON body of Take, Close and Withdraw."""
+
+    expected_seq: int
+    remark: str | None = Field(None, max_length=2000)

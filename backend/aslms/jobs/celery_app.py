@@ -33,7 +33,9 @@ days old, claimed cases first (`job_runs` `nightly-refresh`); `weekly-sweep` (Su
 fully fetched and the order PDFs the court had not published; neither calls NAPIX. Design state-insights:
 `insights-refresh` (every 10 minutes at minute 4, also dispatched after a counsel-code or cause-title-name save)
 rebuilds the readings of dirty cases and the department attribution, one run at a time; `insights-rebuild` (04:45 IST)
-rebuilds every row; both write `job_runs` and never call NAPIX, SourceTrace or a model.
+rebuilds every row; both write `job_runs` and never call NAPIX, SourceTrace or a model. Design general-requests:
+`general-requests-daily` (05:20 IST) closes resolved requests past the reopen window, then sends the 30-day alerts to
+the Head of Department (`job_runs` `general-requests-daily`); no NAPIX call.
 Run: `celery -A aslms.jobs.celery_app worker -B --concurrency 1` (the Compose `scheduler` service)."""
 
 from __future__ import annotations
@@ -124,6 +126,12 @@ app.conf.update(
         },
         # sign-in sessions (design session-timeout, decision 12): idle and limit ends with one audit row each
         "sessions-sweep": {"task": "aslms.sessions_sweep", "schedule": crontab(minute="1-59/5")},
+        # general requests (design general-requests, decisions 23 and 27): the auto-close after the reopen window,
+        # then the 30-day alerts to the Head of Department; no NAPIX call, nothing queued
+        "general-requests-daily": {
+            "task": "aslms.general_requests_daily",
+            "schedule": crontab(hour=5, minute=20),
+        },
     },
 )
 
@@ -418,6 +426,19 @@ def _dispatch_sender(counters: dict) -> None:
             notifications_send.delay()
         except Exception:  # noqa: BLE001 — no broker reachable: the beat entry sends later
             pass
+
+
+@app.task(name="aslms.general_requests_daily")
+def general_requests_daily() -> dict:
+    """Design general-requests, decisions 23 and 27 (05:20 IST): resolved requests past the reopen window close
+    themselves, then requests open past the head-alert days alert their Head of Department once; one `job_runs` row
+    `general-requests-daily` with both counter sets. Each request is committed on its own."""
+    from aslms.services import general_requests
+
+    with session_scope() as s:
+        counters = general_requests.run_daily(s, settings=settings, commit=s.commit)
+    _dispatch_sender({"notifications": counters["head_alerts"].get("alerted", 0)})
+    return counters
 
 
 @app.task(name="aslms.alerts_scan_events")

@@ -18,7 +18,7 @@ EXPECTED_SIZES = {
     "Documents": 3,
     "Alerts": 4,  # next-date-direct, decision 19
     "Reports": 6,  # state-insights: insights.state, insights.department
-    "Administration": 12,  # state-insights: admin.insights_groups (reserved)
+    "Administration": 14,  # state-insights: admin.insights_groups; general-requests: requests.handle, admin.requests
 }
 
 
@@ -26,8 +26,8 @@ def test_every_active_function_is_in_exactly_one_group():
     counts = Counter(p for _, _, members in PERMISSION_GROUPS for p in members)
     assert set(counts) == set(ACTIVE_FUNCTIONS)
     assert all(n == 1 for n in counts.values()), [p for p, n in counts.items() if n > 1]
-    # next-date-direct: + 2; close-case: + cases.close, cases.reopen; state-insights: + 3
-    assert len(ACTIVE_FUNCTIONS) == 58
+    # next-date-direct: + 2; close-case: + cases.close, cases.reopen; state-insights: + 3; general-requests: + 2
+    assert len(ACTIVE_FUNCTIONS) == 60
 
 
 def test_no_retired_or_unknown_code_in_a_group():

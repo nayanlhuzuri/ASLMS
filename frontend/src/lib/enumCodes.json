@@ -60,6 +60,18 @@
     "document.upload_rejected",
     "document.uploaded",
     "document.visibility_changed",
+    "general_request.auto_closed",
+    "general_request.closed",
+    "general_request.forwarded",
+    "general_request.head_alerted",
+    "general_request.raised",
+    "general_request.remark_added",
+    "general_request.reopened",
+    "general_request.resolved",
+    "general_request.routed",
+    "general_request.sent_back",
+    "general_request.taken",
+    "general_request.withdrawn",
     "insights.case_type_grouped",
     "insights.category_grouped",
     "insights.exported",
@@ -296,7 +308,8 @@
       "next_date_review",
       "new_note",
       "listed_tomorrow",
-      "next_date_reported"
+      "next_date_reported",
+      "general_request"
     ],
     "AlertStatus": [
       "open",
@@ -362,7 +375,8 @@
       "correspondence",
       "instructions_to_counsel",
       "other",
-      "government_order"
+      "government_order",
+      "request_attachment"
     ],
     "DownloadStatus": [
       "pending",
@@ -442,6 +456,41 @@
       "search",
       "discovery",
       "link"
+    ],
+    "GeneralRequestKind": [
+      "new_user",
+      "access_change",
+      "case_data",
+      "portal_problem",
+      "other"
+    ],
+    "GeneralRequestLevel": [
+      "department",
+      "state"
+    ],
+    "GeneralRequestOutcome": [
+      "done",
+      "not_possible"
+    ],
+    "GeneralRequestStatus": [
+      "open",
+      "resolved",
+      "closed",
+      "withdrawn"
+    ],
+    "GeneralRequestStepKind": [
+      "raised",
+      "routed",
+      "forwarded",
+      "sent_back",
+      "taken",
+      "remark",
+      "resolved",
+      "reopened",
+      "closed",
+      "auto_closed",
+      "withdrawn",
+      "head_alerted"
     ],
     "HearingSource": [
       "dossier",
@@ -699,7 +748,9 @@
       "cases.reopen",
       "insights.state",
       "insights.department",
-      "admin.insights_groups"
+      "admin.insights_groups",
+      "requests.handle",
+      "admin.requests"
     ],
     "PermissionEffect": [
       "grant",
@@ -729,7 +780,8 @@
       "TRF",
       "NXT",
       "ALR",
-      "TKT"
+      "TKT",
+      "GRQ"
     ],
     "ResearchChunkKind": [
       "order_body",

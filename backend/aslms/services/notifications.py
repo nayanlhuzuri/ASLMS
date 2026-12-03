@@ -28,6 +28,9 @@ from aslms.services import calendar, visibility
 from aslms.services.audit import Actor, write_audit
 from aslms.services.mailer import Mailer
 
+# the case-less alert kinds, mailed with their own formatters (design general-requests, decision 19)
+CASELESS = frozenset({AlertKind.ADMIN_TICKET, AlertKind.GENERAL_REQUEST})
+
 log = logging.getLogger(__name__)
 
 JOB_SEND = "notifications_send"
@@ -169,7 +172,7 @@ def send_pending(
         user = session.get(User, n.user_id)
         alert = session.get(Alert, n.alert_id)
         case = session.get(Case, alert.case_id) if alert is not None and alert.case_id is not None else None
-        if alert is not None and case is None and AlertKind(alert.kind) == AlertKind.ADMIN_TICKET:
+        if alert is not None and case is None and AlertKind(alert.kind) in CASELESS:
             if user is None or not user.is_active:
                 n.status, n.error, n.attempts, n.next_attempt_at = (
                     NotificationStatus.FAILED,
@@ -179,7 +182,11 @@ def send_pending(
                 )
                 counters["skipped"] += 1
                 continue
-            subject, text = rules.render_ticket_mail(alert, portal_base_url)
+            subject, text = (
+                rules.render_ticket_mail(alert, portal_base_url)
+                if AlertKind(alert.kind) == AlertKind.ADMIN_TICKET
+                else rules.render_general_request_mail(alert, portal_base_url)
+            )
             ok = _deliver(mailer, n, user.email, subject, text, now=now, max_attempts=max_attempts)
             counters["sent" if ok else "failed"] += 1
             continue
@@ -315,7 +322,14 @@ def build_digests(
         alert_ids: list[uuid.UUID] = []
         for n, a, c in rows:
             kind = a.kind.value if hasattr(a.kind, "value") else str(a.kind)
-            if c is None:
+            if c is None and AlertKind(a.kind) == AlertKind.GENERAL_REQUEST:
+                ref = rules.general_request_url_ref((a.data or {}).get("request_ref"))
+                item = {
+                    "title": n.title,
+                    "case_ref": None,
+                    "link": f"{portal_base_url.rstrip('/')}/requests/{ref}",
+                }
+            elif c is None:
                 ref = rules.ticket_url_ref((a.data or {}).get("ticket_ref"))
                 item = {
                     "title": n.title,

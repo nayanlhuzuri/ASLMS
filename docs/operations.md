@@ -1171,6 +1171,30 @@ key's vectors. A model of another dimension also needs a migration adding its HN
 tables, the two `order_sections` indexes and the extension; a re-upgrade means a new backfill. A question with filters is
 refused (400 `filters_unavailable`) while the switch is off.
 
+## 29. General requests (row 287)
+
+Any signed-in officer can raise a general request. It goes to the Department Administrator, who resolves it or forwards
+it to the Super Administrator; the Super Administrator resolves it or sends it back with a remark. Every step is on a
+track the requester sees. No court call, no model and no change to any case.
+
+**Deploy.** Apply migration 0043 with the `migrate` step (five tables, the `GRQ` number, the alert kind and the
+`request_attachment` document type; the downgrade refuses while a request exists), then `init` so the seed adds the
+functions `requests.handle` (on for Department Administrators) and `admin.requests` (the Super Administrator alone).
+Recreate `api worker worker2 scheduler` with `--no-deps --force-recreate` and the court-data switch on.
+
+**Settings.** `GENERAL_REQUEST_REOPEN_DAYS` (default 14: a resolved request may be reopened for this long, then closes
+itself) and `GENERAL_REQUEST_HEAD_ALERT_DAYS` (default 30: one alert to the department's Head of Department; the request
+does not move). Both have defaults, so `.env` needs no change.
+
+**The daily job.** `general-requests-daily` runs at 05:20 IST: it closes resolved requests past the reopen window, then
+sends the 30-day head alerts, and writes a `job_runs` row with both counts.
+
+**Commands.** `aslms general-requests close-resolved [--dry-run]`, `aslms general-requests head-alerts [--dry-run]` and
+`aslms general-requests list --waiting [--department CODE]` (the open requests).
+
+**Roll-back.** Downgrade 0043 only while no request exists. Until the portal round (row 288) the screens are not built;
+the API serves requests under `/requests` and `/admin/requests`.
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.

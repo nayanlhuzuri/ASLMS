@@ -231,6 +231,11 @@ def default_severities(session: Session) -> dict[AlertKind, Severity]:
     return out
 
 
+# the case-less kinds (design user-memberships, decision 19; design general-requests, decision 18): visible and
+# actionable only to their notified recipients
+CASELESS_KINDS = frozenset({AlertKind.ADMIN_TICKET, AlertKind.GENERAL_REQUEST})
+
+
 def case_url_ref(case: Case) -> str:
     return case.ref_no.replace("/", "-")
 
@@ -255,10 +260,11 @@ def raise_alert(
 ) -> tuple[Alert, bool]:
     """Looks the key up (`FOR UPDATE`); new → allocate `ALR` on `GOA`, insert in a savepoint (a unique race
     re-reads the winner), emit `alert_raised`, notify; existing and open with a higher severity → raise the
-    severity, notify again; otherwise nothing. Returns (alert, changed). Only an `admin_ticket` alert has no
-    case (design `user-memberships`, decision 19); it emits no case event."""
-    if (case is None) != (AlertKind(kind) == AlertKind.ADMIN_TICKET):
-        raise AlertError("only an admin_ticket alert is raised without a case")
+    severity, notify again; otherwise nothing. Returns (alert, changed). Only the case-less kinds (`admin_ticket`,
+    design `user-memberships`, decision 19; `general_request`, design `general-requests`, decision 18) have no case;
+    they emit no case event."""
+    if (case is None) != (AlertKind(kind) in CASELESS_KINDS):
+        raise AlertError("only an admin_ticket or general_request alert is raised without a case")
     now = now or _now()
     counters = counters if counters is not None else {}
     data = _jsonable(data or {})
@@ -1696,8 +1702,8 @@ def notification_visible_condition(session: Session, user: User):
         visibility.alert_document_condition(session, user),
         visibility.alert_note_condition(session, user),
     )
-    # a case-less (`admin_ticket`) alert: the caller's own notification is the whole rule (decision 19)
-    return or_(and_(Alert.case_id.is_(None), Alert.kind == AlertKind.ADMIN_TICKET), case_rule)
+    # a case-less alert (`admin_ticket`, `general_request`): the caller's own notification is the whole rule
+    return or_(and_(Alert.case_id.is_(None), Alert.kind.in_(list(CASELESS_KINDS))), case_rule)
 
 
 def _may_act_on(session: Session, user: User, alert: Alert) -> Case | None:
@@ -1708,7 +1714,7 @@ def _may_act_on(session: Session, user: User, alert: Alert) -> Case | None:
     is 404 for a non-recipient however they work on the case (deviation 13). A case-less `admin_ticket` alert
     is visible and actionable only to its notified recipients (design `user-memberships`, decision 19)."""
     if alert.case_id is None:
-        if AlertKind(alert.kind) == AlertKind.ADMIN_TICKET and is_recipient(session, user, alert):
+        if AlertKind(alert.kind) in CASELESS_KINDS and is_recipient(session, user, alert):
             return None
         raise AlertNotFound("no such alert")
     case = session.get(Case, alert.case_id)
@@ -1908,6 +1914,8 @@ def alert_item(
         "due_at": alert.due_at,
         "case": case_ref,
         "ticket_ref": (alert.data or {}).get("ticket_ref") if case is None else None,
+        # design general-requests, decision 25: a general_request alert links to its request
+        "request_ref": (alert.data or {}).get("request_ref") if case is None else None,
         "data": alert.data or {},
         "notified_at": notified_at,
         "read_at": read_at,

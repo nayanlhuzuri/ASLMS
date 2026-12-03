@@ -212,6 +212,13 @@ TAGS: list[dict] = [
         "by the Super Administrator.",
     },
     {
+        "name": "requests",
+        "x-displayName": "General Requests",
+        "description": "Requests any officer raises to the Department Administrator, who resolves them or forwards "
+        "them to the Super Administrator, who resolves them or sends them back; every step is on a track the "
+        "requester reads in full.",
+    },
+    {
         "name": "matching",
         "x-displayName": "Department Mapping and Scoring",
         "description": "The rules that point cases to departments (counsel codes, keywords, name patterns, names in "
@@ -283,7 +290,7 @@ TAG_GROUPS: list[dict] = [
     {"name": "Oversight", "tags": ["dashboard", "reports", "insights", "audit"]},
     {
         "name": "Administration",
-        "tags": ["users", "access", "offices", "tickets", "matching", "discovery", "reference"],
+        "tags": ["users", "access", "offices", "tickets", "requests", "matching", "discovery", "reference"],
     },
     {"name": "Operations", "tags": ["data-load", "data-health", "system-health", "sourcetrace", "ops"]},
 ]

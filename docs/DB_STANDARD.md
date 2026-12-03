@@ -99,6 +99,7 @@ and number. The API still accepts the old numbers (§3a). The API accepts a `ref
 | `TRF` | ownership_transfers | `from_office_id` |
 | `NXT` | next_dates where `source = manual` | reviewer's office |
 | `ALR` | alerts | `GOA` |
+| `GRQ` | general_requests | the requester's department, `GOA` when none (design `general-requests`) |
 
 An office code may not equal a court code (`services/offices.py`).
 

@@ -445,6 +445,17 @@
             "title": "Ref No",
             "type": "string"
           },
+          "request_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Ref"
+          },
           "severity": {
             "title": "Severity",
             "type": "string"
@@ -626,6 +637,17 @@
           "ref_no": {
             "title": "Ref No",
             "type": "string"
+          },
+          "request_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Ref"
           },
           "severity": {
             "title": "Severity",
@@ -4048,6 +4070,45 @@
         "title": "Body_add_note_cases__ref__notes_post",
         "type": "object"
       },
+      "Body_add_remark_requests__ref__remarks_post": {
+        "properties": {
+          "expected_seq": {
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          }
+        },
+        "required": [
+          "expected_seq"
+        ],
+        "title": "Body_add_remark_requests__ref__remarks_post",
+        "type": "object"
+      },
       "Body_attach_document_admin_tickets__ref__documents_post": {
         "properties": {
           "description": {
@@ -4090,6 +4151,112 @@
         "title": "Body_attach_document_admin_tickets__ref__documents_post",
         "type": "object"
       },
+      "Body_forward_requests__ref__forward_post": {
+        "properties": {
+          "expected_seq": {
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          }
+        },
+        "required": [
+          "expected_seq"
+        ],
+        "title": "Body_forward_requests__ref__forward_post",
+        "type": "object"
+      },
+      "Body_raise_request_requests_post": {
+        "properties": {
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "request": {
+            "title": "Request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "title": "Body_raise_request_requests_post",
+        "type": "object"
+      },
+      "Body_reopen_requests__ref__reopen_post": {
+        "properties": {
+          "expected_seq": {
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          }
+        },
+        "required": [
+          "expected_seq"
+        ],
+        "title": "Body_reopen_requests__ref__reopen_post",
+        "type": "object"
+      },
       "Body_request_head_change_admin_tickets_head_change_post": {
         "properties": {
           "files": {
@@ -4116,6 +4283,95 @@
           "request"
         ],
         "title": "Body_request_head_change_admin_tickets_head_change_post",
+        "type": "object"
+      },
+      "Body_resolve_requests__ref__resolve_post": {
+        "properties": {
+          "expected_seq": {
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          }
+        },
+        "required": [
+          "expected_seq"
+        ],
+        "title": "Body_resolve_requests__ref__resolve_post",
+        "type": "object"
+      },
+      "Body_send_back_requests__ref__send_back_post": {
+        "properties": {
+          "expected_seq": {
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          }
+        },
+        "required": [
+          "expected_seq"
+        ],
+        "title": "Body_send_back_requests__ref__send_back_post",
         "type": "object"
       },
       "Body_upload_document_cases__ref__documents_post": {
@@ -16048,6 +16304,906 @@
         "title": "GapPrintedOut",
         "type": "object"
       },
+      "GeneralRequestAttachmentOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "mime": {
+            "title": "Mime",
+            "type": "string"
+          },
+          "ref_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref No"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "step_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Seq"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By"
+          }
+        },
+        "required": [
+          "ref_no",
+          "mime",
+          "size_bytes",
+          "at"
+        ],
+        "title": "GeneralRequestAttachmentOut",
+        "type": "object"
+      },
+      "GeneralRequestCaseOut": {
+        "properties": {
+          "case_no_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No Text"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "ref_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref No"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "hidden"
+        ],
+        "title": "GeneralRequestCaseOut",
+        "type": "object"
+      },
+      "GeneralRequestCountItemOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "GeneralRequestCountItemOut",
+        "type": "object"
+      },
+      "GeneralRequestCountsOut": {
+        "properties": {
+          "by_department": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestCountItemOut"
+            },
+            "title": "By Department",
+            "type": "array"
+          },
+          "by_kind": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestCountItemOut"
+            },
+            "title": "By Kind",
+            "type": "array"
+          },
+          "departments_without_handler": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestCountItemOut"
+            },
+            "title": "Departments Without Handler",
+            "type": "array"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          },
+          "waiting_over_3_days": {
+            "title": "Waiting Over 3 Days",
+            "type": "integer"
+          },
+          "waiting_over_7_days": {
+            "title": "Waiting Over 7 Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "waiting_over_3_days",
+          "waiting_over_7_days",
+          "by_kind"
+        ],
+        "title": "GeneralRequestCountsOut",
+        "type": "object"
+      },
+      "GeneralRequestDepartmentOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "GeneralRequestDepartmentOut",
+        "type": "object"
+      },
+      "GeneralRequestDetailOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestAttachmentOut"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "case": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralRequestCaseOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralRequestDepartmentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "expected_seq": {
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "head_view": {
+            "default": false,
+            "title": "Head View",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "last_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralRequestLastStepOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          },
+          "reopen_count": {
+            "default": 0,
+            "title": "Reopen Count",
+            "type": "integer"
+          },
+          "reopen_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopen Until"
+          },
+          "requester": {
+            "$ref": "#/components/schemas/GeneralRequestPersonOut"
+          },
+          "send_back_count": {
+            "title": "Send Back Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "waiting_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Days"
+          },
+          "waiting_since": {
+            "format": "date-time",
+            "title": "Waiting Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_no",
+          "kind",
+          "kind_label",
+          "subject",
+          "status",
+          "level",
+          "status_label",
+          "requester",
+          "created_at",
+          "waiting_since",
+          "send_back_count",
+          "description",
+          "steps",
+          "attachments",
+          "expected_seq",
+          "actions"
+        ],
+        "title": "GeneralRequestDetailOut",
+        "type": "object"
+      },
+      "GeneralRequestItemOut": {
+        "properties": {
+          "attachments": {
+            "title": "Attachments",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralRequestDepartmentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "last_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralRequestLastStepOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          },
+          "requester": {
+            "$ref": "#/components/schemas/GeneralRequestPersonOut"
+          },
+          "send_back_count": {
+            "title": "Send Back Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "waiting_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Days"
+          },
+          "waiting_since": {
+            "format": "date-time",
+            "title": "Waiting Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_no",
+          "kind",
+          "kind_label",
+          "subject",
+          "status",
+          "level",
+          "status_label",
+          "requester",
+          "created_at",
+          "waiting_since",
+          "send_back_count",
+          "attachments"
+        ],
+        "title": "GeneralRequestItemOut",
+        "type": "object"
+      },
+      "GeneralRequestKindOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "links_case": {
+            "default": false,
+            "title": "Links Case",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "GeneralRequestKindOut",
+        "type": "object"
+      },
+      "GeneralRequestKindsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestKindOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "GeneralRequestKindsOut",
+        "type": "object"
+      },
+      "GeneralRequestLastStepOut": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "kind_label",
+          "at"
+        ],
+        "title": "GeneralRequestLastStepOut",
+        "type": "object"
+      },
+      "GeneralRequestListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page"
+        ],
+        "title": "GeneralRequestListOut",
+        "type": "object"
+      },
+      "GeneralRequestMineCountsOut": {
+        "properties": {
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "resolved_waiting": {
+            "title": "Resolved Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "resolved_waiting"
+        ],
+        "title": "GeneralRequestMineCountsOut",
+        "type": "object"
+      },
+      "GeneralRequestPersonOut": {
+        "properties": {
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          }
+        },
+        "title": "GeneralRequestPersonOut",
+        "type": "object"
+      },
+      "GeneralRequestRoutingOut": {
+        "properties": {
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralRequestDepartmentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "GeneralRequestRoutingOut",
+        "type": "object"
+      },
+      "GeneralRequestStepActorOut": {
+        "properties": {
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "system": {
+            "default": false,
+            "title": "System",
+            "type": "boolean"
+          }
+        },
+        "title": "GeneralRequestStepActorOut",
+        "type": "object"
+      },
+      "GeneralRequestStepIn": {
+        "description": "The JSON body of Take, Close and Withdraw.",
+        "properties": {
+          "expected_seq": {
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          }
+        },
+        "required": [
+          "expected_seq"
+        ],
+        "title": "GeneralRequestStepIn",
+        "type": "object"
+      },
+      "GeneralRequestStepOut": {
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/GeneralRequestStepActorOut"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attachments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GeneralRequestAttachmentOut"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "from_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Level"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status_after": {
+            "title": "Status After",
+            "type": "string"
+          },
+          "to_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Level"
+          }
+        },
+        "required": [
+          "seq",
+          "kind",
+          "kind_label",
+          "status_after",
+          "actor",
+          "at"
+        ],
+        "title": "GeneralRequestStepOut",
+        "type": "object"
+      },
       "GraphEdgeOut": {
         "properties": {
           "from": {
@@ -25741,7 +26897,9 @@
           "cases.reopen",
           "insights.state",
           "insights.department",
-          "admin.insights_groups"
+          "admin.insights_groups",
+          "requests.handle",
+          "admin.requests"
         ],
         "title": "Permission",
         "type": "string"
@@ -41761,6 +42919,297 @@
           "access"
         ],
         "x-aslms-access": "signed-in"
+      }
+    },
+    "/admin/requests": {
+      "get": {
+        "description": "The handler's queue, oldest waiting first. `tab` for a department's handlers: `waiting` (with the department), `forwarded` (with the Super Administrator) or `done`; for the Super Administrator: `waiting` (at the State level), `departments` (with departments) or `done`. Filters `kind`, `department`, `status`, `waiting_over_days`, the shared search `q` and the allow-listed `sort` and `dir`.\n\n**Who may call it.** Requires one of the functions Handle General Requests (`requests.handle`) or General Requests at the State Level (`admin.requests`). A department's handler sees the requests of their own departments only.",
+        "operationId": "request_queue_admin_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "default": "waiting",
+              "title": "Tab",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "waiting_over_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Waiting Over Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dir"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "bad_q",
+              "bad_sort"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the General Requests Queue",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": [
+          "requests.handle",
+          "admin.requests"
+        ]
+      }
+    },
+    "/admin/requests/counts": {
+      "get": {
+        "description": "The caller's waiting requests, those waiting more than 3 and 7 days, by kind, and for the Super Administrator by department and the departments with requests waiting but no active administrator.\n\n**Who may call it.** Requires one of the functions Handle General Requests (`requests.handle`) or General Requests at the State Level (`admin.requests`).",
+        "operationId": "request_queue_counts_admin_requests_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestCountsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Count the General Requests Queue",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": [
+          "requests.handle",
+          "admin.requests"
+        ]
       }
     },
     "/admin/scoring-settings": {
@@ -66955,6 +68404,2164 @@
         ]
       }
     },
+    "/requests": {
+      "post": {
+        "description": "Raises a request from one of the caller's offices. Sent as `multipart/form-data`: the `request` field holds the request as JSON (`kind`, `subject` of 5 to 150 characters, `description` of 10 to 4,000 characters, `details` with the kind's extra fields, `case_ref` for a Correct Case Data request about a case the caller may open, and `membership_id`, required when the caller works in several offices). It goes to the department's administrator, or straight to the Super Administrator when the caller is the department's administrator, has no department or no office yet, or the department has no active administrator (a routed step then says so). Answers 201 with the request page. Audited. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. Any signed-in login except the Super Administrator (409 `no_higher_level`); at most 20 open requests per login (409 `too_many_open`).",
+        "operationId": "raise_request_requests_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_raise_request_requests_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "actions": [
+                    "remark",
+                    "withdraw"
+                  ],
+                  "attachments": [],
+                  "created_at": "2026-11-20T10:00:00+05:30",
+                  "description": "string",
+                  "expected_seq": 1,
+                  "kind": "new_user",
+                  "kind_label": "New User",
+                  "level": "department",
+                  "ref_no": "ASLMS/HOME/GRQ/2026/000012",
+                  "requester": {},
+                  "send_back_count": 0,
+                  "status": "open",
+                  "status_label": "With Department Administrator",
+                  "steps": [],
+                  "subject": "string",
+                  "waiting_since": "2026-11-20T10:00:00+05:30"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_case`, `bad_field`, `bad_membership`, `membership_required`.",
+            "x-aslms-codes": [
+              "bad_case",
+              "bad_field",
+              "bad_membership",
+              "membership_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `duplicate`, `no_higher_level`, `too_many_files`, `too_many_open`.",
+            "x-aslms-codes": [
+              "duplicate",
+              "no_higher_level",
+              "too_many_files",
+              "too_many_open"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file or answer is too large. Codes: `too_large`.",
+            "x-aslms-codes": [
+              "too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file type is not permitted. Codes: `type_not_allowed`.",
+            "x-aslms-codes": [
+              "type_not_allowed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "infected"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `scanner_unavailable`.",
+            "x-aslms-codes": [
+              "scanner_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Raise a General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/kinds": {
+      "get": {
+        "description": "The kinds of request offered (New User, Change to My Access, Correct Case Data, Problem With the Portal, Other), in order, each with its label, description and the JSON schema of its extra fields (null when it has none). A kind only shapes the form; every kind goes to the same people.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "request_kinds_requests_kinds_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestKindsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the Kinds of General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/mine": {
+      "get": {
+        "description": "The caller's own requests, newest first, whatever offices they hold now; `status` is `open`, `resolved`, `closed`, `withdrawn` or `all` (default), with `kind`, the shared search `q` and the allow-listed `sort` (`raised`, `waiting`, `subject`, `ref`, `kind`, `send_backs`) and `dir`.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "my_requests_requests_mine_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dir"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "bad_q",
+              "bad_sort"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List My General Requests",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/mine/counts": {
+      "get": {
+        "description": "The caller's open requests and the resolved ones waiting for them to close or reopen (the menu's count).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "my_request_counts_requests_mine_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestMineCountsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Count My General Requests",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/routing": {
+      "get": {
+        "description": "Where a request raised from the given office would go now: the level (`department` or `state`), the department and the reason it goes straight to the Super Administrator (`raised_by_admin`, `no_department`, `no_office` or `no_handler`), or null when it goes to the Department Administrator. `membership_id` is required when the caller works in several offices.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator has no higher level (409 `no_higher_level`).",
+        "operationId": "request_routing_requests_routing_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "membership_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Membership Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "department": {
+                    "code": "HOME",
+                    "name": "Home"
+                  },
+                  "level": "department",
+                  "reason": null
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestRoutingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_membership`, `membership_required`.",
+            "x-aslms-codes": [
+              "bad_membership",
+              "membership_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `no_higher_level`.",
+            "x-aslms-codes": [
+              "no_higher_level"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "See Where a Request Would Go",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}": {
+      "get": {
+        "description": "One request with its description and extra fields, the linked case as the reader may see it, the whole track (each step with who took it, when, the remark and its documents), the documents, the reopen deadline, the number to send as `expected_seq` and the actions this caller may take now. A Head of Department alerted about the request reads it with no actions. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "get_request_requests__ref__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/attachments/{doc}/file": {
+      "get": {
+        "description": "The stored copy of one supporting document of the request (`inline` for PDF and images when asked). Audited. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "attachment_file_requests__ref__attachments__doc__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "doc",
+            "required": true,
+            "schema": {
+              "title": "Doc",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "disposition",
+            "required": false,
+            "schema": {
+              "default": "attachment",
+              "pattern": "^(inline|attachment)$",
+              "title": "Disposition",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `inline_not_supported`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "inline_not_supported"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "ASLMS failed to complete the request. Codes: `file_missing`.",
+            "x-aslms-codes": [
+              "file_missing"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download a General Request's Document",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/close": {
+      "post": {
+        "description": "The requester closes a resolved request, with an optional remark. Closed is final. JSON: `expected_seq` and `remark`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester only (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "close_requests__ref__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeneralRequestStepIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `request_changed`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "request_changed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close a General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/forward": {
+      "post": {
+        "description": "A department's handler sends a request waiting with the department to the Super Administrator, with a remark saying why the department cannot resolve it. Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. A holder of Handle General Requests in the request's department, while it waits with the department (409 `bad_transition` otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "forward_requests__ref__forward_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_forward_requests__ref__forward_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "actions": [
+                    "remark",
+                    "send_back",
+                    "resolve"
+                  ],
+                  "attachments": [],
+                  "created_at": "2026-11-20T10:00:00+05:30",
+                  "description": "string",
+                  "expected_seq": 2,
+                  "kind": "string",
+                  "kind_label": "string",
+                  "level": "state",
+                  "ref_no": "string",
+                  "requester": {},
+                  "send_back_count": 0,
+                  "status": "open",
+                  "status_label": "With Super Administrator",
+                  "steps": [],
+                  "subject": "string",
+                  "waiting_since": "2026-11-20T10:00:00+05:30"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `request_changed`, `too_many_files`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "duplicate",
+              "request_changed",
+              "too_many_files"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file or answer is too large. Codes: `too_large`.",
+            "x-aslms-codes": [
+              "too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file type is not permitted. Codes: `type_not_allowed`.",
+            "x-aslms-codes": [
+              "type_not_allowed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "infected"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `scanner_unavailable`.",
+            "x-aslms-codes": [
+              "scanner_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Forward a General Request to the Super Administrator",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/remarks": {
+      "post": {
+        "description": "Adds a remark (3 to 2,000 characters) to an open request. A handler's remark alerts the requester; the requester's alerts the handlers of the level it waits at. Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester, or a handler of the level the request is at (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "add_remark_requests__ref__remarks_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_remark_requests__ref__remarks_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "actions": [
+                    "remark",
+                    "send_back",
+                    "resolve"
+                  ],
+                  "attachments": [],
+                  "created_at": "2026-11-20T10:00:00+05:30",
+                  "description": "string",
+                  "expected_seq": 2,
+                  "kind": "string",
+                  "kind_label": "string",
+                  "level": "state",
+                  "ref_no": "string",
+                  "requester": {},
+                  "send_back_count": 0,
+                  "status": "open",
+                  "status_label": "With Super Administrator",
+                  "steps": [],
+                  "subject": "string",
+                  "waiting_since": "2026-11-20T10:00:00+05:30"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `request_changed`, `too_many_files`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "duplicate",
+              "request_changed",
+              "too_many_files"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file or answer is too large. Codes: `too_large`.",
+            "x-aslms-codes": [
+              "too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file type is not permitted. Codes: `type_not_allowed`.",
+            "x-aslms-codes": [
+              "type_not_allowed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "infected"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `scanner_unavailable`.",
+            "x-aslms-codes": [
+              "scanner_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add a Remark to a General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/reopen": {
+      "post": {
+        "description": "The requester reopens a resolved request within 14 days of its resolution, with a required remark; it goes back to the level that resolved it (or to the Super Administrator when the department has no active administrator). Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester only (403 otherwise); after the window 409 `reopen_window_passed`. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "reopen_requests__ref__reopen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_reopen_requests__ref__reopen_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `reopen_window_passed`, `request_changed`, `too_many_files`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "duplicate",
+              "reopen_window_passed",
+              "request_changed",
+              "too_many_files"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file or answer is too large. Codes: `too_large`.",
+            "x-aslms-codes": [
+              "too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file type is not permitted. Codes: `type_not_allowed`.",
+            "x-aslms-codes": [
+              "type_not_allowed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "infected"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `scanner_unavailable`.",
+            "x-aslms-codes": [
+              "scanner_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reopen a General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/resolve": {
+      "post": {
+        "description": "A handler of the level the request waits at marks it resolved, `outcome` `done` or `not_possible`, with a required remark saying what was done or why not. Nothing else changes: the work itself is done on the existing screens. Multipart: `expected_seq`, `outcome`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. A handler of the level the request is at (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "resolve_requests__ref__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_resolve_requests__ref__resolve_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `request_changed`, `too_many_files`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "duplicate",
+              "request_changed",
+              "too_many_files"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file or answer is too large. Codes: `too_large`.",
+            "x-aslms-codes": [
+              "too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file type is not permitted. Codes: `type_not_allowed`.",
+            "x-aslms-codes": [
+              "type_not_allowed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "infected"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `scanner_unavailable`.",
+            "x-aslms-codes": [
+              "scanner_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resolve a General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/send-back": {
+      "post": {
+        "description": "The Super Administrator sends a request waiting at the State level back to its department's administrator, with a required remark. Multipart: `expected_seq`, `remark` and `files`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. Up to 5 supporting documents may come in the `files` parts (PDF, Word or images, checked by content and scanned for viruses before anything is written; at most 20 on one request; the same document twice answers 409 `duplicate`). One refused document refuses the whole step. The person who raised the request reads every remark. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator (General Requests at the State Level), while the request waits at the State level; a request with no department answers 409 `no_department`, a department with no active administrator 409 `no_department_handler`. The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "send_back_requests__ref__send_back_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_send_back_requests__ref__send_back_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `duplicate`, `no_department`, `no_department_handler`, `request_changed`, `too_many_files`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "duplicate",
+              "no_department",
+              "no_department_handler",
+              "request_changed",
+              "too_many_files"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file or answer is too large. Codes: `too_large`.",
+            "x-aslms-codes": [
+              "too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file type is not permitted. Codes: `type_not_allowed`.",
+            "x-aslms-codes": [
+              "type_not_allowed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `infected`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "infected"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `scanner_unavailable`.",
+            "x-aslms-codes": [
+              "scanner_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send a General Request Back to the Department",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/take": {
+      "post": {
+        "description": "The Super Administrator takes a request waiting with a department that has no active administrator, with a required remark, so no request is left stranded. JSON: `expected_seq` and `remark`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator, only while the department has no active administrator (409 `bad_transition` otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "take_requests__ref__take_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeneralRequestStepIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `request_changed`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "request_changed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take a General Request to the State Level",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/requests/{ref}/withdraw": {
+      "post": {
+        "description": "The requester withdraws an open request, with an optional remark. Withdrawn is final; nothing is deleted. JSON: `expected_seq` and `remark`. Audited. `expected_seq` is the last step number the caller saw (the request page's `expected_seq`); a different number answers 409 `request_changed` with the current number, status and level. `{ref}` is the request's id or reference number (`ASLMS-<DEPT>-GRQ-<yyyy>-<nnnnnn>` or the slash form).\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The requester only (403 otherwise). The requester sees their own requests; a department's handlers (holders of Handle General Requests in that department) see its requests at both levels; the Super Administrator sees every request; a Head of Department reads, without acting, a request they were alerted about after 30 days open. Anyone else gets 404 `not_found`.",
+        "operationId": "withdraw_requests__ref__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeneralRequestStepIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralRequestDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `bad_transition`, `request_changed`.",
+            "x-aslms-codes": [
+              "bad_transition",
+              "request_changed"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw a General Request",
+        "tags": [
+          "requests"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
     "/transfers/{trf}/accept": {
       "post": {
         "description": "The target department accepts the case: it becomes the owner, the earlier owner's row ends, and a refresh of the court record is queued. Audited. `{trf}` is the transfer's id or reference number.\n\n**Who may call it.** Requires the function Decide Transfers (`cases.transfer_decide`). A membership in the target department.",
@@ -67487,6 +71094,11 @@
       "x-displayName": "Head-Change Requests"
     },
     {
+      "description": "Requests any officer raises to the Department Administrator, who resolves them or forwards them to the Super Administrator, who resolves them or sends them back; every step is on a track the requester reads in full.",
+      "name": "requests",
+      "x-displayName": "General Requests"
+    },
+    {
       "description": "The rules that point cases to departments (counsel codes, keywords, name patterns, names in cause titles, watched cases) and the scoring settings.",
       "name": "matching",
       "x-displayName": "Department Mapping and Scoring"
@@ -67569,6 +71181,7 @@
         "access",
         "offices",
         "tickets",
+        "requests",
         "matching",
         "discovery",
         "reference"

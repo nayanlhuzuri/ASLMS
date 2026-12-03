@@ -273,6 +273,11 @@ class Settings(BaseSettings):
     # design causelist-day-gap-sweep, decision 3: a missing cause-list day within this many days goes to the daily lane
     # (priority 22; yesterday to tomorrow at 20), an older one to the load lane; the catch-up's window (decision 5)
     causelist_catchup_days: int = Field(7, ge=0, le=31)
+    # design general-requests, decisions 11, 23 and 27: a resolved request may be reopened for this many days and then
+    # closes itself (the 05:20 IST job); a request still open this many days after it was raised or reopened alerts the
+    # department's Head of Department once (the request does not move)
+    general_request_reopen_days: int = Field(14, ge=1, le=90)
+    general_request_head_alert_days: int = Field(30, ge=1, le=365)
     # napix_call_log retention (owner decision 12): rows older than KEEP_DAYS IST days are deleted nightly in batches
     napix_call_log_keep_days: int = Field(730, ge=365, le=3650)
     napix_call_log_purge_batch: int = Field(5000, ge=500, le=50_000)

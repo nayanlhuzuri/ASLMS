@@ -338,6 +338,7 @@ NOT_DATA_COLLECTION: frozenset[str] = frozenset(
         "sourcetrace-ingest",
         "store-search-rows",
         "sessions-sweep",
+        "general-requests-daily",  # design general-requests: the auto-close and the head alerts, no court call
     }
 )
 

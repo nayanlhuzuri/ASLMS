@@ -4761,3 +4761,45 @@ Verification). Deploy is a `web` rebuild from `main` with the build ID checked.
   earlier queue.
 - Still to come: the owner reads a few groups of `docs/api/ASLMS_API_Reference.html` and
   `docs/ASLMS_API_Reference.docx`, and clicks filters on Insights, the Case Inbox, Search and the Alerts list.
+
+## General requests, row 287 round 1 (2026-12-01)
+Design `docs/design/general-requests.md` (approved by the owner on 27 Nov 2026, all six questions as recommended, plus
+the 30-day alert to the Head of Department, decision 27). Branch `feature/general-requests`, backend only, in review.
+
+**Built.**
+- Migration 0043: `ref_general_request_kind` (New User, Change to My Access, Correct Case Data, Problem With the Portal,
+  Other), `general_requests`, and the append-only `general_request_steps` (the track), `general_request_head_alerts` and
+  `general_request_documents`. `GRQ` record type (`ASLMS/<department code>/GRQ/<yyyy>/<nnnnnn>`, `GOA` with no
+  department), alert kind `general_request` (case-less, so `ck_alerts_case` now names both `admin_ticket` and
+  `general_request`), document type `request_attachment`. Details in `docs/schema/schema.md`.
+- Services `services/general_requests.py` and `services/admin_files.py` (upload helpers shared with tickets),
+  `domain/general_requests.py`, alert rules and e-mail texts, twelve audit actions.
+- API `api/routers/general_requests.py`: `GET /requests/kinds`, `/requests/routing`, `/requests/mine`,
+  `/requests/mine/counts`, `/requests/{ref}`, the actions (remarks, forward, send-back, take, resolve, reopen, close,
+  withdraw), attachment download, and `GET /admin/requests` with `/counts`. API reference entries, schema and the
+  portal registries updated.
+- Functions `requests.handle` (Department Administrator by default) and the reserved `admin.requests` (Super
+  Administrator), by the seed only. CLI `aslms general-requests close-resolved | head-alerts | list`. Job
+  `general-requests-daily` at 05:20 IST (auto-close after the reopen window, then the 30-day head alerts).
+  Settings `GENERAL_REQUEST_REOPEN_DAYS` (14) and `GENERAL_REQUEST_HEAD_ALERT_DAYS` (30).
+
+**Decisions and reasons.**
+- Tables of their own beside `admin_tickets`: a ticket is an exact proposal the system applies, with no levels,
+  send-back or track; general requests are never applied by the system and are always seen by their requester.
+- Anyone signed in raises (no function), so a No Office Yet login can; the Super Administrator cannot (409
+  `no_higher_level`); at most 20 open per login.
+- Routing is fixed at raise: department handlers, or the Super Administrator directly for a Department Administrator,
+  a holder of `requests.handle`, a State-level officer, a No Office Yet login or a department without an active handler
+  (with a system `routed` step). Nothing else moves a request without a person's step.
+- Each action carries `expected_seq` (409 `request_changed` on a stale view); `head_alerted` steps are ignored in the
+  comparison. Server-side visibility on every read; the alerted Head of Department sees the request read-only.
+- The 30-day alert moves nothing and reminds nobody else.
+
+**Deviations (full list in the design note's Deviations).** Migration 0043 instead of 0045 (next free number);
+reference rows without a `migration_audit` row (precedent 0016, 0035, 0039); additive response fields for the portal
+(`head_view`, `reopen_count`, step `note`, `case.case_no_text`, `links_case`, `request_ref` on alerts); a No Office Yet
+login's files are numbered on `GOA`; nobody is alerted of their own step; queue tab `done` lists resolved, closed and
+withdrawn requests.
+
+**Left for later.** The portal screens (row 288); the guides and portal walk-throughs once they exist (row 290).
+Deploy: migrate 0043, `init` for the seed, recreate the app services.

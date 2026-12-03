@@ -9,6 +9,7 @@ from aslms.domain import (  # noqa: F401
     courts,
     documents,
     events,
+    general_requests,
     insights,
     ops,
     org,

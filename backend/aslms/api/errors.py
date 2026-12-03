@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 from fastapi.encoders import jsonable_encoder
 
 from aslms.services.access import Conflict, Forbidden, ReservedFunction
+from aslms.services.general_requests import GeneralRequestError
 from aslms.services.memberships import MembershipError
 from aslms.services.offices import AdminExists, DuplicateCode, HeadRequired, OfficeError, OfficeInUse
 from aslms.services.tickets import TicketError
@@ -19,6 +20,7 @@ HANDLED = (
     ReservedFunction,
     MembershipError,
     TicketError,
+    GeneralRequestError,
     OfficeError,
     UserError,
 )
@@ -40,7 +42,7 @@ def http_error(exc: Exception) -> HTTPException:
         return HTTPException(status.HTTP_400_BAD_REQUEST, detail(exc.code, str(exc)))
     if isinstance(exc, MembershipError):
         return HTTPException(status.HTTP_400_BAD_REQUEST, detail(exc.code, str(exc), **exc.extra))
-    if isinstance(exc, TicketError):
+    if isinstance(exc, TicketError | GeneralRequestError):
         return HTTPException(exc.http_status, detail(exc.code, str(exc), **exc.extra))
     if isinstance(exc, AdminExists):
         return HTTPException(status.HTTP_409_CONFLICT, detail("admin_exists", str(exc)))

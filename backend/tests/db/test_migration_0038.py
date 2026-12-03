@@ -37,9 +37,14 @@ def _fill(engine) -> None:
     from aslms.services.seed import seed_all
     from tests.db import next_dates_support as h
     from tests.db import order_sections_support as o
+    from tests.db.requests_support import seed_ref_tables_present
     from tests.db.world import make_case
 
-    with Session(engine) as s, patch.object(scoring_settings, "seed_default", lambda s, report: None):
+    with (
+        Session(engine) as s,
+        patch.object(scoring_settings, "seed_default", lambda s, report: None),
+        seed_ref_tables_present(engine),  # below 0043 (design general-requests): no ref_general_request_kind
+    ):
         seed_all(s)
         case = make_case(s)
         h.order_with_text(s, case, o.order_text(cnr=case.cnr, case_no=case.case_no_text))

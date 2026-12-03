@@ -23,6 +23,7 @@ from aslms.api.routers import dashboard as dashboard_router
 from aslms.api.routers import data_load as data_load_router
 from aslms.api.routers import discovery as discovery_router
 from aslms.api.routers import documents as documents_router
+from aslms.api.routers import general_requests as general_requests_router
 from aslms.api.routers import inbox as inbox_router
 from aslms.api.routers import insights as insights_router
 from aslms.api.routers import matching as matching_router
@@ -108,6 +109,8 @@ def create_app(settings: Settings | None = None, session_factory=None, apart_ses
     app.include_router(ownership_router.router)
     app.include_router(alerts_router.router)
     app.include_router(tickets_router.router)
+    app.include_router(general_requests_router.router)
+    app.include_router(general_requests_router.admin_router)
     app.include_router(workflow_router.router)
     app.include_router(sourcetrace_router.router)
     app.include_router(dashboard_router.router)

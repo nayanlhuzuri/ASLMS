@@ -22,15 +22,19 @@ from aslms.domain.reference import (
     AlertKind,
     DocType,
     EventType,
+    GeneralRequestKind,
     NoteKind,
     OfficeKind,
+    RecordType,
     RefAlertKind,
     RefCaseStage,
     RefDocType,
     RefEventType,
+    RefGeneralRequestKind,
     RefNoteKind,
     RefOfficeKind,
     RefPermission,
+    RefRecordType,
     RefRole,
     Role,
     Stage,
@@ -94,11 +98,13 @@ DOC_GROUP = {
     DocType.ANNEXURE: "court_filing",
     DocType.INSTRUCTIONS_TO_COUNSEL: "internal",
     DocType.GOVERNMENT_ORDER: "internal",
+    DocType.REQUEST_ATTACHMENT: "internal",  # design general-requests, decision 16
 }
 # labels that differ from the code (design documents-uploads, decision 6; new databases only)
 DOC_TYPE_LABELS = {
     DocType.COUNTER_AFFIDAVIT: "Affidavit-in-opposition (counter affidavit)",
     DocType.GOVERNMENT_ORDER: "Government order / notification",
+    DocType.REQUEST_ATTACHMENT: "Supporting Document",  # design general-requests (migration 0043)
 }
 # labels that differ from the code (design custody-workflow, decision 15; new rows only, plus `hearing` while
 # it still carries its generated label)
@@ -163,6 +169,23 @@ ALERT_KIND_LABELS = {
     AlertKind.NEW_NOTE: "New note",  # design alerts-visibility-roles
     AlertKind.LISTED_TOMORROW: "Listed for tomorrow",
     AlertKind.NEXT_DATE_REPORTED: "Next date reported as wrong",  # design next-date-direct, migration 0034
+    AlertKind.GENERAL_REQUEST: "General Request",  # design general-requests, migration 0043
+}
+# design general-requests (migration 0043): the record type's label differs from its code
+RECORD_TYPE_LABELS = {RecordType.GRQ: "General request"}
+# design general-requests, decision 13: the kinds' labels and descriptions (the same rows as migration 0043; insert only)
+GENERAL_REQUEST_KIND_COLUMNS: dict[GeneralRequestKind, tuple[str, str]] = {
+    GeneralRequestKind.NEW_USER: ("New User", "Ask for a sign-in for a person who should use ASLMS."),
+    GeneralRequestKind.ACCESS_CHANGE: (
+        "Change to My Access",
+        "Ask for a function, an office or a user type of your own to be changed.",
+    ),
+    GeneralRequestKind.CASE_DATA: ("Correct Case Data", "Point out case details that look wrong."),
+    GeneralRequestKind.PORTAL_PROBLEM: (
+        "Problem With the Portal",
+        "Report something in ASLMS that does not work.",
+    ),
+    GeneralRequestKind.OTHER: ("Other", "Anything else for your Department Administrator."),
 }
 TRACKING_CARD_EVENTS = {
     EventType.CASE_CREATED,
@@ -261,6 +284,11 @@ def _extra_columns(model: type, member: enum.Enum) -> dict:
     if model is RefOfficeKind and member in OFFICE_KIND_COLUMNS:
         label, description, sort_order = OFFICE_KIND_COLUMNS[member]
         return {"label": label, "description": description, "sort_order": sort_order}
+    if model is RefRecordType and member in RECORD_TYPE_LABELS:
+        return {"label": RECORD_TYPE_LABELS[member]}
+    if model is RefGeneralRequestKind:
+        label, description = GENERAL_REQUEST_KIND_COLUMNS[member]
+        return {"label": label, "description": description}
     if model is RefNoteKind and member in NOTE_KIND_LABELS:
         return {"label": NOTE_KIND_LABELS[member]}
     if model is RefEventType:

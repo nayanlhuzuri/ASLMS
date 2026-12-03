@@ -793,3 +793,45 @@ None remain. The owner answered on 27 Nov 2026: all six as recommended, plus one
    days then an alert is sent to the head of the department notifying him of the issue. the ticket will not move but
    only an alert is sent to the HoD." This is decision 27. Its choices (a) to (d) were made by the main session, and
    the owner can correct them at review.
+
+## Deviations
+
+Recorded by the developer while building round 1 (1 Dec 2026). None changes a rule of the design.
+
+1. **Migration number 0043, not 0045.** Rows 252 and 253 are not built and no branch holds 0043 or 0044, so the
+   migration takes the next free number, as the Data section allows (`down_revision` 0042).
+2. **Reference rows without an audit row.** The migration inserts the five kinds, `GRQ`, `general_request` and
+   `request_attachment` with `ON CONFLICT DO NOTHING` and no `audit_log` row, the precedent of 0016, 0035 and 0039,
+   rather than through `migration_audit`; the seed carries the same rows and a unit test holds the two equal.
+3. **Take with an active handler** answers 409 `bad_transition` with a message naming the reason (the design names
+   no code for it).
+4. **Additive response fields** the portal round needs: `head_view` (the alerted head's read-only line),
+   `reopen_count`, each step's `note` (the fixed "raised by the department's administrator", "no department" or
+   "no office yet" line under a `raised` step that went straight to the Super Administrator, derived from stored
+   data, never stored), `case.case_no_text` and an explicit `case.hidden`, `links_case` on each kind, and
+   `request_ref` on the alert item (as `ticket_ref`).
+5. **Item and detail.** `GeneralRequestItemOut.attachments` is the count; `GeneralRequestDetailOut` is its own schema
+   whose `attachments` is the list, so both names stay as the design writes them.
+6. **No Office Yet uploads.** `documents.upload()` takes an `office` for an `admin` document with no acting
+   membership, so a login with No Office Yet stores its files with the `DOC` number on `GOA` (decision 16).
+7. **Shared helpers.** `services/admin_files.py` holds `IncomingFile`, `inspect_files` (with the caller's error
+   class, so tickets keep `TicketError` and requests `GeneralRequestError`) and `store_file`; tickets use them
+   unchanged in behaviour (`tickets.IncomingFile` still imports). One ticket message now says "this kind of request
+   takes no documents".
+8. **Alerts.** Nobody is alerted about their own step (a requester who is also a handler, the Super Administrator
+   taking a request); an alert with no active recipient is not raised. Reply alerts close with the queue alerts
+   when the request leaves the queue. The head alert's data adds `requester_name`, `requester_designation`,
+   `days_open` and `level_label`, the facts decision 27 (b) names.
+9. **The requester's acting membership** for their own steps is the membership the request was raised from while
+   it is active, else their primary membership, else none (No Office Yet).
+10. **Period start.** The seq of the step that opened the period (decision 27 a) is read from the track (the latest
+    `raised` or `reopened` step); no column is added for it.
+11. **Queue tab `done`** lists resolved, closed and withdrawn requests.
+12. **Raising refuses unknown fields** of the `request` JSON with 400 `bad_field`; empty kind fields are dropped.
+13. **Action routes** depend on a signed-in login (`x-aslms-access: signed-in`) and the service checks the level's
+    function, so a non-handler who may see the request gets 403 and anyone else 404, as decisions 8 and 20 say.
+14. **Kind descriptions** ("Ask for a sign-in for a person who should use ASLMS." and so on) are the developer's
+    words; the labels are the approved ones.
+15. **Portal registries.** The backend round adds the twelve audit names and the group "General Requests" to
+    `messages.ts` (decision 24) and lists the five new domain enums under `SERVER_LABELLED` in `enumLabels.ts`
+    (their words come from the server's `status_label` and `kind_label`), so the portal's guards stay green.
