@@ -835,3 +835,40 @@ Recorded by the developer while building round 1 (1 Dec 2026). None changes a ru
 15. **Portal registries.** The backend round adds the twelve audit names and the group "General Requests" to
     `messages.ts` (decision 24) and lists the five new domain enums under `SERVER_LABELLED` in `enumLabels.ts`
     (their words come from the server's `status_label` and `kind_label`), so the portal's guards stay green.
+
+Recorded by the developer while building round 2, the portal (row 288, 3 Dec 2026). None changes a rule of the design.
+
+16. **The dashboard line is a small block of its own.** "General Requests" (one sentence: how many wait with the login
+    and how many for more than 7 days, and Open General Requests) sits beside the ticket panel in the same places,
+    and shows for any holder of a queue. A delegated holder of `requests.handle` may not hold the ticket functions that
+    show the ticket panel, so the line could not live inside it.
+17. **The tab's count.** The kit's `SettingsLayout` gains an optional `count` on an item (a pill after the label, and
+    "(n)" in the phone select), used by Administration's General Requests tab with `waiting` of
+    `GET /admin/requests/counts`. The layout signature is regenerated: additions only (`requests.module.css` and
+    `.settingsCount`).
+18. **Who sees the queue.** The tab, the sidebar child and the dashboard line show with `admin.requests`, or with
+    `requests.handle` in a membership of a department (`handlesRequests`); a State-wide membership holding
+    `requests.handle` has no queue (the API answers 403), so it sees none of them. The Administration entry now shows
+    only when at least one of its tabs shows, so such a login is not given an empty Administration.
+19. **The documents' pre-check** uses the upload rules as written (PDF, DOC, DOCX, JPG, JPEG, PNG; 20 MB each; 5 per
+    step), not `GET /documents/types`, which needs document functions a login with No Office Yet does not hold. The
+    server checks the content, the size and the scan again and alone decides.
+20. **Open New User Form** is offered to a handler of the current level (the server offers `resolve`) holding
+    `users.create`. It opens `/admin/users/new?from=request&email=&full_name=&mobile=&office=&designation=&return=`
+    with only the fields the request holds (the designation by name, as the form's field takes a name). After the
+    login is made the form goes back to the request without `?head=`; the handler then marks it resolved.
+21. **The New User kind's office** is the Office Picker over the active offices of `GET /reference/offices` when the
+    login may read it; otherwise (a login with No Office Yet, or without case or user functions) a plain Office Code
+    field. The server checks the code either way.
+22. **One primary per page.** On the request page: Mark Resolved for a handler, Close Request for a requester whose
+    request is resolved, else Take to State Level, else Add Remark; every other allowed action is a secondary button
+    (Withdraw in the danger style). On My Requests: Raise a Request.
+23. **Order.** Both lists keep the API's default order (My Requests newest first, the queue oldest waiting first); no
+    sortable headers in this round. The queue's search (the API's `q`: number, subject or name) is the hero of
+    Filter Layout B; the three figures link to the waiting tab and its 3-day and 7-day filters.
+24. **Words.** The label guard writes the small word "with" in lower case, so the tab reads "Waiting with Me" (the
+    design writes "Waiting With Me"). The Super Administrator opening `/requests` reads that there is no higher level
+    and a link to the queue; the sidebar entry stays hidden for them.
+25. **The forms check their own fields** (`aria-required` rather than the browser's `required`), so the portal's
+    messages show under the fields, and the server's refusals show in words (`REQUEST_ERRORS`); a 409
+    `request_changed` or `bad_transition` reads the request again.

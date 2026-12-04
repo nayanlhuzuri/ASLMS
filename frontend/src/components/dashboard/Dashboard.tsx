@@ -20,13 +20,14 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
 import { useFilters } from "@/components/inbox/common";
-import { buttonClass, Collapsible, ErrorBanner, Loading, Notice, PageHeader, SegmentedSwitch } from "@/components/ui";
+import { buttonClass, Collapsible, ErrorBanner, HeadLink, Loading, Notice, PageHeader, SegmentedSwitch } from "@/components/ui";
 import { api } from "@/lib/api/client";
-import { useLabels, useMe } from "@/lib/api/hooks";
+import { useLabels, useMe, useRequestQueueCounts } from "@/lib/api/hooks";
 import type { DashboardIndex, DashboardMe, DashboardState, TicketCounts } from "@/lib/api/types";
 import { canAny } from "@/lib/can";
 import { T } from "@/lib/messages";
 import type { Params } from "@/lib/params";
+import { handlesRequests } from "@/lib/requests";
 import { CASE_READERS, navFor } from "@/lib/routes";
 
 import { Block, DepartmentSection, NoDashboard, PersonalExtras, StateBlock, TicketsBlock } from "./Blocks";
@@ -75,6 +76,26 @@ function TicketsSection() {
   return <BlockQuery title={T.dash.tickets} query={query} render={(d) => <TicketsBlock data={d} />} />;
 }
 
+/**
+ * The General Requests line (design general-requests, decision 25): how many requests wait with the login and how many
+ * have waited more than 7 days, with a link to the queue; for a holder of a queue (`requests.handle` in a department or
+ * `admin.requests`), beside the ticket panel.
+ */
+function RequestsSection() {
+  const query = useRequestQueueCounts();
+  return (
+    <BlockQuery
+      title={T.requests.dashHeading}
+      query={query}
+      render={(d) => (
+        <Block title={T.requests.dashHeading} action={<HeadLink href="/admin/requests">{T.requests.dashLink}</HeadLink>}>
+          <p>{T.requests.dashLine(d.waiting, d.waiting_over_7_days)}</p>
+        </Block>
+      )}
+    />
+  );
+}
+
 function StateSection() {
   const query = useQuery({ queryKey: ["dashboard", "state"], queryFn: () => api<DashboardState>("/dashboard/state") });
   return <BlockQuery title={T.dash.state} query={query} render={(d) => <StateBlock data={d} />} />;
@@ -108,11 +129,13 @@ export function Dashboard({ params = {} }: { params?: Params }) {
   if (me.isPending) return <Loading />;
   if (!me.data) return <ErrorBanner error={me.error} onRetry={() => me.refetch()} />;
   const handlesTickets = canAny(me.data, TICKET_HANDLERS);
+  const handlesQueue = handlesRequests(me.data);
   if (!readsCases) {
     return (
       <div className="stack">
         <PageHeader title={T.dash.title} />
         {handlesTickets ? <TicketsSection /> : null}
+        {handlesQueue ? <RequestsSection /> : null}
         <NoDashboard me={me.data} />
       </div>
     );
@@ -183,10 +206,12 @@ export function Dashboard({ params = {} }: { params?: Params }) {
       </div>
       {openedOnState ? <Notice>{T.dash.openedOnState}</Notice> : null}
       {index.data && views.length === 0 && handlesTickets ? <TicketsSection /> : null}
+      {index.data && views.length === 0 && handlesQueue ? <RequestsSection /> : null}
       {waiting ? <Loading /> : null}
       {!waiting && view ? (
         <>
           {handlesTickets && view === ticketsIn ? <TicketsSection /> : null}
+          {handlesQueue && view === ticketsIn ? <RequestsSection /> : null}
           {view === "me" ? (
             <BlockQuery
               title={T.dash.personal}

@@ -36,6 +36,8 @@ function routes(dir = APP): string[] {
         if (!p.startsWith("[")) return p;
         const parent = parts[i - 1];
         if (parent === "tickets") return SAMPLE.ticketRefPath;
+        // design general-requests, round 2: one request's page
+        if (parent === "requests") return SAMPLE.requestRefPath;
         if (parent === "users") return SAMPLE.userId;
         if (parent === "audit") return SAMPLE.auditId;
         if (parent === "offices") return SAMPLE.officeCode;
@@ -1453,6 +1455,86 @@ const STATES: State[] = [
       const panel = page.getByRole("complementary", { name: "Unmapped Names" });
       await panel.getByRole("button", { name: "Map FINANCE (TAXATION)" }).click();
       await expect(page.getByRole("form", { name: "Add a Name" }).getByRole("textbox", { name: "Printed Name" })).toHaveValue("FINANCE (TAXATION)");
+    },
+  },
+  // design general-requests, round 2 (decisions 25 and 27): My Requests and Raise a Request as an officer, the request
+  // page for each reader (the Super Administrator, the department's handler, the requester with a resolution and the
+  // Head of Department alerted after 30 days), an action dialog, and both queues of Administration's General Requests
+  {
+    name: "/requests (officer, Open)",
+    path: "/requests",
+    variant: "requests-officer",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Requests" }).waitFor();
+      await page.getByRole("navigation", { name: "Request Sections" }).getByRole("link", { name: /^Resolved/ }).waitFor();
+    },
+  },
+  {
+    name: "/requests (Raise a Request, New User)",
+    path: "/requests",
+    variant: "requests-officer",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Raise a Request" }).click();
+      const dialog = page.getByRole("dialog", { name: "Raise a Request" });
+      await dialog.getByRole("option", { name: "New User" }).waitFor({ state: "attached" });
+      await dialog.getByLabel(/Kind of Request/).selectOption("new_user");
+      await dialog.getByText("The Person to Be Added (Optional)").waitFor();
+      await dialog.getByText(/It will go to the Department Administrator of/).waitFor();
+    },
+  },
+  {
+    name: `/requests/${SAMPLE.requestRefPath} (Super Administrator, track)`,
+    path: `/requests/${SAMPLE.requestRefPath}`,
+    open: async (page) => {
+      await page.getByRole("list", { name: "Track" }).waitFor();
+      await page.getByRole("button", { name: "Send Back to Department Administrator" }).waitFor();
+    },
+  },
+  {
+    name: `/requests/${SAMPLE.requestRefPath} (department handler, Forward dialog)`,
+    path: `/requests/${SAMPLE.requestRefPath}`,
+    variant: "requests-dept-admin",
+    open: async (page) => {
+      await page.getByRole("link", { name: "Open New User Form" }).waitFor();
+      await page.getByRole("button", { name: "Forward to Super Administrator" }).click();
+      const dialog = page.getByRole("dialog", { name: "Forward to Super Administrator" });
+      await dialog.getByText("The person who raised this request will see this remark.").waitFor();
+    },
+  },
+  {
+    name: `/requests/${SAMPLE.requestRefPath} (requester, resolved)`,
+    path: `/requests/${SAMPLE.requestRefPath}`,
+    variant: "requests-resolved",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Close Request" }).waitFor();
+      await page.getByRole("button", { name: "Reopen" }).waitFor();
+    },
+  },
+  {
+    name: `/requests/${SAMPLE.requestRefPath} (Head of Department, read-only)`,
+    path: `/requests/${SAMPLE.requestRefPath}`,
+    variant: "requests-head",
+    open: async (page) => {
+      await page.getByText("You Were Alerted Because This Request Has Been Open For 30 Days.").waitFor();
+      await page.getByRole("list", { name: "Track" }).waitFor();
+      await expect(page.getByRole("region", { name: "Actions" })).toHaveCount(0);
+    },
+  },
+  {
+    name: "/admin/requests (State level)",
+    path: "/admin/requests",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Waiting by Department" }).waitFor();
+      await page.getByRole("table", { name: "Waiting with Me" }).waitFor();
+    },
+  },
+  {
+    name: "/admin/requests?tab=done (department, Resolved and Closed)",
+    path: "/admin/requests?tab=done",
+    variant: "requests-dept-admin",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Resolved and Closed" }).waitFor();
+      await page.getByLabel("Status").waitFor();
     },
   },
 ];

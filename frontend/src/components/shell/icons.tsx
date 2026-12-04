@@ -124,6 +124,15 @@ export function SystemIcon() {
   );
 }
 
+/** My Requests (design general-requests, decision 25): a speech bubble with a line of text. */
+export function RequestsIcon() {
+  return (
+    <Svg>
+      <path d="M3 3h12v9H8l-4 3v-3H3zM6 7h6" />
+    </Svg>
+  );
+}
+
 export function AdminIcon() {
   return (
     <Svg>
@@ -189,6 +198,7 @@ export const NAV_ICONS: Record<string, () => ReactNode> = {
   alerts: () => <BellIcon />,
   search: () => <SearchIcon />,
   assistant: AssistantIcon,
+  requests: RequestsIcon,
   reports: ReportsIcon,
   audit: AuditIcon,
   data: DataIcon,

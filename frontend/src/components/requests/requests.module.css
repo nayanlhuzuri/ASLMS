@@ -1,0 +1,205 @@
+/* General requests (design general-requests, decisions 25 and 27): the request's name and number in a list cell, the
+   track as a vertical timeline, the chosen documents and the route line of the Raise dialog. Tokens only. */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.head > h2 {
+  margin: 0;
+}
+
+/* a request in a list: its subject on the first line, kind and number under it */
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.subject {
+  overflow-wrap: anywhere;
+}
+
+.ref {
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+/* the request page's heading block: the subject, then its number */
+.title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.title > h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+/* the track (decision 25): a vertical line with a dot per step */
+.track {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 var(--s4);
+  list-style: none;
+  border-left: 2px solid var(--border);
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: 0 0 var(--s4) var(--s2);
+  min-width: 0;
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: calc(-1 * var(--s4) - 7px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--action);
+}
+
+.step[data-system]::before {
+  background: var(--text-3);
+}
+
+.stepHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+
+.stepWho {
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.stepWhen {
+  color: var(--text-3);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+.remark {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--t-sm);
+}
+
+.docList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+
+.docName {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* the Raise dialog's line saying where the request goes */
+.route {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--s1);
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s4);
+  min-width: 0;
+}
+
+/* the queue's figures: waiting, over 3 days, over 7 days */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--s3);
+  min-width: 0;
+}

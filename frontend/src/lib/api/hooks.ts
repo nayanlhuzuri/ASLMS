@@ -18,6 +18,8 @@ import type {
   CustodyHistory,
   DocumentTypes,
   DraftList,
+  GeneralRequestCounts,
+  GeneralRequestMineCounts,
   InboxCountsList,
   ListingList,
   Me,
@@ -143,6 +145,33 @@ export function useMyCounts(enabled = true) {
   return useQuery({
     queryKey: [...INBOX_KEY, "mine", "counts"],
     queryFn: () => api<MyCaseCounts>("/inbox/mine/counts"),
+    enabled,
+    refetchInterval: NAV_POLL_MS,
+  });
+}
+
+// ------------------------------------------------------------------------------------------------ general requests
+
+/** The key of everything read for general requests (design general-requests, decision 25). */
+export const REQUESTS_KEY = ["requests"] as const;
+
+/** The caller's own open and resolved-waiting requests (`GET /requests/mine/counts`): the sidebar's My Requests count,
+ * re-read every two minutes like the other counts. */
+export function useMyRequestCounts(enabled = true) {
+  return useQuery({
+    queryKey: [...REQUESTS_KEY, "mine", "counts"],
+    queryFn: () => api<GeneralRequestMineCounts>("/requests/mine/counts"),
+    enabled,
+    refetchInterval: NAV_POLL_MS,
+  });
+}
+
+/** The caller's queue counts (`GET /admin/requests/counts`): the tab's count, the queue's figures and the dashboard
+ * line. */
+export function useRequestQueueCounts(enabled = true) {
+  return useQuery({
+    queryKey: [...REQUESTS_KEY, "queue", "counts"],
+    queryFn: () => api<GeneralRequestCounts>("/admin/requests/counts"),
     enabled,
     refetchInterval: NAV_POLL_MS,
   });

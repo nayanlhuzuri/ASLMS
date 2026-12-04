@@ -4813,3 +4813,37 @@ was boxed into the One Case card under the next card. Fix: `backwards` in place 
 is held afterwards), proven in Chromium; a guard test `animationFillGuard.test.ts` refuses a held transform outside an
 allowed list of elements that never hold a dialog. Frontend only, no migration; deployed 3 Dec 2026 as a `web`
 rebuild with the build ID checked. Portalling the kit `Dialog` itself is left for a later polish row.
+
+## General requests, portal screens, row 288 (2026-12-03)
+
+Round 2 of row 287 (design `docs/design/general-requests.md`, decisions 25 and 27). Frontend only: no migration, no
+API change, no new table.
+
+**What was built.**
+- My Requests (`/requests`) with Raise a Request (a dialog with the kinds, the New User fields, an optional linked case
+  and attachments pre-checked by the upload rules), the request page (`/requests/[ref]`) with the full track and only
+  the actions the server offers (Mark Resolved, Forward, Send Back, Take to State Level, Add Remark, Close, Reopen,
+  Withdraw), and Administration, General Requests (`/admin/requests`) with the queue tabs, search, counts and ageing.
+- The sidebar entry and count, the dashboard line, the alert links to the request, and the Head of Department's
+  read-only view of a request opened from the 30-day alert (`head_view`).
+- Open New User Form on a New User request, filling `/admin/users/new` from the request and returning to it.
+- Kit: `SettingsLayout` items take an optional `count` (a pill, and "(n)" in the phone select); layout signature
+  regenerated with additions only. Administration shows only when one of its tabs shows.
+- Screen check: fixtures and states for the new screens at 375, 768, 1024 and 1280 px; component and library tests
+  (`requests.test.tsx`, `requests.test.ts`) including the send back, take, reopen and withdraw dialogs.
+
+**Decisions and reasons.**
+- The server alone decides what may be done: the portal shows the actions the API offers and sends `expected_seq`; a
+  409 `request_changed` or `bad_transition` re-reads the request.
+- The queue shows to `admin.requests`, or to `requests.handle` in a department membership; a State-wide `requests.handle`
+  membership has no queue (the API answers 403), so none is shown.
+- One primary action per page; the queue keeps the API's order (oldest waiting first); My Requests newest first.
+- Upload pre-check uses the written upload rules, not `GET /documents/types`, which a No Office Yet login cannot read;
+  the server checks content, size and scan again.
+
+**Deviations (design note, Deviations 16 to 25).** The label guard writes "with" in lower case, so the tab reads
+"Waiting with Me"; the dashboard line is its own small block; the Super Administrator opening `/requests` sees that
+there is no higher level and a link to the queue; the forms check their own fields (`aria-required`).
+
+**Left for later.** The owner's browser check (design note, Verification); the guides and portal walk-throughs, row 290.
+Deploy with row 287: migration 0043 with the `migrate` step, then `init`, then a rebuild of `api` and `web`.

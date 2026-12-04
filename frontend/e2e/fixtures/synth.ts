@@ -65,6 +65,9 @@ export const SAMPLE = {
   officeCode: "EDU",
   ticketRef: "TKT/EDU/2026/0001",
   ticketRefPath: "TKT-EDU-2026-0001",
+  // a general request (design general-requests, round 2)
+  requestRef: "ASLMS/HOME/GRQ/2026/000012",
+  requestRefPath: "ASLMS-HOME-GRQ-2026-000012",
   auditId: "0192a3b4-0000-7000-8000-0000000000a1",
   // the Case Assistant (design assistant): a cited court order and the answer citing it
   orderId: "0192a3b4-0000-7000-8000-0000000000o1",

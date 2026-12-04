@@ -91,6 +91,9 @@ export const SENTENCE_EXCEPTIONS: Record<string, string> = {
   "mapping.namesNoun": "a noun read after a number in a count",
   "inbox.casesNoun": "a noun read after a number in a count",
   "inbox.caseNoun": "a noun read after a number in a count",
+  // design general-requests, decision 25: the queue's count ("12 requests")
+  "requests.requestsNoun": "a noun read after a number in a count",
+  "requests.requestNoun": "a noun read after a number in a count",
   "mapping.codeNoun": "a noun read after a number in a count",
   "mapping.codeNotMapped": "words read after a number in a count",
   "mapping.ruleNoun": "a noun read after a number in a count",

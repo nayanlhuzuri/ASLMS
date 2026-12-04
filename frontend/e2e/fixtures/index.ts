@@ -39,6 +39,7 @@ import type {
   UserOut,
 } from "@/lib/api/types";
 
+import { requestAlert, requestsAnswer } from "./requests";
 import { researchAnswer } from "./research";
 import { SAMPLE, STRESS, synth, synthFor } from "./synth";
 import {
@@ -1101,8 +1102,10 @@ function alertsList(): AlertList {
   const caseNo = first.case?.case_no_text ?? STRESS.caseNo;
   const items = [
     { ...first, kind: "hearing_due", title: `Hearing in three days: ${caseNo}`, summary: "Hearing in three days", case_visible: true, read_at: null },
-    { ...first, id: "0192a3b4-0000-7000-8000-000000000611", kind: "admin_ticket", case: null, ticket_ref: SAMPLE.ticketRef, title: "Head change requested", summary: "Head change requested" },
-  ];
+    { ...first, id: "0192a3b4-0000-7000-8000-000000000611", kind: "admin_ticket", case: null, ticket_ref: SAMPLE.ticketRef, request_ref: null, title: "Head change requested", summary: "Head change requested" },
+    // design general-requests, decision 18: a case-less alert that links to its request
+    requestAlert(first),
+  ].map((a, i) => (i === 0 ? { ...a, request_ref: null, ticket_ref: null } : a));
   return { ...base, items, total: items.length };
 }
 
@@ -1984,6 +1987,9 @@ export function answer(
     const own = researchAnswer(variant, apiPath, url);
     if (own !== undefined) return { status: 200, body: own };
   }
+  // design general-requests, round 2: the requests' lists, counts and page, and the variants' own logins
+  const requests = requestsAnswer(apiPath, url, variant, me());
+  if (requests !== undefined) return { status: 200, body: requests };
   for (const [pattern, make] of OVERRIDES) if (pattern.test(apiPath)) return { status: 200, body: make(url) };
   const synthetic = synthFor(apiPath);
   if (!synthetic) return { status: 404, body: { detail: "no fixture" }, problem: `GET ${apiPath}${url.search}` };

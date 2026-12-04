@@ -47,7 +47,8 @@ describe("navigation by functions", () => {
     const names = within(nav)
       .getAllByRole("treeitem")
       .map((a) => a.textContent);
-    expect(names).toEqual(["Dashboard", "Case Inbox", "Cause List", "My Calendar", "Alerts", "Search"]);
+    // design general-requests, decision 25: My Requests last in Work, for every login but the Super Administrator
+    expect(names).toEqual(["Dashboard", "Case Inbox", "Cause List", "My Calendar", "Alerts", "Search", "My Requests"]);
     expect(within(nav).getByRole("treeitem", { name: "Cause List" })).toHaveAttribute("href", "/causelist");
     expect(within(nav).queryByRole("treeitem", { name: "Cases" })).toBeNull();
     expect(within(nav).getByRole("treeitem", { name: "My Calendar" })).toHaveAttribute("href", "/calendar");

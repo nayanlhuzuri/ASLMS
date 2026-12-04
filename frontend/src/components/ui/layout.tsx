@@ -449,6 +449,9 @@ export interface SettingsItem {
   label: string;
   href: string;
   active: boolean;
+  /** A server figure beside the label (Administration's General Requests waiting, design general-requests, decision
+   * 25); not shown when absent or 0. */
+  count?: number;
 }
 
 /**
@@ -478,6 +481,14 @@ export function SettingsLayout({
             <li key={i.key}>
               <Link href={i.href} className={s.settingsLink} aria-current={i.active ? "page" : undefined}>
                 {i.label}
+                {i.count ? (
+                  <>
+                    <span className={s.settingsCount} aria-hidden="true">
+                      {formatNumber(i.count)}
+                    </span>
+                    <span className="visually-hidden"> ({formatNumber(i.count)})</span>
+                  </>
+                ) : null}
               </Link>
             </li>
           ))}
@@ -487,7 +498,7 @@ export function SettingsLayout({
         <SelectField
           label={selectLabel}
           value={current?.key ?? ""}
-          options={items.map((i) => ({ value: i.key, label: i.label }))}
+          options={items.map((i) => ({ value: i.key, label: i.count ? `${i.label} (${formatNumber(i.count)})` : i.label }))}
           onChange={(e) => {
             const next = items.find((i) => i.key === e.target.value);
             if (next) router.push(next.href);

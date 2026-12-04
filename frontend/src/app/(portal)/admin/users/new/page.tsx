@@ -7,5 +7,19 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 // with `?head=<id>` (New Office or the Reactivate dialog)
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const query = plainParams(await searchParams);
-  return <NewUserForm noOffice={query.no_office === "1"} returnTo={query.return} />;
+  // design general-requests, decision 14: Open New User Form on a New User request fills what the request holds and
+  // comes back to the request (`from=request`, no `?head=`)
+  const fromRequest = query.from === "request";
+  return (
+    <NewUserForm
+      noOffice={query.no_office === "1"}
+      returnTo={query.return}
+      withHead={!fromRequest}
+      prefill={
+        fromRequest
+          ? { email: query.email, fullName: query.full_name, mobile: query.mobile, office: query.office, designation: query.designation }
+          : undefined
+      }
+    />
+  );
 }

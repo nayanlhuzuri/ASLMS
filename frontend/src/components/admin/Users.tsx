@@ -464,23 +464,53 @@ export function returnWithHead(back: string, id: string): string {
  * No Office Yet tick on (the super admin's only), `returnTo` is where to go back with `?head=<id>` (decision 8).
  * With `returnTo`, a secondary Cancel goes back there with no person (office-head-picker-followups, decision 3).
  */
-export function NewUserForm({ onDone, noOffice: startNoOffice = false, returnTo }: { onDone?: (id: string) => void; noOffice?: boolean; returnTo?: string } = {}) {
+/** New User filled from a general request (design general-requests, decision 14): only what the request holds. */
+export interface NewUserPrefill {
+  email?: string;
+  fullName?: string;
+  mobile?: string;
+  office?: string;
+  designation?: string;
+}
+
+export function NewUserForm({
+  onDone,
+  noOffice: startNoOffice = false,
+  returnTo,
+  withHead = true,
+  prefill,
+}: {
+  onDone?: (id: string) => void;
+  noOffice?: boolean;
+  returnTo?: string;
+  /** `?head=<id>` on the way back (the office forms); false for a general request, which only reloads. */
+  withHead?: boolean;
+  prefill?: NewUserPrefill;
+} = {}) {
   const router = useRouter();
   const me = useMe();
   const labels = useLabels();
   const superAdmin = isSuperAdmin(me.data);
   const [noOffice, setNoOffice] = useState(startNoOffice);
   const withoutOffice = superAdmin && noOffice;
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(prefill?.email ?? "");
   const [found, setFound] = useState<UserLookup | null | undefined>(undefined);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(prefill?.fullName ?? "");
   const [password, setPassword] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [membership, setMembership] = useState<MembershipDraft>({ office: "", designation: "", role: "" });
+  const [mobile, setMobile] = useState(prefill?.mobile ?? "");
+  const [membership, setMembership] = useState<MembershipDraft>({
+    office: prefill?.office ?? "",
+    designation: prefill?.designation ?? "",
+    role: "",
+  });
   const lookup = useAction();
   const save = useAction();
   const done = (id: string) =>
-    returnTo ? router.push(returnWithHead(returnTo, id)) : onDone ? onDone(id) : router.push(`/admin/users/${id}`);
+    returnTo
+      ? router.push(withHead ? returnWithHead(returnTo, id) : safeNext(returnTo))
+      : onDone
+        ? onDone(id)
+        : router.push(`/admin/users/${id}`);
   // the way back to the office form that opened New User, which restores itself (`?draft=1` or `?reactivate=1`)
   const cancel = returnTo ? (
     <Button variant="secondary" onClick={() => router.push(safeNext(returnTo))}>

@@ -14,6 +14,7 @@ import { can, canAny, departmentsOf, readsAudit, tracksDepartment } from "./can"
 import { T } from "./messages";
 import { queryString, type Params } from "./params";
 import { REPORT_TABS } from "./reports";
+import { handlesRequests, showsMyRequests } from "./requests";
 
 /** What the navigation reads of `/me`: the functions, and the memberships where an entry needs them. */
 export type MeLike = Pick<Me, "functions"> & Partial<Pick<Me, "memberships" | "assistant_mode">>;
@@ -22,8 +23,9 @@ export type NavGroupKey = "work" | "oversight" | "settings";
 
 /** The server figure shown in an entry's pill (decision 4): Case inbox (`files`, the With Me count, design
  * case-inbox-simplify, decision 3) from `/inbox/mine/counts`, Case claim from `/inbox/counts`, Alerts (`unread`) from
- * `/alerts/counts`. */
-export type NavCount = "alerts" | "inbox" | "claim";
+ * `/alerts/counts`; My Requests (`requests`) the resolved requests waiting for Close or Reopen from
+ * `/requests/mine/counts` (design general-requests, decision 25). */
+export type NavCount = "alerts" | "inbox" | "claim" | "requests";
 
 /** Where the person is: the path, and the hash and query the `/system` sections are told apart by. */
 export interface NavLocation {
@@ -96,8 +98,17 @@ export const MAPPING_FUNCTIONS: readonly Permission[] = [
   "admin.scoring",
 ];
 
-/** The Administration entry of the sidebar: any people, offices or mapping function, or Insights Groups. */
-export const ADMIN_FUNCTIONS: readonly Permission[] = [...PEOPLE_ADMIN_FUNCTIONS, ...MAPPING_FUNCTIONS, "admin.insights_groups"];
+/** The functions of Administration's General Requests (design general-requests, decision 25). */
+export const REQUEST_HANDLER_FUNCTIONS: readonly Permission[] = ["requests.handle", "admin.requests"];
+
+/** The Administration entry of the sidebar: any people, offices or mapping function, Insights Groups, or General
+ * Requests. */
+export const ADMIN_FUNCTIONS: readonly Permission[] = [
+  ...PEOPLE_ADMIN_FUNCTIONS,
+  ...MAPPING_FUNCTIONS,
+  "admin.insights_groups",
+  ...REQUEST_HANDLER_FUNCTIONS,
+];
 
 /** The Insights entry (design state-insights, decision 32): either Insights function; the API decides the scope. */
 export const INSIGHTS_FUNCTIONS: readonly Permission[] = ["insights.state", "insights.department"];
@@ -123,6 +134,8 @@ export interface AdminTab {
   label: string;
   href: string;
   functions: readonly Permission[];
+  /** A further condition on `/me` (besides the functions). */
+  show?: (me: MeLike) => boolean;
 }
 
 export const ADMIN_TABS: readonly AdminTab[] = [
@@ -132,6 +145,15 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { key: "designations", label: T.tabs.admin.designations, href: "/admin/designations", functions: PEOPLE_ADMIN_FUNCTIONS },
   { key: "mapping", label: T.tabs.admin.mapping, href: "/admin/mapping", functions: MAPPING_FUNCTIONS },
   { key: "tickets", label: T.tabs.admin.tickets, href: "/admin/tickets", functions: ["users.propose_head", "admin.tickets"] },
+  // design general-requests, decision 25: beside Tickets, for a holder of a queue (a department's `requests.handle` or
+  // the reserved `admin.requests`)
+  {
+    key: "requests",
+    label: T.tabs.admin.requests,
+    href: "/admin/requests",
+    functions: REQUEST_HANDLER_FUNCTIONS,
+    show: handlesRequests,
+  },
   // design state-insights, decision 34: the Super Administrator's reserved function alone
   { key: "insights-groups", label: T.tabs.admin.insightsGroups, href: "/admin/insights-groups", functions: ["admin.insights_groups"] },
 ];
@@ -254,8 +276,9 @@ export const REPORT_CHILDREN: readonly NavChild[] = REPORT_TABS.map((t) => ({
   functions: REPORT_FUNCTIONS[t.key] ?? ["reports.department", "reports.state"],
 }));
 
-const asChildren = (tabs: readonly { key: string; label: string; href: string; functions: readonly Permission[] }[]): NavChild[] =>
-  tabs.map((t) => ({ key: t.key, label: t.label, href: t.href, functions: t.functions }));
+const asChildren = (
+  tabs: readonly { key: string; label: string; href: string; functions: readonly Permission[]; show?: (me: MeLike) => boolean }[],
+): NavChild[] => tabs.map((t) => ({ key: t.key, label: t.label, href: t.href, functions: t.functions, ...(t.show ? { show: t.show } : {}) }));
 
 export const NAV: readonly NavEntry[] = [
   { key: "dashboard", label: T.nav.dashboard, href: "/", group: "work", functions: [], built: true },
@@ -294,6 +317,18 @@ export const NAV: readonly NavEntry[] = [
     functions: ["assistant.use"],
     built: true,
     show: showsAssistant,
+  },
+  // design general-requests, decision 25: every signed-in login except the Super Administrator, with the count of
+  // resolved requests waiting for Close or Reopen
+  {
+    key: "requests",
+    label: T.nav.requests,
+    href: "/requests",
+    group: "work",
+    functions: [],
+    built: true,
+    show: showsMyRequests,
+    count: "requests",
   },
   // design state-insights, decision 32: Insights first under Oversight, with either Insights function
   { key: "insights", label: T.nav.insights, href: "/insights", group: "oversight", functions: INSIGHTS_FUNCTIONS, built: true },
@@ -335,6 +370,8 @@ export const NAV: readonly NavEntry[] = [
     group: "settings",
     functions: ADMIN_FUNCTIONS,
     built: true,
+    // a function with no tab of its own here (`requests.handle` in a State-wide membership) opens nothing
+    show: (me) => adminTabsFor(me).length > 0,
     children: asChildren(ADMIN_TABS),
   },
 ];
@@ -423,8 +460,8 @@ export function dataTabsFor(me: Pick<Me, "functions"> | null | undefined): DataT
   return DATA_TABS.filter((tab) => visible(me, tab.functions));
 }
 
-export function adminTabsFor(me: Pick<Me, "functions"> | null | undefined): AdminTab[] {
-  return ADMIN_TABS.filter((tab) => visible(me, tab.functions));
+export function adminTabsFor(me: MeLike | null | undefined): AdminTab[] {
+  return ADMIN_TABS.filter((tab) => shown(me, tab));
 }
 
 export function mappingTabsFor(me: Pick<Me, "functions"> | null | undefined): AdminTab[] {
@@ -565,6 +602,8 @@ export function crumbLabel(path: string): string {
   if (/^\/assistant\/orders\/[^/]+$/.test(path)) return T.assistant.courtRecord;
   // design case-workspace-admin, decision 25: one user type's page (its label is the page's own title)
   if (/^\/admin\/access\/[^/]+$/.test(path)) return T.access.typeCrumb;
+  // design general-requests, decision 25: one request's page (its number is the page's own heading)
+  if (/^\/requests\/[^/]+$/.test(path)) return T.requests.crumbOne;
   const part = path.split("/").filter(Boolean).pop() ?? "";
   return CRUMB_PATHS[path] ?? CRUMBS[part] ?? decodeURIComponent(part);
 }

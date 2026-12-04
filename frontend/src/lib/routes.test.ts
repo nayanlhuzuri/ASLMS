@@ -33,6 +33,7 @@ import {
   myCasesTarget,
   oldInboxTarget,
   PEOPLE_ADMIN_FUNCTIONS,
+  REQUEST_HANDLER_FUNCTIONS,
 } from "./routes";
 
 const only = (fn: Permission) => ({ functions: [fn] });
@@ -44,7 +45,8 @@ describe("department mapping navigation", () => {
       expect(ADMIN_FUNCTIONS).toContain(fn);
     }
     // design state-insights, decision 34: Insights Groups is the Super Administrator's own group of Administration
-    expect(ADMIN_FUNCTIONS).toEqual([...PEOPLE_ADMIN_FUNCTIONS, ...MAPPING_FUNCTIONS, "admin.insights_groups"]);
+    // design general-requests, decision 25: and General Requests, for a queue's holder
+    expect(ADMIN_FUNCTIONS).toEqual([...PEOPLE_ADMIN_FUNCTIONS, ...MAPPING_FUNCTIONS, "admin.insights_groups", ...REQUEST_HANDLER_FUNCTIONS]);
   });
 
   it("Designations keeps exactly the people and offices functions", () => {
@@ -458,7 +460,8 @@ describe("System health navigation (api-health-checker, decision 2)", () => {
   it("the entry shows only with admin.service_health, in Settings after Data collection", () => {
     const entry = NAV.find((e) => e.key === "system")!;
     expect(entry).toMatchObject({ href: "/system", group: "settings", label: "System Health", functions: ["admin.service_health"] });
-    expect(navFor({ functions: ["admin.service_health"] }).map((e) => e.key)).toEqual(["dashboard", "system"]);
+    // My Requests is for every signed-in login but the Super Administrator (design general-requests, decision 25)
+    expect(navFor({ functions: ["admin.service_health"] }).map((e) => e.key)).toEqual(["dashboard", "requests", "system"]);
     for (const fn of ["admin.napix_refetch", "admin.masters_sync", "reports.state", "admin.data_load"] as const) {
       expect(navFor(only(fn)).map((e) => e.key)).not.toContain("system");
     }

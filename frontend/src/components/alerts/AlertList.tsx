@@ -36,6 +36,7 @@ import { formatDateTime, formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
 import { casePath, refPath } from "@/lib/refs";
+import { requestPath } from "@/lib/requests";
 import { useAction } from "@/lib/useAction";
 import { labelFor, serverLabel } from "@/lib/displayLabels";
 
@@ -47,7 +48,8 @@ import { NoCaseMatches } from "@/components/filters/NoCaseMatches";
 const STATUSES = ["", "open", "acknowledged", "done", "expired", "all"] as const;
 const SEVERITIES = ["critical", "high", "normal"] as const;
 
-/** Decision 8: the case link (only with `case_visible`), the case as text with a line, a ticket link, or nothing. */
+/** Decision 8: the case link (only with `case_visible`), the case as text with a line, a general request's or a ticket's
+ * link, or nothing. */
 export function AlertSubject({ alert }: { alert: AlertItem }) {
   if (alert.case) {
     if (alert.case_visible) {
@@ -61,6 +63,14 @@ export function AlertSubject({ alert }: { alert: AlertItem }) {
       <span>
         <CaseLink value={alert.case} visible={false} /> <span className="muted">{T.alerts.noLongerVisible}</span>
       </span>
+    );
+  }
+  // design general-requests, decision 25: a general-request alert opens its request (the head's alert its read-only view)
+  if (alert.request_ref) {
+    return (
+      <AlertLink alert={alert} href={requestPath(alert.request_ref)}>
+        {T.requests.alertLink(alert.request_ref)}
+      </AlertLink>
     );
   }
   if (alert.ticket_ref) {

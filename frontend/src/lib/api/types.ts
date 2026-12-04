@@ -43,6 +43,17 @@ export type TicketItem = S["TicketItemOut"];
 export type TicketCounts = S["TicketCountsOut"];
 export type TicketDetail = S["TicketDetailOut"];
 export type TicketDocument = S["TicketDocumentOut"];
+// general requests (design general-requests, decisions 25 and 27)
+export type GeneralRequestKind = S["GeneralRequestKindOut"];
+export type GeneralRequestKinds = S["GeneralRequestKindsOut"];
+export type GeneralRequestRouting = S["GeneralRequestRoutingOut"];
+export type GeneralRequestItem = S["GeneralRequestItemOut"];
+export type GeneralRequestList = S["GeneralRequestListOut"];
+export type GeneralRequestDetail = S["GeneralRequestDetailOut"];
+export type GeneralRequestStep = S["GeneralRequestStepOut"];
+export type GeneralRequestAttachment = S["GeneralRequestAttachmentOut"];
+export type GeneralRequestMineCounts = S["GeneralRequestMineCountsOut"];
+export type GeneralRequestCounts = S["GeneralRequestCountsOut"];
 export type LoginStep = Omit<S["LoginStepOut"], "challenge_id">;
 export type ResetStep = Omit<S["ResetStepOut"], "challenge_id">;
 export type NextStep = NonNullable<S["TokenOut"]["next_step"]>;
