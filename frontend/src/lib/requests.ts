@@ -188,20 +188,25 @@ export function cleanDetails(details: Record<string, string | undefined>): Recor
 }
 
 /**
- * The New User form's address filled from a New User request (decision 14, "Open New User Form"): only the fields the
- * request holds, so an empty field stays empty; `return` brings the handler back to the request to mark it resolved.
+ * The New User form's address for a New User request (decision 14, "Open New User Form"). Only the request's reference
+ * goes in the address: the form reads the person's details from `GET /requests/{ref}` under the handler's own sign-in,
+ * so no e-mail, mobile number or name is written to the proxy's access log or the browser history (row 292, point 2).
  */
-export function newUserFormHref(ref: string, details: Record<string, unknown> | null | undefined, designationName?: string | null): string {
-  const qs = new URLSearchParams();
-  const take = (key: string, value: unknown) => {
-    if (typeof value === "string" && value.trim()) qs.set(key, value.trim());
+export function newUserFormHref(ref: string): string {
+  return `/admin/users/new?${new URLSearchParams({ from_request: ref }).toString()}`;
+}
+
+/** What the New User form starts with for a New User request: only the fields the request holds, so an empty one stays empty. */
+export function newUserPrefill(
+  details: Record<string, unknown> | null | undefined,
+  designationName?: string | null,
+): { email?: string; fullName?: string; mobile?: string; office?: string; designation?: string } {
+  const take = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  return {
+    email: take(details?.email),
+    fullName: take(details?.full_name),
+    mobile: take(details?.mobile),
+    office: take(details?.office),
+    designation: take(designationName),
   };
-  take("email", details?.email);
-  take("full_name", details?.full_name);
-  take("mobile", details?.mobile);
-  take("office", details?.office);
-  take("designation", designationName ?? undefined);
-  qs.set("return", requestPath(ref));
-  qs.set("from", "request");
-  return `/admin/users/new?${qs.toString()}`;
 }

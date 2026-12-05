@@ -4847,3 +4847,13 @@ there is no higher level and a link to the queue; the forms check their own fiel
 
 **Left for later.** The owner's browser check (design note, Verification); the guides and portal walk-throughs, row 290.
 Deploy with row 287: migration 0043 with the `migrate` step, then `init`, then a rebuild of `api` and `web`.
+
+## Open New User Form carries only the request's reference (2026-12-05)
+
+Row 292, point 2, fixed before rows 287 and 288 are deployed. Open New User Form on a New User request put the
+person's e-mail, mobile number and name in the address of `/admin/users/new`; the proxy's access log and the browser
+history keep addresses, against the design's rule that request text stays behind sign-in (decisions 18 and 19). The
+link is now `/admin/users/new?from_request=<ref>`, and the page reads the details from `GET /requests/{ref}` under the
+handler's own sign-in (`components/requests/NewUserFromRequest.tsx`); the old `from=request&email=…` form is no
+longer read. Tests cover the address (only the reference) and the filled form, which also closes part of point 4.
+Frontend only, no API change, no migration; deploys with rows 287 and 288. Points 1, 3 and 4 of row 292 stay open.

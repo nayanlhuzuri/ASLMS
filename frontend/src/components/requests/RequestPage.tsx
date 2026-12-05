@@ -346,7 +346,7 @@ export function RequestPage({ requestRef }: { requestRef: string }) {
               </Button>
             ))}
             {offerNewUser ? (
-              <Link href={newUserFormHref(r.ref_no, details, designationName)} className={buttonClass("secondary")} title={T.requests.openNewUserHelp}>
+              <Link href={newUserFormHref(r.ref_no)} className={buttonClass("secondary")} title={T.requests.openNewUserHelp}>
                 {T.requests.openNewUserForm}
               </Link>
             ) : null}

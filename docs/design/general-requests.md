@@ -857,6 +857,10 @@ Recorded by the developer while building round 2, the portal (row 288, 3 Dec 202
     `users.create`. It opens `/admin/users/new?from=request&email=&full_name=&mobile=&office=&designation=&return=`
     with only the fields the request holds (the designation by name, as the form's field takes a name). After the
     login is made the form goes back to the request without `?head=`; the handler then marks it resolved.
+    *Changed 5 Dec 2026 (row 292, point 2, before the first deploy):* the address is only
+    `/admin/users/new?from_request=<ref>`. The page reads the person's details from `GET /requests/{ref}` under the
+    handler's own sign-in (`NewUserFromRequest`), so no e-mail, mobile number or name reaches the proxy's access log or
+    the browser history; a request the handler may not see shows its error, never an empty form.
 21. **The New User kind's office** is the Office Picker over the active offices of `GET /reference/offices` when the
     login may read it; otherwise (a login with No Office Yet, or without case or user functions) a plain Office Code
     field. The server checks the code either way.

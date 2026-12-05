@@ -22,6 +22,7 @@ import { nav, resetNav } from "@/test/nav";
 import { browserApi, expectDataTable, json, labels, makeMe, primaryActions, renderWithClient, toastStatus } from "@/test/render";
 
 import { MyRequests } from "./MyRequests";
+import { NewUserFromRequest } from "./NewUserFromRequest";
 import { RaiseDialog } from "./RaiseDialog";
 import { RequestPage } from "./RequestPage";
 import { RequestQueue } from "./RequestQueue";
@@ -472,18 +473,48 @@ describe("the request page (decisions 8, 17, 25 and 27)", () => {
     expect(screen.queryByRole("button", { name: /Remark|Forward|Resolved|Withdraw/ })).toBeNull();
   });
 
-  it("a handler with users.create gets Open New User Form filled from the request (decision 14)", async () => {
+  it("a handler with users.create gets Open New User Form, whose address carries only the reference (decision 14, row 292)", async () => {
     browserApi({
       "GET /me": makeMe(["requests.handle", "users.create"], "dept_admin"),
-      [`GET /requests/${PATH}`]: detail(),
+      [`GET /requests/${PATH}`]: detail({ details: { full_name: "Ravi Das", email: "ravi@example.org", mobile: "9876543210", office: "HOME" } }),
       "GET /admin/designations": [],
     });
     renderWithClient(<RequestPage requestRef={PATH} />);
     const link = await screen.findByRole("link", { name: "Open New User Form" });
-    const url = new URL(link.getAttribute("href")!, "http://localhost");
+    const href = link.getAttribute("href")!;
+    const url = new URL(href, "http://localhost");
     expect(url.pathname).toBe("/admin/users/new");
-    expect(url.searchParams.get("email")).toBe("ravi@example.org");
-    expect(url.searchParams.get("return")).toBe(`/requests/${PATH}`);
+    expect([...url.searchParams.keys()]).toEqual(["from_request"]);
+    expect(url.searchParams.get("from_request")).toBe(REF);
+    expect(href).not.toMatch(/ravi|9876543210|Ravi/i);
+  });
+
+  it("the New User form opened from a request reads the request and starts filled with what it holds (decision 14, row 292)", async () => {
+    const { calls } = browserApi({
+      "GET /me": makeMe(["requests.handle", "users.create"], "dept_admin"),
+      [`GET /requests/${PATH}`]: detail({
+        details: { full_name: "Ravi Das", email: "ravi@example.org", mobile: "9876543210", office: "HOME", designation_id: "d-1" },
+      }),
+      "GET /admin/designations": [{ id: "d-1", name: "Section Officer", is_active: true }],
+      "GET /admin/users/lookup": () => json(404, { detail: { code: "not_found", message: "no such login" } }),
+    });
+    renderWithClient(<NewUserFromRequest requestRef={REF} />);
+    expect(await screen.findByDisplayValue("ravi@example.org")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Check E-mail" }));
+    expect(await screen.findByDisplayValue("Ravi Das")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("9876543210")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "GET" && c.path === `/requests/${PATH}`)).toBe(true);
+  });
+
+  it("the New User form opened from a request the reader may not see shows the error, not an empty form", async () => {
+    browserApi({
+      "GET /me": makeMe(["users.create"], "dept_admin"),
+      [`GET /requests/${PATH}`]: () => json(404, { detail: { code: "not_found", message: "no such request" } }),
+      "GET /admin/designations": [],
+    });
+    renderWithClient(<NewUserFromRequest requestRef={REF} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("ravi@example.org")).toBeNull();
   });
 
   it("a linked case the reader cannot open shows no number (decision 15)", async () => {

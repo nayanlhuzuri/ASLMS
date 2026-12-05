@@ -12,6 +12,7 @@ import {
   cleanDetails,
   handlesRequests,
   newUserFormHref,
+  newUserPrefill,
   parseMineTab,
   parseQueueTab,
   primaryAction,
@@ -164,16 +165,22 @@ describe("the New User kind (decision 14)", () => {
     expect(cleanDetails({ email: "  " })).toBeNull();
   });
 
-  it("the New User form's address carries only what the request holds and comes back to the request", () => {
-    const href = newUserFormHref("ASLMS/HOME/GRQ/2026/000012", { full_name: "Ravi Das", email: "ravi@example.org", office: "HOME" }, "Section Officer");
+  it("the New User form's address carries only the request's reference, never the person's details (row 292)", () => {
+    const href = newUserFormHref("ASLMS/HOME/GRQ/2026/000012");
     const url = new URL(href, "http://localhost");
     expect(url.pathname).toBe("/admin/users/new");
-    expect(url.searchParams.get("full_name")).toBe("Ravi Das");
-    expect(url.searchParams.get("email")).toBe("ravi@example.org");
-    expect(url.searchParams.get("office")).toBe("HOME");
-    expect(url.searchParams.get("designation")).toBe("Section Officer");
-    expect(url.searchParams.has("mobile")).toBe(false);
-    expect(url.searchParams.get("return")).toBe("/requests/ASLMS-HOME-GRQ-2026-000012");
-    expect(url.searchParams.get("from")).toBe("request");
+    expect([...url.searchParams.keys()]).toEqual(["from_request"]);
+    expect(url.searchParams.get("from_request")).toBe("ASLMS/HOME/GRQ/2026/000012");
+  });
+
+  it("the New User form starts with only the fields the request holds", () => {
+    expect(newUserPrefill({ full_name: " Ravi Das ", email: "ravi@example.org", office: "HOME", mobile: "" }, "Section Officer")).toEqual({
+      email: "ravi@example.org",
+      fullName: "Ravi Das",
+      mobile: undefined,
+      office: "HOME",
+      designation: "Section Officer",
+    });
+    expect(newUserPrefill(null)).toEqual({ email: undefined, fullName: undefined, mobile: undefined, office: undefined, designation: undefined });
   });
 });
