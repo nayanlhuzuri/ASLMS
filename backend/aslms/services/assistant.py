@@ -72,7 +72,7 @@ from aslms.integration.sourcetrace import (
     connector_state,
     get_assistant_connector,
 )
-from aslms.services import access, visibility
+from aslms.services import access, cited_writing, visibility
 from aslms.services import assistant_facts as quick_facts
 from aslms.services import assistant_internal as internal_records
 from aslms.services import assistant_ollama as ollama
@@ -355,6 +355,10 @@ def _value(v: Any) -> Any:
 
 
 def _used_last_hour(session: Session, user_id: uuid.UUID, now: datetime) -> tuple[int, datetime | None]:
+    """The caller's questions of the last hour and, design `similar-and-summaries` decision 8, their Find Cases Like
+    This searches (each audited `assistant.similar_searched`), with the oldest of them."""
+    from aslms.domain.events import AuditLog
+
     count, oldest = session.execute(
         select(func.count(), func.min(AssistantMessage.created_at))
         .select_from(AssistantMessage)
@@ -365,7 +369,15 @@ def _used_last_hour(session: Session, user_id: uuid.UUID, now: datetime) -> tupl
             AssistantMessage.created_at > now - HOUR,
         )
     ).one()
-    return int(count or 0), oldest
+    searched, first = session.execute(
+        select(func.count(), func.min(AuditLog.created_at)).where(
+            AuditLog.actor_user_id == user_id,
+            AuditLog.action == SIMILAR_SEARCHED,
+            AuditLog.created_at > now - HOUR,
+        )
+    ).one()
+    stamps = [t for t in (oldest, first) if t is not None]
+    return int(count or 0) + int(searched or 0), min(stamps) if stamps else None
 
 
 def engine(connector: AssistantConnector | None) -> dict[str, Any] | None:
@@ -409,7 +421,43 @@ def status(
             else []
         ),
         "research": research_status(session, settings, connector),
+        # design similar-and-summaries, decision 27
+        "summaries": summaries_status(settings, connector),
+        "similar": similar_status(session, settings, connector),
     }
+
+
+SIMILAR_SEARCHED = "assistant.similar_searched"
+
+
+def summaries_status(settings: Settings, connector: AssistantConnector | None) -> dict[str, Any]:
+    """`off` (switched off or not ollama mode), `ready` (the chat model is ready) or `unavailable`."""
+    from aslms.services import summaries as sm
+
+    if not sm.enabled(settings) or not isinstance(connector, ollama.OllamaConnector):
+        return {"state": "off"}
+    return {"state": "ready" if connector.readiness(start_load=False).state == "ready" else "unavailable"}
+
+
+def similar_status(
+    session: Session, settings: Settings, connector: AssistantConnector | None
+) -> dict[str, Any]:
+    """`off` (not ollama mode or the research index off), `building` (no live key or no case vector under it yet) or
+    `ready`."""
+    from aslms.services import similar_cases
+
+    if not similar_cases.available(settings) or not _filters_served(connector):
+        return {"state": "off"}
+    key, _reason = connector.embed_key()
+    if key is None:
+        return {"state": "building"}
+    held = session.scalar(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM research_case_vectors WHERE model_key = :key AND retired_at IS NULL)"
+        ),
+        {"key": key},
+    )
+    return {"state": "ready" if held else "building"}
 
 
 RESEARCH_READY = 0.99
@@ -859,6 +907,10 @@ def _filters(s: Session, scope: str, raw: dict[str, Any] | None) -> rsearch.Filt
         parsed = rsearch.parse_filters(raw)
         if parsed.act and not rsearch.act_known(s, parsed.act):
             raise rsearch.BadFilter("no such act key")
+        if parsed.cases and scope != "research":  # design similar-and-summaries, decision 10
+            raise FiltersNotAllowed("the cases filter is for All Court Orders only")
+        if parsed.cases and not rsearch.cases_known(s, parsed.cases):
+            raise rsearch.BadFilter("no such case, or a merged case")
     except rsearch.BadFilter as exc:
         raise BadFilter(str(exc)) from exc
     return parsed
@@ -2534,40 +2586,8 @@ def passage_for(session: Session, user: User, message_id: uuid.UUID, label: str)
         raise CourtOrderNotFound("no such source")
     if not session.scalar(select(exists(src.court_order_documents({doc_id})))):
         raise CourtOrderNotFound("no such source")
-    full = session.scalar(select(DocumentText.full_text).where(DocumentText.document_id == doc_id)) or ""
-    current = current_text_hashes(session, {doc_id}).get(doc_id)
-    changed = current != cit.get("text_sha256")
-    pages = full.split("\f")
-    s0, e0 = int(cit["src"][0]), int(cit["src"][1])
-    page = full.count("\f", 0, s0) + 1 if not changed else int(cit.get("page") or 1)
-    page = max(1, min(page, len(pages)))
-    start = sum(len(p) + 1 for p in pages[: page - 1])
-    page_text = pages[page - 1]
-    highlights: list[dict[str, Any]] = []
-    if not changed:
-
-        def clip(a: int, b: int) -> tuple[int, int] | None:
-            a2, b2 = max(a, start) - start, min(b, start + len(page_text)) - start
-            return (a2, b2) if b2 > a2 else None
-
-        span = clip(s0, e0)
-        if span:
-            highlights.append({"start": span[0], "end": span[1], "kind": "passage", "exact": True})
-        for q in cit.get("quotes") or []:
-            got = clip(int(q["src"][0]), int(q["src"][1]))
-            if got:
-                highlights.append(
-                    {"start": got[0], "end": got[1], "kind": "quote", "exact": bool(q.get("exact"))}
-                )
-    return {
-        "order_id": order_id,
-        "document_id": doc_id,
-        "page": page,
-        "page_count": len(pages),
-        "page_text": page_text,
-        "highlights": highlights,
-        "text_changed": changed,
-    }
+    # design similar-and-summaries, decision 23: the page-text-and-highlights part is shared
+    return cited_writing.passage_from_citation(session, cit)
 
 
 def conversation(
@@ -2628,26 +2648,61 @@ class _CitedOrder:
     order: Order
     document: Document
     case: Case
-    message_id: uuid.UUID
+    message_id: uuid.UUID | None
+    anchor: Any = None
+
+
+@dataclass(frozen=True)
+class Anchor:
+    """Design `similar-and-summaries`, decision 9: what lets the caller open an order through the court-record view
+    besides their own answer: `similar_cases`, the case ids of a focus case's current Similar Cases (`similar_of`, the
+    caller may open the focus case, computed by the caller), or `search_id`, the caller's own
+    `assistant.similar_searched` row listing the order."""
+
+    similar_of: str | None = None
+    similar_cases: frozenset[uuid.UUID] = frozenset()
+    search_id: uuid.UUID | None = None
+
+
+def _search_lists(session: Session, user: User, search_id: uuid.UUID, order_id: uuid.UUID) -> bool:
+    from aslms.domain.events import AuditLog
+
+    row = session.scalar(
+        select(AuditLog.after).where(
+            AuditLog.id == search_id, AuditLog.actor_user_id == user.id, AuditLog.action == SIMILAR_SEARCHED
+        )
+    )
+    return bool(row) and str(order_id) in (row.get("order_ids") or [])
 
 
 def _cited_order(
-    session: Session, user: User, order_id: uuid.UUID, message_id: uuid.UUID | None
+    session: Session,
+    user: User,
+    order_id: uuid.UUID,
+    message_id: uuid.UUID | None,
+    anchor: Anchor | None = None,
 ) -> _CitedOrder:
     """Decision 11: the order's document is in the court-order corpus, and the answer `message_id` is one of the
-    caller's own and cites this order. Otherwise `CourtOrderNotFound`."""
-    if message_id is None:
-        raise CourtOrderNotFound("no such order")
-    cited = session.scalar(
-        select(AssistantMessage.id)
-        .join(AssistantConversation, AssistantConversation.id == AssistantMessage.conversation_id)
-        .where(
-            AssistantMessage.id == message_id,
-            AssistantMessage.role == MessageRole.ASSISTANT,
-            AssistantConversation.user_id == user.id,
-            AssistantMessage.citations.contains([{"order_id": str(order_id)}]),
+    caller's own and cites this order, or (design `similar-and-summaries`, decision 9) the anchor lists it. Otherwise
+    `CourtOrderNotFound`."""
+    if message_id is not None:
+        cited = session.scalar(
+            select(AssistantMessage.id)
+            .join(AssistantConversation, AssistantConversation.id == AssistantMessage.conversation_id)
+            .where(
+                AssistantMessage.id == message_id,
+                AssistantMessage.role == MessageRole.ASSISTANT,
+                AssistantConversation.user_id == user.id,
+                AssistantMessage.citations.contains([{"order_id": str(order_id)}]),
+            )
         )
-    )
+    elif anchor is not None and anchor.search_id is not None:
+        cited = anchor.search_id if _search_lists(session, user, anchor.search_id, order_id) else None
+    elif anchor is not None and anchor.similar_of is not None:
+        case_of = session.scalar(select(Order.case_id).where(Order.id == order_id))
+        cited = anchor.similar_of if case_of is not None and case_of in anchor.similar_cases else None
+    else:
+        cited = None
     if cited is None:
         raise CourtOrderNotFound("no such order")
     order = session.get(Order, order_id)
@@ -2661,7 +2716,7 @@ def _cited_order(
     case = session.get(Case, order.case_id)
     if not in_corpus or case is None or case.merged_into_case_id is not None:
         raise CourtOrderNotFound("no such order")
-    return _CitedOrder(order, session.get(Document, order.document_id), case, message_id)
+    return _CitedOrder(order, session.get(Document, order.document_id), case, message_id, anchor)
 
 
 def _opened(
@@ -2686,16 +2741,26 @@ def _opened(
             "disposition": disposition,
             "message_id": cited.message_id,
             "case_visible": case_visible,
+            **(
+                {"similar_of": cited.anchor.similar_of, "search_id": cited.anchor.search_id}
+                if cited.anchor is not None and cited.message_id is None
+                else {}
+            ),
         },
     )
 
 
 def court_order_view(
-    session: Session, actor: Actor, user: User, order_id: uuid.UUID, message_id: uuid.UUID | None
+    session: Session,
+    actor: Actor,
+    user: User,
+    order_id: uuid.UUID,
+    message_id: uuid.UUID | None,
+    anchor: Anchor | None = None,
 ) -> dict[str, Any]:
     """Decision 11: the order (number, date, kind, judge) and the case's court-public facts, never the owner,
     recommendations, custody, stage, notes, documents, alerts or `ref_no`. Audited."""
-    cited = _cited_order(session, user, order_id, message_id)
+    cited = _cited_order(session, user, order_id, message_id, anchor)
     case_visible = visibility.can_view_case(session, user, cited.case)
     facts = src.case_contexts(session, [cited.case.id])[0]
     facts.pop("case_id", None)
@@ -2732,13 +2797,14 @@ def court_order_file(
     *,
     store: LocalStore,
     disposition: str = "inline",
+    anchor: Anchor | None = None,
 ) -> ServedFile:
     """Decision 11: the order PDF from the store (inline only for PDF), after the same checks; audited once the
     file is known to be there."""
     disposition = (disposition or "inline").strip().lower()
     if disposition not in ("inline", "attachment"):
         raise BadQuestion("disposition must be inline or attachment")
-    cited = _cited_order(session, user, order_id, message_id)
+    cited = _cited_order(session, user, order_id, message_id, anchor)
     served = serve_stored(session, cited.document, disposition, store=store)
     _opened(
         session,
@@ -2749,6 +2815,95 @@ def court_order_file(
         case_visible=visibility.can_view_case(session, user, cited.case),
     )
     return served
+
+
+# ------------------------------------------------------------------------------------------------ similar cases
+
+
+class SimilarUnavailable(AssistantError):
+    """503 `similar_unavailable`: the research index does not serve the search (switch off or not ollama mode)."""
+
+    code, http_status = "similar_unavailable", 503
+
+
+async def similar_search(
+    Session: sessionmaker,
+    actor: Actor,
+    user: User,
+    *,
+    description: str,
+    filters: dict[str, Any] | None,
+    connector: AssistantConnector | None,
+    config: AssistantConfig,
+) -> dict[str, Any]:
+    """Design `similar-and-summaries`, decision 8: Find Cases Like This. Counted in the hourly question limit (429
+    `too_many_questions`), filters checked as `/assistant/ask`'s for All Court Orders, audited
+    `assistant.similar_searched` with the description's digest (never its text), the filters, the retrieval counts and
+    the result's case and order ids; the audit row's id is the `search_id` that anchors the court-record view."""
+    from aslms.services import research_chunks, similar_cases
+    from aslms.services.assistant_preview import Budget
+
+    if not _filters_served(connector) or not similar_cases.available(connector.settings):
+        raise SimilarUnavailable("Find Cases Like This is not available")
+    q = (description or "").strip()
+    if len(q) < 10 or len(q) > 2000:
+        raise BadQuestion("a description is 10 to 2,000 characters")
+    with Session() as s:
+        parsed = _filters(s, "research", filters)
+        now = s.scalar(select(func.now()))
+        _lock_user(s, user.id)
+        used, oldest = _used_last_hour(s, user.id, now)
+        if used >= config.questions_per_hour:
+            wait = (oldest + HOUR - now).total_seconds() if oldest is not None else 60
+            raise AssistantLimit(
+                f"{config.questions_per_hour} questions an hour is the limit",
+                retry_after=max(1, math.ceil(wait)),
+            )
+        s.rollback()
+    cfg = connector.settings
+    key, _reason = await asyncio.to_thread(connector.embed_key)
+    query = await rsearch.embed_question(connector.client, cfg, q, key)
+    started = time.monotonic()
+
+    def run() -> dict[str, Any]:
+        with Session() as s:
+            s.execute(text("SET TRANSACTION READ ONLY"))
+            budget = Budget(float(cfg.assistant_timeout_seconds), int(cfg.assistant_preview_sql_ms))
+            profile = research_chunks.profile_for(cfg.research_embed_model)
+            dims = int(profile.dims) if profile is not None else 768
+            out = similar_cases.like_description(s, user, q, parsed, query, cfg, budget, dims=dims)
+            s.rollback()
+            return out
+
+    try:
+        got = await asyncio.to_thread(run)
+    except PreviewTooBroad as exc:
+        raise BadQuestion(TOO_BROAD_SEARCH) from exc
+    case_ids = [str(i["case_id"]) for i in got["items"]]
+    order_ids = [str(i["passage"]["order_id"]) for i in got["items"] if i.get("passage")]
+    with Session() as s:
+        row = write_audit(
+            s,
+            actor,
+            SIMILAR_SEARCHED,
+            "assistant",
+            None,
+            after={
+                "digest": digest(q),
+                "filters": parsed.stored(),
+                "retrieval": got["retrieval"],
+                "case_ids": case_ids,
+                "order_ids": order_ids,
+                "ms": int((time.monotonic() - started) * 1000),
+            },
+        )
+        s.commit()
+        search_id = row.id
+    log.info("find cases like this: %d items, %s", len(got["items"]), got["retrieval"]["kind"])
+    return {"items": got["items"], "retrieval": got["retrieval"], "search_id": search_id}
+
+
+TOO_BROAD_SEARCH = "The description is too broad to search; add more specific words."
 
 
 # ------------------------------------------------------------------------------------------------ the check

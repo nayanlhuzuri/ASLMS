@@ -1,4 +1,4 @@
-# ASLMS Database Standard (v1.4, 23 Nov 2026 — approved for execution)
+# ASLMS Database Standard (v1.5, 5 Dec 2026 — approved for execution)
 
 Binding standard for every table, column, key and identifier in ASLMS v2 (`backend/`). It is written against
 the database that exists today: migrations `0001_phase1_core`, `0002_ownership_unit`, `0003_phase2_workflow`,
@@ -13,6 +13,9 @@ the court's code (`courts.ref_code`) instead of `GOA`, and records the owner's o
 existing case numbers (design `case-ref-court-prefix`); §3a is new.
 v1.4 (23 Nov 2026) adds §13, vector data (pgvector), and the derived tables `research_chunks` and
 `research_embeddings` to §0 (design `research-index`, approved by the owner on 23 Nov 2026).
+v1.5 (5 Dec 2026) adds `research_case_vectors` and `case_summaries` to the derived row and `ai_requests` to the
+transaction row of §0, and one sentence to §13 on aggregate vectors kept current in place (design
+`similar-and-summaries`, decision 31, approved by the owner on 26 Nov 2026).
 
 Sources: PostgreSQL community conventions; RFC 9562 (UUID v7); RFC 3339 / ISO 8601; MeitY *Metadata and
 Data Standards* (MDDS); Local Government Directory (LGD) codes; the eCourts CNR; eOffice file numbering as
@@ -32,8 +35,8 @@ decision closed with the owner, 29 Sep).
 |---|---|---|
 | **Reference** (`ref_*`) | new in this milestone (§7) | `aslms seed` (upsert on `code`); administrators edit labels only |
 | **Master** | `offices`, `users`, `courts`, `benches`, `case_types`, `counsel_codes`, `office_name_patterns`, `office_keywords`, `office_watchlist`, `user_notification_preferences`; new: `designations`, `states`, `districts`, `acts`, `advocates` | administration screens (organisation masters) or the `master_sync` job (court masters) |
-| **Transaction** | `cases`, `case_parties`, `case_advocates`, `case_hearings`, `case_acts`, `case_links`, `causelists`, `causelist_entries`, `causelist_reconciliations`, `recommendations`, `case_ownership`, `ownership_transfers`, `documents`, `document_text`, `orders`, `next_dates`, `alerts`, `requests`, `request_messages`, `case_stages`, `case_notes`, `case_note_attachments`, `custody`, `assistant_conversations`, `assistant_messages`; new: `case_applications`, `case_lower_courts`, `case_objections` | users, the daily cycle, the scoring engine |
-| **Derived / log** | `events`, `audit_log`, `custody_history`, `case_snapshots`, `case_office_scores`, `notifications`, `digests`, `otp_codes`, `refresh_tokens`, `job_runs`, `napix_call_log`, `source_failures`, `master_sync_runs`, `sourcetrace_ingestions`, `order_sections`, `insight_case_facts`, `research_chunks`, `research_embeddings` | system only; logs are INSERT-only, derived rows are regenerable |
+| **Transaction** | `cases`, `case_parties`, `case_advocates`, `case_hearings`, `case_acts`, `case_links`, `causelists`, `causelist_entries`, `causelist_reconciliations`, `recommendations`, `case_ownership`, `ownership_transfers`, `documents`, `document_text`, `orders`, `next_dates`, `alerts`, `requests`, `request_messages`, `case_stages`, `case_notes`, `case_note_attachments`, `custody`, `assistant_conversations`, `assistant_messages`, `ai_requests`; new: `case_applications`, `case_lower_courts`, `case_objections` | users, the daily cycle, the scoring engine |
+| **Derived / log** | `events`, `audit_log`, `custody_history`, `case_snapshots`, `case_office_scores`, `notifications`, `digests`, `otp_codes`, `refresh_tokens`, `job_runs`, `napix_call_log`, `source_failures`, `master_sync_runs`, `sourcetrace_ingestions`, `order_sections`, `insight_case_facts`, `research_chunks`, `research_embeddings`, `research_case_vectors`, `case_summaries` | system only; logs are INSERT-only, derived rows are regenerable |
 
 Rules that follow from the class:
 1. A transaction never stores a master value as free text once a master exists (`users.designation` →
@@ -290,6 +293,9 @@ Added by v1.4 (design `research-index`, migration 0042).
   partial expression index exists per dimension in use (`halfvec_cosine_ops`, `m = 16`, `ef_construction = 64`).
 - Every vector records the model's name, digest and key, and the SHA-256 of the exact input. A changed model is a new
   key, never an overwrite. Vectors are never deleted; they are retired.
+- An aggregate vector computed in SQL from current vectors, with no model call, may be kept current in place; it
+  records the fingerprint of its inputs and is retired, never deleted, when its model key or case ends (v1.5,
+  `research_case_vectors`, design `similar-and-summaries`).
 - Vectors are bound as text literals. The backend holds no vector or model library.
 - Search settings are `SET LOCAL` only (PgBouncer).
 - A table keyed by a content hash may join another by that hash without a foreign key, when it also carries a

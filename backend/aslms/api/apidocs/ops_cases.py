@@ -189,3 +189,141 @@ OPS: dict[str, Op] = {
         errors={**COURT_GUARD, 404: f"not_found_at_court {PLAIN}", 409: "already_fetched"},
     ),
 }
+
+# design similar-and-summaries: Similar Cases and the AI summaries of a case and of its judgments and final orders
+ASSIST = "Also needs Use the Case Assistant (`assistant.use`). "
+ORDER_RULE = (
+    ASSIST
+    + "For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an "
+    "Order Says; otherwise 404. "
+)
+SUMMARY_ERRORS = {403: PLAIN, 404: f"not_found not_summarised {PLAIN}"}
+LABEL = (
+    ' Every summary is labelled "AI Summary: Check Against the Orders" (an order\'s: "… the Order"); each sentence '
+    "cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or "
+    "outcomes are not found in the cited orders are removed and counted."
+)
+SUMMARY_STATE = (
+    " `state` is `none`, `writing` (queued: a request waits or the case is claimed), `current`, `refreshing` (the "
+    "orders changed and a new version is being written), `out_of_date` (they changed and nothing waits), `withheld` "
+    "(no supported summary could be written) or `paused` (summaries switched off; stored versions stay readable)."
+)
+OPS.update(
+    {
+        "GET /cases/{ref}/similar": Op(
+            "List Similar Cases",
+            "Up to ten cases nearest to this case by meaning, from the court orders and case details ASLMS holds "
+            "(no court call and no AI writing): the case itself, merged cases and every case linked to it are left "
+            "out, and an interlocutory application is shown as its main case. Each item gives court-public facts "
+            "(case number, type, category, status, disposal, the outcome read by rule), the similarity, the "
+            "matching order passage and whether the caller may open the case; never an owner, department, "
+            "movement record, stage, recommendation or next hearing, and the ASLMS reference number only when the "
+            "caller may open the case. `state` is `ready`, `off`, `building` or `no_vector`. Not audited."
+            + REF,
+            READ,
+            rule=ASSIST + VISIBLE,
+            errors={403: PLAIN, 404: PLAIN},
+        ),
+        "GET /cases/{ref}/similar/{case_id}/passage": Op(
+            "Read a Similar Case's Matching Passage",
+            "The stored text of the page holding a Similar Cases item's matching order passage, with the passage "
+            "as offsets on the page, and `text_changed` when the order's text changed since it was indexed. Court "
+            "text, never AI text. Not audited." + REF,
+            READ,
+            rule=ASSIST + "404 unless `case_id` is in this case's current Similar Cases. " + VISIBLE,
+            errors={403: PLAIN, 404: f"not_found {PLAIN}"},
+        ),
+        "GET /cases/{ref}/summary": Op(
+            "Read a Case's AI Summary",
+            "The case's AI summary written by the local model from its court record only (the case details and "
+            "the court orders' text; never filings, notes, the movement record, remarks, department documents or drafts), "
+            "under fixed headings, with its citations, what was left out and why, the number of versions and any "
+            "request waiting." + SUMMARY_STATE + LABEL + " Not audited." + REF,
+            READ,
+            rule=ASSIST + VISIBLE,
+            errors={403: PLAIN, 404: PLAIN},
+        ),
+        "POST /cases/{ref}/summary/request": Op(
+            "Request a Case's AI Summary",
+            "Asks for the case's summary to be written or refreshed, as the portal does when a person opens a "
+            "summary that is not current. A current summary is answered at once and nothing is queued; an open "
+            "request is returned as it is. Refused with 409 `summaries_off` while summaries are switched off and "
+            "429 `too_many_requests` above the hourly limit per person. Audited when a request is made."
+            + REF,
+            READ,
+            rule=ASSIST + VISIBLE,
+            errors={403: PLAIN, 404: PLAIN, 409: "summaries_off", 429: "too_many_requests"},
+        ),
+        "GET /cases/{ref}/summary/versions": Op(
+            "List a Case's AI Summary Versions",
+            "Every version of the case's summary, newest first: when it was written, by which model and prompt "
+            "version, why (`claimed`, `new_order`, `source_changed`, `requested`, `rewrite`), its outcome, the "
+            "orders given and the checks' counts. Versions are never deleted. Not audited." + REF,
+            READ,
+            rule=ASSIST + VISIBLE,
+            errors={403: PLAIN, 404: PLAIN},
+        ),
+        "GET /cases/{ref}/summary/versions/{version_id}": Op(
+            "Read One Version of a Case's AI Summary",
+            "One version of the case's summary in full, as the current one is shown."
+            + LABEL
+            + " Not audited."
+            + REF,
+            READ,
+            rule=ASSIST + "404 unless the version is this case's. " + VISIBLE,
+            errors={403: PLAIN, 404: f"not_found {PLAIN}"},
+        ),
+        "GET /cases/{ref}/summary/versions/{version_id}/sources/{label}/passage": Op(
+            "Read the Passage Behind a Summary Citation",
+            "The stored text of the page a court-order citation of a summary version rests on, with the passage "
+            "as offsets on the page; with `ref` (a sentence's position in the version, from 0) the paragraph that "
+            "backs that sentence is highlighted. `text_changed` when the order's text changed since. Not audited."
+            + REF,
+            READ,
+            rule=ASSIST + "404 unless `label` is a court-order citation of that version. " + VISIBLE,
+            errors={403: PLAIN, 404: f"not_found {PLAIN}"},
+        ),
+        "GET /cases/{ref}/orders/{order_id}/summary": Op(
+            "Read an Order's AI Summary",
+            "The short AI summary of a judgment or final order, for What an Order Says: what the court decided, "
+            "the main reasons and the directions to the State, from the order's text and the case details only. "
+            "An interim order answers 404 `not_summarised`." + SUMMARY_STATE + LABEL + " Not audited." + REF,
+            READ,
+            rule=ORDER_RULE + VISIBLE,
+            errors=SUMMARY_ERRORS,
+        ),
+        "POST /cases/{ref}/orders/{order_id}/summary/request": Op(
+            "Request an Order's AI Summary",
+            "Asks for a judgment's or final order's summary to be written or refreshed. A current summary is "
+            "answered at once; an open request is returned as it is. 409 `summaries_off` while switched off, 429 "
+            "`too_many_requests` above the hourly limit, 404 `not_summarised` for an interim order. Audited when a "
+            "request is made." + REF,
+            READ,
+            rule=ORDER_RULE + VISIBLE,
+            errors={**SUMMARY_ERRORS, 409: "summaries_off", 429: "too_many_requests"},
+        ),
+        "GET /cases/{ref}/orders/{order_id}/summary/versions": Op(
+            "List an Order's AI Summary Versions",
+            "Every version of an order's summary, newest first, with its time, model, prompt version, reason, "
+            "outcome and the checks' counts. Not audited." + REF,
+            READ,
+            rule=ORDER_RULE + VISIBLE,
+            errors=SUMMARY_ERRORS,
+        ),
+        "GET /cases/{ref}/orders/{order_id}/summary/versions/{version_id}": Op(
+            "Read One Version of an Order's AI Summary",
+            "One version of an order's summary in full." + LABEL + " Not audited." + REF,
+            READ,
+            rule=ORDER_RULE + "404 unless the version is this order's. " + VISIBLE,
+            errors=SUMMARY_ERRORS,
+        ),
+        "GET /cases/{ref}/orders/{order_id}/summary/versions/{version_id}/sources/{label}/passage": Op(
+            "Read the Passage Behind an Order Summary Citation",
+            "The stored text of the page a citation of an order summary's version rests on, with the passage as "
+            "offsets; with `ref` the paragraph backing that sentence is highlighted. Not audited." + REF,
+            READ,
+            rule=ORDER_RULE + "404 unless `label` is a court-order citation of that version. " + VISIBLE,
+            errors=SUMMARY_ERRORS,
+        ),
+    }
+)

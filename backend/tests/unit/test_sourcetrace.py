@@ -223,6 +223,11 @@ ALLOWED = {
     ("services", "research_embed.py"),
     ("services", "research_search.py"),
     ("cli", "research.py"),
+    # design similar-and-summaries, decision 15: the cited writing and the summary writer use the contract's
+    # `CitedWriter`, `WriteRequest` and error types (no SourceTrace call)
+    ("services", "cited_writing.py"),
+    ("services", "summaries.py"),
+    ("services", "ai_writer.py"),
 }
 
 

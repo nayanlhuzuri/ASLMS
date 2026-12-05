@@ -586,6 +586,13 @@ def status(
     sizes, late = isolated(session, timeout_s, restore_s, lambda: table_sizes(session), part="research sizes")
     if late:
         timed_out.append("sizes")
+    from aslms.services import case_vectors  # design similar-and-summaries, decision 27
+
+    vectors, late = isolated(
+        session, timeout_s, restore_s, lambda: case_vectors.counts(session, live_key), part="case vectors"
+    )
+    if late:
+        timed_out.append("case_vectors")
     got = got or {}
     return {
         "enabled": bool(enabled),
@@ -601,6 +608,7 @@ def status(
         "last_reconcile": last_run(session, RECONCILE_JOB),
         "table_sizes": sizes,
         "timed_out": timed_out,
+        "case_vectors": vectors,
     }
 
 

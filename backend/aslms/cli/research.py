@@ -72,13 +72,26 @@ def run(
     chunks_only: bool = typer.Option(False, "--chunks-only", help="cut chunk sets and sheets; call no model"),
     limit: int | None = typer.Option(None, "--limit", min=1, help="at most this many vectors written"),
     pause_ms: int = typer.Option(200, "--pause-ms", min=0, max=60000, help="pause between batches"),
+    case_vectors_: bool = typer.Option(
+        False, "--case-vectors", help="build every case vector under the live key (SQL only; no model call)"
+    ),
 ) -> None:
-    """One run of the 5-minute job, or the backfill."""
+    """One run of the 5-minute job, the backfill, or every case vector (design similar-and-summaries, decision 26)."""
     cfg = get_settings()
     client = _client(cfg)
     redis = remb.redis_client(cfg)
     Session = get_sessionmaker()
-    if backfill:
+    if case_vectors_:
+        from aslms.services import case_vectors
+
+        key, readiness = _readiness(cfg, client)
+        if key is None:
+            rprint(f"[red]The embedding model is not ready ({readiness}); no live key to build under.[/red]")
+            raise typer.Exit(code=1)
+        with Session() as s:
+            got = case_vectors.reconcile(s, key)
+            s.commit()
+    elif backfill:
         got = remb.backfill(
             Session,
             None if chunks_only else client,

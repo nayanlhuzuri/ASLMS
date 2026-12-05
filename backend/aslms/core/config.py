@@ -213,6 +213,27 @@ class Settings(BaseSettings):
     research_exact_max: int = Field(20_000, ge=0, le=200_000)  # chunks at or under this are scanned exactly
     research_ef_search: int = Field(100, ge=10, le=1000)  # SET LOCAL hnsw.ef_search
 
+    # --- similar cases and case summaries (design similar-and-summaries, decision 28; no secret) ---------------------
+    # the master switch of the `ai-writer` service and the summary request endpoints; the writer runs only when
+    # ASSISTANT_MODE is ollama (preflight warns otherwise); stored versions stay readable when it is off
+    summaries_enabled: bool = False
+    summary_source_chars: int = Field(
+        36_000, ge=2_000, le=200_000
+    )  # the sources' budget, capped by the context
+    summary_num_predict: int = Field(700, ge=100, le=4000)  # the reply's token limit
+    summary_timeout_seconds: int = Field(90, ge=10, le=900)  # one writing's model call
+    summary_idle_seconds: int = Field(
+        60, ge=0, le=3600
+    )  # no question asked in this many seconds before a writing
+    summary_wait_hours: int = Field(
+        24, ge=0, le=720
+    )  # a new order's text and reading are waited for this long
+    summary_requests_per_hour: int = Field(20, ge=1, le=500)  # per person (429 too_many_requests)
+    summary_order_background: bool = (
+        True  # claimed cases' judgments and final orders written in the background
+    )
+    similar_cases_top: int = Field(10, ge=1, le=50)  # items in Similar Cases and Find Cases Like This
+
     # --- dashboards and reports (design reports-dashboards, decisions 2, 5, 12) ------------------
     report_max_range_days: int = Field(366, ge=1, le=1000)  # hearings-disposals period
     report_health_max_days: int = Field(92, ge=1, le=1000)  # data-health period

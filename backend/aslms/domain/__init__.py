@@ -16,6 +16,7 @@ from aslms.domain import (  # noqa: F401
     ownership,
     reference,
     research,
+    summaries,
     tickets,
     workflow,
 )

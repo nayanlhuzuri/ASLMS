@@ -135,6 +135,23 @@ OPS: dict[str, Op] = {
         "longer held.",
         errors={404: "not_found"},
     ),
+    "POST /assistant/similar-cases": Op(
+        "Find Cases Like This",
+        "Up to ten cases matching a description (10 to 2,000 characters), found by meaning against every case and "
+        "by words and meaning against every court order, the two lists merged per case; with the All Court Orders "
+        "filters only the order search is used. Each item gives court-public facts, the best matching order "
+        "passage and whether the caller may open the case (the ASLMS reference number only then). When the "
+        "description cannot be read by meaning, words alone are used (`retrieval.kind` `words_only`). Counted in "
+        "the hourly question limit (429 `assistant_limit`). No AI writes anything. Audited without the "
+        "description's text; `search_id` lets the caller open the listed orders through the court-order view.",
+        USE,
+        errors={
+            400: "filters_not_allowed filters_unavailable bad_filter",
+            422: "bad_question",
+            429: "assistant_limit",
+            503: "similar_unavailable",
+        },
+    ),
     "GET /assistant/court-orders/{order_id}": Op(
         "Read a Cited Court Order",
         "The court's public record of a cited order: the order (number, date, kind, judge) and the case's "
@@ -142,7 +159,8 @@ OPS: dict[str, Op] = {
         "the ASLMS reference number. Audited.",
         USE,
         rule="404 unless the order is a court record the Case Assistant reads and the caller's own answer "
-        "(`message`) cites it.",
+        "(`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open "
+        "(`similar_of`), or the caller's own Find Cases Like This (`search`) lists the order.",
         errors={404: "not_found"},
     ),
     "GET /assistant/court-orders/{order_id}/file": Op(
@@ -150,7 +168,8 @@ OPS: dict[str, Op] = {
         "The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for "
         "PDF only). Audited.",
         USE,
-        rule="404 unless the caller's own answer (`message`) cites the order.",
+        rule="404 unless the caller's own answer (`message`) cites the order, or the `similar_of` or `search` "
+        "anchor of the court-order view lists it.",
         errors={400: "bad_request inline_not_supported", 404: "not_found", 500: "file_missing"},
     ),
 }

@@ -17,7 +17,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = ROOT / "backend" / "aslms"
 PGB = ROOT / "infra" / "pgbouncer"
-APP_SERVICES = ("api", "worker", "worker2", "scheduler")
+APP_SERVICES = (
+    "api",
+    "worker",
+    "worker2",
+    "scheduler",
+    "ai-writer",
+)  # ai-writer: design similar-and-summaries, decision 25
 DIRECT_SERVICES = ("init", "migrate", "backup", "ops-exporter")
 
 # Part 1, line-based (design pre-pilot-hardening, decision 9): unambiguous anywhere in a line. It also catches

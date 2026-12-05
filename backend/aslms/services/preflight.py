@@ -211,6 +211,9 @@ def check(settings: Any, component: str = "init") -> list[Finding]:
     findings = [Finding(level, variable, message) for variable, message in raw]
     findings.extend(assistant_rules(settings))
     findings.extend(ollama_rules(settings))
+    summaries = summaries_mode(settings)
+    if summaries:
+        findings.append(summaries)
     warning = alert_mail_warning(settings)
     if warning:
         findings.append(warning)
@@ -338,6 +341,19 @@ def connection_budget(settings: Any) -> Finding | None:
         "NAPIX_REQUEST_SLOTS + 2 workers + 1 scheduler + DB_APART_POOL_SIZE + a reserve of 4 exceeds "
         "PGBOUNCER_DEFAULT_POOL_SIZE; raise PgBouncer's pool or lower the slots (docs/operations.md section 18)",
     )
+
+
+def summaries_mode(settings: Any) -> Finding | None:
+    """Design `similar-and-summaries`, decision 28: `SUMMARIES_ENABLED` true while `ASSISTANT_MODE` is not `ollama` is a
+    warning at every `APP_ENV` (the writer stays idle and the request endpoints answer `summaries_off`)."""
+    mode = (getattr(settings, "assistant_mode", "off") or "off").strip().lower()
+    if bool(getattr(settings, "summaries_enabled", False)) and mode != "ollama":
+        return Finding(
+            WARNING,
+            "SUMMARIES_ENABLED",
+            "is true but ASSISTANT_MODE is not ollama; no summary is written until it is",
+        )
+    return None
 
 
 def assistant_rules(settings: Any) -> list[Finding]:

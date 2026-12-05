@@ -4,7 +4,11 @@ orders cut by their structure and one case sheet per case, and the vectors the l
 Both tables are derived and re-buildable, written only by `services/research_index.py` (chunks) and
 `services/research_embed.py` (vectors), from current `order_sections` readings and court-public case fields; never from
 notes, file remarks, internal documents or drafts. A row never changes except to be retired once (`retired_at`,
-`retire_reason`; trigger `*_retire_once`); never deleted (no DELETE grant)."""
+`retire_reason`; trigger `*_retire_once`); never deleted (no DELETE grant).
+
+`research_case_vectors` (design `similar-and-summaries`, decisions 4 and 31; migration 0044) holds one aggregate vector
+per case and live model key, computed in SQL by `services/case_vectors.py` from vectors already held (no model call);
+it is kept current in place while its key is live (DB_STANDARD §13 as amended in v1.5) and retired, never deleted."""
 
 from __future__ import annotations
 
@@ -168,6 +172,52 @@ class ResearchEmbedding(TimestampMixin, Base):
     profile: Mapped[str] = mapped_column(String(40), nullable=False)
     dims: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(HalfVec(), nullable=False)
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retire_reason: Mapped[ResearchRetireReason | None] = mapped_column(
+        pg_enum(ResearchRetireReason, "research_retire_reason")
+    )
+
+
+class ResearchCaseVector(TimestampMixin, Base):
+    """One case's vector under one live model key (design `similar-and-summaries`, decision 4):
+    `l2_normalize(sheet + l2_normalize(avg(order vectors)))` over the distinct live-key vectors of the case's current,
+    non-procedural readings, or the sheet alone, or the orders alone. `inputs_sha256` fingerprints the input vector ids
+    and the recipe version; an unchanged fingerprint means no write. Trigger `research_case_vectors_guard`: case,
+    key and dims fixed; the vector and its inputs change only while not retired; retired once."""
+
+    __tablename__ = "research_case_vectors"
+    __table_class__ = TableClass.DERIVED
+    __table_args__ = (
+        CheckConstraint("dims BETWEEN 64 AND 4000 AND vector_dims(embedding) = dims", name="dims"),
+        CheckConstraint("sheet_embedding_id IS NOT NULL OR order_vectors > 0", name="inputs"),
+        CheckConstraint("(retired_at IS NULL) = (retire_reason IS NULL)", name="retired"),
+        Index(
+            "ix_research_case_vectors_current",
+            "case_id",
+            "model_key",
+            unique=True,
+            postgresql_where=text("retired_at IS NULL"),
+        ),
+        Index("ix_research_case_vectors_model_key", "model_key", postgresql_where=text("retired_at IS NULL")),
+        Index(
+            "ix_research_case_vectors_hnsw_768",
+            text("(embedding::halfvec(768)) halfvec_cosine_ops"),
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_where=text("dims = 768 AND retired_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    case_id: Mapped[uuid.UUID] = uuid_fk("cases.id")
+    model_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    dims: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(HalfVec(), nullable=False)
+    recipe_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    sheet_embedding_id: Mapped[uuid.UUID | None] = uuid_fk("research_embeddings.id", nullable=True)
+    order_vectors: Mapped[int] = mapped_column(Integer, nullable=False)
+    inputs_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retire_reason: Mapped[ResearchRetireReason | None] = mapped_column(
         pg_enum(ResearchRetireReason, "research_retire_reason")

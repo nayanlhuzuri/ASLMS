@@ -3460,7 +3460,41 @@ class ResearchIndexStatusOut(BaseModel):
     last_run: ResearchRunOut | None = None
     last_reconcile: ResearchRunOut | None = None
     table_sizes: dict[str, int] | None = None
-    timed_out: list[Literal["counts", "sizes"]] = Field(default_factory=list)
+    timed_out: list[Literal["counts", "sizes", "case_vectors"]] = Field(default_factory=list)
+    # design similar-and-summaries, decision 27
+    case_vectors: CaseVectorCountsOut | None = None
+
+
+class CaseVectorCountsOut(BaseModel):
+    current: int
+    live_key: str | None = None
+    coverage: float | None = None
+
+
+class SummariesRunOut(BaseModel):
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    status: str | None = None
+    counters: dict[str, Any] = Field(default_factory=dict)
+
+
+class SummariesHealthOut(BaseModel):
+    """Design similar-and-summaries, decision 27: the AI summaries, counts only; a part that ran out of time is named
+    in `timed_out` and its fields are null."""
+
+    enabled: bool
+    claimed_current: int | None = None
+    claimed_out_of_date: int | None = None
+    claimed_none: int | None = None
+    requests_waiting: int | None = None
+    written_24h: int | None = None
+    withheld_24h: int | None = None
+    median_seconds: float | None = None
+    failures_open: int | None = None
+    last_heartbeat: datetime | None = None
+    last_run: SummariesRunOut | None = None
+    table_size: int | None = None
+    timed_out: list[Literal["queue", "recent", "size"]] = Field(default_factory=list)
 
 
 class DataHealthOut(BaseModel):
@@ -3478,6 +3512,7 @@ class DataHealthOut(BaseModel):
     order_sections: OrderSectionsStatusOut | None = None
     insights: InsightsStatusOut | None = None
     research_index: ResearchIndexStatusOut | None = None
+    summaries: SummariesHealthOut | None = None
     retention: RetentionOut | None = None
 
 
@@ -5158,6 +5193,14 @@ class AssistantResearchStateOut(BaseModel):
     coverage: float | None = None
 
 
+class AssistantSummariesStateOut(BaseModel):
+    state: Literal["off", "ready", "unavailable"]
+
+
+class AssistantSimilarStateOut(BaseModel):
+    state: Literal["off", "building", "ready"]
+
+
 class AssistantStatusOut(BaseModel):
     """`GET /assistant/status` (design assistant, decision 2): `state` `not_implemented` while `sourcetrace` is
     chosen and no connector exists (row 36); `banner` the notice every Assistant screen shows. Design
@@ -5180,6 +5223,14 @@ class AssistantStatusOut(BaseModel):
         default_factory=lambda: AssistantResearchStateOut(state="off"),
         description="design research-index, decision 32: the meaning search's state and coverage",
     )
+    summaries: AssistantSummariesStateOut = Field(
+        default_factory=lambda: AssistantSummariesStateOut(state="off"),
+        description="design similar-and-summaries, decision 27: off, ready or unavailable",
+    )
+    similar: AssistantSimilarStateOut = Field(
+        default_factory=lambda: AssistantSimilarStateOut(state="off"),
+        description="design similar-and-summaries, decision 27: off, building or ready",
+    )
 
 
 class AssistantFiltersIn(BaseModel):
@@ -5199,9 +5250,13 @@ class AssistantFiltersIn(BaseModel):
     act: str | None = Field(None, max_length=200)
     date_from: date | None = Field(None, alias="from")
     date_to: date | None = Field(None, alias="to")
+    # design similar-and-summaries, decision 10: at most 10 case ids, All Court Orders only (400 `bad_filter` above 10,
+    # for an unknown or merged case)
+    cases: list[uuid.UUID] | None = Field(None, max_length=100)
 
     def as_dict(self) -> dict[str, Any]:
         return {
+            "cases": [str(c) for c in self.cases] if self.cases else None,
             "forms": self.forms,
             "substantive_only": self.substantive_only,
             "outcomes": self.outcomes,
@@ -5219,6 +5274,7 @@ class AssistantFiltersOut(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    cases: list[str] | None = None
     forms: list[Literal["judgment", "final", "interim"]] | None = None
     substantive_only: bool | None = None
     outcomes: list[str] | None = None
@@ -5551,6 +5607,152 @@ class AssistantPassageOut(BaseModel):
     page_text: str
     highlights: list[AssistantHighlightOut]
     text_changed: bool
+
+
+# ------------------------------------------------------------------------------------------------ similar cases and
+# case summaries (design similar-and-summaries, "API")
+
+
+class SimilarPassageOut(BaseModel):
+    """The matching order passage of a similar case (decision 7): court text, never AI text; `citation` holds row 251's
+    citation fields so the passage view highlights it."""
+
+    order_id: uuid.UUID
+    order_date: date | None = None
+    form: str | None = None
+    part: str | None = None
+    page: int | None = None
+    excerpt: str
+    citation: dict[str, Any]
+
+
+class SimilarCaseOut(BaseModel):
+    """One similar case: court-public facts only (never an owner, department, custody, stage, recommendation or next
+    hearing); `ref_no` only when `can_open`."""
+
+    case_id: uuid.UUID
+    case_no: str | None = None
+    year: int | None = None
+    case_type: str | None = None
+    category: str | None = None
+    status: str | None = None
+    disposal_date: date | None = None
+    disposal_nature: str | None = None
+    outcome: str | None = None
+    outcome_against_state: bool = False
+    similarity: float | None = None
+    matched_on: Literal["passage", "case_details"]
+    passage: SimilarPassageOut | None = None
+    can_open: bool
+    ref_no: str | None = None
+
+
+class SimilarCasesOut(BaseModel):
+    """`GET /cases/{ref}/similar` (decision 6)."""
+
+    state: Literal["ready", "off", "building", "no_vector"]
+    items: list[SimilarCaseOut]
+
+
+class SimilarSearchIn(BaseModel):
+    """`POST /assistant/similar-cases` (decision 8): a description of 10 to 2,000 characters and the All Court Orders
+    filters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(..., min_length=10, max_length=2000)
+    filters: AssistantFiltersIn | None = None
+
+
+class SimilarRetrievalOut(BaseModel):
+    kind: Literal["hybrid", "words_only"]
+    reason: str | None = None
+    lists: dict[str, int]
+    fused: int
+
+
+class SimilarSearchOut(BaseModel):
+    items: list[SimilarCaseOut]
+    retrieval: SimilarRetrievalOut
+    search_id: uuid.UUID
+
+
+class SummaryRefOut(BaseModel):
+    label: str
+    page: int | None = None
+    src: list[int] | None = None
+    exact: bool = False
+
+
+class SummaryItemOut(BaseModel):
+    text: str
+    labels: list[str]
+    refs: list[SummaryRefOut] = Field(default_factory=list)
+
+
+class SummaryPartOut(BaseModel):
+    key: str
+    heading: str
+    items: list[SummaryItemOut]
+
+
+class SummaryLeftOutOut(BaseModel):
+    order_id: uuid.UUID | None = None
+    order_date: date | None = None
+    reason: str | None = None
+
+
+class SummaryVersionOut(BaseModel):
+    """One version of a summary (decisions 16 to 18): the checked parts under ASLMS's headings, the removed-sentences
+    line, the citations (`text_changed` re-checked on read) and what was given and left out."""
+
+    id: uuid.UUID
+    version: int
+    written_at: datetime
+    model: str
+    outcome: Literal["written", "withheld"]
+    trigger: str
+    parts: list[SummaryPartOut]
+    removed_note: str | None = None
+    withheld_text: str | None = None
+    citations: list[dict[str, Any]]
+    orders_given: int
+    orders_total: int
+    left_out: list[SummaryLeftOutOut]
+
+
+class SummaryRequestStateOut(BaseModel):
+    state: Literal["waiting", "running", "done", "failed"]
+    created_at: datetime
+    message: str | None = None
+
+
+class SummaryOut(BaseModel):
+    """`GET /cases/{ref}/summary` and its order form (decision 17)."""
+
+    state: Literal["none", "writing", "current", "refreshing", "out_of_date", "withheld", "paused"]
+    label: str
+    summary: SummaryVersionOut | None = None
+    versions: int
+    request: SummaryRequestStateOut | None = None
+
+
+class SummaryVersionBriefOut(BaseModel):
+    id: uuid.UUID
+    version: int
+    written_at: datetime
+    outcome: Literal["written", "withheld"]
+    trigger: str
+    model: str
+    prompt_version: int
+    orders_given: int
+    orders_total: int
+    checks: dict[str, Any]
+    current: bool
+
+
+class SummaryVersionListOut(BaseModel):
+    items: list[SummaryVersionBriefOut]
 
 
 # ------------------------------------------------------------------------------------------------ State Insights

@@ -545,6 +545,8 @@ def snapshot(
         "insights": insights_block(session, settings),
         # design research-index, decision 32: the research index, counts only, isolated in the same way
         "research_index": research_block(session, settings),
+        # design similar-and-summaries, decision 27: the AI summaries, counts only, isolated in the same way
+        "summaries": summaries_block(session, settings),
         "retention": retention(session, settings, now),
     }
 
@@ -563,6 +565,24 @@ def research_block(session: Session, settings: Settings, *, client: Any = None) 
         readiness=readiness,
         timeout_s=settings.order_sections_status_timeout_seconds,
         restore_s=settings.report_statement_timeout_seconds,
+    )
+
+
+def summaries_block(session: Session, settings: Settings, *, redis: Any = None) -> dict[str, Any]:
+    """Decision 27 of `similar-and-summaries`: `summaries.health` in isolated parts under the readings' status timeout,
+    with the writer's heartbeat read from Redis (None without it)."""
+    from aslms.services import summaries
+
+    if redis is None:
+        from aslms.services.research_embed import redis_client
+
+        redis = redis_client(settings)
+    return summaries.health(
+        session,
+        settings,
+        timeout_s=settings.order_sections_status_timeout_seconds,
+        restore_s=settings.report_statement_timeout_seconds,
+        redis=redis,
     )
 
 

@@ -2689,6 +2689,22 @@
             ],
             "title": "Against State"
           },
+          "cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases"
+          },
           "cites": {
             "anyOf": [
               {
@@ -2798,6 +2814,20 @@
               }
             ],
             "title": "Against State"
+          },
+          "cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases"
           },
           "cites": {
             "anyOf": [
@@ -3411,6 +3441,24 @@
         "title": "AssistantRetrievalOut",
         "type": "object"
       },
+      "AssistantSimilarStateOut": {
+        "properties": {
+          "state": {
+            "enum": [
+              "off",
+              "building",
+              "ready"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "AssistantSimilarStateOut",
+        "type": "object"
+      },
       "AssistantStatusOut": {
         "description": "`GET /assistant/status` (design assistant, decision 2): `state` `not_implemented` while `sourcetrace` is\nchosen and no connector exists (row 36); `banner` the notice every Assistant screen shows. Design\nassistant-ollama: `engine` the local model's readiness (reading it may start a load), `internal_records` `switch`\nin ollama mode (the case tab's \"Include This Case's Internal Records\") and `never` otherwise.",
         "properties": {
@@ -3474,6 +3522,10 @@
             "title": "Scopes",
             "type": "array"
           },
+          "similar": {
+            "$ref": "#/components/schemas/AssistantSimilarStateOut",
+            "description": "design similar-and-summaries, decision 27: off, building or ready"
+          },
           "state": {
             "enum": [
               "off",
@@ -3483,6 +3535,10 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "summaries": {
+            "$ref": "#/components/schemas/AssistantSummariesStateOut",
+            "description": "design similar-and-summaries, decision 27: off, ready or unavailable"
           },
           "work_questions": {
             "description": "design assistant-ollama-work: the My Work questions the caller may ask, in ollama and preview modes only (empty otherwise)",
@@ -3501,6 +3557,24 @@
           "scopes"
         ],
         "title": "AssistantStatusOut",
+        "type": "object"
+      },
+      "AssistantSummariesStateOut": {
+        "properties": {
+          "state": {
+            "enum": [
+              "off",
+              "ready",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "AssistantSummariesStateOut",
         "type": "object"
       },
       "AssistantThreadOut": {
@@ -6820,6 +6894,41 @@
           "type_name"
         ],
         "title": "CaseTypeOut",
+        "type": "object"
+      },
+      "CaseVectorCountsOut": {
+        "properties": {
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "current": {
+            "title": "Current",
+            "type": "integer"
+          },
+          "live_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Key"
+          }
+        },
+        "required": [
+          "current"
+        ],
+        "title": "CaseVectorCountsOut",
         "type": "object"
       },
       "CaseWorkflowActionsOut": {
@@ -12294,6 +12403,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/StatusBatchesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summaries": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SummariesHealthOut"
               },
               {
                 "type": "null"
@@ -28885,6 +29004,16 @@
       "ResearchIndexStatusOut": {
         "description": "Design research-index, decision 32: the research index, counts only. `readiness` `off`, `ready` (held and\nloaded), `held` (held, not loaded) or `unavailable`; a part that ran out of time is named in `timed_out` and its\nfields are null.",
         "properties": {
+          "case_vectors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseVectorCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "chunks": {
             "anyOf": [
               {
@@ -28988,7 +29117,8 @@
             "items": {
               "enum": [
                 "counts",
-                "sizes"
+                "sizes",
+                "case_vectors"
               ],
               "type": "string"
             },
@@ -29874,6 +30004,354 @@
           "services"
         ],
         "title": "ServicesOut",
+        "type": "object"
+      },
+      "SimilarCaseOut": {
+        "description": "One similar case: court-public facts only (never an owner, department, custody, stage, recommendation or next\nhearing); `ref_no` only when `can_open`.",
+        "properties": {
+          "can_open": {
+            "title": "Can Open",
+            "type": "boolean"
+          },
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "case_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No"
+          },
+          "case_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Type"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "disposal_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disposal Date"
+          },
+          "disposal_nature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disposal Nature"
+          },
+          "matched_on": {
+            "enum": [
+              "passage",
+              "case_details"
+            ],
+            "title": "Matched On",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "outcome_against_state": {
+            "default": false,
+            "title": "Outcome Against State",
+            "type": "boolean"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimilarPassageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ref_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref No"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "case_id",
+          "matched_on",
+          "can_open"
+        ],
+        "title": "SimilarCaseOut",
+        "type": "object"
+      },
+      "SimilarCasesOut": {
+        "description": "`GET /cases/{ref}/similar` (decision 6).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarCaseOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "off",
+              "building",
+              "no_vector"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ],
+        "title": "SimilarCasesOut",
+        "type": "object"
+      },
+      "SimilarPassageOut": {
+        "description": "The matching order passage of a similar case (decision 7): court text, never AI text; `citation` holds row 251's\ncitation fields so the passage view highlights it.",
+        "properties": {
+          "citation": {
+            "additionalProperties": true,
+            "title": "Citation",
+            "type": "object"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "form": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form"
+          },
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part"
+          }
+        },
+        "required": [
+          "order_id",
+          "excerpt",
+          "citation"
+        ],
+        "title": "SimilarPassageOut",
+        "type": "object"
+      },
+      "SimilarRetrievalOut": {
+        "properties": {
+          "fused": {
+            "title": "Fused",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "hybrid",
+              "words_only"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lists": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Lists",
+            "type": "object"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "kind",
+          "lists",
+          "fused"
+        ],
+        "title": "SimilarRetrievalOut",
+        "type": "object"
+      },
+      "SimilarSearchIn": {
+        "additionalProperties": false,
+        "description": "`POST /assistant/similar-cases` (decision 8): a description of 10 to 2,000 characters and the All Court Orders\nfilters.",
+        "properties": {
+          "description": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Description",
+            "type": "string"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantFiltersIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "title": "SimilarSearchIn",
+        "type": "object"
+      },
+      "SimilarSearchOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarCaseOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "retrieval": {
+            "$ref": "#/components/schemas/SimilarRetrievalOut"
+          },
+          "search_id": {
+            "format": "uuid",
+            "title": "Search Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "retrieval",
+          "search_id"
+        ],
+        "title": "SimilarSearchOut",
         "type": "object"
       },
       "SmsPrefOut": {
@@ -30792,6 +31270,614 @@
           "target_already_recommended"
         ],
         "title": "SuggestOut",
+        "type": "object"
+      },
+      "SummariesHealthOut": {
+        "description": "Design similar-and-summaries, decision 27: the AI summaries, counts only; a part that ran out of time is named\nin `timed_out` and its fields are null.",
+        "properties": {
+          "claimed_current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed Current"
+          },
+          "claimed_none": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed None"
+          },
+          "claimed_out_of_date": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed Out Of Date"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "failures_open": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failures Open"
+          },
+          "last_heartbeat": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Heartbeat"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SummariesRunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "median_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Seconds"
+          },
+          "requests_waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests Waiting"
+          },
+          "table_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Size"
+          },
+          "timed_out": {
+            "items": {
+              "enum": [
+                "queue",
+                "recent",
+                "size"
+              ],
+              "type": "string"
+            },
+            "title": "Timed Out",
+            "type": "array"
+          },
+          "withheld_24h": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withheld 24H"
+          },
+          "written_24h": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Written 24H"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "SummariesHealthOut",
+        "type": "object"
+      },
+      "SummariesRunOut": {
+        "properties": {
+          "counters": {
+            "additionalProperties": true,
+            "title": "Counters",
+            "type": "object"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "SummariesRunOut",
+        "type": "object"
+      },
+      "SummaryItemOut": {
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryRefOut"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "labels"
+        ],
+        "title": "SummaryItemOut",
+        "type": "object"
+      },
+      "SummaryLeftOutOut": {
+        "properties": {
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "title": "SummaryLeftOutOut",
+        "type": "object"
+      },
+      "SummaryOut": {
+        "description": "`GET /cases/{ref}/summary` and its order form (decision 17).",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SummaryRequestStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "none",
+              "writing",
+              "current",
+              "refreshing",
+              "out_of_date",
+              "withheld",
+              "paused"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SummaryVersionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versions": {
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "label",
+          "versions"
+        ],
+        "title": "SummaryOut",
+        "type": "object"
+      },
+      "SummaryPartOut": {
+        "properties": {
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "heading",
+          "items"
+        ],
+        "title": "SummaryPartOut",
+        "type": "object"
+      },
+      "SummaryRefOut": {
+        "properties": {
+          "exact": {
+            "default": false,
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "src": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Src"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "SummaryRefOut",
+        "type": "object"
+      },
+      "SummaryRequestStateOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "created_at"
+        ],
+        "title": "SummaryRequestStateOut",
+        "type": "object"
+      },
+      "SummaryVersionBriefOut": {
+        "properties": {
+          "checks": {
+            "additionalProperties": true,
+            "title": "Checks",
+            "type": "object"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "orders_given": {
+            "title": "Orders Given",
+            "type": "integer"
+          },
+          "orders_total": {
+            "title": "Orders Total",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "written",
+              "withheld"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "integer"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "written_at": {
+            "format": "date-time",
+            "title": "Written At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "written_at",
+          "outcome",
+          "trigger",
+          "model",
+          "prompt_version",
+          "orders_given",
+          "orders_total",
+          "checks",
+          "current"
+        ],
+        "title": "SummaryVersionBriefOut",
+        "type": "object"
+      },
+      "SummaryVersionListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryVersionBriefOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SummaryVersionListOut",
+        "type": "object"
+      },
+      "SummaryVersionOut": {
+        "description": "One version of a summary (decisions 16 to 18): the checked parts under ASLMS's headings, the removed-sentences\nline, the citations (`text_changed` re-checked on read) and what was given and left out.",
+        "properties": {
+          "citations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryLeftOutOut"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "orders_given": {
+            "title": "Orders Given",
+            "type": "integer"
+          },
+          "orders_total": {
+            "title": "Orders Total",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "written",
+              "withheld"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryPartOut"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "removed_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed Note"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "withheld_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withheld Text"
+          },
+          "written_at": {
+            "format": "date-time",
+            "title": "Written At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "written_at",
+          "model",
+          "outcome",
+          "trigger",
+          "parts",
+          "citations",
+          "orders_given",
+          "orders_total",
+          "left_out"
+        ],
+        "title": "SummaryVersionOut",
         "type": "object"
       },
       "SystemHealthOut": {
@@ -51401,7 +52487,7 @@
     },
     "/assistant/court-orders/{order_id}": {
       "get": {
-        "description": "The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public facts, whoever owns the case. Never the owner, movement record, stage, notes, documents or the ASLMS reference number. Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it.",
+        "description": "The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public facts, whoever owns the case. Never the owner, movement record, stage, notes, documents or the ASLMS reference number. Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open (`similar_of`), or the caller's own Find Cases Like This (`search`) lists the order.",
         "operationId": "court_order_assistant_court_orders__order_id__get",
         "parameters": [
           {
@@ -51429,6 +52515,40 @@
                 }
               ],
               "title": "Message"
+            }
+          },
+          {
+            "in": "query",
+            "name": "similar_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Similar Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
             }
           }
         ],
@@ -51503,7 +52623,7 @@
     },
     "/assistant/court-orders/{order_id}/file": {
       "get": {
-        "description": "The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for PDF only). Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order.",
+        "description": "The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for PDF only). Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order, or the `similar_of` or `search` anchor of the court-order view lists it.",
         "operationId": "court_order_file_assistant_court_orders__order_id__file_get",
         "parameters": [
           {
@@ -51531,6 +52651,40 @@
                 }
               ],
               "title": "Message"
+            }
+          },
+          {
+            "in": "query",
+            "name": "similar_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Similar Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
             }
           },
           {
@@ -51925,6 +53079,130 @@
           }
         ],
         "summary": "Read the Passage Behind a Source",
+        "tags": [
+          "assistant"
+        ],
+        "x-aslms-access": [
+          "assistant.use"
+        ]
+      }
+    },
+    "/assistant/similar-cases": {
+      "post": {
+        "description": "Up to ten cases matching a description (10 to 2,000 characters), found by meaning against every case and by words and meaning against every court order, the two lists merged per case; with the All Court Orders filters only the order search is used. Each item gives court-public facts, the best matching order passage and whether the caller may open the case (the ASLMS reference number only then). When the description cannot be read by meaning, words alone are used (`retrieval.kind` `words_only`). Counted in the hourly question limit (429 `assistant_limit`). No AI writes anything. Audited without the description's text; `search_id` lets the caller open the listed orders through the court-order view.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).",
+        "operationId": "similar_cases_search_assistant_similar_cases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarSearchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarSearchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_filter`, `filters_not_allowed`, `filters_unavailable`.",
+            "x-aslms-codes": [
+              "bad_filter",
+              "filters_not_allowed",
+              "filters_unavailable"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `bad_question`.",
+            "x-aslms-codes": [
+              "bad_question"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `assistant_limit`.",
+            "x-aslms-codes": [
+              "assistant_limit"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `similar_unavailable`.",
+            "x-aslms-codes": [
+              "similar_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Find Cases Like This",
         "tags": [
           "assistant"
         ],
@@ -57703,6 +58981,616 @@
         ]
       }
     },
+    "/cases/{ref}/orders/{order_id}/summary": {
+      "get": {
+        "description": "The short AI summary of a judgment or final order, for What an Order Says: what the court decided, the main reasons and the directions to the State, from the order's text and the case details only. An interim order answers 404 `not_summarised`. `state` is `none`, `writing` (queued: a request waits or the case is claimed), `current`, `refreshing` (the orders changed and a new version is being written), `out_of_date` (they changed and nothing waits), `withheld` (no supported summary could be written) or `paused` (summaries switched off; stored versions stay readable). Every summary is labelled \"AI Summary: Check Against the Orders\" (an order's: \"… the Order\"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "order_summary_cases__ref__orders__order_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found",
+              "not_summarised"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read an Order's AI Summary",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/orders/{order_id}/summary/request": {
+      "post": {
+        "description": "Asks for a judgment's or final order's summary to be written or refreshed. A current summary is answered at once; an open request is returned as it is. 409 `summaries_off` while switched off, 429 `too_many_requests` above the hourly limit, 404 `not_summarised` for an interim order. Audited when a request is made. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "order_summary_request_cases__ref__orders__order_id__summary_request_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found",
+              "not_summarised"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `summaries_off`.",
+            "x-aslms-codes": [
+              "summaries_off"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `too_many_requests`.",
+            "x-aslms-codes": [
+              "too_many_requests"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request an Order's AI Summary",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/orders/{order_id}/summary/versions": {
+      "get": {
+        "description": "Every version of an order's summary, newest first, with its time, model, prompt version, reason, outcome and the checks' counts. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "order_summary_versions_cases__ref__orders__order_id__summary_versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryVersionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found",
+              "not_summarised"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List an Order's AI Summary Versions",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/orders/{order_id}/summary/versions/{version_id}": {
+      "get": {
+        "description": "One version of an order's summary in full. Every summary is labelled \"AI Summary: Check Against the Orders\" (an order's: \"… the Order\"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. 404 unless the version is this order's. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "order_summary_version_cases__ref__orders__order_id__summary_versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryVersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found",
+              "not_summarised"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read One Version of an Order's AI Summary",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/orders/{order_id}/summary/versions/{version_id}/sources/{label}/passage": {
+      "get": {
+        "description": "The stored text of the page a citation of an order summary's version rests on, with the passage as offsets; with `ref` the paragraph backing that sentence is highlighted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. 404 unless `label` is a court-order citation of that version. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "order_summary_passage_cases__ref__orders__order_id__summary_versions__version_id__sources__label__passage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          {
+            "description": "a sentence's position (0-based) in the version",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a sentence's position (0-based) in the version",
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPassageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found",
+              "not_summarised"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the Passage Behind an Order Summary Citation",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
     "/cases/{ref}/ownership": {
       "get": {
         "description": "The owning (primary) department with its unit and dealing officer, the watching departments, the recommendations, the open transfer, and `actions`: which ownership actions the caller may take now and for which departments. `{ref}` is the case's ASLMS reference number, id or CNR.\n\n**Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`). Visible when the caller's department owns, watches or is recommended the case, when the case is unclaimed and the caller holds Claim Cases (`cases.claim`), or with See All Cases (`cases.view_all`); other departments' recommendations only with See All Cases (`cases.view_all`). A case the caller's department may not act on answers 404, never 403.",
@@ -58029,6 +59917,206 @@
         ],
         "x-aslms-access": [
           "cases.reopen"
+        ]
+      }
+    },
+    "/cases/{ref}/similar": {
+      "get": {
+        "description": "Up to ten cases nearest to this case by meaning, from the court orders and case details ASLMS holds (no court call and no AI writing): the case itself, merged cases and every case linked to it are left out, and an interlocutory application is shown as its main case. Each item gives court-public facts (case number, type, category, status, disposal, the outcome read by rule), the similarity, the matching order passage and whether the caller may open the case; never an owner, department, movement record, stage, recommendation or next hearing, and the ASLMS reference number only when the caller may open the case. `state` is `ready`, `off`, `building` or `no_vector`. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "similar_cases__ref__similar_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarCasesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. The answer is a plain sentence.",
+            "x-aslms-codes": [],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Similar Cases",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/similar/{case_id}/passage": {
+      "get": {
+        "description": "The stored text of the page holding a Similar Cases item's matching order passage, with the passage as offsets on the page, and `text_changed` when the order's text changed since it was indexed. Court text, never AI text. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). 404 unless `case_id` is in this case's current Similar Cases. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "similar_passage_cases__ref__similar__case_id__passage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPassageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a Similar Case's Matching Passage",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
         ]
       }
     },
@@ -58532,6 +60620,555 @@
         ],
         "x-aslms-access": [
           "cases.suggest_elsewhere"
+        ]
+      }
+    },
+    "/cases/{ref}/summary": {
+      "get": {
+        "description": "The case's AI summary written by the local model from its court record only (the case details and the court orders' text; never filings, notes, the movement record, remarks, department documents or drafts), under fixed headings, with its citations, what was left out and why, the number of versions and any request waiting. `state` is `none`, `writing` (queued: a request waits or the case is claimed), `current`, `refreshing` (the orders changed and a new version is being written), `out_of_date` (they changed and nothing waits), `withheld` (no supported summary could be written) or `paused` (summaries switched off; stored versions stay readable). Every summary is labelled \"AI Summary: Check Against the Orders\" (an order's: \"… the Order\"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "case_summary_cases__ref__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. The answer is a plain sentence.",
+            "x-aslms-codes": [],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a Case's AI Summary",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/summary/request": {
+      "post": {
+        "description": "Asks for the case's summary to be written or refreshed, as the portal does when a person opens a summary that is not current. A current summary is answered at once and nothing is queued; an open request is returned as it is. Refused with 409 `summaries_off` while summaries are switched off and 429 `too_many_requests` above the hourly limit per person. Audited when a request is made. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "case_summary_request_cases__ref__summary_request_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. The answer is a plain sentence.",
+            "x-aslms-codes": [],
+            "x-aslms-plain-message": true
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `summaries_off`.",
+            "x-aslms-codes": [
+              "summaries_off"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `too_many_requests`.",
+            "x-aslms-codes": [
+              "too_many_requests"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request a Case's AI Summary",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/summary/versions": {
+      "get": {
+        "description": "Every version of the case's summary, newest first: when it was written, by which model and prompt version, why (`claimed`, `new_order`, `source_changed`, `requested`, `rewrite`), its outcome, the orders given and the checks' counts. Versions are never deleted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "case_summary_versions_cases__ref__summary_versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryVersionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. The answer is a plain sentence.",
+            "x-aslms-codes": [],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List a Case's AI Summary Versions",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/summary/versions/{version_id}": {
+      "get": {
+        "description": "One version of the case's summary in full, as the current one is shown. Every summary is labelled \"AI Summary: Check Against the Orders\" (an order's: \"… the Order\"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). 404 unless the version is this case's. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "case_summary_version_cases__ref__summary_versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryVersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read One Version of a Case's AI Summary",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/summary/versions/{version_id}/sources/{label}/passage": {
+      "get": {
+        "description": "The stored text of the page a court-order citation of a summary version rests on, with the passage as offsets on the page; with `ref` (a sentence's position in the version, from 0) the paragraph that backs that sentence is highlighted. `text_changed` when the order's text changed since. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). 404 unless `label` is a court-order citation of that version. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "case_summary_passage_cases__ref__summary_versions__version_id__sources__label__passage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          {
+            "description": "a sentence's position (0-based) in the version",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a sentence's position (0-based) in the version",
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPassageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "not_found"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the Passage Behind a Summary Citation",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
         ]
       }
     },

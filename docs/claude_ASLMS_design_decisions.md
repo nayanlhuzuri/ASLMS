@@ -4917,3 +4917,38 @@ figures, additive, on the health, data-health, system-health and data-load reads
 owner allowed an 11th call in manual-case-entry round 1's live check (one Overview call between two District Court
 calls) and placed the runner's District Court branch in manual-case-entry round 2. Build order unchanged: row 224
 right after row 252.
+## Similar cases and case summaries, row 252, round 1 backend (2026-12-05)
+
+Built on `feature/similar-and-summaries` from `docs/design/similar-and-summaries.md` (approved 26 Nov 2026, three owner
+questions answered "as recommended"); backend only, the portal is row 284. Tested and reviewed; not yet deployed.
+
+**What was built.** Migration 0044 (not 0043: row 287 took it first) with three tables: `research_case_vectors`
+(derived: a case's vector from its case sheet and its substantive-order vectors, plain SQL arithmetic, no model call),
+`case_summaries` (versioned AI output, never deleted, every sentence cited to an order and page) and `ai_requests` (the
+queue of people's requests); enum types `summary_subject`, `summary_outcome`, `summary_trigger`, `ai_request_kind`,
+`ai_request_state`; `job_runs.job` gains `ai_writer`, `source_failures.kind` gains `ai_summary`, four audit actions
+(`summary.requested`, `summary.written`, `summary.rewrite_requested`, `assistant.similar_searched`). Services
+`model_gate`, `cited_writing` (the shared writing contract and sentence checks, reused by row 253), `summary_sources`,
+`summaries`, `summary_queue`, `ai_writer`, `case_vectors`, `similar_cases`; the `ai-writer` Compose service (one process,
+Redis lock, 2-minute stop grace); routes under the `cases` tag (case summary, order summary, versions, passage, Similar
+Cases, Find Cases Like This); CLI `aslms similar`, `aslms summaries status|write|rewrite`, `aslms ai-writer run`;
+`SUMMARIES_ENABLED` and the other `SUMMARY_*` / `SIMILAR_CASES_TOP` settings; a preflight warning and the data-health
+block; the API reference entries.
+
+**Decisions and deviations** (all 16 in the design note's Deviations). The writer works only when court work and the
+Assistant are idle and never ahead of a person's question. A request left `running` by a stopped writer is put back to
+`waiting` by the next process to take the lock, and the interruption counts as an attempt (review finding). A subject
+whose order text has changed and is not yet read again answers `waiting` and is put aside in memory so the writer never
+spins on it. **An order summary that answers `not_summarised` (its order no longer has a current judgment or
+final-order reading) has its `source_failures` row resolved and is left out of the queue's order and rewrite steps, so
+decision 29's "every current summary" excludes such order summaries; their stored versions stay.** This closed the
+blocking finding of review round 3 (commits 61d2976, e4795b8, 3e6d653); the first fix put the subject aside in memory,
+and the re-review advisory showed that could hold back a person's later request for the order for an hour, so the queue
+now excludes it instead. Details-only changes make a summary out of date when it is next opened, not through the
+queue. Without Redis the writer goes ahead.
+
+**Left for later.** The portal (row 284); the guides and the sample-case summary in Annexure E (written after the
+deploy); Verification 2 and 3 on the dev database (case vectors built after the deploy, the judged recipe check on 20
+cases) for the integrator; the review's seven advisories, row 300; deploy needs `migrate` (0044), `init`, a rebuild and
+the `ai-writer` service up with the court-data switch carried on `up`.
+

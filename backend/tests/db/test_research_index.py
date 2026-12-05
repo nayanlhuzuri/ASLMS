@@ -336,10 +336,10 @@ def test_job_budget_and_watermark(world):
 def test_job_waits_for_asking_flag():
     r = RedisStub()
     slept = []
-    re_.set_asking(r)
+    token = re_.set_asking(r)
     waited = re_.wait_for_people(r, step=2.0, limit=6.0, sleep=slept.append)
     assert waited == 6000 and slept == [2.0, 2.0, 2.0]
-    re_.clear_asking(r)
+    re_.clear_asking(r, token)
     assert re_.wait_for_people(r, sleep=slept.append) == 0
     r.fail = True
     assert re_.wait_for_people(r, sleep=slept.append) == 0  # Redis down: never wait

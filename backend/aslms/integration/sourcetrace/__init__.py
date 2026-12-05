@@ -19,6 +19,7 @@ from aslms.integration.sourcetrace.connector import (
     AssistantConnector,
     CaseContext,
     Citation,
+    CitedWriter,
     FilingRef,
     IngestItem,
     IngestResult,
@@ -28,6 +29,9 @@ from aslms.integration.sourcetrace.connector import (
     SourceTraceRejected,
     SourceTraceUnavailable,
     Turn,
+    WriteRequest,
+    WriteSource,
+    Writing,
 )
 
 log = logging.getLogger(__name__)
@@ -41,6 +45,7 @@ __all__ = [
     "AssistantConnector",
     "CaseContext",
     "Citation",
+    "CitedWriter",
     "ConnectorState",
     "FilingRef",
     "IngestItem",
@@ -51,6 +56,9 @@ __all__ = [
     "SourceTraceRejected",
     "SourceTraceUnavailable",
     "Turn",
+    "WriteRequest",
+    "WriteSource",
+    "Writing",
     "connector_state",
     "get_assistant_connector",
     "get_connector",

@@ -3249,7 +3249,7 @@ export interface paths {
          * Read a Cited Court Order
          * @description The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public facts, whoever owns the case. Never the owner, movement record, stage, notes, documents or the ASLMS reference number. Audited.
          *
-         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it.
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open (`similar_of`), or the caller's own Find Cases Like This (`search`) lists the order.
          */
         get: operations["court_order_assistant_court_orders__order_id__get"];
         put?: never;
@@ -3271,7 +3271,7 @@ export interface paths {
          * Download a Cited Court Order's PDF
          * @description The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for PDF only). Audited.
          *
-         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order.
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order, or the `similar_of` or `search` anchor of the court-order view lists it.
          */
         get: operations["court_order_file_assistant_court_orders__order_id__file_get"];
         put?: never;
@@ -3342,6 +3342,28 @@ export interface paths {
         get: operations["source_passage_assistant_messages__message_id__sources__label__passage_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/similar-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find Cases Like This
+         * @description Up to ten cases matching a description (10 to 2,000 characters), found by meaning against every case and by words and meaning against every court order, the two lists merged per case; with the All Court Orders filters only the order search is used. Each item gives court-public facts, the best matching order passage and whether the caller may open the case (the ASLMS reference number only then). When the description cannot be read by meaning, words alone are used (`retrieval.kind` `words_only`). Counted in the hourly question limit (429 `assistant_limit`). No AI writes anything. Audited without the description's text; `search_id` lets the caller open the listed orders through the court-order view.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).
+         */
+        post: operations["similar_cases_search_assistant_similar_cases_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4162,6 +4184,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{ref}/orders/{order_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an Order's AI Summary
+         * @description The short AI summary of a judgment or final order, for What an Order Says: what the court decided, the main reasons and the directions to the State, from the order's text and the case details only. An interim order answers 404 `not_summarised`. `state` is `none`, `writing` (queued: a request waits or the case is claimed), `current`, `refreshing` (the orders changed and a new version is being written), `out_of_date` (they changed and nothing waits), `withheld` (no supported summary could be written) or `paused` (summaries switched off; stored versions stay readable). Every summary is labelled "AI Summary: Check Against the Orders" (an order's: "… the Order"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["order_summary_cases__ref__orders__order_id__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/orders/{order_id}/summary/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request an Order's AI Summary
+         * @description Asks for a judgment's or final order's summary to be written or refreshed. A current summary is answered at once; an open request is returned as it is. 409 `summaries_off` while switched off, 429 `too_many_requests` above the hourly limit, 404 `not_summarised` for an interim order. Audited when a request is made. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        post: operations["order_summary_request_cases__ref__orders__order_id__summary_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/orders/{order_id}/summary/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List an Order's AI Summary Versions
+         * @description Every version of an order's summary, newest first, with its time, model, prompt version, reason, outcome and the checks' counts. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["order_summary_versions_cases__ref__orders__order_id__summary_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/orders/{order_id}/summary/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read One Version of an Order's AI Summary
+         * @description One version of an order's summary in full. Every summary is labelled "AI Summary: Check Against the Orders" (an order's: "… the Order"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. 404 unless the version is this order's. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["order_summary_version_cases__ref__orders__order_id__summary_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/orders/{order_id}/summary/versions/{version_id}/sources/{label}/passage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Passage Behind an Order Summary Citation
+         * @description The stored text of the page a citation of an order summary's version rests on, with the passage as offsets; with `ref` the paragraph backing that sentence is highlighted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). For an order, also See Documents (`documents.view`) and leave to open the order's PDF, as for What an Order Says; otherwise 404. 404 unless `label` is a court-order citation of that version. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["order_summary_passage_cases__ref__orders__order_id__summary_versions__version_id__sources__label__passage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cases/{ref}/ownership": {
         parameters: {
             query?: never;
@@ -4222,6 +4354,50 @@ export interface paths {
          *     **Who may call it.** Requires the function Reopen Cases (`cases.reopen`). A membership of the owning department holding the function, or the Super Administrator for any case (403 `not_reopener`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
         post: operations["case_reopen_cases__ref__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Similar Cases
+         * @description Up to ten cases nearest to this case by meaning, from the court orders and case details ASLMS holds (no court call and no AI writing): the case itself, merged cases and every case linked to it are left out, and an interlocutory application is shown as its main case. Each item gives court-public facts (case number, type, category, status, disposal, the outcome read by rule), the similarity, the matching order passage and whether the caller may open the case; never an owner, department, movement record, stage, recommendation or next hearing, and the ASLMS reference number only when the caller may open the case. `state` is `ready`, `off`, `building` or `no_vector`. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["similar_cases__ref__similar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/similar/{case_id}/passage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a Similar Case's Matching Passage
+         * @description The stored text of the page holding a Similar Cases item's matching order passage, with the passage as offsets on the page, and `text_changed` when the order's text changed since it was indexed. Court text, never AI text. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). 404 unless `case_id` is in this case's current Similar Cases. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["similar_passage_cases__ref__similar__case_id__passage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4294,6 +4470,116 @@ export interface paths {
          *     **Who may call it.** Requires the function Suggest Another Department (`cases.suggest_elsewhere`). A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["suggest_cases__ref__suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a Case's AI Summary
+         * @description The case's AI summary written by the local model from its court record only (the case details and the court orders' text; never filings, notes, the movement record, remarks, department documents or drafts), under fixed headings, with its citations, what was left out and why, the number of versions and any request waiting. `state` is `none`, `writing` (queued: a request waits or the case is claimed), `current`, `refreshing` (the orders changed and a new version is being written), `out_of_date` (they changed and nothing waits), `withheld` (no supported summary could be written) or `paused` (summaries switched off; stored versions stay readable). Every summary is labelled "AI Summary: Check Against the Orders" (an order's: "… the Order"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["case_summary_cases__ref__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/summary/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request a Case's AI Summary
+         * @description Asks for the case's summary to be written or refreshed, as the portal does when a person opens a summary that is not current. A current summary is answered at once and nothing is queued; an open request is returned as it is. Refused with 409 `summaries_off` while summaries are switched off and 429 `too_many_requests` above the hourly limit per person. Audited when a request is made. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        post: operations["case_summary_request_cases__ref__summary_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/summary/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a Case's AI Summary Versions
+         * @description Every version of the case's summary, newest first: when it was written, by which model and prompt version, why (`claimed`, `new_order`, `source_changed`, `requested`, `rewrite`), its outcome, the orders given and the checks' counts. Versions are never deleted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["case_summary_versions_cases__ref__summary_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/summary/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read One Version of a Case's AI Summary
+         * @description One version of the case's summary in full, as the current one is shown. Every summary is labelled "AI Summary: Check Against the Orders" (an order's: "… the Order"); each sentence cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or outcomes are not found in the cited orders are removed and counted. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). 404 unless the version is this case's. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["case_summary_version_cases__ref__summary_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/summary/versions/{version_id}/sources/{label}/passage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Passage Behind a Summary Citation
+         * @description The stored text of the page a court-order citation of a summary version rests on, with the passage as offsets on the page; with `ref` (a sentence's position in the version, from 0) the paragraph that backs that sentence is highlighted. `text_changed` when the order's text changed since. Not audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Also needs Use the Case Assistant (`assistant.use`). 404 unless `label` is a court-order citation of that version. Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["case_summary_passage_cases__ref__summary_versions__version_id__sources__label__passage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6899,6 +7185,8 @@ export interface components {
             act?: string | null;
             /** Against State */
             against_state?: boolean | null;
+            /** Cases */
+            cases?: string[] | null;
             /** Cites */
             cites?: string | null;
             /** Forms */
@@ -6922,6 +7210,8 @@ export interface components {
             act?: string | null;
             /** Against State */
             against_state?: boolean | null;
+            /** Cases */
+            cases?: string[] | null;
             /** Cites */
             cites?: string | null;
             /** Forms */
@@ -7146,6 +7436,14 @@ export interface components {
             /** Stale Dropped */
             stale_dropped?: number | null;
         };
+        /** AssistantSimilarStateOut */
+        AssistantSimilarStateOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "building" | "ready";
+        };
         /**
          * AssistantStatusOut
          * @description `GET /assistant/status` (design assistant, decision 2): `state` `not_implemented` while `sourcetrace` is
@@ -7173,16 +7471,28 @@ export interface components {
             research?: components["schemas"]["AssistantResearchStateOut"];
             /** Scopes */
             scopes: ("case" | "my_cases" | "research" | "my_work")[];
+            /** @description design similar-and-summaries, decision 27: off, building or ready */
+            similar?: components["schemas"]["AssistantSimilarStateOut"];
             /**
              * State
              * @enum {string}
              */
             state: "off" | "preview" | "not_implemented" | "ready";
+            /** @description design similar-and-summaries, decision 27: off, ready or unavailable */
+            summaries?: components["schemas"]["AssistantSummariesStateOut"];
             /**
              * Work Questions
              * @description design assistant-ollama-work: the My Work questions the caller may ask, in ollama and preview modes only (empty otherwise)
              */
             work_questions?: components["schemas"]["AssistantWorkQuestionOut"][];
+        };
+        /** AssistantSummariesStateOut */
+        AssistantSummariesStateOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "ready" | "unavailable";
         };
         /** AssistantThreadOut */
         AssistantThreadOut: {
@@ -8115,6 +8425,15 @@ export interface components {
             short_name: string | null;
             /** Type Name */
             type_name: string;
+        };
+        /** CaseVectorCountsOut */
+        CaseVectorCountsOut: {
+            /** Coverage */
+            coverage?: number | null;
+            /** Current */
+            current: number;
+            /** Live Key */
+            live_key?: string | null;
         };
         /**
          * CaseWorkflowActionsOut
@@ -9949,6 +10268,7 @@ export interface components {
             retention?: components["schemas"]["RetentionOut"] | null;
             sourcetrace: components["schemas"]["SourcetraceStatusOut"];
             status_batches: components["schemas"]["StatusBatchesOut"] | null;
+            summaries?: components["schemas"]["SummariesHealthOut"] | null;
         };
         /** DataLoadCasesOut */
         DataLoadCasesOut: {
@@ -15437,6 +15757,7 @@ export interface components {
          *     fields are null.
          */
         ResearchIndexStatusOut: {
+            case_vectors?: components["schemas"]["CaseVectorCountsOut"] | null;
             chunks?: components["schemas"]["ResearchChunkCountsOut"] | null;
             /** Coverage */
             coverage?: number | null;
@@ -15465,7 +15786,7 @@ export interface components {
                 [key: string]: number;
             } | null;
             /** Timed Out */
-            timed_out?: ("counts" | "sizes")[];
+            timed_out?: ("counts" | "sizes" | "case_vectors")[];
             /** Vectors Live */
             vectors_live?: number | null;
             /** Waiting */
@@ -15764,6 +16085,127 @@ export interface components {
             overall: components["schemas"]["OverallOut"];
             /** Services */
             services: components["schemas"]["ServiceCheckOut"][];
+        };
+        /**
+         * SimilarCaseOut
+         * @description One similar case: court-public facts only (never an owner, department, custody, stage, recommendation or next
+         *     hearing); `ref_no` only when `can_open`.
+         */
+        SimilarCaseOut: {
+            /** Can Open */
+            can_open: boolean;
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Case No */
+            case_no?: string | null;
+            /** Case Type */
+            case_type?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Disposal Date */
+            disposal_date?: string | null;
+            /** Disposal Nature */
+            disposal_nature?: string | null;
+            /**
+             * Matched On
+             * @enum {string}
+             */
+            matched_on: "passage" | "case_details";
+            /** Outcome */
+            outcome?: string | null;
+            /**
+             * Outcome Against State
+             * @default false
+             */
+            outcome_against_state: boolean;
+            passage?: components["schemas"]["SimilarPassageOut"] | null;
+            /** Ref No */
+            ref_no?: string | null;
+            /** Similarity */
+            similarity?: number | null;
+            /** Status */
+            status?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /**
+         * SimilarCasesOut
+         * @description `GET /cases/{ref}/similar` (decision 6).
+         */
+        SimilarCasesOut: {
+            /** Items */
+            items: components["schemas"]["SimilarCaseOut"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "off" | "building" | "no_vector";
+        };
+        /**
+         * SimilarPassageOut
+         * @description The matching order passage of a similar case (decision 7): court text, never AI text; `citation` holds row 251's
+         *     citation fields so the passage view highlights it.
+         */
+        SimilarPassageOut: {
+            /** Citation */
+            citation: {
+                [key: string]: unknown;
+            };
+            /** Excerpt */
+            excerpt: string;
+            /** Form */
+            form?: string | null;
+            /** Order Date */
+            order_date?: string | null;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Page */
+            page?: number | null;
+            /** Part */
+            part?: string | null;
+        };
+        /** SimilarRetrievalOut */
+        SimilarRetrievalOut: {
+            /** Fused */
+            fused: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hybrid" | "words_only";
+            /** Lists */
+            lists: {
+                [key: string]: number;
+            };
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * SimilarSearchIn
+         * @description `POST /assistant/similar-cases` (decision 8): a description of 10 to 2,000 characters and the All Court Orders
+         *     filters.
+         */
+        SimilarSearchIn: {
+            /** Description */
+            description: string;
+            filters?: components["schemas"]["AssistantFiltersIn"] | null;
+        };
+        /** SimilarSearchOut */
+        SimilarSearchOut: {
+            /** Items */
+            items: components["schemas"]["SimilarCaseOut"][];
+            retrieval: components["schemas"]["SimilarRetrievalOut"];
+            /**
+             * Search Id
+             * Format: uuid
+             */
+            search_id: string;
         };
         /** SmsPrefOut */
         SmsPrefOut: {
@@ -16075,6 +16517,209 @@ export interface components {
             target: components["schemas"]["RecommendationOut"];
             /** Target Already Recommended */
             target_already_recommended: boolean;
+        };
+        /**
+         * SummariesHealthOut
+         * @description Design similar-and-summaries, decision 27: the AI summaries, counts only; a part that ran out of time is named
+         *     in `timed_out` and its fields are null.
+         */
+        SummariesHealthOut: {
+            /** Claimed Current */
+            claimed_current?: number | null;
+            /** Claimed None */
+            claimed_none?: number | null;
+            /** Claimed Out Of Date */
+            claimed_out_of_date?: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Failures Open */
+            failures_open?: number | null;
+            /** Last Heartbeat */
+            last_heartbeat?: string | null;
+            last_run?: components["schemas"]["SummariesRunOut"] | null;
+            /** Median Seconds */
+            median_seconds?: number | null;
+            /** Requests Waiting */
+            requests_waiting?: number | null;
+            /** Table Size */
+            table_size?: number | null;
+            /** Timed Out */
+            timed_out?: ("queue" | "recent" | "size")[];
+            /** Withheld 24H */
+            withheld_24h?: number | null;
+            /** Written 24H */
+            written_24h?: number | null;
+        };
+        /** SummariesRunOut */
+        SummariesRunOut: {
+            /** Counters */
+            counters?: {
+                [key: string]: unknown;
+            };
+            /** Finished At */
+            finished_at?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status?: string | null;
+        };
+        /** SummaryItemOut */
+        SummaryItemOut: {
+            /** Labels */
+            labels: string[];
+            /** Refs */
+            refs?: components["schemas"]["SummaryRefOut"][];
+            /** Text */
+            text: string;
+        };
+        /** SummaryLeftOutOut */
+        SummaryLeftOutOut: {
+            /** Order Date */
+            order_date?: string | null;
+            /** Order Id */
+            order_id?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * SummaryOut
+         * @description `GET /cases/{ref}/summary` and its order form (decision 17).
+         */
+        SummaryOut: {
+            /** Label */
+            label: string;
+            request?: components["schemas"]["SummaryRequestStateOut"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "writing" | "current" | "refreshing" | "out_of_date" | "withheld" | "paused";
+            summary?: components["schemas"]["SummaryVersionOut"] | null;
+            /** Versions */
+            versions: number;
+        };
+        /** SummaryPartOut */
+        SummaryPartOut: {
+            /** Heading */
+            heading: string;
+            /** Items */
+            items: components["schemas"]["SummaryItemOut"][];
+            /** Key */
+            key: string;
+        };
+        /** SummaryRefOut */
+        SummaryRefOut: {
+            /**
+             * Exact
+             * @default false
+             */
+            exact: boolean;
+            /** Label */
+            label: string;
+            /** Page */
+            page?: number | null;
+            /** Src */
+            src?: number[] | null;
+        };
+        /** SummaryRequestStateOut */
+        SummaryRequestStateOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Message */
+            message?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "running" | "done" | "failed";
+        };
+        /** SummaryVersionBriefOut */
+        SummaryVersionBriefOut: {
+            /** Checks */
+            checks: {
+                [key: string]: unknown;
+            };
+            /** Current */
+            current: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model: string;
+            /** Orders Given */
+            orders_given: number;
+            /** Orders Total */
+            orders_total: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "written" | "withheld";
+            /** Prompt Version */
+            prompt_version: number;
+            /** Trigger */
+            trigger: string;
+            /** Version */
+            version: number;
+            /**
+             * Written At
+             * Format: date-time
+             */
+            written_at: string;
+        };
+        /** SummaryVersionListOut */
+        SummaryVersionListOut: {
+            /** Items */
+            items: components["schemas"]["SummaryVersionBriefOut"][];
+        };
+        /**
+         * SummaryVersionOut
+         * @description One version of a summary (decisions 16 to 18): the checked parts under ASLMS's headings, the removed-sentences
+         *     line, the citations (`text_changed` re-checked on read) and what was given and left out.
+         */
+        SummaryVersionOut: {
+            /** Citations */
+            citations: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Left Out */
+            left_out: components["schemas"]["SummaryLeftOutOut"][];
+            /** Model */
+            model: string;
+            /** Orders Given */
+            orders_given: number;
+            /** Orders Total */
+            orders_total: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "written" | "withheld";
+            /** Parts */
+            parts: components["schemas"]["SummaryPartOut"][];
+            /** Removed Note */
+            removed_note?: string | null;
+            /** Trigger */
+            trigger: string;
+            /** Version */
+            version: number;
+            /** Withheld Text */
+            withheld_text?: string | null;
+            /**
+             * Written At
+             * Format: date-time
+             */
+            written_at: string;
         };
         /**
          * SystemHealthOut
@@ -26964,6 +27609,8 @@ export interface operations {
         parameters: {
             query?: {
                 message?: string | null;
+                similar_of?: string | null;
+                search?: string | null;
             };
             header?: never;
             path: {
@@ -27015,6 +27662,8 @@ export interface operations {
         parameters: {
             query?: {
                 message?: string | null;
+                similar_of?: string | null;
+                search?: string | null;
                 disposition?: string;
             };
             header?: never;
@@ -27224,6 +27873,84 @@ export interface operations {
             };
             /** @description Not found, or not visible to the caller. Codes: `not_found`. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    similar_cases_search_assistant_similar_cases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimilarSearchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarSearchOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_filter`, `filters_not_allowed`, `filters_unavailable`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_question`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `assistant_limit`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `similar_unavailable`. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30431,6 +31158,325 @@ export interface operations {
             };
         };
     };
+    order_summary_cases__ref__orders__order_id__summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_summary_request_cases__ref__orders__order_id__summary_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `summaries_off`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `too_many_requests`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    order_summary_versions_cases__ref__orders__order_id__summary_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryVersionListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_summary_version_cases__ref__orders__order_id__summary_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                order_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryVersionOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_summary_passage_cases__ref__orders__order_id__summary_versions__version_id__sources__label__passage_get: {
+        parameters: {
+            query?: {
+                /** @description a sentence's position (0-based) in the version */
+                ref?: number | null;
+            };
+            header?: never;
+            path: {
+                ref: string;
+                order_id: string;
+                version_id: string;
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPassageOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`, `not_summarised`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     case_ownership_cases__ref__ownership_get: {
         parameters: {
             query?: never;
@@ -30611,6 +31657,123 @@ export interface operations {
             };
             /** @description Refused: the current state does not allow it. Codes: `not_closed`. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    similar_cases__ref__similar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarCasesOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    similar_passage_cases__ref__similar__case_id__passage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPassageOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. It may also be a plain sentence. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30918,6 +32081,320 @@ export interface operations {
             };
             /** @description Refused: the current state does not allow it. Codes: `claimed_elsewhere`, `concurrent_change`, `target_owns`. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    case_summary_cases__ref__summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    case_summary_request_cases__ref__summary_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `summaries_off`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `too_many_requests`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    case_summary_versions_cases__ref__summary_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryVersionListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    case_summary_version_cases__ref__summary_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryVersionOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. It may also be a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    case_summary_passage_cases__ref__summary_versions__version_id__sources__label__passage_get: {
+        parameters: {
+            query?: {
+                /** @description a sentence's position (0-based) in the version */
+                ref?: number | null;
+            };
+            header?: never;
+            path: {
+                ref: string;
+                version_id: string;
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPassageOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. It may also be a plain sentence. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

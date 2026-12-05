@@ -267,3 +267,27 @@ def test_scheduler_beat_schedule_file_is_writable_by_the_unprivileged_user():
     assert " -B " in f" {command} "
     match = re.search(r"(?:-s|--schedule)[ =](\S+)", command)
     assert match and match.group(1).startswith("/tmp/"), command
+
+
+def test_ai_writer_compose_service():
+    """Design similar-and-summaries, decision 25: `ai-writer` runs `aslms ai-writer run` from the backend image, reaches
+    the host's Ollama through `extra_hosts`, connects as `aslms_app` through PgBouncer, uses Redis, carries no NAPIX
+    variable and publishes no port."""
+    services = _services()
+    svc = services["ai-writer"]
+    assert svc["command"] == "aslms ai-writer run"
+    assert svc["build"] == services["scheduler"]["build"]
+    assert svc["extra_hosts"] == ["host.docker.internal:host-gateway"]
+    env = _env(svc)
+    assert not any(k.startswith("NAPIX") for k in env)
+    assert (
+        env["DATABASE_URL_SYNC"].startswith("postgresql+psycopg://aslms_app:")
+        and "@pgbouncer:6432/" in env["DATABASE_URL_SYNC"]
+    )
+    assert (
+        env["REDIS_URL"].startswith("redis://:")
+        and env["POSTGRES_PASSWORD"] == ""
+        and env["ASLMS_MIGRATE_URL"] == ""
+    )
+    assert set(svc["depends_on"]) == {"init", "pgbouncer", "redis"}
+    assert "ports" not in svc and svc["cap_drop"] == ["ALL"] and svc["restart"] == "unless-stopped"

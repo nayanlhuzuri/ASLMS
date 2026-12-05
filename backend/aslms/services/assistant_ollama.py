@@ -25,6 +25,8 @@ text."""
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import json
 import logging
 import re
 import threading
@@ -48,6 +50,8 @@ from aslms.integration.sourcetrace.connector import (
     Citation,
     SourceTraceProtocolError,
     SourceTraceUnavailable,
+    WriteRequest,
+    Writing,
 )
 from aslms.services import answer_checks, next_hearing
 from aslms.services import assistant_sources as src
@@ -118,6 +122,8 @@ SEARCH_MARGIN_SECONDS = 2.0
 _MARKERS = re.compile(r"\[\s*S\s*\d+(?:\s*[,;]\s*S?\s*\d+)*\s*\]", re.IGNORECASE)
 _THINK = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 _ANY_MARKER = re.compile(r"\[\s*S\s*\d+[^\]]*\]", re.IGNORECASE)
+# design similar-and-summaries, decision 20: this question's member of the asking registry, renewed for the model's share
+_ASKING_TOKEN: contextvars.ContextVar[str | None] = contextvars.ContextVar("aslms_asking_token", default=None)
 
 
 # ------------------------------------------------------------------------------------------------ refusals
@@ -147,13 +153,14 @@ class Readiness:
 
 
 class Slot:
-    """One taken slot; `release` is idempotent. `on_release` (design research-index, decision 22: the asking flag
-    cleared) runs once at release."""
+    """One taken slot; `release` is idempotent. `on_release` (design research-index, decision 22; design
+    similar-and-summaries, decision 20: this slot's own member of the asking registry removed) runs once at release."""
 
-    def __init__(self, sem: threading.BoundedSemaphore, on_release: Any = None):
+    def __init__(self, sem: threading.BoundedSemaphore, on_release: Any = None, token: str | None = None):
         self._sem = sem
         self._held = True
         self._on_release = on_release
+        self.token = token
 
     def release(self) -> None:
         if self._held:
@@ -466,6 +473,32 @@ def check_citations(answer: str, n: int) -> tuple[str, set[int], int]:
     return text_.strip(), cited, invalid
 
 
+def parse_parts(content: str, schema: dict[str, Any]) -> dict[str, list[str]] | None:
+    """Design `similar-and-summaries`, decision 14: the reply as the schema's named parts, each a list of non-empty
+    strings (a lone string is read as one item); None when it is not a JSON object holding every required part. Pure."""
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    names = list((schema or {}).get("properties") or {})
+    required = set((schema or {}).get("required") or names)
+    out: dict[str, list[str]] = {}
+    for name in names:
+        value = data.get(name)
+        if value is None:
+            if name in required:
+                return None
+            out[name] = []
+            continue
+        items = [value] if isinstance(value, str) else value
+        if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+            return None
+        out[name] = [i.strip() for i in items if i and i.strip()]
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ the connector
 
 
@@ -500,7 +533,10 @@ class OllamaConnector:
         # design research-index, decisions 3, 21 and 22: the meaning search's embedding model on the same server
         self.research_on = bool(getattr(settings, "research_index_enabled", False))
         self.embed_model = str(getattr(settings, "research_embed_model", "") or "")
-        self.redis = remb.redis_client(settings) if self.research_on else None
+        # design similar-and-summaries, decision 20: the asking registry tells the embedding job and the summary writer
+        # that a person is asking
+        self.summaries_on = bool(getattr(settings, "summaries_enabled", False))
+        self.redis = remb.redis_client(settings) if (self.research_on or self.summaries_on) else None
         self._embed_cache: tuple[float, ModelState] | None = None
         self._embed_loading = False
         self._embed_last_load = -LOAD_EVERY_SECONDS
@@ -580,7 +616,9 @@ class OllamaConnector:
         got = await asyncio.to_thread(self._slots.acquire, True, self.slot_wait)
         if not got:
             raise ModelBusy("the Case Assistant is busy")
-        return self._slot()
+        slot = await asyncio.to_thread(self._slot)
+        _ASKING_TOKEN.set(slot.token)  # in the asking task's own context (the thread's copy would be lost)
+        return slot
 
     async def try_admission(self, wait: float) -> tuple[Slot | None, str | None]:
         """Design `assistant-ollama-work`, decision 8.1: the slot within `wait` seconds, or None with the reason
@@ -598,14 +636,17 @@ class OllamaConnector:
         got = await asyncio.to_thread(self._slots.acquire, True, max(0.0, float(wait)))
         if not got:
             return None, "busy"
-        return self._slot(), None
+        slot = await asyncio.to_thread(self._slot)
+        _ASKING_TOKEN.set(slot.token)
+        return slot, None
 
     def _slot(self) -> Slot:
-        """A taken slot; with the research index on, the asking flag is set until it is released (decision 22)."""
+        """A taken slot; with the research index or the summaries on, this slot's own member of the asking registry is
+        set until it is released (decision 22; design similar-and-summaries, decision 20)."""
         if self.redis is None:
             return Slot(self._slots)
-        remb.set_asking(self.redis)
-        return Slot(self._slots, on_release=lambda: remb.clear_asking(self.redis))
+        token = remb.set_asking(self.redis)
+        return Slot(self._slots, on_release=lambda: remb.clear_asking(self.redis, token), token=token)
 
     # ---------------------------------------------------------------------------------------------- the index
 
@@ -710,6 +751,82 @@ class OllamaConnector:
             return None, "invalid"
         return reply, None
 
+    # ---------------------------------------------------------------------------------------------- writing
+
+    def write_options(self, num_predict: int) -> dict[str, Any]:
+        """Design `similar-and-summaries`, decision 14: exactly the Assistant's options (`temperature` 0, the same
+        `num_ctx`, so Ollama never reloads the model and evicts the live Assistant) with the writing's `num_predict`."""
+        return {
+            "temperature": 0,
+            "num_ctx": int(self.settings.assistant_ollama_num_ctx),
+            "num_predict": int(num_predict),
+        }
+
+    @staticmethod
+    def write_messages(request: WriteRequest) -> list[dict[str, str]]:
+        """The system text of the caller and one user message: the numbered sources, then the task. Pure."""
+        rendered = [f"[{s.label}] {s.header}\n{s.text}" for s in request.sources]
+        body = "Sources:\n" + "\n\n".join(rendered) + "\n\n" + request.task
+        return [{"role": "system", "content": request.instructions}, {"role": "user", "content": body}]
+
+    async def write(self, request: WriteRequest, *, timeout: float | None = None) -> Writing:
+        """Design `similar-and-summaries`, decision 15 (`CitedWriter`): one chat call through `client.chat`
+        with `format` (the JSON schema) and the fixed options, after today's readiness check (`ModelLoading`,
+        `ModelUnavailable`; a held model that is not loaded starts one background load). Raises the connector's errors;
+        `SourceTraceProtocolError` (`prompt_too_long`) when the prompt filled the context, (`invalid_reply`) when the
+        reply is not a JSON object of the schema's parts. Takes no assistant slot: the caller yields to people."""
+        r = await asyncio.to_thread(self.readiness)
+        if r.state == "loading":
+            raise ModelLoading("the Case Assistant model is starting")
+        if r.state != "ready":
+            raise ModelUnavailable(r.reason)
+        limits = dict(request.limits or {})
+        num_predict = int(limits.get("num_predict", 700))
+        seconds = float(timeout if timeout is not None else limits.get("timeout", 90))
+        body = {
+            "model": self.model,
+            "messages": self.write_messages(request),
+            "format": request.schema,
+            "stream": False,
+            "think": False,
+            "options": self.write_options(num_predict),
+            "keep_alive": self.keep_alive(),
+        }
+        started = time.monotonic()
+        reply = await self.client.chat(body, timeout=seconds)
+        num_ctx = int(self.settings.assistant_ollama_num_ctx)
+        if reply.prompt_eval_count is not None and reply.prompt_eval_count >= num_ctx:
+            raise SourceTraceProtocolError(
+                "the prompt did not fit the model's context", response=reply.raw, family="prompt_too_long"
+            )
+        parts = parse_parts(_THINK.sub("", reply.content or ""), request.schema)
+        if parts is None:
+            raise SourceTraceProtocolError(
+                "the model's reply is not the parts asked for", response=reply.raw, family="invalid_reply"
+            )
+        info = {
+            "engine": ENGINE,
+            "model": self.model,
+            "model_reported": reply.model,
+            "options": {**self.write_options(num_predict), "think": False},
+            "prompt_eval_count": reply.prompt_eval_count,
+            "eval_count": reply.eval_count,
+            "done_reason": reply.done_reason,
+            "total_ms": (reply.total_duration or 0) // 1_000_000 if reply.total_duration else None,
+            "load_ms": (reply.load_duration or 0) // 1_000_000 if reply.load_duration else None,
+            "eval_ms": (reply.eval_duration or 0) // 1_000_000 if reply.eval_duration else None,
+            "seconds": round(time.monotonic() - started, 2),
+        }
+        log.info(
+            "ollama writing: %s, model %s, %d ms, prompt %s tokens, reply %s tokens",
+            request.kind,
+            self.model,
+            int((time.monotonic() - started) * 1000),
+            reply.prompt_eval_count,
+            reply.eval_count,
+        )
+        return Writing(parts=parts, raw=reply.raw, info=info)
+
     # ---------------------------------------------------------------------------------------------- asking
 
     async def ask(
@@ -790,7 +907,9 @@ class OllamaConnector:
             "options": self.options(),
             "keep_alive": self.keep_alive(),
         }
-        remb.set_asking(self.redis)  # renewed for the model's share (decision 22)
+        token = _ASKING_TOKEN.get()
+        if token is not None:  # renewed for the model's share (decision 22)
+            await asyncio.to_thread(remb.set_asking, self.redis, token)
         reply = await self.client.chat(body, timeout=self.model_seconds)
         return self._result(request, reply, sources, dropped, g, info, started, internal)
 

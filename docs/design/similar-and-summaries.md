@@ -1008,3 +1008,70 @@ No `fetch_queue` row and no NAPIX call from any of them.
      then grows with every summary ever opened.
 
 **Answered by the owner on 26 Nov 2026** ("approve both as recommended"): question 1 (a), question 2 (a) and question 3 (a). None remain open. The owner also confirmed decision 1 (built locally, ahead of SourceTrace, a recorded deviation from plan §5.9) and the two-round split of decision 3; the portal row `similar-and-summaries-portal` is added to the backlog when this note merges into main.
+
+## Deviations
+
+Choices the developer made where this note was silent or no longer matched the repository (5 Dec 2026):
+
+1. **Migration 0044, not 0043.** Row 287 `general-requests` took 0043 before this row was built, so this row's
+   migration is `0044_similar_and_summaries` and its test `test_migration_0044_up_down_up`; row 253 takes the next free
+   number. Autogenerate ran against a scratch database upgraded to 0043 (the dev database was at an older revision and
+   is never upgraded by the developer); the result was reviewed by hand.
+2. **One extra index.** `research_case_vectors.sheet_embedding_id` has its own index (foreign keys are indexed,
+   DB_STANDARD §6), besides those listed in "Data".
+3. **Supersede in one statement.** The new version and the old version's `superseded_at` / `superseded_by_id` are
+   written by one `WITH old AS (UPDATE … RETURNING id) INSERT … SELECT … FROM old`, so the non-deferrable foreign key
+   and the partial unique index `ix_case_summaries_current` both hold without a deferred constraint.
+4. **The case-vector watermark** is a cursor `case_vector_watermark` in the research-index job's `job_runs` counters
+   (moved on only when step 5 finished in time), turned into the smallest uuid v7 of that millisecond
+   (`case_vectors.uuid7_floor`) and compared with the primary keys of `research_chunks`, `order_sections` and
+   `research_embeddings`; no new column or index.
+5. **`aslms summaries rewrite`** is recorded as one `job_runs` row `summary_rewrite` (its start the cut-off, the scope
+   in its counters) that the writer's queue reads as its last step; no new table. Without `--yes` it prints the count
+   only.
+6. **Details-only changes.** A change to the Case Details alone (no new or changed order) makes a summary out of date
+   when it is next opened (the portal's request, decision 24), not through the background queue: the queue's
+   out-of-date test compares the orders' fingerprint in SQL, as decision 19 lists it.
+7. **An order summary whose order's text has changed and is not yet read again** answers `waiting` on its request and
+   in the writer (no version is written from stale text). A request for an order that is not a judgment or a final
+   order answers 404 `not_summarised`. The writer then puts the subject aside so it never spins on it (review
+   finding): the request goes back to `waiting` with `not_before` 10 minutes on (`WAITING_REQUEST_SECONDS`; the
+   5-minute reading job takes new orders, changed texts are read again from 01:30), and the `ai-writer` loop keeps an
+   in-memory list of subjects it passes over, 10 minutes for a request and 1 hour (`WAITING_DEFER_SECONDS`) for a
+   background order subject, asking the queue for that many more candidates so later subjects are not starved. The
+   queue's SQL does not test the reading's freshness itself (it would hash every candidate order's full text on each
+   turn); a restart forgets the list and costs one gathering per such subject. A writing that meets a version changed
+   by another writing answers `superseded` and is tried again on the next turn.
+8. **The passage route's `ref`** query parameter is the sentence's position (0-based) in the version's flattened
+   items, the shape the portal round needs; with no `ref` the source's first cited paragraph is shown.
+9. **Routes and guards.** The summaries and Similar Cases routes live in `api/routers/summaries.py` under the `cases`
+   tag (they are case-page routes) and take the cases router's read guard first and `assistant.use` second; the API
+   reference names both.
+10. **Redis missing.** Without Redis the writer's lock and the asking registry are not held: the writer goes ahead (one
+    `ai-writer` process is the deployment), as decision 33's "Redis is a courtesy" rule reads.
+11. **`Slot.release` stays synchronous** (the asking registry's member is removed with a short Redis call).
+12. **The CLI.** `aslms similar` takes `--login` to decide which cases print their ASLMS number; without it the super
+    administrator's view is used. `aslms ai-writer run` takes `--max-steps` (tests and drills). `aslms summaries write`
+    exits 1 when the writer's lock is held, a question is being answered or the court work is busy, and 2 when
+    summaries are off. The `migrate` refusal message names `ai-writer` among the services to stop.
+13. **Preflight.** The `SUMMARIES_ENABLED` warning (decision 28) is a warning at every `APP_ENV`.
+14. **Verification 3** (the judged recipe check on 20 dev cases) is left to the integrator with Verification 2: it
+    needs the case vectors built on the dev database after the deploy, which the developer does not do.
+15. **A request left `running` by a stopped writer is put back** (review finding). A writer stopped partway through
+    a writing (a deploy's SIGKILL, a crash) left its request `running` for ever: the queue takes only `waiting`
+    requests, so it was never written and no new one could be made. The process that next takes the writer's Redis
+    lock fresh (not a renewal) now puts every `running` request back to `waiting` at once (`ai_writer.recover_running`,
+    `last_error = 'interrupted'`); a live writer always holds the lock, so no writing under way is touched. Without
+    Redis the service does it at its start. The interruption counts as an attempt, so a writing that kills its
+    process every time ends `failed` after three instead of looping. The person may see "writing" until the dead
+    writer's lock runs out (at most 5 minutes). Compose also gives `ai-writer` a `stop_grace_period` of 2 minutes so
+    a routine stop normally lets the writing under way (up to `SUMMARY_TIMEOUT_SECONDS`, 90 s by default) finish.
+16. **An order summary that answers `not_summarised` leaves the queue** (review round 3, blocking finding; commits
+    61d2976, e4795b8, 3e6d653). A background order subject whose order no longer has a current judgment or final-order
+    reading (read again as interim, or its reading retired) answers `not_summarised` in the writer; its
+    `source_failures` row (`ai_summary`) is then resolved so the failures step stops handing it back, and the queue's
+    order step and its rewrite step offer only orders with a current judgment or final-order reading, so the writer
+    never spins on it and moves on to the rest. It is not put aside in memory (that would hold back a person's later
+    request for the same order for up to an hour). **Decision 29's "every current summary" therefore excludes order
+    summaries of such orders**: `aslms summaries rewrite` and the queue's rewrite step do not queue them; their stored
+    versions stay as they are, never deleted. A person's request for such an order still answers 404 `not_summarised`.

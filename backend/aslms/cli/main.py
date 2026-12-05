@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from rich import print as rprint
 
 from aslms import __version__
+from aslms.cli.ai_writer import ai_writer_app
 from aslms.cli.alerts import alerts_app
 from aslms.cli.assistant import assistant_app
 from aslms.cli.audit import audit_app, data_health_cmd
@@ -42,7 +43,9 @@ from aslms.cli.pipeline import (
 from aslms.cli.reports import reports_app
 from aslms.cli.research import research_app
 from aslms.cli.sessions import sessions_app
+from aslms.cli.similar import similar_cmd
 from aslms.cli.sourcetrace import sourcetrace_app
+from aslms.cli.summaries import summaries_app
 from aslms.cli.system_health import system_health_cmd
 from aslms.cli.users import access_app, users_app
 from aslms.core.config import APP_ENV_FATAL, is_app_env_error
@@ -88,6 +91,9 @@ app.add_typer(insights_app, name="insights")
 app.add_typer(ops_app, name="ops")
 app.add_typer(sessions_app, name="sessions")
 app.add_typer(general_requests_app, name="general-requests")
+app.add_typer(summaries_app, name="summaries")
+app.add_typer(ai_writer_app, name="ai-writer")
+app.command("similar")(similar_cmd)
 
 
 @app.callback()

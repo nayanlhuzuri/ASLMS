@@ -258,8 +258,14 @@ def test_message_filters_on_questions_only(world, tmp_path):
         )
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body["question"]["filters"] == {**filters, "substantive_only": None, "outcomes": None,
-                                               "cites": None, "act": None}  # fmt: skip
+        assert body["question"]["filters"] == {
+            **filters,
+            "substantive_only": None,
+            "outcomes": None,
+            "cites": None,
+            "act": None,
+            "cases": None,
+        }  # fmt: skip  (cases: design similar-and-summaries)
         assert body["answer"]["filters"] is None
         conv = body["conversation"]["id"]
         r2 = api.post(

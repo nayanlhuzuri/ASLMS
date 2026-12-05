@@ -34,6 +34,7 @@ from aslms.api.routers import ownership as ownership_router
 from aslms.api.routers import reference as reference_router
 from aslms.api.routers import reports as reports_router
 from aslms.api.routers import sourcetrace as sourcetrace_router
+from aslms.api.routers import summaries as summaries_router
 from aslms.api.routers import system_health as system_health_router
 from aslms.api.routers import tickets as tickets_router
 from aslms.api.routers import users as users_router
@@ -103,6 +104,7 @@ def create_app(settings: Settings | None = None, session_factory=None, apart_ses
     app.include_router(matching_router.router)
     app.include_router(inbox_router.router)
     app.include_router(cases_router.router)
+    app.include_router(summaries_router.router)
     app.include_router(causelists_router.router)
     app.include_router(documents_router.router)
     documents_router.upload_size_guard(app)

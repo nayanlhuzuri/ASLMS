@@ -8,7 +8,7 @@
 # Services: postgres, pgbouncer (transaction pooling for api, worker, worker2 and scheduler), redis (password, memory
 # only), clamav (scans every upload), init (preflight, the migration guard, role passwords, seed), api, worker (the NAPIX
 # load-and-refresh queue), worker2 (its second slot, never a Current Status batch), scheduler (Celery beat and its
-# jobs), web (the Next.js portal), proxy (nginx with TLS,
+# jobs), ai-writer (the AI summaries through the local model, one at a time), web (the Next.js portal), proxy (nginx with TLS,
 # body limits and per-address throttling), backup (dumps, store mirror, weekly restore check) and, in profile `ops`,
 # migrate (the explicit upgrade with a backup first).
 #
@@ -369,6 +369,38 @@ services:
     # which only means each crontab entry next fires at its next due time).
     command: celery -A aslms.jobs.celery_app worker -B -s /tmp/celerybeat-schedule --concurrency 1 -l info
     # the research index job reaches the host's Ollama like the api (design research-index, decision 30)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    <<: *hardening
+    logging: *logging
+
+  ai-writer:
+    # the summary writer (design similar-and-summaries, decision 25): one process writing one AI summary at a time
+    # through the host's Ollama, only while no question is being answered and the court work is idle; idle (60 s
+    # sleeps) unless SUMMARIES_ENABLED is true and ASSISTANT_MODE is ollama. Same image; no NAPIX variable and no
+    # NAPIX call; aslms_app through PgBouncer; a heartbeat in Redis for System Health. Stop it with the app services
+    # before `migrate`.
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL_SYNC: postgresql+psycopg://aslms_app:${ASLMS_APP_PASSWORD:?set ASLMS_APP_PASSWORD in .env}@pgbouncer:6432/${POSTGRES_DB:-aslms}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+      POSTGRES_PASSWORD: ""
+      ASLMS_MIGRATE_URL: ""
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: aslms ai-writer run
+    # SIGTERM lets the writing under way finish (a model call waits up to SUMMARY_TIMEOUT_SECONDS, 90 s by default)
+    # before the loop ends; a writing cut short anyway is put back by the next writer (ai_writer.recover_running)
+    stop_grace_period: 2m
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

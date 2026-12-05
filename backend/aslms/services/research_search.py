@@ -21,6 +21,7 @@ in the same part up to `ASSISTANT_OLLAMA_SOURCE_CHARS`. A hit is cited only thro
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import re
 import threading
 import time
@@ -53,6 +54,7 @@ OUTCOMES = ("allowed", "partly_allowed", "dismissed", "disposed_of", "withdrawn"
 FORMS = ("judgment", "final", "interim")
 CITE_MAX = 80
 ACT_MAX = 200
+CASES_MAX = 10  # design similar-and-summaries, decision 10
 STATE_PARTY_SQL = r"(STATE\s+OF\s+ASSAM|GO?VE?R?N?M?E?N?T\.?\s*OF\s+ASSAM)"  # insights_rules.STATE_PARTY_RE
 
 
@@ -75,11 +77,19 @@ class Filters:
     act: str | None = None
     date_from: date | None = None
     date_to: date | None = None
+    # design similar-and-summaries, decision 10: at most 10 case ids (All Court Orders only)
+    cases: tuple[uuid.UUID, ...] = ()
+
+    @property
+    def only_cases(self) -> bool:
+        """`cases` and no order-level filter: the cases' sheets are searched too."""
+        return bool(self.cases) and not dataclasses.replace(self, cases=()).any
 
     @property
     def any(self) -> bool:
         return bool(
-            self.forms
+            self.cases
+            or self.forms
             or self.substantive_only
             or self.outcomes
             or self.against_state
@@ -108,6 +118,8 @@ class Filters:
             out["from"] = self.date_from.isoformat()
         if self.date_to:
             out["to"] = self.date_to.isoformat()
+        if self.cases:
+            out["cases"] = [str(c) for c in self.cases]
         return out
 
 
@@ -136,7 +148,15 @@ def parse_filters(raw: dict[str, Any] | None, *, known_acts: set[str] | None = N
     d_from, d_to = raw.get("from"), raw.get("to")
     if d_from and d_to and d_from > d_to:
         raise BadFilter("from is after to")
+    raw_cases = raw.get("cases") or ()
+    if isinstance(raw_cases, str) or len(raw_cases) > CASES_MAX:
+        raise BadFilter(f"at most {CASES_MAX} cases")
+    try:
+        cases = tuple(dict.fromkeys(uuid.UUID(str(c)) for c in raw_cases))
+    except (TypeError, ValueError) as exc:
+        raise BadFilter("a case is a case id") from exc
     return Filters(
+        cases=cases,
         forms=forms,
         substantive_only=bool(raw.get("substantive_only")),
         outcomes=outcomes,
@@ -146,6 +166,17 @@ def parse_filters(raw: dict[str, Any] | None, *, known_acts: set[str] | None = N
         date_from=d_from,
         date_to=d_to,
     )
+
+
+def cases_known(session: Session, cases: tuple[uuid.UUID, ...]) -> bool:
+    """Decision 10: every id names a held case that is not merged."""
+    if not cases:
+        return True
+    n = session.scalar(
+        text("SELECT count(*) FROM cases WHERE id = ANY(:ids) AND merged_into_case_id IS NULL"),
+        {"ids": list(cases)},
+    )
+    return int(n or 0) == len(cases)
 
 
 def act_known(session: Session, act: str) -> bool:
@@ -337,6 +368,9 @@ def _holder_where(
         )
         params["focus"] = list(scope.focus)
     f = scope.filters
+    if f.cases:
+        conds.append(f"{order}.case_id = ANY(:fcases)")
+        params["fcases"] = list(f.cases)
     if f.forms:
         conds.append(f"{alias}.form::text = ANY(:forms)")
         params["forms"] = list(f.forms)
@@ -372,9 +406,12 @@ def _chunk_scope(scope: Scope, params: dict[str, Any]) -> str:
         "JOIN cases k ON k.id = o.case_id WHERE s.body_sha256 = c.body_sha256 AND s.form = c.form "
         f"AND s.parser_version = c.parser_version AND {_holder_where(scope, params)}))"
     )
-    if scope.kind == "related" or scope.filters.any:
+    if scope.kind == "related" or (scope.filters.any and not scope.filters.only_cases):
         return held
     sheet = "(c.kind = 'case_sheet' AND EXISTS (SELECT 1 FROM cases k WHERE k.id = c.case_id AND k.merged_into_case_id IS NULL"
+    if scope.filters.cases:
+        sheet += " AND k.id = ANY(:fcases)"
+        params["fcases"] = list(scope.filters.cases)
     if scope.kind == "my_cases":
         sheet += " AND k.id = ANY(:focus)"
         params["focus"] = list(scope.focus)

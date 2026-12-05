@@ -288,11 +288,59 @@ def source_passage(
         raise _http(exc) from exc
 
 
+def _anchor(request: Request, session: Session, user: User, similar_of: str | None, search: uuid.UUID | None):
+    """Design similar-and-summaries, decision 9: the `similar_of` (a case the caller may open; its current Similar
+    Cases, recomputed) or `search` (the caller's own Find Cases Like This) anchor of the court-record view."""
+    if search is not None:
+        return svc.Anchor(search_id=search)
+    if not similar_of:
+        return None
+    from aslms.api.routers.summaries import live_key
+    from aslms.services import similar_cases
+
+    try:
+        focus = resolve_case_ref(session, similar_of)
+        visibility.require_visible(session, user, focus)
+    except (CaseNotFound, NotVisibleCase) as exc:
+        raise _http(svc.CourtOrderNotFound("no such order")) from exc
+    got = similar_cases.for_case(session, user, focus, request.app.state.settings, live_key(request))
+    return svc.Anchor(similar_of=similar_of, similar_cases=frozenset(i["case_id"] for i in got["items"]))
+
+
+@router.post("/similar-cases", response_model=schemas.SimilarSearchOut, responses=ERRORS)
+def similar_cases_search(
+    body: schemas.SimilarSearchIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(use),
+) -> schemas.SimilarSearchOut:
+    """Find Cases Like This (design similar-and-summaries, decision 8)."""
+    actor = actor_of(request, user, session)
+    session.commit()  # no transaction is held across the embedding call
+    try:
+        out = asyncio.run(
+            svc.similar_search(
+                request.app.state.session_factory,
+                actor,
+                user,
+                description=body.description,
+                filters=body.filters.as_dict() if body.filters else None,
+                connector=_connector(request),
+                config=_config(request),
+            )
+        )
+    except HANDLED as exc:
+        raise _http(exc) from exc
+    return schemas.SimilarSearchOut(**out)
+
+
 @router.get("/court-orders/{order_id}", response_model=schemas.AssistantCourtOrderViewOut, responses=ERRORS)
 def court_order(
     order_id: uuid.UUID,
     request: Request,
     message: uuid.UUID | None = None,
+    similar_of: str | None = Query(None, max_length=80),
+    search: uuid.UUID | None = None,
     session: Session = Depends(get_session),
     user: User = Depends(use),
 ) -> schemas.AssistantCourtOrderViewOut:
@@ -302,8 +350,9 @@ def court_order(
     (`assistant.court_order_opened`)."""
     actor = actor_of(request, user, session)
     try:
+        anchor = _anchor(request, session, user, similar_of, search)
         return schemas.AssistantCourtOrderViewOut(
-            **svc.court_order_view(session, actor, user, order_id, message)
+            **svc.court_order_view(session, actor, user, order_id, message, anchor)
         )
     except HANDLED as exc:
         raise _http(exc) from exc
@@ -314,6 +363,8 @@ def court_order_file(
     order_id: uuid.UUID,
     request: Request,
     message: uuid.UUID | None = None,
+    similar_of: str | None = Query(None, max_length=80),
+    search: uuid.UUID | None = None,
     disposition: str = Query("inline", pattern="^(inline|attachment)$"),
     session: Session = Depends(get_session),
     user: User = Depends(use),
@@ -330,6 +381,7 @@ def court_order_file(
             message,
             store=LocalStore(request.app.state.settings.storage_dir),
             disposition=disposition,
+            anchor=_anchor(request, session, user, similar_of, search),
         )
     except HANDLED as exc:
         if isinstance(exc, FileMissing):

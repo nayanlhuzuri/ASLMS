@@ -12,6 +12,7 @@
     "assistant.asked",
     "assistant.court_order_opened",
     "assistant.internal_included",
+    "assistant.similar_searched",
     "auth.device_revoked",
     "auth.locked",
     "auth.login",
@@ -140,6 +141,9 @@
     "sourcetrace.retry_all_failed",
     "sourcetrace.retry_requested",
     "stage.set",
+    "summary.requested",
+    "summary.rewrite_requested",
+    "summary.written",
     "system.migrated",
     "system.restored",
     "ticket.approve_refused",
@@ -292,6 +296,16 @@
     "AdvocateSide": [
       "petitioner",
       "respondent"
+    ],
+    "AiRequestKind": [
+      "case_summary",
+      "order_summary"
+    ],
+    "AiRequestState": [
+      "waiting",
+      "running",
+      "done",
+      "failed"
     ],
     "AlertKind": [
       "hearing_due",
@@ -884,6 +898,21 @@
       "complied_after_dismissal",
       "vakalatnama_submitted",
       "contempt_disposed"
+    ],
+    "SummaryOutcome": [
+      "written",
+      "withheld"
+    ],
+    "SummarySubject": [
+      "case",
+      "order"
+    ],
+    "SummaryTrigger": [
+      "claimed",
+      "new_order",
+      "source_changed",
+      "requested",
+      "rewrite"
     ],
     "TextStatus": [
       "pending",

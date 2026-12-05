@@ -8,7 +8,8 @@
   with `ON CONFLICT DO NOTHING` on the current unique index. A refused or wrong-dimension input goes to
   `source_failures` (kind `research_embed`, ref the chunk id), retried by the reconcile.
 - `retire_unused` retires vectors no current chunk uses (`chunk_retired`).
-- `wait_for_people` pauses a batch while a question holds an assistant slot (the Redis key `aslms:assistant:asking`).
+- `wait_for_people` pauses a batch while a question holds an assistant slot (the registry `aslms:assistant:asking` of
+  `services/model_gate.py`).
 - `run_job` is the 5-minute job; `backfill` the CLI's resumable pass.
 
 No NAPIX call and no `fetch_queue` row; indexing writes no audit row (decision 33). Log lines carry counts,
@@ -38,14 +39,14 @@ from aslms.integration.sourcetrace.connector import (
     SourceTraceRejected,
     SourceTraceUnavailable,
 )
+from aslms.services import case_vectors, model_gate, source_failures
 from aslms.services import research_chunks as rc
 from aslms.services import research_index as ri
-from aslms.services import source_failures
 
 log = logging.getLogger(__name__)
 
-ASKING_KEY = "aslms:assistant:asking"
-ASKING_SECONDS = 30
+ASKING_KEY = model_gate.ASKING_KEY
+ASKING_SECONDS = model_gate.ASKING_SECONDS
 WAIT_STEP_SECONDS = 2.0
 WAIT_MAX_SECONDS = 120.0
 EMBED_TIMEOUT_SECONDS = 180.0
@@ -134,23 +135,15 @@ def redis_client(cfg: Any) -> Any | None:
         return None
 
 
-def set_asking(r: Any | None) -> None:
-    """Decision 22: a question holds an assistant slot (30 s expiry; renewed by setting it again)."""
-    if r is None:
-        return
-    try:
-        r.set(ASKING_KEY, "1", ex=ASKING_SECONDS)
-    except Exception:  # noqa: BLE001
-        log.debug("the asking flag could not be set")
+def set_asking(r: Any | None, token: str | None = None) -> str | None:
+    """Decision 22, as the registry of design `similar-and-summaries` (decision 20): this slot's own member, 30 s
+    expiry, renewed by passing its token again. Returns the token."""
+    return model_gate.take(r, token, seconds=ASKING_SECONDS)
 
 
-def clear_asking(r: Any | None) -> None:
-    if r is None:
-        return
-    try:
-        r.delete(ASKING_KEY)
-    except Exception:  # noqa: BLE001
-        log.debug("the asking flag could not be cleared")
+def clear_asking(r: Any | None, token: str | None = None) -> None:
+    """Removes only this slot's member (row 277, point 12: another slot's member stays)."""
+    model_gate.release(r, token)
 
 
 def wait_for_people(
@@ -160,17 +153,13 @@ def wait_for_people(
     limit: float = WAIT_MAX_SECONDS,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """Decision 22: while the asking flag is set, wait in `step` seconds, at most `limit` per batch. Returns the
-    milliseconds waited."""
+    """Decision 22: while a question holds an assistant slot in any api process (the registry), wait in `step`
+    seconds, at most `limit` per batch. Returns the milliseconds waited."""
     if r is None:
         return 0
     waited = 0.0
     while waited < limit:
-        try:
-            busy = r.get(ASKING_KEY) is not None
-        except Exception:  # noqa: BLE001 - Redis down: do not wait
-            return int(waited * 1000)
-        if not busy:
+        if not model_gate.busy(r):
             break
         sleep(step)
         waited += step
@@ -389,7 +378,18 @@ def resolve_retired_failures(session: Session) -> int:
 # ------------------------------------------------------------------------------------------------ the job
 
 
-COUNTERS = ("cut", "chunks", "retired", "sheets", "embedded", "reused", "failed", "skipped", "waited_ms")
+COUNTERS = (
+    "cut",
+    "chunks",
+    "retired",
+    "sheets",
+    "embedded",
+    "reused",
+    "failed",
+    "skipped",
+    "waited_ms",
+    "case_vectors",
+)
 
 
 def _previous_counters(session: Session) -> dict[str, Any] | None:
@@ -459,6 +459,8 @@ def run_job(
         s.commit()
         run_id = run.id
     floor = now - ri.WATERMARK_SLACK
+    vec_since = ri.watermark_from(prev, "case_vector_watermark") or since
+    vec_done = False
     sheet_next: tuple[datetime, uuid.UUID | None] = (sheet_since, sheet_after)
     sets_done = False
     try:
@@ -506,6 +508,13 @@ def run_job(
                 counters["failed"] += res.failed
                 if res.embedded + res.reused + res.failed == 0:
                     break  # nothing could be done with this batch (a profile mismatch): stop, the status shows it
+            # design similar-and-summaries, decision 26: step 5, the case vectors of the cases dirty since the mark
+            with session_factory() as s:
+                dirty = case_vectors.dirty_cases(s, vec_since)
+                got = case_vectors.sync(s, key.key, case_ids=dirty)
+                s.commit()
+            counters["case_vectors"] = got["case_vectors"]
+            vec_done = True
     except Exception as exc:
         with session_factory() as s:
             run = s.get(JobRun, run_id)
@@ -516,6 +525,7 @@ def run_job(
         raise
     counters["watermark"] = ri.next_watermark(now) if sets_done else since.isoformat()
     counters["sheet_watermark"] = sheet_next[0].isoformat()
+    counters["case_vector_watermark"] = ri.next_watermark(now) if vec_done else vec_since.isoformat()
     counters["sheet_after"] = str(sheet_next[1]) if sheet_next[1] is not None else None
     with session_factory() as s:
         run = s.get(JobRun, run_id)
@@ -572,6 +582,11 @@ def reconcile_job(
                         s.commit()
                     counters["retried"] += res.embedded + res.reused
                     counters["retry_failed"] += res.failed
+                with (
+                    session_factory() as s
+                ):  # design similar-and-summaries, decision 26: the full case-vector pass
+                    counters.update(case_vectors.reconcile(s, key.key))
+                    s.commit()
     except Exception as exc:
         with session_factory() as s:
             run = s.get(JobRun, run_id)

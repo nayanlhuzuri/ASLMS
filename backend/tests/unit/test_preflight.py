@@ -319,3 +319,18 @@ def test_errors_stay_prod_only_and_fatal_does_not():
     with pytest.raises(preflight.PreflightFailed) as exc:
         preflight.raise_on_errors([error, fatal], True)
     assert exc.value.findings == [error, fatal]
+
+
+def test_preflight_warns_summaries_without_the_local_model():
+    """Design similar-and-summaries, decision 28: `SUMMARIES_ENABLED` true outside ollama mode is a warning at every
+    `APP_ENV`, never an error; off, or on with the local model, says nothing."""
+    for env in ("prod", "dev"):
+        found = [
+            f
+            for f in preflight.check(good(app_env=env, summaries_enabled=True))
+            if f.variable == "SUMMARIES_ENABLED"
+        ]
+        assert [f.level for f in found] == [preflight.WARNING], env
+        assert "ASSISTANT_MODE" in found[0].message
+    assert preflight.summaries_mode(good()) is None
+    assert preflight.summaries_mode(good(summaries_enabled=True, assistant_mode="ollama")) is None

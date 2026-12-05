@@ -89,6 +89,8 @@ def test_status_and_me_assistant_mode(world, api, tmp_path):
         ],
         # design research-index, decision 32: the meaning search is off outside the local model
         "research": {"state": "off", "coverage": None},
+        "summaries": {"state": "off"},
+        "similar": {"state": "off"},
     }
     # preview with APP_ENV=prod answers off too: a unit test (a prod app refuses the test database superuser)
     for mode, extra, me_mode, state in (

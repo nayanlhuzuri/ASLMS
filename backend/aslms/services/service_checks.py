@@ -62,6 +62,7 @@ LABELS = {
     "web": "Web portal",
     "assistant_model": "Case Assistant Model",
     "research_model": "Research Index Model",
+    "ai_writer": "Summary Writer",
 }
 # the Prometheus rules' numbers (decision 10)
 CONNECTIONS_WARN = 0.8  # PostgresConnectionsHigh
@@ -136,6 +137,8 @@ class Probes:
     assistant_model: Callable[[Settings], ModelState] | None = None
     research_model: Callable[[Settings], ModelState] | None = None
     research_coverage: Callable[[Settings, str], float | None] | None = None
+    # design similar-and-summaries, decision 27: the writer's heartbeat (None: unknown)
+    ai_writer: Callable[[Settings], datetime | None] | None = None
 
 
 def redis_probe(settings: Settings) -> dict[str, Any]:
@@ -228,7 +231,36 @@ def default_probes() -> Probes:
         db_head=db_head,
         assistant_model=assistant_model_probe,
         research_model=research_model_probe,
+        ai_writer=ai_writer_probe,
     )
+
+
+def ai_writer_probe(settings: Settings) -> datetime | None:
+    """The `ai-writer` service's last heartbeat in Redis (design `similar-and-summaries`, decision 25)."""
+    from aslms.services import ai_writer
+    from aslms.services.research_embed import redis_client
+
+    return ai_writer.last_heartbeat(redis_client(settings))
+
+
+AI_WRITER_WARN = timedelta(minutes=2)
+AI_WRITER_DOWN = timedelta(minutes=10)
+
+
+def check_ai_writer(beat: datetime | None, error: str | None, now: datetime, ms: int) -> Check:
+    """Design `similar-and-summaries`, decision 27: `ok` with a heartbeat under 2 minutes old, `warn` under 10, `down`
+    after that or with none."""
+    if error is not None:
+        return Check("ai_writer", "down", "Cannot read the writer's heartbeat", [_f("Error", error)], ms)
+    if beat is None:
+        return Check("ai_writer", "down", "The summary writer has not reported", [], ms)
+    age = now - beat
+    facts = [_f("Last heartbeat", _ago(now, beat))]
+    if age < AI_WRITER_WARN:
+        return Check("ai_writer", "ok", "The summary writer is running", facts, ms)
+    if age < AI_WRITER_DOWN:
+        return Check("ai_writer", "warn", "The summary writer reported a few minutes ago", facts, ms)
+    return Check("ai_writer", "down", "The summary writer has stopped reporting", facts, ms)
 
 
 # ------------------------------------------------------------------------------------------------ the checks
@@ -662,7 +694,10 @@ def run_all(
     research_on = bool(getattr(settings, "research_index_enabled", False))
     if research_on and probes.research_model is not None:
         jobs["research_model"] = lambda: probes.research_model(settings)
-    pool = ThreadPoolExecutor(max_workers=7, thread_name_prefix="service-check")
+    writer_on = bool(getattr(settings, "summaries_enabled", False))
+    if writer_on and probes.ai_writer is not None:
+        jobs["ai_writer"] = lambda: probes.ai_writer(settings)
+    pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="service-check")
     futures = {k: pool.submit(_timed, fn) for k, fn in jobs.items() if fn is not None}
     deadline = time.monotonic() + timeout + 1
     try:
@@ -714,6 +749,10 @@ def run_all(
             "research_model", lambda: check_research_model(settings, state, err, ms, coverage)
         )
         order.append("research_model")
+    if writer_on:  # shown only when summaries are switched on
+        beat, err, ms = res("ai_writer")
+        checks["ai_writer"] = _safe("ai_writer", lambda: check_ai_writer(beat, err, now, ms))
+        order.append("ai_writer")
     return [checks[k].to_dict() for k in order]
 
 

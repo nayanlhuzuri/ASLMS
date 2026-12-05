@@ -168,3 +168,52 @@ class AssistantConnector(Protocol):
     name: str
 
     async def ask(self, request: AskRequest) -> Answer: ...
+
+
+# ------------------------------------------------------------------------------------------------ the writing side
+# design `similar-and-summaries`, decision 15: a cited piece of writing (a case or order summary; row 253's precedent
+# notes) from numbered court sources, returned as named parts in JSON. The service checks every sentence; an
+# implementation only writes. Provider-neutral: no URL, header or field of any provider's API.
+
+
+@dataclass(frozen=True)
+class WriteSource:
+    """One numbered source: `label` `S1`.., `kind` `case_details` or `court_order`, the exact header and text given to
+    the writer. Court information only (never a note, a remark, an internal document or a draft)."""
+
+    label: str
+    kind: Literal["case_details", "court_order"]
+    header: str
+    text: str
+
+
+@dataclass(frozen=True)
+class WriteRequest:
+    """`request_id` identifies the writing (an idempotency key); `kind` names it (`case_summary`, `order_summary`);
+    `instructions` the fixed system text of the caller; `task` the closing request line; `schema` the JSON schema of
+    the reply's named parts; `limits` the caller's numbers (`num_predict`, `words`, `timeout`)."""
+
+    request_id: uuid.UUID
+    kind: str
+    sources: tuple[WriteSource, ...]
+    instructions: str
+    task: str
+    schema: dict[str, Any]
+    limits: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Writing:
+    """The writer's reply: `parts` maps each part name to its items (one sentence each, with `[Sn]` markers), `raw`
+    the reply as received (kept, never shown), `info` counts and durations."""
+
+    parts: dict[str, list[str]]
+    raw: dict[str, Any] | None = None
+    info: dict[str, Any] = field(default_factory=dict)
+
+
+@runtime_checkable
+class CitedWriter(Protocol):
+    name: str
+
+    async def write(self, request: WriteRequest) -> Writing: ...
