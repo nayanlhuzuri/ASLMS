@@ -4903,3 +4903,17 @@ part A of `docs/design/manual-case-entry.md`, approved as written the same day.
 `dc-client-live-check`, 294 `courts-and-forums` (migration 0045), 295 `manual-case-entry` (0046), 296
 `manual-case-recheck`, 297 `manual-case-entry-portal`, 298 `case-entry-import` (0047), and the guides row 299.
 Migration numbers are the next free at build time. CLAUDE.md's build order is updated when row 252 merges.
+
+## Row 224 napix-window-per-family: design approved (2026-12-05)
+
+The owner approved `docs/design/napix-window-per-family.md` as written. The architect found from the call log a defect
+that is live today: since the afternoon of 3 Nov 2026 the Overview API no longer takes one from the High Court
+allowance (in the last 24 hours Overview read 996 to 999 while the High Court count ran 96 to 999), yet the runner's
+window probe is Overview, so its readings were read as High Court resets: 51 false precise resets, and in 43 the
+worker slept about an hour past the real reset. The fix keeps one window per court family by the API path (`hc-` High
+Court, `dc-` District Court, Overview in neither until settled), makes the probe one High Court call
+(`hc-bench-master-api/bench`, changing `napix-window` decision 4), adds `NAPIX_DC_SEARCH_FLOOR` (50) and per-family
+figures, additive, on the health, data-health, system-health and data-load reads and screens; no migration. The
+owner allowed an 11th call in manual-case-entry round 1's live check (one Overview call between two District Court
+calls) and placed the runner's District Court branch in manual-case-entry round 2. Build order unchanged: row 224
+right after row 252.

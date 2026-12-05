@@ -2,10 +2,10 @@
 
 ```
 slug: napix-window-per-family
-status: awaiting-approval
+status: approved
 author: architect
 date: 2026-12-05
-approved_by: (awaiting the owner)
+approved_by: owner on 2026-12-05 (as written; decision 2: an 11th call, one Overview call between two District Court calls, added to manual-case-entry round 1; decision 7: the runner's District Court branch in manual-case-entry round 2)
 ```
 
 ## Context
@@ -408,7 +408,7 @@ Documents, in the same change:
 
 ## Open questions
 
-None. Two items are flagged for the owner's approval together with this note. Neither blocks the build:
+None. The owner settled the two flagged items on 5 Dec 2026 (an 11th call allowed; the District Court branch in round 2):
 - Decision 2: one Overview call added to round 1's live check budget, making 11 calls, or replacing call 10.
 - Decision 7: the runner's District Court branch belongs in manual-case-entry round 2, the first District Court
   queue work. That note should say so when round 2 is designed.

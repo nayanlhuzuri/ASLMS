@@ -618,7 +618,7 @@ number, and an applied migration is never edited.
         deviation is needed;
       - once, in a one-off container of the api image with `NAPIX_ENABLED` set for that run only, recreating no
         stack service;
-      - one call at a time, automatic retries off, at most 10 calls;
+      - one call at a time, automatic retries off, at most 10 calls (11 with the Overview call of `napix-window-per-family` decision 2, owner 5 Dec 2026);
       - every call in `napix_call_log`.
     - **Inputs.** Real values from the samples of row 222: the case-type ids 44 and 46 and the CNRs
       `ASKM010024792023` and `ASKM010028022019`.
@@ -1222,7 +1222,7 @@ ownership).
 
 New settings (not secrets, in `config.py` and `.env.example` with defaults):
 - `NAPIX_DC_STATE_CODE` 18;
-- `NAPIX_DC_SEARCH_FLOOR` 50;
+- `NAPIX_DC_SEARCH_FLOOR` 50 (introduced by row 224, `napix-window-per-family` decision 5; this round uses it, it does not add it);
 - `NAPIX_DC_STATUS_BATCH` (from round 1);
 - `ENTRY_LOOKUP_TTL_MINUTES` 30;
 - `ENTRY_RECHECK_DAILY_DAYS` 30 and `ENTRY_RECHECK_WEEKLY_DAYS` 7;
@@ -1401,6 +1401,8 @@ New settings (not secrets, in `config.py` and `.env.example` with defaults):
    `documents` row for the sheet.
 7. **Every round.** `ruff check` clean, `pytest -q` green, the frontend suite green, and the apidocs and reference
    regenerated (row 283).
+
+**Amended 5 Dec 2026 by the approval of row 224 (`napix-window-per-family`):** round 1's live check may make an 11th call, one Overview call between two District Court calls, to settle which allowance Overview counts against; round 2's design adds the runner's District Court branch (bands, probe, reserves, a queue row's family), which row 224 leaves out; `NAPIX_DC_SEARCH_FLOOR` and the per-family guard come from row 224.
 
 ## Open questions
 
