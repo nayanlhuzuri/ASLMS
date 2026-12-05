@@ -4857,3 +4857,20 @@ link is now `/admin/users/new?from_request=<ref>`, and the page reads the detail
 handler's own sign-in (`components/requests/NewUserFromRequest.tsx`); the old `from=request&email=…` form is no
 longer read. Tests cover the address (only the reference) and the filled form, which also closes part of point 4.
 Frontend only, no API change, no migration; deploys with rows 287 and 288. Points 1, 3 and 4 of row 292 stay open.
+
+## Rows 287 and 288 deployed (2026-12-05)
+
+General requests (row 287, backend) and their screens (row 288), with the Open New User Form fix (row 292, point 2),
+deployed in the daytime at the owner's go-ahead from `main` at 0d9498f, while row 252 was being built in the main
+checkout. Images built from a clean worktree of `main`; the `migrate` step run with a one-off override mounting that
+worktree's `backend` at `/src`, so the source check compared the right tree ("migrations up to 0043"). Backup
+`20261205-1237-pre-migrate` written and listed; 0042 → 0043 applied, the seed added `requests.handle` and
+`admin.requests` (20 rows); `init` reports the database at head (0043). App services recreated with `--no-deps
+--force-recreate` and the court-data switch on (`NAPIX_ENABLED` and `RESEARCH_INDEX_ENABLED` true in api, worker and
+worker2), web build ID equal to the image's, `/login` 200, `/requests` and `/admin/requests` served behind sign-in,
+court calls resumed. Portal down 12:37 to 13:36.
+
+Lesson: a plain `docker compose up` in the main checkout reads that checkout's Compose file, which on a feature branch
+may name a service main does not have (row 252's `ai-writer`): the `up` stopped at the missing image before starting
+`pgbouncer` and `init`, and the scheduler logged database errors for a minute. During a cycle, start only named services
+with `--no-deps` (pgbouncer, then init, then the app services), as done here.
