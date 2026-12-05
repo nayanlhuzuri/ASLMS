@@ -2,10 +2,10 @@
 
 ```
 slug: manual-case-entry
-status: awaiting-approval
+status: approved
 author: architect
 date: 2026-12-05
-approved_by: —
+approved_by: owner on 2026-12-05 (as written, with the four design choices confirmed: the scanned and never-stored Excel sheet, the case-type master and one Current Status batch inside the ~10-call live check, district courts numbered on their est_code, cases.enter_bulk for Department Administrators by default)
 ```
 
 ## Context

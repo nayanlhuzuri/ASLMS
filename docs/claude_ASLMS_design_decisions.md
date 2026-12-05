@@ -4874,3 +4874,32 @@ Lesson: a plain `docker compose up` in the main checkout reads that checkout's C
 may name a service main does not have (row 252's `ai-writer`): the `up` stopped at the missing image before starting
 `pgbouncer` and `init`, and the scheduler logged database errors for a minute. During a cycle, start only named services
 with `--no-deps` (pgbouncer, then init, then the app services), as done here.
+
+## Manual case entry for every court: design approved (2026-12-05)
+
+**A change of plan by the owner.** The plan (`docs/Legal_Case_Monitoring_Portal_Plan.docx`) tracks only the Gauhati
+High Court, with the District Court APIs as a later Phase 3, and has no manual entry. On 5 Dec 2026 the owner asked for
+cases entered by hand for every court: the Gauhati High Court (all four seats looked up in NAPIX), the Assam district
+courts (looked up through the NAPIX District Court APIs), the Supreme Court of India and tribunals (manual only). An
+entered case found in NAPIX is shown beside what was typed and claimed on the officer's confirmation; one not found is
+kept as a Manual Entry with the full workflow and looked for again daily for 30 days, then weekly. The 22 decisions are
+part A of `docs/design/manual-case-entry.md`, approved as written the same day.
+
+**Points confirmed with the approval.**
+- `cases.enter` carries the claim of the case entered: saving an entry, or confirming a match, is the officer's own
+  claim, audited with the officer as claimant. The engine still never writes ownership; the bands are unchanged.
+- A typed CNR is never stored as `cases.cnr`; manual cases are never adopted or merged automatically; a court row with
+  an open link candidate is held back from the pool and the engine until the holder decides.
+- An order uploaded with the Court Order type is a court order and an uploaded court filing, so the Case Assistant, the
+  research index and later SourceTrace may read it, labelled "Uploaded by <office>"; notes and internal documents stay
+  excluded.
+- The Excel sheet for bulk entry is an upload outside the permitted types: virus-scanned, read once, never stored.
+- District courts are numbered on their `est_code` (`ASLMS/ASKM01/CASE/...`), the Supreme Court on `SCI`, each forum on
+  the code the Super Administrator gives it; DB_STANDARD v1.6 amends §0 rule 2 for courts with no NAPIX family.
+- The live check (round 1) makes about 10 District Court calls, including the case-type master and one Current Status
+  batch; `cases.enter_bulk` is for Department Administrators by default.
+
+**Build order.** After row 252 and before row 253: row 224 `napix-window-per-family` (round 0), then rows 293
+`dc-client-live-check`, 294 `courts-and-forums` (migration 0045), 295 `manual-case-entry` (0046), 296
+`manual-case-recheck`, 297 `manual-case-entry-portal`, 298 `case-entry-import` (0047), and the guides row 299.
+Migration numbers are the next free at build time. CLAUDE.md's build order is updated when row 252 merges.
