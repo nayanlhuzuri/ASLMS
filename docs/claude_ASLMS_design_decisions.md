@@ -5029,3 +5029,10 @@ test checks paths only, because its columns arrive with migration 0045.
 **Left for later.** Overview into the `dc` family (row 302); the owner's approval of coverage addendum section F
 before migration 0045; round 2 (row 294) builds the courts tables and the runner's District Court branch.
 
+## District Court coverage addendum approved; Overview into the `dc` family with row 294 (2026-12-06)
+
+The owner approved section F of `docs/schema/napix_coverage.md` (the District Court coverage addendum, finalised by
+row 293) as written on 6 Dec 2026; migration 0045 of row 294 `courts-and-forums` is written from it and from the
+design's "Migration 0045" paragraphs. The owner also placed row 302 inside row 294: `overview/overview` moves into the
+`dc` family in `integration/napix/families.py` (row 293's live check showed Overview counted against the District
+Court allowance: 998, 997, 996), with the windows, the Connection test guard and their tests updated in that cycle.

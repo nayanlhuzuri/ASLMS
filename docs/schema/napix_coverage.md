@@ -178,7 +178,7 @@ Approval of this addendum (sections A–D) is what migration 0001 is written fro
   name only when the name is unique in the master.
 
 
-## F. District Court (`dc-*`): for the owner's approval before migration 0045
+## F. District Court (`dc-*`): approved by the owner on 6 Dec 2026, before migration 0045
 
 Design `manual-case-entry` (approved 5 Dec 2026), finalised in round 1 (backlog row 293 `dc-client-live-check`,
 6 Dec 2026). The rule of this addendum holds for the District Court too: every answer is kept verbatim
