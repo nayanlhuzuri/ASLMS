@@ -1,5 +1,5 @@
 """`aslms system-health [--json]` (design `api-health-checker`, decision 18): the System health screen on the command
-line. It prints the overall line, the 17 court cards (name, status, last call, 24 h answered rate, median) and the
+line. It prints the overall line, the High Court and District Court window lines, the 17 court cards (name, status, last call, 24 h answered rate, median) and the
 ten ASLMS services. Read-only: it never calls NAPIX and needs no actor. Exit code 2 when a service is down, else 0,
 so the runbook and scripts can use it. There is no test command: the owner's live checks use `aslms napix-check`.
 
@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 
 import typer
 
+from aslms.cli.audit import window_lines
 from aslms.core.config import get_settings
 from aslms.db.session import session_scope
 from aslms.integration.napix.client import TokenCache
@@ -105,6 +106,8 @@ def system_health_cmd(
         f"ASLMS services: {counts['services_working']} of {counts['services_total']} working"
     )
     print(f"Court calls switched {'on' if cards['napix_enabled'] else 'off'} on this server")
+    for w_line in window_lines(cards):  # both windows (design napix-window-per-family, decision 8)
+        print(w_line)
     for group in cards["groups"]:
         print(f"\n{group['label']}")
         for c in group["cards"]:

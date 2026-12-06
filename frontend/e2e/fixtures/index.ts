@@ -280,6 +280,61 @@ function systemHealth(): SystemHealth {
 }
 
 /**
+ * The District Court allowance (design napix-window-per-family, decision 9): `dc-figures` a District Court window with
+ * a reset seen and calls left, `dc-none` no District Court reading in 6 hours (System Health's empty state, Automatic
+ * Collection's Not Known Yet line). Synthetic counts only; no court is called.
+ */
+function dcWindowOf(known: boolean): S["NapixDcWindowOut"] {
+  const at = (hhmm: string) => `${istDayPlus(0)}T${hhmm}:00+05:30`;
+  return {
+    status: known ? "current" : "unknown",
+    started_at: known ? at("14:02") : null,
+    observed_at: known ? at("14:02") : null,
+    next_reset_at: known ? at("15:02") : null,
+    seconds_to_next_reset: known ? 1200 : null,
+    anchor_at: known ? at("14:02") : null,
+    calls: known ? 17 : 0,
+    failed: known ? 1 : 0,
+    remaining: known ? 982 : null,
+    last_reading_at: known ? at("14:04") : null,
+    recent_resets: known
+      ? [{ observed_at: at("14:02"), previous_at: at("14:01"), previous_remaining: 120, remaining: 999, precise: true }]
+      : [],
+    window_seconds: 3600,
+    margin_seconds: 60,
+    probe_seconds: 180,
+    search_floor: 50,
+    family: "dc",
+  };
+}
+
+function dcAnswer(variant: string, apiPath: string): unknown {
+  if (variant !== "dc-figures" && variant !== "dc-none") return undefined;
+  const known = variant === "dc-figures";
+  if (apiPath === "/admin/system-health") return { ...systemHealth(), dc_window: dcWindowOf(known) };
+  if (apiPath === "/admin/data-load") {
+    const base = synthFor("/admin/data-load")!.body as S["DataLoadOut"];
+    const w = dcWindowOf(known);
+    return {
+      ...base,
+      allowance: {
+        ...base.allowance,
+        dc: {
+          window_status: w.status,
+          remaining: w.remaining,
+          used: w.calls,
+          next_reset_at: w.next_reset_at,
+          seconds_to_next_reset: w.seconds_to_next_reset,
+          hourly_limit: known ? 1000 : null,
+          search_floor: 50,
+        },
+      },
+    };
+  }
+  return undefined;
+}
+
+/**
  * System health's Access token card and the request console of Case details by CNR (design followups-oct, decision
  * 13): typed from `openapi.json`, synthetic and non-secret values only (no token, a CNR in the synthesiser's made-up
  * pattern, never a real one).
@@ -1571,7 +1626,7 @@ function collectRequests(): S["CollectRequestsOut"] {
     active: 2,
     bulk: COLLECT_REQUESTS[0]!,
     collector: { last_active_at: `${istDayPlus(0)}T10:29:00+05:30`, now_waiting: true, not_running: false },
-    window: { remaining: 640, next_reset_at: `${istDayPlus(0)}T16:35:00+05:30`, limit_used_up: false, resumes_at: null },
+    window: { remaining: 640, next_reset_at: `${istDayPlus(0)}T16:35:00+05:30`, limit_used_up: false, resumes_at: null, family: "hc" },
   };
 }
 
@@ -1623,7 +1678,7 @@ function collectRequest(url: URL): S["CollectRequestOut"] {
       orders: { total: 41, stored: done ? 39 : 12, not_available: 1, failed: 0, waiting: done ? 0 : 28 },
     },
     collector: { last_active_at: `${istDayPlus(0)}T10:29:00+05:30`, now_waiting: !done, not_running: false },
-    window: { remaining: 640, next_reset_at: `${istDayPlus(0)}T16:35:00+05:30`, limit_used_up: false, resumes_at: null },
+    window: { remaining: 640, next_reset_at: `${istDayPlus(0)}T16:35:00+05:30`, limit_used_up: false, resumes_at: null, family: "hc" },
     left_out: [],
   };
 }
@@ -1984,7 +2039,7 @@ export function answer(
   }
   // design research-index-portal, decision 22: a state's own answers (the research index states)
   if (variant) {
-    const own = researchAnswer(variant, apiPath, url);
+    const own = researchAnswer(variant, apiPath, url) ?? dcAnswer(variant, apiPath);
     if (own !== undefined) return { status: 200, body: own };
   }
   // design general-requests, round 2: the requests' lists, counts and page, and the variants' own logins

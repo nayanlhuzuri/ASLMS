@@ -14,7 +14,8 @@ QUEUED = (
 OPS: dict[str, Op] = {
     "GET /admin/data-health": Op(
         "Read the Data Health Snapshot",
-        "The data health screen in one snapshot: the court connection, queue depths, the daily court-data cycle, "
+        "The data health screen in one snapshot: the court connection (the High Court and District Court allowance "
+        "windows apart), queue depths, the daily court-data cycle, "
         "status batches, court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order "
         "readings, document text, the research index and open failures. Counts only.",
         READERS,
@@ -22,9 +23,11 @@ OPS: dict[str, Op] = {
     "GET /admin/napix/health": Op(
         "Read the Court Connection State",
         "The court connection as this API sees it: whether court collection is switched on, the detected "
-        "hourly allowance window (state, start, expected next reset, recent resets), today's calls (IST), the "
-        "last call, success, failure and connection check. `by_user` (calls by the person who caused them, this "
-        "window and today) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls "
+        "High Court hourly allowance window (`window`: state, start, expected next reset, recent resets), the "
+        "District Court window beside it (`dc_window`, a separate allowance; `unknown` until a reset is seen), "
+        "today's calls (IST; `today.by_court` splits them into High Court, District Court and neither, such as "
+        "Overview, which is in no window), the last call, success, failure and connection check. `by_user` (calls "
+        "by the person who caused them: the High Court window and today, and the District Court window) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls "
         "the court.",
         READERS,
     ),

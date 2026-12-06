@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from aslms.core.logging import get_logger
 from aslms.integration.napix.client import NapixResult
+from aslms.integration.napix.families import check_family, napix_family
 
 log = get_logger(__name__)
 
@@ -68,7 +69,10 @@ class NapixRecorder:
         self.session_factory = session_factory
         self.pending: list[NapixResult] = []
         self.calls = 0
+        # the count on the last attempt, whatever the API; per court family in `_remaining` (napix-window-per-family,
+        # decision 6: the runner reads `remaining_of("hc")`, so a District Court or Overview answer never moves it)
         self.last_remaining: int | None = None
+        self._remaining: dict[str, int | None] = {}
         # the lane of the queue item being processed (design data-load-console, decision 7); None for API calls
         self.lane: str | None = None
         self.user_id = user_id
@@ -83,6 +87,17 @@ class NapixRecorder:
         self.calls += 1
         if result.rate_limit[1] is not None:
             self.last_remaining = result.rate_limit[1]
+            family = napix_family(result.api)
+            if family is not None:
+                self._remaining[family] = result.rate_limit[1]
+
+    def remaining_of(self, family: str) -> int | None:
+        """The latest remaining count of one court family's allowance (None = unknown)."""
+        return self._remaining.get(check_family(family))
+
+    def set_remaining(self, family: str, value: int | None) -> None:
+        """Seed or clear one family's count (the runner seeds `hc` from the detected window)."""
+        self._remaining[check_family(family)] = value
 
     def flush(self, session: Session) -> int:
         """The pending attempts into `session` (the caller commits), or committed apart when the recorder was built

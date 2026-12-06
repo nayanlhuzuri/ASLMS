@@ -339,10 +339,10 @@ def search_court(
             unmatched=[],
         )
     try:
-        court_search.guard(session, user, settings)
+        court_search.guard(session, user, settings, family="hc")
         with napix_request(request, session) as (client, hc):
             court_search.guard(
-                session, user, settings
+                session, user, settings, family="hc"
             )  # again: the wait may have changed the quota or the count
             result = asyncio.run(
                 _with_napix(
@@ -412,10 +412,10 @@ def fetch_court(
     if case.last_full_refresh_at is not None:
         raise _court_http(court_search.AlreadyFetched("the case already has a dossier"))
     try:
-        court_search.guard(session, user, settings)
+        court_search.guard(session, user, settings, family="hc")
         with napix_request(request, session) as (client, hc):
             court_search.guard(
-                session, user, settings
+                session, user, settings, family="hc"
             )  # again: the wait may have changed the quota or the count
             case = asyncio.run(
                 _with_napix(

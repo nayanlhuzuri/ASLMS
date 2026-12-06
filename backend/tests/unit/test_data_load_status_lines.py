@@ -47,7 +47,7 @@ def test_status_lines_headline_figures_and_two_estimate_lines():
     assert "Still to fetch: 183,229 (267 cause-list days, 33 case details, 182,929 order PDFs)" in lines
     assert "Cause lists and case details: about Wed 28 Oct 2026 14:00 IST (29,520 calls)" in lines
     assert "Every order PDF as well: no date: no court call in the last hour" in lines
-    assert lines[-1] == "Pace: about 820 court calls an hour of the 1,000 the court allows"
+    assert lines[-1] == "Pace: about 820 High Court calls an hour of the 1,000 the High Court allows"
     assert not any("{" in line for line in lines)
 
 
@@ -70,7 +70,7 @@ def test_status_lines_not_started_with_connection_off_and_nothing_left():
     assert not any(line.startswith("Cause lists:") for line in lines)
     assert "Cause lists and case details: done" in lines
     assert "Every order PDF as well: no date: the court connection is off" in lines
-    assert lines[-1] == "Pace: about 0 court calls an hour"
+    assert lines[-1] == "Pace: about 0 High Court calls an hour"
 
 
 def test_status_lines_name_the_days_not_asked_for():

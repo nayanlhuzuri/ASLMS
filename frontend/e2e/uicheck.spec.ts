@@ -1280,6 +1280,44 @@ const STATES: State[] = [
       await page.getByText("Text Could Not Be Read", { exact: true }).waitFor();
     },
   },
+  // design napix-window-per-family, decision 9: System Health's District Court Allowance card and Automatic
+  // Collection's District Court line, with figures and with no District Court reading
+  {
+    name: "system-dc-allowance (figures)",
+    path: "/system",
+    variant: "dc-figures",
+    open: async (page) => {
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) });
+      await card.getByRole("table", { name: "District Court Window Resets" }).waitFor();
+      await card.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "system-dc-allowance (no calls)",
+    path: "/system",
+    variant: "dc-none",
+    open: async (page) => {
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) });
+      await card.getByText("No District Court Calls in the Last 6 Hours").waitFor();
+      await card.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "data-automatic-dc-line (known)",
+    path: "/data/automatic",
+    variant: "dc-figures",
+    open: async (page) => {
+      await page.getByText("District Court: 982 calls left, resets about 15:02").waitFor();
+    },
+  },
+  {
+    name: "data-automatic-dc-line (not known yet)",
+    path: "/data/automatic",
+    variant: "dc-none",
+    open: async (page) => {
+      await page.getByText("District Court: Not Known Yet").waitFor();
+    },
+  },
   {
     name: "system-court-calls",
     path: "/system#calls",

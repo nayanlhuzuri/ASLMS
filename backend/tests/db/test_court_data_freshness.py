@@ -962,7 +962,8 @@ def test_runner_dispatches_the_recheck(world, store, monkeypatch):
         row = s.scalar(sa.select(FetchQueueItem).where(FetchQueueItem.kind == FetchKind.CAUSELIST_RECHECK))
         assert row.result["unchanged"] == 1 and row.result["called"] == 1
         logged = s.scalars(sa.select(NapixCallLog.api)).all()
-        assert logged and all("show" in api.lower() or "overview" in api.lower() for api in logged)
+        # the recheck's Show Cause List call and the pass's window probe, the Bench Master (napix-window-per-family)
+        assert logged and all("show" in api.lower() or api == "hc-bench-master-api/bench" for api in logged)
 
 
 def test_recheck_failure_keeps_earlier_lists_and_the_retry_calls_only_the_rest(world, store, monkeypatch):
@@ -1279,12 +1280,12 @@ def test_purge_leaves_the_window_and_system_health_unchanged(clean_db):
         add_calls(s, now - timedelta(hours=1), remaining=880)
         s.commit()
         cfg = settings()
-        window_before = napix_window.current(s, cfg, now)
+        window_before = napix_window.current(s, cfg, now, family="hc")
         figures_before = system_health._figures(s, now)
     retention.purge_call_log(clean_db, settings(), now=now)
     with clean_db() as s:
         assert s.scalar(sa.select(sa.func.count()).select_from(NapixCallLog)) == 2
-        assert napix_window.current(s, settings(), now) == window_before
+        assert napix_window.current(s, settings(), now, family="hc") == window_before
         assert system_health._figures(s, now) == figures_before
 
 

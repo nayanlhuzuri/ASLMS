@@ -525,7 +525,7 @@ def check_guard(session: Session, settings: Settings, now: datetime | None = Non
                 429,
                 retry_after=max(1, int(min_s - elapsed + 0.999)),
             )
-    window = napix_window.current(session, settings, now)
+    window = napix_window.current(session, settings, now, family="hc")
     remaining = window.remaining
     if remaining is not None and remaining < settings.napix_search_floor:
         raise CheckRefused(

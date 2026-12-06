@@ -750,7 +750,7 @@ def test_court_search_refusal_names_the_active_bulk_request(api, world):
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr(Settings, "napix_configured", property(lambda self: True))
             with pytest.raises(CourtSearchUnavailable) as plain:
-                court_search.guard(s, user, settings)
+                court_search.guard(s, user, settings, family="hc")
     assert plain.value.code == "napix_budget" and "data collection request" not in str(plain.value)
     h = ds.login(api, "root")
     assert (
@@ -764,7 +764,7 @@ def test_court_search_refusal_names_the_active_bulk_request(api, world):
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr(Settings, "napix_configured", property(lambda self: True))
             with pytest.raises(CourtSearchUnavailable) as named:
-                court_search.guard(s, user, settings)
+                court_search.guard(s, user, settings, family="hc")
     assert named.value.code == "napix_budget"
     assert "in use by a data collection request" in str(named.value)
 

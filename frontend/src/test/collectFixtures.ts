@@ -57,7 +57,7 @@ export function detail(over: Partial<CollectRequest> = {}): CollectRequest {
     results: [],
     steps: { details: { ...STATES, waiting: 1 }, orders: { total: 0, stored: 0, not_available: 0, failed: 0, waiting: 0 } },
     collector: { last_active_at: "2026-10-29T15:49:00+05:30", now_waiting: false, not_running: false },
-    window: { remaining: 640, next_reset_at: "2026-10-29T16:35:00+05:30", limit_used_up: false, resumes_at: null },
+    window: { remaining: 640, next_reset_at: "2026-10-29T16:35:00+05:30", limit_used_up: false, resumes_at: null, family: "hc" },
     left_out: [],
     ...over,
   };
@@ -91,7 +91,7 @@ export function requestsList(items: CollectSummary[] = [], over: Record<string, 
     active: items.filter((i) => !i.finished).length,
     bulk: items.find((i) => i.using_everything) ?? null,
     collector: { last_active_at: "2026-10-29T15:49:00+05:30", now_waiting: false, not_running: false },
-    window: { remaining: 640, next_reset_at: "2026-10-29T16:35:00+05:30", limit_used_up: false, resumes_at: null },
+    window: { remaining: 640, next_reset_at: "2026-10-29T16:35:00+05:30", limit_used_up: false, resumes_at: null, family: "hc" },
     ...over,
   };
 }

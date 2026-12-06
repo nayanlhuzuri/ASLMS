@@ -6,7 +6,7 @@ after every detail kind and a person's at 40 (owner, 24 Oct 2026)."""
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import sqlalchemy as sa
 
@@ -33,6 +33,7 @@ from aslms.services.storage import LocalStore
 from tests.db.conftest import sample
 
 DAY = date(2025, 1, 6)
+PROBE = "hc-bench-master-api/bench"  # the runner's window probe (design napix-window-per-family, decision 3)
 
 
 def _row(s, kind: FetchKind, ref: str) -> FetchQueueItem:
@@ -220,9 +221,9 @@ def test_pass_seeds_remaining_from_call_log(clean_db, tmp_path):
         _log_call(s, 120)
         s.commit()
     runner = _runner(Session, None, tmp_path)
-    assert runner.recorder.last_remaining is None  # a fresh pass
+    assert runner.recorder.remaining_of("hc") is None  # a fresh pass
     rep = asyncio.run(runner.run(max_items=5))
-    assert rep.processed == 0 and runner.recorder.last_remaining == 120
+    assert rep.processed == 0 and runner.recorder.remaining_of("hc") == 120
     with Session() as s:
         assert _row(s, FetchKind.CAUSELIST_DAY, "2025-01-04").status == FetchStatus.PENDING
         # a reading outside the window lookback (6 h) does not count
@@ -231,6 +232,39 @@ def test_pass_seeds_remaining_from_call_log(clean_db, tmp_path):
         s.commit()
     rep = asyncio.run(_runner(Session, None, tmp_path).run(max_items=5))
     assert rep.processed == 1
+
+
+def test_runner_seed_ignores_dc_and_overview(clean_db, tmp_path):
+    """Design napix-window-per-family, decisions 6 and 7: a High Court reading of 90 (below the live reserve), then a
+    District Court reading and an Overview reading at 999: the pass still claims no load-lane row, makes no probe, and
+    waits for the High Court window's reset."""
+    Session = clean_db
+    now = datetime.now(UTC)
+    anchor = now - timedelta(minutes=50)
+    with Session() as s:
+        queue.enqueue(
+            s, FetchKind.CAUSELIST_DAY, "2025-01-04", 46, lane=FetchLane.LOAD, list_date=date(2025, 1, 4)
+        )
+        _log_call(s, 300, at=anchor - timedelta(seconds=10))
+        _log_call(s, 999, at=anchor)  # a precise High Court reset
+        _log_call(s, 90, at=now - timedelta(minutes=3))
+        for api, at in (
+            ("dc-cnr-api/cnr", now - timedelta(minutes=2)),
+            ("overview/overview", now - timedelta(minutes=1)),
+        ):
+            s.add(
+                NapixCallLog(api=api, params_sha256="x" * 64, ok=True, rate_limit_remaining=999, called_at=at)
+            )
+        s.commit()
+    runner = _runner(Session, None, tmp_path)
+    rep = asyncio.run(runner.run(max_items=5))
+    assert rep.processed == 0 and rep.probes == 0
+    assert runner.recorder.remaining_of("hc") == 90 and rep.remaining == 90
+    assert rep.stopped_reason.startswith("rate budget: 90 left < live reserve")
+    assert rep.window.status == "current" and rep.window.anchor_at == anchor
+    assert rep.resume_at == anchor + timedelta(seconds=3600 + 60)  # the High Court reset plus the margin
+    with Session() as s:
+        assert _row(s, FetchKind.CAUSELIST_DAY, "2025-01-04").status == FetchStatus.PENDING
 
 
 def test_call_log_lane_recorded(clean_db, napix, tmp_path):
@@ -262,9 +296,11 @@ def test_call_log_lane_recorded(clean_db, napix, tmp_path):
         rows = s.execute(sa.select(NapixCallLog.api, NapixCallLog.lane)).all()
     assert {lane for api, lane in rows if api == "hc-cnr-api/CNR"} == {FetchLane.LOAD, None}
     assert sum(1 for _, lane in rows if lane == FetchLane.LOAD) == 1
-    assert sum(1 for api, lane in rows if lane is None and api != "overview/overview") == 1
-    # no reading yet: the pass first probed the window once (design napix-window, decision 4), lane NULL
-    assert [lane for api, lane in rows if api == "overview/overview"] == [None]
+    assert sum(1 for api, lane in rows if lane is None and api != PROBE) == 1
+    # no reading yet: the pass first probed the window once (design napix-window, decision 4), lane NULL; the probe is
+    # the High Court Bench Master (napix-window-per-family, decision 3)
+    assert [lane for api, lane in rows if api == PROBE] == [None]
+    assert "overview/overview" not in {api for api, _ in rows}
 
 
 def test_live_order_pdfs_at_60_request_at_40(clean_db):

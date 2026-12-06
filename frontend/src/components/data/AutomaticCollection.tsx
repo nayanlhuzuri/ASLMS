@@ -3,7 +3,7 @@
 /**
  * Automatic Collection (design data-collection-redesign, decisions 34-41): Load Control for the past-months collection
  * (Start, Pause and Resume in dialogs; Start Load only when something would be fetched), what is waiting, What Goes
- * First on a three-column grid, the Court Allowance with Calls by Person for the operators (the API decides), the
+ * First on a three-column grid, the High Court Allowance (with one District Court line) with Calls by Person for the operators (the API decides), the
  * daily schedule and the daily updates of the last 7 days in plain words, and Search by Department Names. The page's
  * one primary is Start a Load; every action needs `admin.data_load` and the API decides. No GET calls the court.
  */
@@ -402,6 +402,12 @@ export function OrderCard({ data, manage }: { data: DataLoad; manage: boolean })
 
 // ------------------------------------------------------------------------------------------------ Court Allowance
 
+/** The District Court allowance in one line (design napix-window-per-family, decision 9): a count of its own. */
+function dcLine(dc: DataLoad["allowance"]["dc"]): string {
+  if (dc.remaining === null || dc.remaining === undefined) return T.dc.dcUnknown;
+  return T.dc.dcLine(n(dc.remaining), dc.next_reset_at ? formatTime(dc.next_reset_at) : null);
+}
+
 function AllowanceCard({ data }: { data: DataLoad }) {
   const me = useMe();
   const pulse = usePulse(POLL.overview);
@@ -441,6 +447,7 @@ function AllowanceCard({ data }: { data: DataLoad }) {
             ],
           ]}
         />
+        <p className={ds.line}>{dcLine(a.dc)}</p>
         <h3>{T.dc.byKindTitle}</h3>
         <DataTable
           caption={T.dc.byKindTitle}

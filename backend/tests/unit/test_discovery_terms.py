@@ -83,24 +83,24 @@ def _runner(tmp_path, **kw) -> QueueRunner:
 
 def test_budget_lanes_with_the_share(tmp_path):
     r = _runner(tmp_path)
-    r.recorder.last_remaining = 500
+    r.recorder.set_remaining("hc", 500)
     r.discovery_used = 10
     assert r.budget_lanes() == (True, None)  # every lane, discovery included
     r.discovery_used = 100
     assert r.budget_lanes() == (True, [FetchLane.REQUEST, FetchLane.DAILY, FetchLane.LOAD])
-    r.recorder.last_remaining = None  # unknown: as the top band
+    r.recorder.set_remaining("hc", None)  # unknown: as the top band
     assert r.budget_lanes() == (True, [FetchLane.REQUEST, FetchLane.DAILY, FetchLane.LOAD])
     for used in (0, 100):
         r.discovery_used = used
-        r.recorder.last_remaining = 120  # below the rate reserve: never discovery, whatever the share
+        r.recorder.set_remaining("hc", 120)  # below the rate reserve: never discovery, whatever the share
         assert r.budget_lanes() == (True, [FetchLane.REQUEST, FetchLane.DAILY])
-        r.recorder.last_remaining = 50
+        r.recorder.set_remaining("hc", 50)
         assert r.budget_lanes() == (False, None)
 
 
 def test_share_zero_never_claims_discovery(tmp_path):
     r = _runner(tmp_path, napix_discovery_share=0)
-    r.recorder.last_remaining = 900
+    r.recorder.set_remaining("hc", 900)
     assert r.share_left() == 0
     assert FetchLane.DISCOVERY not in (r.budget_lanes()[1] or [])
     assert r.budget_lanes()[1] is not None

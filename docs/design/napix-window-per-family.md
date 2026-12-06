@@ -412,3 +412,29 @@ None. The owner settled the two flagged items on 5 Dec 2026 (an 11th call allowe
 - Decision 2: one Overview call added to round 1's live check budget, making 11 calls, or replacing call 10.
 - Decision 7: the runner's District Court branch belongs in manual-case-entry round 2, the first District Court
   queue work. That note should say so when round 2 is designed.
+
+## Deviations
+
+Choices made while building where the note was silent or did not match the code (developer, 6 Dec 2026):
+
+1. System Health's headline figure read "Calls Left This Hour", not "Court Calls Left"; it now reads "High Court Calls
+   Left". The resets card "Recent Resets" became "High Court Window Resets", and the calls bar "Calls This Hour" (on
+   the Overview tile and the allowance panel) became "High Court Calls This Hour" with "… High Court calls made this
+   hour". `aslms data-load status` says "High Court calls an hour of the N the High Court allows".
+2. The District Court Allowance card sits in System Health's Court Connections section after the Access token card. It
+   reads `dc_window` of `GET /admin/system-health`, so every `admin.service_health` holder sees it, not only the
+   readers of the Court Calls section. "Calls Since the Last Reset" reads Not Known Yet while no reset has been seen.
+   The card's recent resets table is captioned "District Court Window Resets".
+3. On Automatic Collection, a known remaining count with no expected reset gives "District Court: N calls left"
+   (without the reset part), besides the two forms of decision 9.
+4. `RateLimiter.observe`, `wait` and `state_of` take the family with a default of `hc`. The client always passes it;
+   only the old unit tests call them without one. `RateLimiter.limit` and `.remaining` keep "the last values seen,
+   whatever the API", like `last_remaining`.
+5. `collect.hourly_limit` keeps a default of `hc` (Collect Now spends the High Court allowance). The District Court
+   `napix_budget` refusal names "the District Court gateway's hourly quota" and never names a Collect Now bulk request
+   (that request spends the High Court allowance).
+6. `NapixByUserOut.dc_window` defaults to an empty list. Each window model's `family` is a constant with a default.
+7. The Grafana panel's title became "High Court window remaining".
+8. `napix_probe.run` takes `state_code` (default `NAPIX_STATE_CODE`).
+9. uicheck: four states with fixture variants `dc-figures` and `dc-none` (System Health's card with figures and with
+   no District Court call, Automatic Collection's line known and Not Known Yet). The run itself is the integrator's.

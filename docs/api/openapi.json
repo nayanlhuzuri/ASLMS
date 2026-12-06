@@ -879,9 +879,99 @@
         "title": "AllotmentOut",
         "type": "object"
       },
-      "AllowanceOut": {
-        "description": "The detected quota window (design `napix-window`, decision 6); `used` counts from the observed reset.",
+      "AllowanceDcOut": {
+        "description": "The District Court allowance beside the High Court one (design `napix-window-per-family`, decision 8).",
         "properties": {
+          "hourly_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "as the District Court readings report it; null without one",
+            "title": "Hourly Limit"
+          },
+          "next_reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Reset At"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "search_floor": {
+            "title": "Search Floor",
+            "type": "integer"
+          },
+          "seconds_to_next_reset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds To Next Reset"
+          },
+          "used": {
+            "description": "District Court calls since the observed reset",
+            "title": "Used",
+            "type": "integer"
+          },
+          "window_status": {
+            "enum": [
+              "current",
+              "reset_due",
+              "overdue",
+              "unknown"
+            ],
+            "title": "Window Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "window_status",
+          "remaining",
+          "used",
+          "next_reset_at",
+          "seconds_to_next_reset",
+          "hourly_limit",
+          "search_floor"
+        ],
+        "title": "AllowanceDcOut",
+        "type": "object"
+      },
+      "AllowanceOut": {
+        "description": "The detected High Court quota window (design `napix-window`, decision 6); `used` counts from the observed reset.\nThe District Court window is `dc` (design `napix-window-per-family`).",
+        "properties": {
+          "dc": {
+            "$ref": "#/components/schemas/AllowanceDcOut"
+          },
+          "family": {
+            "const": "hc",
+            "default": "hc",
+            "title": "Family",
+            "type": "string"
+          },
           "live_reserve": {
             "title": "Live Reserve",
             "type": "integer"
@@ -963,7 +1053,8 @@
           "remaining",
           "rate_reserve",
           "live_reserve",
-          "search_floor"
+          "search_floor",
+          "dc"
         ],
         "title": "AllowanceOut",
         "type": "object"
@@ -9210,6 +9301,12 @@
       },
       "CollectWindowOut": {
         "properties": {
+          "family": {
+            "const": "hc",
+            "default": "hc",
+            "title": "Family",
+            "type": "string"
+          },
           "limit_used_up": {
             "title": "Limit Used Up",
             "type": "boolean"
@@ -12755,6 +12852,10 @@
             "title": "Calls Last 5 Min",
             "type": "integer"
           },
+          "dc_window": {
+            "$ref": "#/components/schemas/PulseWindowOut",
+            "description": "the District Court window (design napix-window-per-family)"
+          },
           "last_call_at": {
             "anyOf": [
               {
@@ -12790,13 +12891,15 @@
             "type": "array"
           },
           "window": {
-            "$ref": "#/components/schemas/PulseWindowOut"
+            "$ref": "#/components/schemas/PulseWindowOut",
+            "description": "the High Court window"
           }
         },
         "required": [
           "as_of",
           "napix_enabled",
           "window",
+          "dc_window",
           "queue",
           "running",
           "calls_last_5_min",
@@ -14043,6 +14146,12 @@
           "discovery_calls": {
             "title": "Discovery Calls",
             "type": "integer"
+          },
+          "family": {
+            "const": "hc",
+            "default": "hc",
+            "title": "Family",
+            "type": "string"
           },
           "next_reset_at": {
             "anyOf": [
@@ -22373,9 +22482,43 @@
         "title": "NamePatternOut",
         "type": "object"
       },
+      "NapixByCourtOut": {
+        "description": "Calls split by court family (design `napix-window-per-family`, decision 8); the three add up to `calls`.",
+        "properties": {
+          "dc": {
+            "title": "Dc",
+            "type": "integer"
+          },
+          "hc": {
+            "title": "Hc",
+            "type": "integer"
+          },
+          "none": {
+            "description": "Overview and any other path outside both families",
+            "title": "None",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hc",
+          "dc",
+          "none"
+        ],
+        "title": "NapixByCourtOut",
+        "type": "object"
+      },
       "NapixByUserOut": {
         "properties": {
+          "dc_window": {
+            "description": "District Court calls since the District Court window's observed reset",
+            "items": {
+              "$ref": "#/components/schemas/UserCallsOut"
+            },
+            "title": "Dc Window",
+            "type": "array"
+          },
           "today": {
+            "description": "High Court calls today (IST)",
             "items": {
               "$ref": "#/components/schemas/UserCallsOut"
             },
@@ -22383,6 +22526,7 @@
             "type": "array"
           },
           "window": {
+            "description": "High Court calls since the High Court window's observed reset",
             "items": {
               "$ref": "#/components/schemas/UserCallsOut"
             },
@@ -22395,6 +22539,161 @@
           "today"
         ],
         "title": "NapixByUserOut",
+        "type": "object"
+      },
+      "NapixDcWindowOut": {
+        "description": "The District Court quota window (`dc-…` APIs, a separate allowance; design `napix-window-per-family`): the High\nCourt window's fields without the reserves, which come with the runner's District Court branch. `search_floor` is\n`NAPIX_DC_SEARCH_FLOOR`. `unknown` until a precise District Court reset is seen.",
+        "properties": {
+          "anchor_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor At"
+          },
+          "calls": {
+            "description": "since observed_at; 0 while the reset is due",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "family": {
+            "const": "dc",
+            "default": "dc",
+            "title": "Family",
+            "type": "string"
+          },
+          "last_reading_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reading At"
+          },
+          "margin_seconds": {
+            "title": "Margin Seconds",
+            "type": "integer"
+          },
+          "next_reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Reset At"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "probe_seconds": {
+            "title": "Probe Seconds",
+            "type": "integer"
+          },
+          "recent_resets": {
+            "description": "last 6 h, newest first",
+            "items": {
+              "$ref": "#/components/schemas/NapixResetOut"
+            },
+            "title": "Recent Resets",
+            "type": "array"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "search_floor": {
+            "title": "Search Floor",
+            "type": "integer"
+          },
+          "seconds_to_next_reset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "negative while due or overdue",
+            "title": "Seconds To Next Reset"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "reset_due",
+              "overdue",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window_seconds": {
+            "title": "Window Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "started_at",
+          "observed_at",
+          "next_reset_at",
+          "anchor_at",
+          "calls",
+          "failed",
+          "remaining",
+          "last_reading_at",
+          "recent_resets",
+          "window_seconds",
+          "margin_seconds",
+          "probe_seconds",
+          "search_floor"
+        ],
+        "title": "NapixDcWindowOut",
         "type": "object"
       },
       "NapixDocOut": {
@@ -22437,6 +22736,9 @@
               }
             ],
             "description": "NAPIX operators only (admin.napix_refetch or admin.masters_sync); null otherwise"
+          },
+          "dc_window": {
+            "$ref": "#/components/schemas/NapixDcWindowOut"
           },
           "enabled": {
             "title": "Enabled",
@@ -22501,6 +22803,7 @@
           "enabled",
           "est_code",
           "window",
+          "dc_window",
           "today",
           "last_call_at",
           "last_ok_at",
@@ -22650,14 +22953,19 @@
       },
       "NapixTodayOut": {
         "properties": {
+          "by_court": {
+            "$ref": "#/components/schemas/NapixByCourtOut"
+          },
           "by_family": {
             "additionalProperties": {
               "type": "integer"
             },
+            "description": "failures by error family",
             "title": "By Family",
             "type": "object"
           },
           "calls": {
+            "description": "every court call today (IST), whatever the family",
             "title": "Calls",
             "type": "integer"
           },
@@ -22674,6 +22982,7 @@
           "calls",
           "failed",
           "by_family",
+          "by_court",
           "token_unverified"
         ],
         "title": "NapixTodayOut",
@@ -22914,7 +23223,7 @@
         "type": "object"
       },
       "NapixWindowOut": {
-        "description": "The detected quota window (design `napix-window`, decisions 1-6): the reset is seen in the call log, never\nassumed to be the clock hour.",
+        "description": "The detected High Court quota window (design `napix-window`, decisions 1-6): the reset is seen in the call log,\nnever assumed to be the clock hour. It reads the High Court APIs (`hc-…`) only; Overview is in neither window\n(design `napix-window-per-family`, decision 1).",
         "properties": {
           "anchor_at": {
             "anyOf": [
@@ -22936,6 +23245,12 @@
           "failed": {
             "title": "Failed",
             "type": "integer"
+          },
+          "family": {
+            "const": "hc",
+            "default": "hc",
+            "title": "Family",
+            "type": "string"
           },
           "last_reading_at": {
             "anyOf": [
@@ -23065,9 +23380,9 @@
           "window_seconds",
           "margin_seconds",
           "probe_seconds",
+          "search_floor",
           "reserve",
-          "live_reserve",
-          "search_floor"
+          "live_reserve"
         ],
         "title": "NapixWindowOut",
         "type": "object"
@@ -27474,6 +27789,15 @@
       },
       "PulseWindowOut": {
         "properties": {
+          "family": {
+            "default": "hc",
+            "enum": [
+              "hc",
+              "dc"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
           "hourly_limit": {
             "anyOf": [
               {
@@ -31888,6 +32212,9 @@
             "title": "As Of",
             "type": "string"
           },
+          "dc_window": {
+            "$ref": "#/components/schemas/NapixDcWindowOut"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/ApiGroupOut"
@@ -31910,6 +32237,7 @@
           "as_of",
           "napix_enabled",
           "window",
+          "dc_window",
           "groups",
           "summary"
         ],
@@ -36013,7 +36341,7 @@
     },
     "/admin/data-health": {
       "get": {
-        "description": "The data health screen in one snapshot: the court connection, queue depths, the daily court-data cycle, status batches, court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order readings, document text, the research index and open failures. Counts only.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "The data health screen in one snapshot: the court connection (the High Court and District Court allowance windows apart), queue depths, the daily court-data cycle, status batches, court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order readings, document text, the research index and open failures. Counts only.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "get_data_health_admin_data_health_get",
         "responses": {
           "200": {
@@ -36075,7 +36403,7 @@
     },
     "/admin/data-load": {
       "get": {
-        "description": "The collection settings, the backdated load's period and totals, the work left by kind, failures, the hour's court allowance by queue lane, the estimated finish with its basis (or why there is none), and the state of the automatic collection. A query that runs too long answers 503 `search_timeout`. Never calls the court; writes nothing.\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "The collection settings, the backdated load's period and totals, the work left by kind, failures, the hour's High Court allowance by queue lane with the District Court allowance beside it (its `dc` block), the estimated finish with its basis (or why there is none), and the state of the automatic collection. A query that runs too long answers 503 `search_timeout`. Never calls the court; writes nothing.\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "get_progress_admin_data_load_get",
         "responses": {
           "200": {
@@ -37578,7 +37906,7 @@
     },
     "/admin/data-load/pulse": {
       "get": {
-        "description": "The live figures a client polls every few seconds: the allowance window, the queue by kind in every lane, what is being fetched now (no references), recent calls and request-lane work. Polling never counts as the person's activity for the session time-out. Never calls the court; writes nothing.\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "The live figures a client polls every few seconds: the High Court allowance window (`window`) and the District Court one (`dc_window`), the queue by kind in every lane, what is being fetched now (no references), recent calls and request-lane work. Polling never counts as the person's activity for the session time-out. Never calls the court; writes nothing.\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "get_pulse_admin_data_load_pulse_get",
         "responses": {
           "200": {
@@ -41808,7 +42136,7 @@
     },
     "/admin/napix/health": {
       "get": {
-        "description": "The court connection as this API sees it: whether court collection is switched on, the detected hourly allowance window (state, start, expected next reset, recent resets), today's calls (IST), the last call, success, failure and connection check. `by_user` (calls by the person who caused them, this window and today) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls the court.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "The court connection as this API sees it: whether court collection is switched on, the detected High Court hourly allowance window (`window`: state, start, expected next reset, recent resets), the District Court window beside it (`dc_window`, a separate allowance; `unknown` until a reset is seen), today's calls (IST; `today.by_court` splits them into High Court, District Court and neither, such as Overview, which is in no window), the last call, success, failure and connection check. `by_user` (calls by the person who caused them: the High Court window and today, and the District Court window) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls the court.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "get_napix_health_admin_napix_health_get",
         "responses": {
           "200": {
@@ -44818,7 +45146,7 @@
     },
     "/admin/system-health": {
       "get": {
-        "description": "The court API cards in four groups, read from the call log of the last seven days, the detected hourly allowance window and the summary. Never calls the court. Does not probe the services either.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "The court API cards in four groups, read from the call log of the last seven days, the detected High Court hourly allowance window (`window`), the District Court window beside it (`dc_window`) and the summary. Never calls the court. Does not probe the services either.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "get_system_health_admin_system_health_get",
         "responses": {
           "200": {

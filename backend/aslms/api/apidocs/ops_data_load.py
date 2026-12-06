@@ -14,7 +14,8 @@ OPS: dict[str, Op] = {
     "GET /admin/data-load": Op(
         "Read the Collection Progress",
         "The collection settings, the backdated load's period and totals, the work left by kind, failures, the "
-        "hour's court allowance by queue lane, the estimated finish with its basis (or why there is none), and "
+        "hour's High Court allowance by queue lane with the District Court allowance beside it (its `dc` block), "
+        "the estimated finish with its basis (or why there is none), and "
         "the state of the automatic collection. A query that runs too long answers 503 `search_timeout`."
         + NO_CALL,
         READERS,
@@ -37,7 +38,8 @@ OPS: dict[str, Op] = {
     ),
     "GET /admin/data-load/pulse": Op(
         "Read the Live Collection Figures",
-        "The live figures a client polls every few seconds: the allowance window, the queue by kind in every "
+        "The live figures a client polls every few seconds: the High Court allowance window (`window`) and the "
+        "District Court one (`dc_window`), the queue by kind in every "
         "lane, what is being fetched now (no references), recent calls and request-lane work. Polling never "
         "counts as the person's activity for the session time-out." + NO_CALL,
         READERS,

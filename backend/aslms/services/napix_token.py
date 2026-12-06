@@ -147,7 +147,7 @@ def check_guard(
                 wait,
             )
     _over_cap(session, settings, user, now)
-    window = napix_window.current(session, settings, now)
+    window = napix_window.current(session, settings, now, family="hc")
     if window.remaining is not None and window.remaining < settings.napix_search_floor:
         raise TestRefused(
             "napix_budget",

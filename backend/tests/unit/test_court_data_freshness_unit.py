@@ -294,7 +294,31 @@ async def test_napix_probe_flushes_every_attempt_after_its_call(gateway: Gateway
         3, 0, client_factory=_factory(gateway), recorder=rec, check_db=lambda c: None, sleep=_no_sleep
     )
     assert n == 3 and rec.flushes == [(1, 1), (1, 2), (1, 3)]
-    assert [s["path"] for s in gateway.seen] == ["overview/overview"] * 3
+    assert [s["path"] for s in gateway.seen] == ["hc-bench-master-api/bench"] * 3
+
+
+async def test_napix_probe_rate_uses_bench_master(gateway: Gateway):
+    """Design napix-window-per-family, decision 3: the probe measures the High Court window with the Bench Master and
+    the configured state code (an Overview reading is not a High Court reading since 3 Nov 2026); scripted gateway."""
+    gateway.rate_headers = {
+        "X-RateLimit-Limit": "name=default,1000;",
+        "X-RateLimit-Remaining": "name=default,97;",
+    }
+    rec = FakeRecorder(gateway)
+    n = await napix_probe.run(
+        2,
+        0,
+        state_code="18",
+        client_factory=_factory(gateway),
+        recorder=rec,
+        check_db=lambda c: None,
+        sleep=_no_sleep,
+    )
+    assert n == 2
+    assert [(x["path"], x["plain"]) for x in gateway.seen] == [
+        ("hc-bench-master-api/bench", "state_code=18")
+    ] * 2
+    assert all(x["path"] != "overview/overview" for x in gateway.seen)
 
 
 async def test_napix_probe_stops_on_a_failed_write(gateway: Gateway):

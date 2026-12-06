@@ -4952,3 +4952,31 @@ deploy); Verification 2 and 3 on the dev database (case vectors built after the 
 cases) for the integrator; the review's seven advisories, row 300; deploy needs `migrate` (0044), `init`, a rebuild and
 the `ai-writer` service up with the court-data switch carried on `up`.
 
+
+## The NAPIX quota window per court family, row 224 (2026-12-06)
+
+Built on `feature/napix-window-per-family` from `docs/design/napix-window-per-family.md` (approved by the owner on
+5 Dec 2026 as written). No migration, no new table or column.
+
+**What was built.** `integration/napix/families.py` (`FAMILIES`, `napix_family`, the `hc-` / `dc-` prefixes): any
+other path, Overview included, is in neither window. The client's `RateLimiter` keeps its header state per family
+(Overview in a slot of its own; the per-minute pacing stays one per client); `NapixRecorder.remaining_of(family)` /
+`set_remaining` beside `last_remaining`. `services/napix_window.py`: `family_condition`, and a required keyword
+`family` on `readings`, `current`, `calls_since` and `by_user`, so every caller names its family; `probes_since` counts
+Bench Master or Overview rows with lane NULL inside a `queue-run` / `queue-run-second` pass. The runner reads the High
+Court window only (`FAMILY = "hc"`) and probes it with the High Court Bench Master; `aslms napix-probe-rate` uses the
+same call. `court_search.guard(..., family=)` with `NAPIX_DC_SEARCH_FLOOR` (default 50, 0 to 500) for `dc`; the
+per-person limit is one count. `data_load.hourly_limit(..., family=)`; the load estimate's lane counts are High Court
+calls only. Additive API fields: `dc_window` on `/admin/napix/health`, `/admin/data-health` (its napix block) and
+`/admin/system-health`, `today.by_court` and `by_user.dc_window`, `allowance.dc` on `/admin/data-load`, `dc_window`
+on `/admin/data-load/pulse`, `family` on every window model. The metric `aslms_napix_window_remaining{family}` (the
+Grafana panel reads `hc`). The portal: "High Court Calls Left", "High Court Window Resets", the District Court
+Allowance card on System Health, the High Court Allowance with its District Court line on Automatic Collection, the
+calls bar relabelled for the High Court. CLI window lines for both families.
+
+**Decisions.** Overview belongs to neither window (deviation from the row's suggestion "High Court = every path not
+starting `dc-`": the call log shows Overview off the High Court count since 3 Nov 2026, and 51 probes since then were
+read as false precise resets). **This changes napix-window decision 4**: the probe is the High Court Bench Master, not
+Overview. Which allowance Overview counts against is settled by manual-case-entry round 1's live check (one extra
+call, owner 5 Dec 2026). The runner's District Court branch belongs to manual-case-entry round 2. Deviations of the
+build are in the design note.

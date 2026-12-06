@@ -1,7 +1,9 @@
 """`aslms napix-probe-rate` — measure the gateway's rate-limit window.
 
-Sends cheap Overview calls at a fixed interval and prints `X-RateLimit-Remaining` after each one. The remaining
-count falls by one per call; the moment it jumps back up marks the window boundary. Run it across a whole window:
+Sends cheap High Court Bench Master calls (with the configured state code, an answer of about 470 bytes) at a fixed
+interval and prints `X-RateLimit-Remaining` after each one. The remaining count falls by one per call; the moment it
+jumps back up marks the window boundary. It measures the High Court window: since 3 Nov 2026 an Overview reading is
+not a reading of the High Court allowance (design `napix-window-per-family`, decision 3). Run it across a whole window:
 the reset is at a fixed minute of the hour, not on the clock hour, and the 1 Oct run ended before it came (notes
 §6, design `napix-window`). The workers do not use this command: they detect the window from the call log.
 
@@ -25,8 +27,8 @@ from aslms.core.clock import IST
 from aslms.core.config import get_settings
 from aslms.core.errors import IntegrationError
 from aslms.integration.napix.client import NapixClient
-from aslms.integration.napix.hc import API
 from aslms.services.napix_store import CallLogUnavailable, NapixRecorder, require_call_log
+from aslms.services.napix_window import PROBE_API
 
 console = Console()
 COMMAND = "napix-probe-rate"
@@ -44,6 +46,7 @@ async def run(
     calls: int,
     interval: float,
     *,
+    state_code: str | None = None,
     client_factory: Callable | None = None,
     recorder: NapixRecorder | None = None,
     check_db: Callable[[str], None] | None = None,
@@ -59,12 +62,13 @@ async def run(
     if recorder.session_factory is None:
         raise ValueError("the probe's recorder commits every attempt apart: give it a session factory")
     recorded = 0
+    params = {"state_code": state_code or get_settings().napix_state_code}
     async with (client_factory or _client_from_settings)(recorder.on_call) as client:
         prev: int | None = None
         started = time.monotonic()
         for i in range(calls):
             try:
-                res = await client.call(API["overview"])
+                res = await client.call(PROBE_API, params)
                 limit, remaining = res.rate_limit
             except IntegrationError as e:
                 console.print(
@@ -93,13 +97,15 @@ async def run(
 
 
 def napix_probe_rate(
-    calls: int = typer.Option(30, help="number of Overview calls to make"),
+    calls: int = typer.Option(30, help="number of Bench Master calls to make"),
     interval: float = typer.Option(20.0, help="seconds between calls"),
 ) -> None:
     """Measure the NAPIX rate-limit window by watching X-RateLimit-Remaining over time; every call is logged."""
     if not get_settings().napix_enabled:
         raise typer.Exit("NAPIX_ENABLED is false; set it for this run only")
-    console.print(f"{calls} Overview calls, one every {interval:.0f}s ({calls * interval / 60:.0f} min)")
+    console.print(
+        f"{calls} High Court Bench Master calls, one every {interval:.0f}s ({calls * interval / 60:.0f} min)"
+    )
     try:
         recorded = asyncio.run(run(calls, interval))
     except CallLogUnavailable as e:

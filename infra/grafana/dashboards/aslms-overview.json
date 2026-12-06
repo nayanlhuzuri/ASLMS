@@ -748,7 +748,7 @@
     },
     {
       "type": "stat",
-      "title": "Window remaining",
+      "title": "High Court window remaining",
       "id": 14,
       "datasource": {
         "type": "prometheus",
@@ -792,7 +792,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "aslms_napix_window_remaining",
+          "expr": "aslms_napix_window_remaining{family=\"hc\"}",
           "legendFormat": "remaining",
           "instant": true,
           "range": false

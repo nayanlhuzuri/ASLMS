@@ -7,6 +7,7 @@ import type {
   ApiConsole,
   ApiDetail,
   ApiTest,
+  NapixDcWindow,
   NapixReference,
   NapixToken,
   ServicesHealth,
@@ -59,6 +60,29 @@ export function card(key: string, extra: Partial<ApiCard> = {}): ApiCard {
   };
 }
 
+/** The District Court window (design napix-window-per-family): by default no District Court reading in 6 hours. */
+export function dcWindow(extra: Partial<NapixDcWindow> = {}): NapixDcWindow {
+  return {
+    status: "unknown",
+    started_at: null,
+    observed_at: null,
+    next_reset_at: null,
+    seconds_to_next_reset: null,
+    anchor_at: null,
+    calls: 0,
+    failed: 0,
+    remaining: null,
+    last_reading_at: null,
+    recent_resets: [],
+    window_seconds: 3600,
+    margin_seconds: 60,
+    probe_seconds: 180,
+    search_floor: 50,
+    family: "dc",
+    ...extra,
+  };
+}
+
 export function summary(enabled = true, cards: Record<string, Partial<ApiCard>> = {}): SystemHealthData {
   return {
     as_of: "2026-10-21T14:32:00+05:30",
@@ -81,7 +105,9 @@ export function summary(enabled = true, cards: Record<string, Partial<ApiCard>> 
       reserve: 150,
       live_reserve: 100,
       search_floor: 50,
+      family: "hc",
     },
+    dc_window: dcWindow(),
     groups: GROUPS.map(([key, keys]) => ({
       key,
       label: key,

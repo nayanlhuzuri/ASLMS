@@ -32,6 +32,7 @@ from tests.db.world import make_case
 CNR = "GAHC010000000001"
 OTHER = "GAHC010000000002"
 LOAD_CNR = "GAHC010000000003"
+PROBE = "hc-bench-master-api/bench"  # the runner's window probe (design napix-window-per-family, decision 3)
 
 
 def _settings(tmp_path) -> Settings:
@@ -161,12 +162,12 @@ def test_runner_probes_when_reset_due_then_runs_load(world, napix, tmp_path):
         s.commit()
     rep = _run(napix, world.Session, tmp_path, max_items=1)
     assert rep.probes == 1 and rep.done == 1, (rep.stopped_reason, rep.items)
-    assert gw.seen[0]["path"] == "overview/overview"
+    assert gw.seen[0]["path"] == PROBE  # the High Court Bench Master (napix-window-per-family, decision 3)
     with world.Session() as s:
         rows = _rows(s)
         probe, *load = rows
         assert (probe.api, probe.lane, probe.user_id, probe.job_run_id) == (
-            "overview/overview",
+            PROBE,
             None,
             None,
             rep.job_run_id,
@@ -187,7 +188,7 @@ def test_runner_overdue_probes_every_interval(world, napix, tmp_path):
         s.commit()
     rep = _run(napix, world.Session, tmp_path)
     assert rep.probes == 1 and rep.processed == 0
-    assert [x["path"] for x in gw.seen] == ["overview/overview"]  # no second probe in the same pass
+    assert [x["path"] for x in gw.seen] == [PROBE]  # no second probe in the same pass
     assert rep.window.status == "overdue" and rep.load_only is True
     with world.Session() as s:
         (probe,) = _rows(s)
@@ -227,7 +228,7 @@ def test_request_row_user_reaches_call_log(world, napix, tmp_path):
     rep = _run(napix, world.Session, tmp_path)
     assert rep.failed == 0, rep.items
     with world.Session() as s:
-        rows = [r for r in _rows(s) if r.api != "overview/overview"]
+        rows = [r for r in _rows(s) if r.api != PROBE]
         by_lane = {(r.lane, r.user_id) for r in rows}
         assert (FetchLane.REQUEST, root_id) in by_lane
         assert by_lane <= {(FetchLane.REQUEST, root_id), (FetchLane.DAILY, None), (FetchLane.LOAD, None)}

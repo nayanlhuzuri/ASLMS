@@ -571,7 +571,8 @@ export const T = {
     kpi: {
       answered: "Court Calls Answered (24 Hours)",
       median: "Typical Court Response (Median, 24 Hours)",
-      left: "Calls Left This Hour",
+      // design napix-window-per-family, decision 9: the figure is the High Court window's
+      left: "High Court Calls Left",
       services: "ASLMS Services Working",
     },
     kpiSub: {
@@ -618,8 +619,16 @@ export const T = {
     } as Record<string, string>,
     callsTitle: "Court Calls",
     callsIntro: "Every call to the court, the hourly resets seen and the e-mail waiting to go.",
-    resetsTitle: "Recent Resets",
+    resetsTitle: "High Court Window Resets",
     resetsNone: "No reset seen yet.",
+    // design napix-window-per-family, decision 9: the District Court allowance, a count of its own
+    dcTitle: "District Court Allowance",
+    dcLeft: "Calls Left",
+    dcNextReset: "Next Reset",
+    dcSince: "Calls Since the Last Reset",
+    dcUnknown: "Not Known Yet",
+    dcNone: "No District Court Calls in the Last 6 Hours",
+    dcResets: "District Court Window Resets",
     resetCols: { time: "Time", before: "Calls Left Before", after: "Calls Left After", timing: "Timing" },
     timing: { exact: "Seen Exactly", estimated: "Estimated" },
     mailTitle: "E-mail",
@@ -3487,9 +3496,10 @@ export const T = {
     rightNowTitle: "Right Now",
     fetchingNow: "Fetching Now",
     nothingFetchingNote: "Nothing is being fetched this moment.",
-    callsThisHour: "Calls This Hour",
-    callsBar: (used: string, limit: string) => `${used} of ${limit} calls made this hour`,
-    callsBarNoLimit: (used: string) => `${used} calls made this hour`,
+    // design napix-window-per-family, decision 9: the calls bar is the High Court window's
+    callsThisHour: "High Court Calls This Hour",
+    callsBar: (used: string, limit: string) => `${used} of ${limit} High Court calls made this hour`,
+    callsBarNoLimit: (used: string) => `${used} High Court calls made this hour`,
     nextResetIn: (minutes: number) => (minutes <= 0 ? "Next reset due now" : `Next reset in ${minutes} min`),
     resetUnknownNote: "The next reset is found at the next court call.",
     requestsInProgress: "Requests in Progress",
@@ -3615,7 +3625,11 @@ export const T = {
     orderNow: (preset: string, from: string | null, to: string | null) =>
       from && to ? `Now: ${preset}, with ${from} to ${to} brought forward.` : `Now: ${preset}.`,
     orderSaved: (n: number) => `Priority saved; ${n} waiting items reordered.`,
-    allowanceTitle: "Court Allowance",
+    allowanceTitle: "High Court Allowance",
+    // the District Court allowance is separate (design napix-window-per-family, decision 9)
+    dcLine: (left: string, at: string | null) =>
+      at ? `District Court: ${left} calls left, resets about ${at}` : `District Court: ${left} calls left`,
+    dcUnknown: "District Court: Not Known Yet",
     callsLeft: "Calls Left",
     nextReset: "Next Reset",
     unknown: "Not Known Yet",

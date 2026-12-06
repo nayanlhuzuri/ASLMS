@@ -161,10 +161,11 @@ def _merged_target(session: Session, case: Case) -> Case | None:
     return session.get(Case, case.merged_into_case_id) if case.merged_into_case_id else None
 
 
-def hourly_limit(session: Session, now: datetime) -> int | None:
+def hourly_limit(session: Session, now: datetime, *, family: str = "hc") -> int | None:
+    """The court family's hourly limit; Collect Now spends the High Court allowance (napix-window-per-family)."""
     from aslms.services.data_load import hourly_limit as limit
 
-    return limit(session, now)
+    return limit(session, now, family=family)
 
 
 def plan(session: Session, cfg: Settings, calls: int, now: datetime | None = None) -> dict[str, Any]:
@@ -172,7 +173,7 @@ def plan(session: Session, cfg: Settings, calls: int, now: datetime | None = Non
     count) and how many after the next reset, and when it should finish at the court's hourly limit. No finish time
     when the limit or the remaining count is not known (never a guess)."""
     now = _now(now)
-    window = napix_window.current(session, cfg, now)
+    window = napix_window.current(session, cfg, now, family="hc")
     limit = hourly_limit(session, now)
     remaining = window.remaining
     reset_at = window.next_reset_at
@@ -981,13 +982,14 @@ def collector_state(session: Session, now: datetime | None = None) -> dict[str, 
 def window_state(session: Session, cfg: Settings, now: datetime | None = None) -> dict[str, Any]:
     """The court's limit for the request panels: "The court's hourly limit is used up; this continues at about …"."""
     now = _now(now)
-    window = napix_window.current(session, cfg, now)
+    window = napix_window.current(session, cfg, now, family="hc")
     used_up = window.remaining is not None and window.remaining < 1
     return {
         "remaining": window.remaining,
         "next_reset_at": to_ist(window.next_reset_at),
         "limit_used_up": used_up,
         "resumes_at": to_ist(window.resume_at(now)) if used_up else None,
+        "family": "hc",
     }
 
 

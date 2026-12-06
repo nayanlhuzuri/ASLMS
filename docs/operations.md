@@ -289,6 +289,14 @@ empty to signed in in the decisions log.
   `.env`, `compose.yml` or code. Compose passes it to the `worker` (background fetching) and to the `api` (the
   portal's own court calls: court search, fetch from court, the data-load fetch, System health's Test now), so one
   `NAPIX_ENABLED=true docker compose up -d` turns both on, and a start without it leaves both off.
+- The quota window (design `napix-window`, changed by `napix-window-per-family`): the worker detects each hourly reset
+  from the call log and sleeps until the expected reset plus the margin; while a reset is late or the timing is unknown
+  it makes one **probe**, the High Court Bench Master (`hc-bench-master-api/bench`, lane NULL, a `queue-run` or
+  `queue-run-second` job), at most every 180 s. Overview is no longer the probe: since 3 Nov 2026 its readings are not
+  readings of the High Court allowance. The High Court (`hc-…`) and District Court (`dc-…`) APIs have separate
+  windows; `aslms data-health` and `aslms system-health` print a line for each, and the metric
+  `aslms_napix_window_remaining` carries a `family` label (`hc`, `dc`). The District Court window stays `unknown` until a
+  precise District Court reset is seen. `NAPIX_DC_SEARCH_FLOOR` (default 50) is the District Court search floor.
 - Pause and resume the backdated load on the portal's Data collection screen (or `aslms data-load pause --reason ...` /
   `resume`). Do not stop the worker for that.
 - Case details before order PDFs (owner, 24 Oct 2026; backlog row 142): once after that change merges, run
@@ -427,8 +435,8 @@ At the SDC, open them through an SSH tunnel, for example
 **Where the figures come from.**
 - `ops-exporter` runs `aslms ops metrics --port 9108` as `aslms_readonly`: the queue by lane, kind and status and its
   oldest runnable row; each job's last success, running rows and the oldest running row; the queue worker's last pass
-  (its liveness: the worker is not a Celery worker, so Flower does not see it); NAPIX calls in the last hour, the
-  detected window's remaining calls and the master switch as the worker sees it; open source failures; e-mail
+  (its liveness: the worker is not a Celery worker, so Flower does not see it); NAPIX calls in the last hour, each
+  detected window's remaining calls (label `family`: `hc`, `dc`; the Grafana panel reads `hc`) and the master switch as the worker sees it; open source failures; e-mail
   notifications and the oldest queued; SourceTrace documents; the last backup and restore check (from
   `BACKUP_DIR/status`, read-only); free disk space of `/data` and `/backups`; ClamAV's state and signature date; the
   portal probe through the proxy, `web` and `api`; the certificate's expiry. Every database read runs read-only under a

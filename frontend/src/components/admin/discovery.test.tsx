@@ -62,6 +62,7 @@ function summary(extra: Partial<DiscoverySummary> = {}): DiscoverySummary {
       next_reset_at: "2026-10-14T11:34:00+05:30",
       discovery_calls: 12,
       share_left: 88,
+      family: "hc",
     },
     queue: {
       by_kind: {

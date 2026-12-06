@@ -403,7 +403,13 @@ describe("the Requests card (decisions 23, 31-32)", () => {
       "POST /admin/data-load/collect": { ...BULK_OUT, request_id: "r-1", kind: "cases", priority: 3 },
       "GET /admin/data-load/requests/r-1": detail({
         collector: { last_active_at: "2026-10-29T14:05:00+05:30", now_waiting: true, not_running: true },
-        window: { remaining: 0, next_reset_at: "2026-10-29T16:35:00+05:30", limit_used_up: true, resumes_at: "2026-10-29T16:36:00+05:30" },
+        window: {
+          remaining: 0,
+          next_reset_at: "2026-10-29T16:35:00+05:30",
+          limit_used_up: true,
+          resumes_at: "2026-10-29T16:36:00+05:30",
+          family: "hc",
+        },
       }),
     });
     const { client } = renderWithClient(<CollectNow />);

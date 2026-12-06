@@ -576,10 +576,12 @@ def send_state(
 def napix_cards(
     session: Session, settings: Settings, user: User | Member | None, now: datetime | None = None
 ) -> dict[str, Any]:
-    """`SystemHealthOut`: the switch, the detected window, the four groups with their cards and the summary."""
+    """`SystemHealthOut`: the switch, the detected High Court window, the District Court window beside it (design
+    `napix-window-per-family`, decision 9), the four groups with their cards and the summary."""
     now = _now(now)
     with_timeout(session, settings.report_statement_timeout_seconds)
-    window = napix_window.current(session, settings, now)
+    window = napix_window.current(session, settings, now, family="hc")
+    dc_window = napix_window.current(session, settings, now, family="dc")
     figures = _figures(session, now)
     me = _user_id(user)
     tests, lasts = _test_states(session, settings, user, now, [e.key for e in CATALOGUE])
@@ -591,6 +593,7 @@ def napix_cards(
         "as_of": to_ist(now),
         "napix_enabled": bool(settings.napix_configured),
         "window": data_health.window_block(session, settings, now, window),
+        "dc_window": data_health.window_block(session, settings, now, dc_window, family="dc"),
         "groups": groups,
         "summary": summary(cards),
     }

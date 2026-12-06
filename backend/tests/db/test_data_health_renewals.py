@@ -119,7 +119,7 @@ def test_window_and_by_user_failures_skip_renewals(world):
         assert (w["calls"], w["failed"]) == (6, 2), (
             "the reset reading and the five seeded calls; renewal not failed"
         )
-        assert napix_window.calls_since(s, anchor) == {"calls": 6, "failed": 2}
+        assert napix_window.calls_since(s, anchor, family="hc") == {"calls": 6, "failed": 2}
         person = {"user_id": op.id, "name": op.full_name, "calls": 5, "failed": 2}
         assert block["by_user"]["window"] == [person]
         assert block["by_user"]["today"] == [person]

@@ -206,7 +206,8 @@ def test_now_rows_log_calls_under_the_person(world, napix, tmp_path):
     assert rep.processed == 4, rep.items  # the dossier, then its three order PDFs at once
     with world.Session() as s:
         rows = s.execute(sa.select(NapixCallLog.api, NapixCallLog.user_id, NapixCallLog.lane)).all()
-    queued = [(api, uid, lane) for api, uid, lane in rows if api != "overview/overview"]
+    # the pass's window probe (the Bench Master, napix-window-per-family) has no lane and no person
+    queued = [(api, uid, lane) for api, uid, lane in rows if api != "hc-bench-master-api/bench"]
     assert queued and {(uid, lane) for _, uid, lane in queued} == {(person, FetchLane.REQUEST)}
     assert {api for api, _, _ in queued} >= {"hc-cnr-api/CNR"}
 

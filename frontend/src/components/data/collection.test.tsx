@@ -69,6 +69,16 @@ function progress(): DataLoad {
       rate_reserve: 150,
       live_reserve: 100,
       search_floor: 50,
+      family: "hc",
+      dc: {
+        window_status: "current",
+        remaining: 982,
+        used: 17,
+        next_reset_at: "2026-10-11T15:02:00+05:30",
+        seconds_to_next_reset: 1200,
+        hourly_limit: 1000,
+        search_floor: 50,
+      },
     },
     estimate: { finish_at: null, hours: null, calls_needed: null, reason: null, basis: { calls_per_hour: 500 } },
     collection: "running",
@@ -130,6 +140,16 @@ const PULSE: DataPulse = {
     hourly_limit: 1000,
     next_reset_at: "2026-10-26T10:12:00+05:30",
     seconds_to_next_reset: 720,
+    family: "hc",
+  },
+  dc_window: {
+    status: "unknown",
+    remaining: null,
+    used: 0,
+    hourly_limit: null,
+    next_reset_at: null,
+    seconds_to_next_reset: null,
+    family: "dc",
   },
   queue: [{ kind: "order_pdf", pending: 182928, running: 1 }],
   running: [{ kind: "order_pdf", lane: "daily", started_at: "2026-10-26T09:59:58+05:30" }],
@@ -369,9 +389,9 @@ describe("Overview (data-collection-redesign, decisions 14-21)", () => {
     renderWithClient(<Overview />);
     const card = await screen.findByRole("region", { name: "Right Now" });
     expect(await within(card).findByText("Order PDFs · 1")).toBeInTheDocument();
-    expect(within(card).getByRole("progressbar", { name: "Calls This Hour" })).toHaveAttribute(
+    expect(within(card).getByRole("progressbar", { name: "High Court Calls This Hour" })).toHaveAttribute(
       "aria-valuetext",
-      `640 of ${f(1000)} calls made this hour`,
+      `640 of ${f(1000)} High Court calls made this hour`,
     );
     expect(within(card).getByText("Next reset in 12 min")).toBeInTheDocument();
     expect(within(card).getByText("2")).toBeInTheDocument();
@@ -664,7 +684,7 @@ describe("Automatic Collection (data-collection-redesign, decisions 34-41)", () 
   it("Calls by Person shows only when the API sends it", async () => {
     automaticRoutes(READER);
     const first = renderWithClient(<AutomaticCollection />);
-    expect(await screen.findByRole("heading", { name: "Court Allowance" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "High Court Allowance" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Calls by Person" })).toBeNull();
     first.unmount();
     automaticRoutes(OPERATOR, {
@@ -675,6 +695,21 @@ describe("Automatic Collection (data-collection-redesign, decisions 34-41)", () 
     expect(within(table).getByText("Rina Das")).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "By Kind of Work" })).toHaveTextContent("Past Months");
     expect(screen.getByText(/stops when fewer than 150 calls are left in the hour, keeps 100 for daily updates and 50/)).toBeInTheDocument();
+  });
+
+  it("the High Court Allowance carries one District Court line, known and Not Known Yet (napix-window-per-family)", async () => {
+    automaticRoutes(READER);
+    const first = renderWithClient(<AutomaticCollection />);
+    const panel = (await screen.findByRole("heading", { name: "High Court Allowance" })).closest("section")!;
+    expect(within(panel).getByText("District Court: 982 calls left, resets about 15:02")).toBeInTheDocument();
+    first.unmount();
+    const unknown = progress();
+    unknown.allowance.dc = { ...unknown.allowance.dc, window_status: "unknown", remaining: null, next_reset_at: null };
+    automaticRoutes(READER, { "GET /admin/data-load": unknown });
+    renderWithClient(<AutomaticCollection />);
+    const again = (await screen.findByRole("heading", { name: "High Court Allowance" })).closest("section")!;
+    expect(within(again).getByText("District Court: Not Known Yet")).toBeInTheDocument();
+    expect(within(again).queryByText(/District Court: \d/)).toBeNull();
   });
 
   it("the schedule and the daily updates in plain words", async () => {

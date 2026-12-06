@@ -733,7 +733,7 @@ def test_status_lines_name_both_estimates():
     assert "Cause lists: 306 of 664 days (2 failed)" in lines
     assert "Cause lists and case details: no date: the automatic collection is paused" in lines
     assert "Every order PDF as well: about Sun 08 Nov 2026 10:00 IST (1,000 calls)" in lines
-    assert lines[-1] == "Pace: about 820 court calls an hour of the 1,000 the court allows"
+    assert lines[-1] == "Pace: about 820 High Court calls an hour of the 1,000 the High Court allows"
 
 
 # ------------------------------------------------------------------------------------------------ round 1 advisories

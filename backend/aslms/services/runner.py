@@ -12,8 +12,8 @@ so what it spawns runs at the same priority.
 
 The window is detected, not assumed (design `napix-window`, decisions 3-4): each pass seeds the remaining count from
 `napix_window.current`. When that count is unknown (the reset is due, overdue or the timing not known yet) and work is
-waiting, the pass first makes one **probe** (an Overview call, lane and user NULL, the pass's `job_run_id`), at most one
-per pass. When the bands block, the pass stops with `resume_at`: the expected reset plus the margin in a `current`
+waiting, the pass first makes one **probe** (a High Court Bench Master call, lane and user NULL, the pass's `job_run_id`),
+at most one per pass. When the bands block, the pass stops with `resume_at`: the expected reset plus the margin in a `current`
 window, else the latest reading plus the probe interval; the worker sleeps until then.
 
 A gateway fault pauses the pass (design `safety-fixes`, decision 8): after `NAPIX_FAULT_STREAK` items in a row failed
@@ -30,7 +30,11 @@ Two worker slots (design `rolling-case-refresh`, decisions 16-18): `aslms queue-
 and writes `queue-run` passes; `--slot second` claims every NAPIX kind except `status_batch` (`SLOT_KINDS`) and writes
 `queue-run-second` passes, so a slow Current Status call never holds up order PDFs and other short calls. Both read the
 same window and bands. A routine nightly `dossier` row (56 to 59) whose case was fully refreshed after the row was
-queued ends `done` with `fresh_since_queued` and makes no call (decision 6)."""
+queued ends `done` with `fresh_since_queued` and makes no call (decision 6).
+
+The runner reads the High Court window only (`FAMILY`; design `napix-window-per-family`, decisions 3, 6 and 7): its
+seed, re-reads, discovery share, bands and probe, and the recorder's `remaining_of("hc")`, so a District Court or
+Overview answer never moves its budget. Its District Court branch comes with the first District Court queue work."""
 
 from __future__ import annotations
 
@@ -66,6 +70,8 @@ from aslms.services.storage import LocalStore
 from aslms.services.tracking import run_status_batch
 
 log = structlog.get_logger(__name__)
+
+FAMILY = "hc"  # the quota window the runner reads and spends (napix-window-per-family, decision 7)
 
 
 class BudgetExhausted(Exception):
@@ -190,7 +196,7 @@ class QueueRunner:
         """Decision 4: (may claim, lanes). Any lane at or above the rate reserve, the discovery lane only while its
         share of the window is not spent; the daily and request lanes between the live reserve and it; nothing below
         the live reserve."""
-        rem = self.recorder.last_remaining
+        rem = self.recorder.remaining_of(FAMILY)
         if rem is None or rem >= self.reserve:
             if self.share_left() > 0:
                 return True, None
@@ -201,7 +207,7 @@ class QueueRunner:
 
     def read_share(self, s: Session, now: datetime | None = None) -> int:
         """Discovery calls logged since the window's start (the last 3,600 s when unknown); replaces the count."""
-        window = self.window or napix_window.current(s, self.settings, now)
+        window = self.window or napix_window.current(s, self.settings, now, family=FAMILY)
         self.discovery_used = discovery.discovery_calls(s, window, now)
         return self.discovery_used
 
@@ -213,16 +219,16 @@ class QueueRunner:
         recorder (None = unknown: the next call will tell), so a fresh pass does not spend the reserve on its first
         item."""
         with self.session_factory() as s:
-            self.window = napix_window.current(s, self.settings, now)
+            self.window = napix_window.current(s, self.settings, now, family=FAMILY)
             self.read_share(s, now)
-        self.recorder.last_remaining = self.window.remaining
+        self.recorder.set_remaining(FAMILY, self.window.remaining)
         return self.window
 
     def _claim_now(self, kinds: list[FetchKind] | None) -> Claimed | None:
         """Design `data-collection-redesign`, decision 24: before the bands, a row at a "now" priority (5 or less)
         whenever the window's remaining count is unknown or at least 1. It ignores both reserves and the discovery
         share; only the court's own limit stops it (the bands then stop the pass until the reset)."""
-        rem = self.recorder.last_remaining
+        rem = self.recorder.remaining_of(FAMILY)
         if rem is not None and rem < 1:
             return None
         with self.session_factory() as s:
@@ -236,15 +242,17 @@ class QueueRunner:
             return queue.has_runnable(s, kinds)
 
     async def probe(self, report: RunReport) -> bool:
-        """One Overview call through the integration layer to read the window (decision 4): lane and user NULL, the
-        pass's `job_run_id`, flushed and committed in its own session. False when the call failed."""
+        """One High Court Bench Master call through the integration layer to read the window (napix-window decision 4,
+        changed by napix-window-per-family decision 3: an Overview reading no longer reads the High Court window): lane
+        and user NULL, the pass's `job_run_id`, flushed and committed in its own session; its answer is stored like any
+        answer and applied to nothing. False when the call failed."""
         assert self.hc is not None
         lane, user_id = self.recorder.lane, self.recorder.user_id
         self.recorder.lane, self.recorder.user_id = None, None
         report.probes += 1
         ok = True
         try:
-            await self.hc.overview()
+            await self.hc.bench_master()
         except IntegrationError as exc:
             ok = False
             log.warning("napix window probe failed", error=str(exc)[:300])
@@ -266,10 +274,10 @@ class QueueRunner:
         now = datetime.now(UTC)
         if self.window is None or report.processed > read_at:
             with self.session_factory() as s:
-                self.window = napix_window.current(s, self.settings, now)
+                self.window = napix_window.current(s, self.settings, now, family=FAMILY)
                 self.read_share(s, now)
             if self.window.remaining is None:
-                self.recorder.last_remaining = None
+                self.recorder.set_remaining(FAMILY, None)
                 return False
             if share and self.share_left() > 0:
                 return False
@@ -296,7 +304,7 @@ class QueueRunner:
             faults = 0  # items in a row that failed with NapixUnavailable (decision 8)
             while max_items is None or report.processed < max_items:
                 if (
-                    self.recorder.last_remaining is None
+                    self.recorder.remaining_of(FAMILY) is None
                     and report.probes == 0
                     and self.hc is not None
                     and self.has_runnable(kinds)
@@ -314,7 +322,7 @@ class QueueRunner:
                 if claimed is None:
                     allowed, lanes = self.budget_lanes()
                     if not allowed:
-                        reason = f"rate budget: {self.recorder.last_remaining} left < live reserve {self.live_reserve}"
+                        reason = f"rate budget: {self.recorder.remaining_of(FAMILY)} left < live reserve {self.live_reserve}"
                         if self._blocked(report, reason, load_only=False, read_at=read_at):
                             break
                         read_at = report.processed
@@ -336,9 +344,7 @@ class QueueRunner:
                         if share_waits:
                             reason = f"discovery share spent: {self.discovery_used} of {self.discovery_share}"
                         else:
-                            reason = (
-                                f"load waits: {self.recorder.last_remaining} left < reserve {self.reserve}"
-                            )
+                            reason = f"load waits: {self.recorder.remaining_of(FAMILY)} left < reserve {self.reserve}"
                         if self._blocked(report, reason, load_only=True, read_at=read_at, share=share_waits):
                             break
                         read_at = report.processed
@@ -377,7 +383,7 @@ class QueueRunner:
             report.stopped_reason = traceback.format_exc()[-2000:]
             raise
         finally:
-            report.remaining = self.recorder.last_remaining
+            report.remaining = self.recorder.remaining_of(FAMILY)
             if report.failed and status == JobStatus.SUCCEEDED:
                 status = JobStatus.PARTIAL
             self.finish_job(report.job_run_id, report, status)

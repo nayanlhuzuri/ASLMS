@@ -11,8 +11,9 @@ NO_CALL = " Never calls the court."
 SYSTEM: dict[str, Op] = {
     "GET /admin/system-health": Op(
         "Read System Health",
-        "The court API cards in four groups, read from the call log of the last seven days, the detected hourly "
-        "allowance window and the summary." + NO_CALL + " Does not probe the services either.",
+        "The court API cards in four groups, read from the call log of the last seven days, the detected High "
+        "Court hourly allowance window (`window`), the District Court window beside it (`dc_window`) and the "
+        "summary." + NO_CALL + " Does not probe the services either.",
         HOLDER,
     ),
     "GET /admin/system-health/napix/{api}": Op(

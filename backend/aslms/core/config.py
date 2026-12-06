@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     # user court searches (design cases-api, decision 13): refused below this remaining hourly quota, at most
     # this many per user per hour, and the whole request (retries included) within this many seconds
     napix_search_floor: int = 50
+    # the same floor against the District Court window (design napix-window-per-family, decision 5)
+    napix_dc_search_floor: int = Field(50, ge=0, le=500)
     napix_search_per_user_hour: int = 30
     napix_search_timeout_seconds: float = 60.0
     # the data-health connectivity check (design audit-screens, decision 10): one Overview call at most this often

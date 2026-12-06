@@ -117,7 +117,18 @@ Each failure goes to `source_failures` with the API, the parameter hash and the 
   length is `NAPIX_RATE_WINDOW_SECONDS` (one hour, 1,000 calls); its **phase is detected** by the service layer from
   the call log's `X-RateLimit-Remaining` readings (`services/napix_window.py`; notes §6: the reset is at a fixed minute
   of the hour, not on the clock hour), and the queue worker waits for the expected reset plus
-  `NAPIX_WINDOW_MARGIN_SECONDS`. Current Status batches (≤ 500 CNRs per call) and the daily cycle's per-bench calls
+  `NAPIX_WINDOW_MARGIN_SECONDS`.
+- **One window per court family** (design `napix-window-per-family`): `integration/napix/families.py` tells the family
+  from the path (`hc-…` High Court, `dc-…` District Court, any other path such as Overview in neither window). The
+  limiter keeps its header state per family (Overview in a slot of its own; the per-minute pacing stays one per
+  client), `NapixRecorder.remaining_of(family)` keeps each family's latest count beside `last_remaining`, and every
+  database reader of `services/napix_window.py` (`readings`, `current`, `calls_since`, `by_user`) and
+  `data_load.hourly_limit` takes a required `family`. The queue runner reads the High Court window only and probes it
+  with the High Court Bench Master (since 3 Nov 2026 an Overview reading is not a High Court reading); the court-search
+  guard reads the window of its family with `NAPIX_SEARCH_FLOOR` (High Court) or `NAPIX_DC_SEARCH_FLOOR` (District
+  Court), the per-person limit being one count. The runner's District Court branch comes with the first District
+  Court queue work (manual-case-entry round 2).
+- Current Status batches (≤ 500 CNRs per call) and the daily cycle's per-bench calls
   are spread by the scheduler, not fired at once.
 - One `httpx.AsyncClient` per `NapixClient` (connection reuse), closed with the job; HTTP/2 off.
 

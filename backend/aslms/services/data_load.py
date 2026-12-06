@@ -788,7 +788,8 @@ def measure(session: Session, cfg: Settings, now: datetime | None = None) -> Bas
     now = _now(now)
     window = cfg.data_load_estimate_window_days
     since = now - timedelta(days=window)
-    load = NapixCallLog.lane == FetchLane.LOAD
+    # High Court calls only (napix-window-per-family, decision 8): later District Court work never moves this estimate
+    load = and_(NapixCallLog.lane == FetchLane.LOAD, napix_window.family_condition("hc"))
     calls: dict[str, int] = {}
     for kind, apis in FAMILY.items():
         calls[kind.value] = int(
@@ -1068,8 +1069,8 @@ def allowance(session: Session, cfg: Settings, now: datetime | None = None) -> d
     state; calls by lane since the reset was observed (NULL lane = outside the queue: searches, checks and probes);
     the remaining count the guards use and the three thresholds. No user data."""
     now = _now(now)
-    window = napix_window.current(session, cfg, now)
-    used = napix_window.calls_since(session, window.observed_at, lane_split=True)["by_lane"]
+    window = napix_window.current(session, cfg, now, family="hc")
+    used = napix_window.calls_since(session, window.observed_at, family="hc", lane_split=True)["by_lane"]
     return {
         "window_started_at": to_ist(window.started_at),
         "next_reset_at": to_ist(window.next_reset_at),
@@ -1080,6 +1081,25 @@ def allowance(session: Session, cfg: Settings, now: datetime | None = None) -> d
         "rate_reserve": cfg.napix_rate_reserve,
         "live_reserve": cfg.napix_live_reserve,
         "search_floor": cfg.napix_search_floor,
+        "family": "hc",
+        "dc": dc_allowance(session, cfg, now),
+    }
+
+
+def dc_allowance(session: Session, cfg: Settings, now: datetime | None = None) -> dict[str, Any]:
+    """The District Court window beside the High Court one (design `napix-window-per-family`, decisions 8 and 9):
+    its state, the remaining count, its calls since the observed reset, the next reset, the hourly limit the court
+    reports and the District Court search floor. No reserves: those come with the runner's District Court branch."""
+    now = _now(now)
+    window = napix_window.current(session, cfg, now, family="dc")
+    return {
+        "window_status": window.status,
+        "remaining": window.remaining,
+        "used": napix_window.calls_since(session, window.observed_at, family="dc")["calls"],
+        "next_reset_at": to_ist(window.next_reset_at),
+        "seconds_to_next_reset": window.seconds_to_reset(now),
+        "hourly_limit": hourly_limit(session, now, family="dc"),
+        "search_floor": cfg.napix_dc_search_floor,
     }
 
 
@@ -1230,12 +1250,15 @@ def problem_counts(
     }
 
 
-def hourly_limit(session: Session, now: datetime) -> int | None:
-    """The hourly limit as the court reports it: the highest remaining count read in the last 24 hours, plus the
-    call that read it. None with no reading."""
+def hourly_limit(session: Session, now: datetime, *, family: str) -> int | None:
+    """One court family's hourly limit as the court reports it: the highest remaining count read from that family's
+    APIs in the last 24 hours, plus the call that read it. None with no reading (napix-window-per-family, decision 4:
+    no District Court allowance setting; it is read from the District Court readings as the High Court one is)."""
     top = session.scalar(
         select(func.max(NapixCallLog.rate_limit_remaining)).where(
-            NapixCallLog.called_at >= now - LIMIT_LOOKBACK, NapixCallLog.rate_limit_remaining.isnot(None)
+            NapixCallLog.called_at >= now - LIMIT_LOOKBACK,
+            NapixCallLog.rate_limit_remaining.isnot(None),
+            napix_window.family_condition(family),
         )
     )
     return int(top) + 1 if top is not None else None
@@ -1293,7 +1316,8 @@ def measure_all(session: Session, cfg: Settings, now: datetime | None = None) ->
     now = _now(now)
     window = cfg.data_load_estimate_window_days
     since = now - timedelta(days=window)
-    queued = NapixCallLog.lane.isnot(None)
+    # High Court calls only (napix-window-per-family, decision 8)
+    queued = and_(NapixCallLog.lane.isnot(None), napix_window.family_condition("hc"))
     calls: dict[str, int] = {}
     for kind, apis in FAMILY.items():
         calls[kind.value] = int(
@@ -1374,7 +1398,7 @@ def measure_all(session: Session, cfg: Settings, now: datetime | None = None) ->
         pending=pending,
         history_hours=round((now - first_call).total_seconds() / 3600, 2) if first_call else 0.0,
         calls_last_hour=calls_1h,
-        hourly_limit=hourly_limit(session, now),
+        hourly_limit=hourly_limit(session, now, family="hc"),
         recheck_calls=rechecks,
     )
 
@@ -1504,6 +1528,20 @@ def overview(session: Session, cfg: Settings, now: datetime | None = None) -> di
     return _timed(read, "the overview took too long; try again shortly")
 
 
+def _pulse_window(session: Session, cfg: Settings, now: datetime, family: str) -> dict[str, Any]:
+    """One family's window as the pulse shows it (napix-window-per-family, decision 8)."""
+    window = napix_window.current(session, cfg, now, family=family)
+    return {
+        "status": window.status,
+        "remaining": window.remaining,
+        "used": napix_window.calls_since(session, window.observed_at, family=family)["calls"],
+        "hourly_limit": hourly_limit(session, now, family=family),
+        "next_reset_at": to_ist(window.next_reset_at),
+        "seconds_to_next_reset": window.seconds_to_reset(now),
+        "family": family,
+    }
+
+
 def pulse(session: Session, cfg: Settings, now: datetime | None = None) -> dict[str, Any]:
     """`GET /admin/data-load/pulse` (decisions 17-18), polled every 5 s: the quota window and its calls, the queue by
     kind in every lane, what is fetching now (kind, lane and start, never a reference), calls in the last 5 minutes,
@@ -1511,8 +1549,8 @@ def pulse(session: Session, cfg: Settings, now: datetime | None = None) -> dict[
     statement timeout as the Overview is (row 174 review)."""
     now = _now(now)
     with_timeout(session, cfg.report_statement_timeout_seconds)
-    window = napix_window.current(session, cfg, now)
-    used = napix_window.calls_since(session, window.observed_at)["calls"]
+    window = napix_window.current(session, cfg, now, family="hc")
+    used = napix_window.calls_since(session, window.observed_at, family="hc")["calls"]
     q = FetchQueueItem
     queue_rows = [
         {"kind": _value(kind), "pending": int(p), "running": int(r)}
@@ -1547,10 +1585,12 @@ def pulse(session: Session, cfg: Settings, now: datetime | None = None) -> dict[
             "status": window.status,
             "remaining": window.remaining,
             "used": used,
-            "hourly_limit": hourly_limit(session, now),
+            "hourly_limit": hourly_limit(session, now, family="hc"),
             "next_reset_at": to_ist(window.next_reset_at),
             "seconds_to_next_reset": window.seconds_to_reset(now),
+            "family": "hc",
         },
+        "dc_window": _pulse_window(session, cfg, now, "dc"),
         "queue": queue_rows,
         "running": running,
         "calls_last_5_min": recent,
@@ -1867,7 +1907,7 @@ async def fetch(
     held = check_held(session, request, est_code=hc.est_code)
     if held is not None and not force:
         raise held
-    court_search.guard(session, user, settings)
+    court_search.guard(session, user, settings, family="hc")
     fields = {k: v for k, v in request.items() if k != "force"}
     return await court_search.search_court(
         session,

@@ -86,31 +86,59 @@ def is_operator(session: Session, user: User | Member | None) -> bool:
 
 
 def window_block(
-    session: Session, settings: Settings, now: datetime, window: napix_window.WindowState
+    session: Session,
+    settings: Settings,
+    now: datetime,
+    window: napix_window.WindowState,
+    *,
+    family: str = "hc",
 ) -> dict[str, Any]:
-    """`NapixWindowOut`: the detected window, its calls and failures since the observed reset (none while the reset
-    is due), and the thresholds."""
-    counts = napix_window.calls_since(session, window.observed_at)
-    return {
+    """`NapixWindowOut` (`hc`) or `NapixDcWindowOut` (`dc`; design `napix-window-per-family`, decision 8): one
+    family's detected window, its calls and failures since the observed reset (none while the reset is due), and the
+    thresholds. The District Court block carries `NAPIX_DC_SEARCH_FLOOR` and no reserves (they come with the runner's
+    District Court branch)."""
+    counts = napix_window.calls_since(session, window.observed_at, family=family)
+    out = {
         **window.as_dict(now),
+        "family": family,
         "calls": counts["calls"],
         "failed": counts["failed"],
+    }
+    if family == "dc":
+        return {**out, "search_floor": settings.napix_dc_search_floor}
+    return {
+        **out,
         "reserve": settings.napix_rate_reserve,
         "live_reserve": settings.napix_live_reserve,
         "search_floor": settings.napix_search_floor,
     }
 
 
+def calls_by_court(session: Session, start: datetime) -> dict[str, int]:
+    """Calls since `start` split by court family: `hc`, `dc` and `none` (Overview and any other path), adding up to
+    every call (napix-window-per-family, decision 8)."""
+    hc, dc, total = session.execute(
+        select(
+            func.count().filter(napix_window.family_condition("hc")),
+            func.count().filter(napix_window.family_condition("dc")),
+            func.count(),
+        ).where(NapixCallLog.called_at >= start)
+    ).one()
+    return {"hc": int(hc), "dc": int(dc), "none": int(total) - int(hc) - int(dc)}
+
+
 def napix_health(
     session: Session, settings: Settings, now: datetime | None = None, *, operator: bool = False
 ) -> dict[str, Any]:
-    """Decision 5's NAPIX block: the switch as this process sees it, the detected quota window (design
-    `napix-window`), today (IST), the last call, the last success, the last failure and the last connectivity check
-    (an Overview call outside a runner pass: probes are not checks). `by_user` (the window's and today's top 10 by
-    calls) only for an operator, else None. Never a credential."""
+    """Decision 5's NAPIX block: the switch as this process sees it, the detected High Court quota window (design
+    `napix-window`) and the District Court window beside it (`dc_window`, design `napix-window-per-family`), today
+    (IST: every court call, with `by_court` splitting them by family), the last call, the last success, the last failure
+    and the last connectivity check (an Overview call outside a runner pass: probes are not checks). `by_user` (each
+    window's and today's top 10 by calls) only for an operator, else None. Never a credential."""
     now = _now(now)
     day_start = _day_start(today_ist(now))
-    state = napix_window.current(session, settings, now)
+    state = napix_window.current(session, settings, now, family="hc")
+    dc_state = napix_window.current(session, settings, now, family="dc")
     t_calls, t_failed, t_unverified = session.execute(
         select(
             func.count(),
@@ -146,10 +174,12 @@ def napix_health(
         "enabled": bool(settings.napix_configured),
         "est_code": settings.napix_est_code,
         "window": window_block(session, settings, now, state),
+        "dc_window": window_block(session, settings, now, dc_state, family="dc"),
         "today": {
             "calls": int(t_calls),
             "failed": int(t_failed),
             "by_family": by_family,
+            "by_court": calls_by_court(session, day_start),
             "token_unverified": int(t_unverified),
         },
         "last_call_at": to_ist(last_call_at),
@@ -178,8 +208,9 @@ def napix_health(
         ),
         "by_user": (
             {
-                "window": napix_window.by_user(session, state.observed_at),
-                "today": napix_window.by_user(session, day_start),
+                "window": napix_window.by_user(session, state.observed_at, family="hc"),
+                "today": napix_window.by_user(session, day_start, family="hc"),
+                "dc_window": napix_window.by_user(session, dc_state.observed_at, family="dc"),
             }
             if operator
             else None

@@ -39,6 +39,7 @@ from aslms.core.errors import (
 )
 from aslms.core.logging import get_logger
 from aslms.integration.napix.crypto import NapixCrypto, build_plain
+from aslms.integration.napix.families import napix_family
 
 log = get_logger(__name__)
 
@@ -336,7 +337,12 @@ class RateLimiter:
     """A local sliding window (`per_minute`) plus the gateway's `X-RateLimit-Limit` / `X-RateLimit-Remaining`
     headers: under 10 % remaining the next call waits a share of the window; at 0 it waits
     `min(window_seconds, zero_wait_seconds)`, never a whole window, so a call is not slept through the reset (design
-    `napix-window`, decision 8: the window's phase is detected by the service layer from the call log)."""
+    `napix-window`, decision 8: the window's phase is detected by the service layer from the call log).
+
+    The header state is kept per court family (design `napix-window-per-family`, decision 6): a District Court count
+    near zero never slows a High Court call, nor the reverse, and an answer with no family (Overview) has a slot of its
+    own. The per-minute pacing stays one per client. `limit` and `remaining` are the last values seen, whatever the
+    API."""
 
     def __init__(self, per_minute: int, window_seconds: float = 3600.0, zero_wait_seconds: float = 180.0):
         self.per_minute = max(1, per_minute)
@@ -345,30 +351,40 @@ class RateLimiter:
         self._stamps: deque[float] = deque()
         self.limit: int | None = None
         self.remaining: int | None = None
+        # family ("hc", "dc" or None) -> [limit, remaining] from that family's latest answer
+        self._state: dict[str | None, list[int | None]] = {}
         self._lock: asyncio.Lock | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
 
-    def observe(self, headers: Mapping[str, str]) -> tuple[int | None, int | None]:
+    def observe(self, headers: Mapping[str, str], family: str | None = "hc") -> tuple[int | None, int | None]:
         def num(v: str | None) -> int | None:
             if not v:
                 return None
             m = RATE_LIMIT_NUMBER.search(v)
             return int(m.group(1)) if m else None
 
-        self.limit = num(headers.get("x-ratelimit-limit")) or self.limit
-        self.remaining = num(headers.get("x-ratelimit-remaining"))
-        return self.limit, self.remaining
+        slot = self._state.setdefault(family, [None, None])
+        slot[0] = num(headers.get("x-ratelimit-limit")) or slot[0]
+        slot[1] = num(headers.get("x-ratelimit-remaining"))
+        self.limit, self.remaining = slot[0], slot[1]
+        return slot[0], slot[1]
 
-    def _header_delay(self) -> float:
-        if self.remaining is None:
+    def state_of(self, family: str | None = "hc") -> tuple[int | None, int | None]:
+        """(limit, remaining) as the family's latest answer gave them; (None, None) before any."""
+        limit, remaining = self._state.get(family, [None, None])
+        return limit, remaining
+
+    def _header_delay(self, family: str | None = "hc") -> float:
+        limit, remaining = self.state_of(family)
+        if remaining is None:
             return 0.0
-        if self.remaining <= 0:
+        if remaining <= 0:
             return min(self.window_seconds, self.zero_wait_seconds)
-        if self.limit and self.remaining < self.limit * 0.1:
-            return min(self.window_seconds, self.window_seconds / self.remaining)
+        if limit and remaining < limit * 0.1:
+            return min(self.window_seconds, self.window_seconds / remaining)
         return 0.0
 
-    async def wait(self) -> None:
+    async def wait(self, family: str | None = "hc") -> None:
         loop = asyncio.get_running_loop()
         if self._lock is None or self._loop is not loop:  # sync callers use asyncio.run(), one loop per call
             self._lock, self._loop = asyncio.Lock(), loop
@@ -376,11 +392,16 @@ class RateLimiter:
             now = time.monotonic()
             while self._stamps and now - self._stamps[0] > 60:
                 self._stamps.popleft()
-            delay = self._header_delay()
+            delay = self._header_delay(family)
             if len(self._stamps) >= self.per_minute:
                 delay = max(delay, 60 - (now - self._stamps[0]) + 0.05)
             if delay > 0:
-                log.info("napix rate limit, waiting", seconds=round(delay, 1), remaining=self.remaining)
+                log.info(
+                    "napix rate limit, waiting",
+                    seconds=round(delay, 1),
+                    remaining=self.state_of(family)[1],
+                    family=family,
+                )
                 await asyncio.sleep(delay)
             self._stamps.append(time.monotonic())
 
@@ -600,7 +621,10 @@ class NapixClient:
             method=method,
         )
         url = f"{self.base_url}/{api_path.lstrip('/')}"
-        await self.limiter.wait()
+        family = napix_family(
+            api_path
+        )  # the rate state of this API's court family (napix-window-per-family, 6)
+        await self.limiter.wait(family)
         result.called_at = datetime.now(UTC)
         started = time.perf_counter()
         emitted = False  # the 401 step of a token renewal is handed over before the call is repeated
@@ -621,7 +645,7 @@ class NapixClient:
             except httpx.HTTPError as e:
                 raise NapixUnavailable(f"NAPIX {api_path}: {e}", api=api_path) from e
             result.http_status = r.status_code
-            result.rate_limit = self.limiter.observe(r.headers)
+            result.rate_limit = self.limiter.observe(r.headers, family)
             if r.status_code == 401:
                 self.tokens.clear()
                 if refresh_token:

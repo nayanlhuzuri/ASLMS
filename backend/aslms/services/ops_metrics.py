@@ -7,8 +7,8 @@ a gauge, computed at most once per `OPS_METRICS_CACHE_SECONDS` (60) and served f
   running rows and the oldest running row; the worker's last pass (the latest `queue-run` start) and its liveness
   (the later of the latest pass of either slot and the latest row claimed, `search_rows` excepted: design
   pre-pilot-hardening, decision 4; Flower cannot see it); each worker slot's liveness (the later of its latest pass
-  and its latest NAPIX call of the last 3 hours: design rolling-case-refresh, decision 19); NAPIX calls of the last hour, the detected window's remaining calls
-  (`services/napix_window.py`) and the master switch as this process sees it; open source failures by kind
+  and its latest NAPIX call of the last 3 hours: design rolling-case-refresh, decision 19); NAPIX calls of the last hour, each detected window's remaining calls
+  (`services/napix_window.py`, label `family`: `hc` and `dc`) and the master switch as this process sees it; open source failures by kind
   (`data_health.failures`), e-mail notifications by status and the oldest queued (`data_health.mail`), SourceTrace
   documents by status (`sourcetrace_ingest.status`);
 - `BACKUP_DIR/status` (mounted read-only; readable while the database is down): the last backup and restore check;
@@ -53,6 +53,7 @@ from aslms.domain.ops import (
     renewal_step,
 )
 from aslms.domain.org import Channel
+from aslms.integration.napix.families import FAMILIES
 from aslms.services.job_repair import SLOT_JOBS
 
 log = logging.getLogger(__name__)
@@ -249,12 +250,16 @@ def collect_database(
     out.append(Sample("aslms_napix_calls_last_hour", {"outcome": "ok"}, int(ok_n)))
     out.append(Sample("aslms_napix_calls_last_hour", {"outcome": "failed"}, int(failed_n)))
     out.append(Sample("aslms_napix_calls_last_hour", {"outcome": "renewal"}, int(renewal_n)))
-    window = napix_window.current(session, settings, now)
-    out.append(
-        Sample(
-            "aslms_napix_window_remaining", {}, float("nan") if window.remaining is None else window.remaining
+    # one series per court family (design napix-window-per-family, decision 8); the Grafana panel reads family="hc"
+    for family in FAMILIES:
+        window = napix_window.current(session, settings, now, family=family)
+        out.append(
+            Sample(
+                "aslms_napix_window_remaining",
+                {"family": family},
+                float("nan") if window.remaining is None else window.remaining,
+            )
         )
-    )
     out.append(Sample("aslms_napix_switch_on", {}, 1 if settings.napix_enabled else 0))
 
     # source failures, mail, SourceTrace

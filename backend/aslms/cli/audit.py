@@ -84,13 +84,30 @@ def data_health_cmd() -> None:
         _actor_, admin = _actor(s)
         snap = data_health.snapshot(s, admin, settings)
         probes = napix_window.probes_since(s, datetime.now(UTC) - timedelta(hours=1))
-    w = snap["napix"]["window"]
-    print(
-        f"NAPIX window {w['status']}: started about {_hms(w['started_at'])} IST, next reset about "
-        f"{_hms(w['next_reset_at'])} IST, remaining {w['remaining'] if w['remaining'] is not None else 'unknown'}, "
-        f"probes in the last hour {probes}"
-    )
-    for r in w["recent_resets"]:
-        mark = "precise" if r["precise"] else "seen late"
-        print(f"  reset {_hms(r['observed_at'])} IST: {r['previous_remaining']} -> {r['remaining']} ({mark})")
+    for line in window_lines(snap["napix"], probes):
+        print(line)
     print(json.dumps(snap, default=str, indent=2, ensure_ascii=False))
+
+
+def window_lines(napix: dict, probes: int | None = None) -> list[str]:
+    """The High Court window line with its recent resets, then the District Court window line with its own (design
+    `napix-window-per-family`, decision 8). Shared by `aslms data-health` and `aslms system-health`."""
+    out: list[str] = []
+    for label, key in (("High Court", "window"), ("District Court", "dc_window")):
+        w = napix.get(key)
+        if not w:
+            continue
+        remaining = w["remaining"] if w["remaining"] is not None else "unknown"
+        line = (
+            f"NAPIX {label} window {w['status']}: started about {_hms(w['started_at'])} IST, next reset about "
+            f"{_hms(w['next_reset_at'])} IST, remaining {remaining}"
+        )
+        if key == "window" and probes is not None:
+            line += f", probes in the last hour {probes}"
+        out.append(line)
+        for r in w["recent_resets"]:
+            mark = "precise" if r["precise"] else "seen late"
+            out.append(
+                f"  reset {_hms(r['observed_at'])} IST: {r['previous_remaining']} -> {r['remaining']} ({mark})"
+            )
+    return out

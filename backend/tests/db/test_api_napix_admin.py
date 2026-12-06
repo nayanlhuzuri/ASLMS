@@ -368,7 +368,9 @@ def test_health_check_one_call_logged_and_audited(api, world, gateway, switch_on
     assert "payload" not in audit.after and "secret" not in repr(audit.after)
     # the NAPIX block shows the check; a second check within the minute is refused
     block = api.get("/admin/napix/health", headers=h).json()
-    assert block["last_check"]["ok"] is True and block["window"]["remaining"] == 812
+    assert block["last_check"]["ok"] is True
+    # an Overview reading is in neither window (design napix-window-per-family, decision 1)
+    assert block["window"]["remaining"] is None and block["dc_window"]["remaining"] is None
     again = api.post("/admin/napix/health/check", headers=h)
     assert again.status_code == 429 and again.json()["detail"]["code"] == "check_too_soon"
 

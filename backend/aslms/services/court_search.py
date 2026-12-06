@@ -3,7 +3,8 @@ layer only (`aslms.integration.napix`). Shared with the queue runner: `fetch_dos
 a dossier the same way whether the queue or a user asked.
 
 - `guard`: the switch (`NAPIX_ENABLED` and credentials), the quota floor (`NAPIX_SEARCH_FLOOR` against the
-  remaining count of the detected quota window, `services/napix_window.py`; design `napix-window`, decision 6) and
+  remaining count of the detected High Court quota window, `services/napix_window.py`; design `napix-window`, decision
+  6; `NAPIX_DC_SEARCH_FLOOR` against the District Court window, design `napix-window-per-family`, decision 5) and
   the per-user limit (`NAPIX_SEARCH_PER_USER_HOUR` audit rows `case.search_court` / `case.fetch_court` in the last
   hour).
 - `answer_locally` (design `ownership-refinements`, decisions 4 to 6): runs before the guard for the kinds `cnr`,
@@ -46,6 +47,7 @@ from aslms.domain.events import AuditLog
 from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, NapixResponse
 from aslms.domain.org import User
 from aslms.domain.ownership import RecommendationOrigin
+from aslms.integration.napix.families import check_family
 from aslms.integration.napix.hc import NapixHighCourt, advocate_rows
 from aslms.services import case_dedupe, matching, napix_window, queue
 from aslms.services.audit import Actor, write_audit
@@ -193,22 +195,31 @@ def user_searches_last_hour(session: Session, user: User) -> tuple[int, datetime
     return int(n or 0), oldest
 
 
-def guard(session: Session, user: User, settings: Settings, now: datetime | None = None) -> None:
+def guard(
+    session: Session, user: User, settings: Settings, now: datetime | None = None, *, family: str
+) -> None:
     """Decision 13: refuses before any call; a refused search writes nothing. The quota floor reads the detected
-    window (design napix-window, decision 6): refused when its remaining count is known and below
-    `NAPIX_SEARCH_FLOOR`, with `retry_after` to the expected reset plus the margin (or one probe interval); while a
-    bulk Collect Now request uses the whole allowance the message names it and its expected end."""
+    window of the search's court family (design napix-window, decision 6; napix-window-per-family, decision 5):
+    refused when its remaining count is known and below `NAPIX_SEARCH_FLOOR` (`hc`) or `NAPIX_DC_SEARCH_FLOOR`
+    (`dc`), with `retry_after` to that window's expected reset plus the margin (or one probe interval); while a bulk
+    Collect Now request uses the whole High Court allowance the message names it and its expected end. The per-user
+    hourly limit is one count across both families."""
     if not settings.napix_configured:
         raise CourtSearchUnavailable("napix_off", "court search is switched off on this server")
     now = now or _now()
-    window = napix_window.current(session, settings, now)
+    family = check_family(family)
+    window = napix_window.current(session, settings, now, family=family)
     remaining = window.remaining
-    if remaining is not None and remaining < settings.napix_search_floor:
-        message = f"the court gateway's hourly quota is nearly spent ({remaining} calls left)"
-        # design data-collection-redesign, decision 30: the refusal names a bulk request using the allowance
-        from aslms.services.collect import bulk_message
+    floor = settings.napix_search_floor if family == "hc" else settings.napix_dc_search_floor
+    if remaining is not None and remaining < floor:
+        court = "court gateway's" if family == "hc" else "District Court gateway's"
+        message = f"the {court} hourly quota is nearly spent ({remaining} calls left)"
+        named = None
+        if family == "hc":
+            # design data-collection-redesign, decision 30: the refusal names a bulk request using the allowance
+            from aslms.services.collect import bulk_message
 
-        named = bulk_message(session, settings, now)
+            named = bulk_message(session, settings, now)
         raise CourtSearchUnavailable(
             "napix_budget",
             f"{message}. {named}" if named else message,

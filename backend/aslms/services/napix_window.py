@@ -20,8 +20,14 @@ time (`called_at`, decision 7).
   counts only while younger than the probe interval) and `unknown` (no anchor; the same freshness rule). An unknown
   remaining means "the next call will tell": the guards allow work, and the runner probes first.
 
-`current(session, settings)` is what every guard and figure reads: the court-search and connectivity-check guards, the
-runner's seed, the health block and the console's allowance card (decision 6). Read-only; never calls NAPIX."""
+`current(session, settings, family=...)` is what every guard and figure reads: the court-search and connectivity-check
+guards, the runner's seed, the health block and the console's allowance card (decision 6). Read-only; never calls NAPIX.
+
+**Two windows** (design `napix-window-per-family`): the High Court (`hc-…` paths) and the District Court (`dc-…`) have
+separate allowances, so every database reader takes a required keyword `family` and reads only that family's rows
+(`family_condition`, the SQL form of `integration/napix/families.napix_family`). Overview belongs to neither window: since
+3 Nov 2026 its readings are not readings of the High Court allowance (decisions 1 and 2). The runner's probe is the High
+Court Bench Master (decision 3). The pure part (`detect`, `assess`) is the same for both families."""
 
 from __future__ import annotations
 
@@ -31,14 +37,16 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from aslms.core.config import Settings
-from aslms.domain.ops import NapixCallLog, failed_call
+from aslms.domain.ops import JobRun, NapixCallLog, failed_call
 from aslms.domain.org import User
+from aslms.integration.napix.families import PREFIXES, check_family
 from aslms.integration.napix.hc import API
 from aslms.services.audit_search import to_ist
+from aslms.services.job_repair import SLOT_JOBS
 
 PRECISE_GAP = 300  # seconds: a reset is precise when the previous reading is at most this much older
 LOOKBACK = timedelta(hours=6)  # readings, resets and the anchor are taken from this far back
@@ -47,6 +55,11 @@ PHASE_JITTER = (
 )
 STATUSES = ("current", "reset_due", "overdue", "unknown")
 LANES = ("load", "discovery", "daily", "request")
+# the runner's window probe (napix-window-per-family, decision 3): the High Court Bench Master; Overview counted too,
+# so the probes made before the change are still counted as probes
+PROBE_API = API["bench_master"]
+PROBE_APIS = (API["bench_master"], API["overview"])
+QUEUE_JOBS = tuple(SLOT_JOBS.values())  # queue-run, queue-run-second
 
 
 @dataclass(frozen=True)
@@ -230,25 +243,34 @@ def assess(
 # ------------------------------------------------------------------------------------------------ the database part
 
 
-def readings(session: Session, now: datetime | None = None) -> list[Reading]:
-    """The call-log readings of the lookback, ordered by (called_at, id): one range query on the `called_at` index."""
+def family_condition(family: str) -> Any:
+    """The SQL form of `napix_family` on `napix_call_log.api`: `api LIKE 'hc-%'` or `api LIKE 'dc-%'`. The prefixes
+    hold no LIKE wildcard other than `-`, which is literal."""
+    return NapixCallLog.api.like(PREFIXES[check_family(family)] + "%")
+
+
+def readings(session: Session, now: datetime | None = None, *, family: str) -> list[Reading]:
+    """One family's call-log readings of the lookback, ordered by (called_at, id): one range query on the `called_at`
+    index, the prefix test on those rows only."""
     now = _now(now)
     rows = session.execute(
-        text(
-            "SELECT called_at, rate_limit_remaining FROM napix_call_log "
-            "WHERE called_at >= :since AND called_at <= :now AND rate_limit_remaining IS NOT NULL "
-            "ORDER BY called_at, id"
-        ),
-        {"since": now - LOOKBACK, "now": now},
+        select(NapixCallLog.called_at, NapixCallLog.rate_limit_remaining)
+        .where(
+            NapixCallLog.called_at >= now - LOOKBACK,
+            NapixCallLog.called_at <= now,
+            NapixCallLog.rate_limit_remaining.isnot(None),
+            family_condition(family),
+        )
+        .order_by(NapixCallLog.called_at, NapixCallLog.id)
     ).all()
     return [Reading(at, int(rem)) for at, rem in rows]
 
 
-def current(session: Session, settings: Settings, now: datetime | None = None) -> WindowState:
-    """The window now: `readings` + `assess`, read-only."""
+def current(session: Session, settings: Settings, now: datetime | None = None, *, family: str) -> WindowState:
+    """One family's window now: `readings` + `assess`, read-only. Both families use the same settings."""
     now = _now(now)
     return assess(
-        readings(session, now),
+        readings(session, now, family=family),
         now,
         window_seconds=settings.napix_rate_window_seconds,
         margin=settings.napix_window_margin_seconds,
@@ -257,10 +279,12 @@ def current(session: Session, settings: Settings, now: datetime | None = None) -
     )
 
 
-def calls_since(session: Session, start: datetime | None, *, lane_split: bool = False) -> dict[str, Any]:
-    """Calls and failures since `start` (S; nothing when it is None, as in `reset_due`), split by lane when asked
-    (`outside_queue` = NULL lane: searches, checks and probes). A token renewal's 401 step is a call, never a failure
-    (`failed_call()`, design `followups-oct`, decision 8)."""
+def calls_since(
+    session: Session, start: datetime | None, *, family: str, lane_split: bool = False
+) -> dict[str, Any]:
+    """One family's calls and failures since `start` (S; nothing when it is None, as in `reset_due`), split by lane when
+    asked (`outside_queue` = NULL lane: searches, checks and probes). A token renewal's 401 step is a call, never a
+    failure (`failed_call()`, design `followups-oct`, decision 8)."""
     out: dict[str, Any] = {"calls": 0, "failed": 0}
     if lane_split:
         out["by_lane"] = {**{lane: 0 for lane in LANES}, "outside_queue": 0}
@@ -268,7 +292,7 @@ def calls_since(session: Session, start: datetime | None, *, lane_split: bool = 
         return out
     rows = session.execute(
         select(NapixCallLog.lane, func.count(), func.count().filter(failed_call()))
-        .where(NapixCallLog.called_at >= start)
+        .where(NapixCallLog.called_at >= start, family_condition(family))
         .group_by(NapixCallLog.lane)
     ).all()
     for lane, n, failed in rows:
@@ -280,16 +304,18 @@ def calls_since(session: Session, start: datetime | None, *, lane_split: bool = 
     return out
 
 
-def by_user(session: Session, start: datetime | None, limit: int = 10) -> list[dict[str, Any]]:
-    """Calls by the person who caused them since `start`, most calls first: `{user_id, name, calls, failed}`. A token
-    renewal's 401 step counts in `calls`, not in `failed` (decision 8)."""
+def by_user(
+    session: Session, start: datetime | None, *, family: str, limit: int = 10
+) -> list[dict[str, Any]]:
+    """One family's calls by the person who caused them since `start`, most calls first: `{user_id, name, calls,
+    failed}`. A token renewal's 401 step counts in `calls`, not in `failed` (decision 8)."""
     if start is None:
         return []
     n = func.count()
     rows = session.execute(
         select(NapixCallLog.user_id, User.full_name, n, func.count().filter(failed_call()))
         .join(User, User.id == NapixCallLog.user_id)
-        .where(NapixCallLog.user_id.isnot(None), NapixCallLog.called_at >= start)
+        .where(NapixCallLog.user_id.isnot(None), NapixCallLog.called_at >= start, family_condition(family))
         .group_by(NapixCallLog.user_id, User.full_name)
         .order_by(n.desc(), User.full_name)
         .limit(max(1, int(limit)))
@@ -301,12 +327,19 @@ def by_user(session: Session, start: datetime | None, limit: int = 10) -> list[d
 
 
 def probes_since(session: Session, start: datetime) -> int:
-    """The runner's window probes since `start`: Overview calls made inside a pass (they carry its `job_run_id`)."""
+    """The runner's High Court window probes since `start` (napix-window-per-family, decision 3): Bench Master or
+    Overview calls (older probes were Overview) with lane NULL made inside a queue pass (their `job_run_id` is a
+    `queue-run` or `queue-run-second` run). A masters-sync Bench Master call or a connectivity-check Overview is never
+    counted."""
     return int(
         session.scalar(
-            select(func.count()).where(
-                NapixCallLog.api == API["overview"],
-                NapixCallLog.job_run_id.isnot(None),
+            select(func.count())
+            .select_from(NapixCallLog)
+            .join(JobRun, JobRun.id == NapixCallLog.job_run_id)
+            .where(
+                NapixCallLog.api.in_(PROBE_APIS),
+                NapixCallLog.lane.is_(None),
+                JobRun.job.in_(QUEUE_JOBS),
                 NapixCallLog.called_at >= start,
             )
         )

@@ -79,8 +79,9 @@ the IST clock hour nor the UTC clock hour (HH:30 IST). The window is therefore *
 `X-RateLimit-Remaining`, never assumed**: a rise of at least `NAPIX_WINDOW_RESET_JUMP` (50) between two readings is a
 reset, precise when the previous reading is at most 300 s older; the phase comes from the latest precise reset
 (`services/napix_window.py`). The worker sleeps until the expected reset plus `NAPIX_WINDOW_MARGIN_SECONDS` (60 s) and
-makes one check call (Overview) at most every `NAPIX_WINDOW_PROBE_SECONDS` (180 s) while a reset is late or the timing
-is unknown. Inside a window the count sometimes rises by 1-2 (concurrent calls, and before 0015 one timestamp per
+makes one check call (the High Court Bench Master, `hc-bench-master-api/bench` with the configured state code, since
+design `napix-window-per-family`; Overview before) at most every `NAPIX_WINDOW_PROBE_SECONDS` (180 s) while a reset is
+late or the timing is unknown. Inside a window the count sometimes rises by 1-2 (concurrent calls, and before 0015 one timestamp per
 queue item); only a large jump is a reset.
 
 The 1 Oct measurement (`aslms napix-probe-rate --calls 36 --interval 20`, 13:08-13:20 IST) saw no reset in 12 minutes
@@ -88,6 +89,26 @@ and concluded "reset on the hour"; the reset came at about 13:34, after the prob
 hour lost every second window (about 240 calls instead of about 850). `NAPIX_RATE_WINDOW_SECONDS=3600` stays the
 window *length*; the load queue keeps `NAPIX_RATE_RESERVE` calls for the daily cycle. If e-Committee grants a higher
 plan, only the settings change.
+
+**One window per court family; Overview has been off the High Court count since 3 Nov 2026** (design
+`napix-window-per-family`, 5 Dec 2026). The District Court APIs (`dc-…`) have an allowance of their own (§10.2), so
+the window, its guards and its figures are kept per family, told from the path: `hc-…` High Court, `dc-…` District
+Court, any other path (today only `overview/overview`) in neither window. The call log settles the High Court side of
+Overview (read-only queries on the dev database, 5 Dec 2026; 722,515 `hc-*` rows, 2,008 Overview rows of which 1,662
+with a reading, 17 `dc-*` rows with none):
+
+| | Up to 3 Nov 2026, 14:17 IST | From 3 Nov 2026, 15:36 IST |
+|---|---|---|
+| High Court readings right after an Overview reading | 403 | 412 |
+| … equal to the Overview's count minus one (the same allowance) | **403** | **11** |
+| … equal to it within 5 s (both just after a reset, at 999) | 0 | 206 |
+| … at least 50 below it (Overview reading near 999, High Court near 97) | 0 | **51** |
+
+Up to 14:17:48 IST on 3 Nov every Overview call took one call from the High Court count; from 15:36:54 IST an
+Overview reading of 999 is followed by a High Court reading of 999, and since 9 Nov probes read 996 to 998 while the
+High Court count stands at 96 to 99. Each such probe had been read as a precise reset, so the worker slept about an
+hour past the real reset (43 of the 51). The probe is therefore the High Court Bench Master (about 470 bytes, one High
+Court call), and `aslms napix-probe-rate` measures with the same call.
 
 Evidence query (the resets of a day, IST):
 
@@ -172,6 +193,8 @@ Backlog row 222 `district-court-live-check`. Run with `backend/tools/dc_probe.py
 - Every attempt counts, including an HTTP 500 and an HTTP 400. No `Retry-After` or other rate header was seen.
 - The first call already read 998, not 999. Either one District Court call outside ASLMS (none is in our log) came earlier in that window, or the count does not start at 999. The window's reset minute was not observed (all calls fell inside 2.5 minutes).
 - Overview (`/overview/overview`, the same path in the District Court spec) was **not** called. Its path is shared with the High Court window probe, so it is not known which allowance it counts against.
+- **Settled on the High Court side (design `napix-window-per-family`, decision 2, 5 Dec 2026):** since 3 Nov 2026 Overview does not count against the High Court allowance (§6). It most likely counts against the District Court allowance (the change came in the afternoon of this check, and the District Court count's first reading was 998 just after an Overview probe read 999), but that is one data point. Until it is proven, Overview readings are in neither window. The live check of manual-case-entry round 1 (row 293) settles it with one Overview call between two District Court calls (owner, 5 Dec 2026: an 11th call allowed); if the District Court count falls across it, Overview joins `dc` in `integration/napix/families.py`.
+- From row 224 on, District Court rows carry their real counts in their own window; the NULL one-off above is never needed again.
 
 ### 10.3 Endpoints
 

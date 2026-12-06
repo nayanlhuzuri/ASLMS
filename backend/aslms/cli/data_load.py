@@ -114,9 +114,9 @@ def status_lines(ov: dict) -> list[str]:
     lines.append(_estimate_line("Cause lists and case details", est["details"]))
     lines.append(_estimate_line("Every order PDF as well", est["all"]))
     lines.append(
-        f"Pace: about {_n(est['basis']['calls_per_hour'])} court calls an hour"
+        f"Pace: about {_n(est['basis']['calls_per_hour'])} High Court calls an hour"
         + (
-            f" of the {_n(est['basis']['hourly_limit'])} the court allows"
+            f" of the {_n(est['basis']['hourly_limit'])} the High Court allows"
             if est["basis"]["hourly_limit"]
             else ""
         )

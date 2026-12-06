@@ -539,7 +539,7 @@ describe("System Health's Court Calls section (decision 3)", () => {
     });
     renderWithClient(<SystemHealth params={{}} />);
     const section = await screen.findByRole("region", { name: "Court Calls" });
-    const resets = await within(section).findByRole("table", { name: "Recent Resets" });
+    const resets = await within(section).findByRole("table", { name: "High Court Window Resets" });
     expect(within(resets).getByText("Seen Exactly")).toBeInTheDocument();
     expect(within(resets).getByText("Estimated")).toBeInTheDocument();
     expect(within(resets).getByRole("columnheader", { name: "Calls Left Before" })).toBeInTheDocument();

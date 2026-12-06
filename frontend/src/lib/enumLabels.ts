@@ -186,6 +186,10 @@ export const NOT_SHOWN: Record<string, string> = {
   "AllowanceOut.window_status": "Drives the quota window sentence on the console, never printed as a word",
   "NapixWindowOut.status": "Drives the quota window sentence on the console, never printed as a word",
   "PulseWindowOut.status": "Drives the quota window sentence on the console, never printed as a word",
+  // design napix-window-per-family: the District Court window's state and the family a window belongs to
+  "AllowanceDcOut.window_status": "Chooses the District Court line's Not Known Yet form, never printed as a word",
+  "NapixDcWindowOut.status": "Chooses the District Court Allowance card's figures or Not Known Yet, never printed as a word",
+  "PulseWindowOut.family": "Tells the High Court window from the District Court one; the screens name the court in words",
   "AssistantEngineOut.readiness": "Chooses the Assistant's notice; the notice is a sentence of its own",
   "AssistantMessageOut.role": "Places a message on the asker's or the Assistant's side; never printed",
   "AssistantOpenOut.kind": "Chooses where a cited source opens; never printed",

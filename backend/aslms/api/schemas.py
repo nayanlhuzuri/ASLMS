@@ -3184,9 +3184,8 @@ class NapixResetOut(BaseModel):
     precise: bool
 
 
-class NapixWindowOut(BaseModel):
-    """The detected quota window (design `napix-window`, decisions 1-6): the reset is seen in the call log, never
-    assumed to be the clock hour."""
+class NapixWindowFieldsOut(BaseModel):
+    """The fields every court family's detected window has (design `napix-window-per-family`, decision 8)."""
 
     status: Literal["current", "reset_due", "overdue", "unknown"]
     started_at: datetime | None
@@ -3202,9 +3201,25 @@ class NapixWindowOut(BaseModel):
     window_seconds: int
     margin_seconds: int
     probe_seconds: int
+    search_floor: int
+
+
+class NapixWindowOut(NapixWindowFieldsOut):
+    """The detected High Court quota window (design `napix-window`, decisions 1-6): the reset is seen in the call log,
+    never assumed to be the clock hour. It reads the High Court APIs (`hc-…`) only; Overview is in neither window
+    (design `napix-window-per-family`, decision 1)."""
+
+    family: Literal["hc"] = "hc"
     reserve: int
     live_reserve: int
-    search_floor: int
+
+
+class NapixDcWindowOut(NapixWindowFieldsOut):
+    """The District Court quota window (`dc-…` APIs, a separate allowance; design `napix-window-per-family`): the High
+    Court window's fields without the reserves, which come with the runner's District Court branch. `search_floor` is
+    `NAPIX_DC_SEARCH_FLOOR`. `unknown` until a precise District Court reset is seen."""
+
+    family: Literal["dc"] = "dc"
 
 
 class UserCallsOut(BaseModel):
@@ -3215,14 +3230,29 @@ class UserCallsOut(BaseModel):
 
 
 class NapixByUserOut(BaseModel):
-    window: list[UserCallsOut]
-    today: list[UserCallsOut]
+    window: list[UserCallsOut] = Field(
+        description="High Court calls since the High Court window's observed reset"
+    )
+    today: list[UserCallsOut] = Field(description="High Court calls today (IST)")
+    dc_window: list[UserCallsOut] = Field(
+        default_factory=list,
+        description="District Court calls since the District Court window's observed reset",
+    )
+
+
+class NapixByCourtOut(BaseModel):
+    """Calls split by court family (design `napix-window-per-family`, decision 8); the three add up to `calls`."""
+
+    hc: int
+    dc: int
+    none: int = Field(description="Overview and any other path outside both families")
 
 
 class NapixTodayOut(BaseModel):
-    calls: int
+    calls: int = Field(description="every court call today (IST), whatever the family")
     failed: int
-    by_family: dict[str, int]
+    by_family: dict[str, int] = Field(description="failures by error family")
+    by_court: NapixByCourtOut
     token_unverified: int
 
 
@@ -3246,6 +3276,7 @@ class NapixHealthOut(BaseModel):
     enabled: bool
     est_code: str
     window: NapixWindowOut
+    dc_window: NapixDcWindowOut
     today: NapixTodayOut
     last_call_at: datetime | None
     last_ok_at: datetime | None
@@ -3729,8 +3760,21 @@ class AllowanceUsedOut(BaseModel):
     outside_queue: int
 
 
+class AllowanceDcOut(BaseModel):
+    """The District Court allowance beside the High Court one (design `napix-window-per-family`, decision 8)."""
+
+    window_status: Literal["current", "reset_due", "overdue", "unknown"]
+    remaining: int | None
+    used: int = Field(description="District Court calls since the observed reset")
+    next_reset_at: datetime | None
+    seconds_to_next_reset: int | None
+    hourly_limit: int | None = Field(description="as the District Court readings report it; null without one")
+    search_floor: int
+
+
 class AllowanceOut(BaseModel):
-    """The detected quota window (design `napix-window`, decision 6); `used` counts from the observed reset."""
+    """The detected High Court quota window (design `napix-window`, decision 6); `used` counts from the observed reset.
+    The District Court window is `dc` (design `napix-window-per-family`)."""
 
     window_started_at: datetime | None
     next_reset_at: datetime | None
@@ -3741,6 +3785,8 @@ class AllowanceOut(BaseModel):
     rate_reserve: int
     live_reserve: int
     search_floor: int
+    family: Literal["hc"] = "hc"
+    dc: AllowanceDcOut
 
 
 class EstimateOut(BaseModel):
@@ -3939,6 +3985,7 @@ class PulseWindowOut(BaseModel):
     hourly_limit: int | None
     next_reset_at: datetime | None
     seconds_to_next_reset: int | None
+    family: Literal["hc", "dc"] = "hc"
 
 
 class PulseQueueOut(BaseModel):
@@ -3956,7 +4003,10 @@ class PulseRunningOut(BaseModel):
 class DataLoadPulseOut(BaseModel):
     as_of: datetime
     napix_enabled: bool
-    window: PulseWindowOut
+    window: PulseWindowOut = Field(description="the High Court window")
+    dc_window: PulseWindowOut = Field(
+        description="the District Court window (design napix-window-per-family)"
+    )
     queue: list[PulseQueueOut]
     running: list[PulseRunningOut]
     calls_last_5_min: int
@@ -4231,6 +4281,7 @@ class CollectWindowOut(BaseModel):
     next_reset_at: datetime | None
     limit_used_up: bool
     resumes_at: datetime | None
+    family: Literal["hc"] = "hc"
 
 
 class CollectRequestsOut(BaseModel):
@@ -4611,6 +4662,7 @@ class DiscoveryWindowOut(BaseModel):
     next_reset_at: datetime | None
     discovery_calls: int
     share_left: int
+    family: Literal["hc"] = "hc"
 
 
 class DiscoveryQueueCountsOut(BaseModel):
@@ -4756,6 +4808,7 @@ class SystemHealthOut(BaseModel):
     as_of: datetime
     napix_enabled: bool
     window: NapixWindowOut
+    dc_window: NapixDcWindowOut
     groups: list[ApiGroupOut]
     summary: CourtSummaryOut
 

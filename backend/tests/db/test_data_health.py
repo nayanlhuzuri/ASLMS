@@ -231,6 +231,7 @@ def test_snapshot_counts_exact(world):
             "calls": 5,
             "failed": 2,
             "by_family": {"NapixProtocolError": 1, "NapixUnavailable": 1},
+            "by_court": {"hc": 4, "dc": 0, "none": 1},  # design napix-window-per-family: adds up to `calls`
             "token_unverified": 1,
         }
         assert napix["window"]["last_reading_at"] == _ist(NOW.replace(minute=1))
@@ -278,8 +279,11 @@ def test_health_window_block_exact(world):
         assert w["next_reset_at"] == _ist(anchor + timedelta(hours=1))
         assert w["seconds_to_next_reset"] in range(599, 601)
         assert w["anchor_at"] == _ist(anchor)
-        # since the reset: 999, 640, the failure, the protocol failure, the check and the probe
-        assert (w["calls"], w["failed"]) == (6, 2)
+        # since the reset: 999, 640, the failure and the protocol failure; the Overview check and the old Overview probe
+        # are in neither window (design napix-window-per-family, decision 1)
+        assert (w["calls"], w["failed"]) == (4, 2)
+        assert w["family"] == "hc" and block["dc_window"]["family"] == "dc"
+        assert block["dc_window"]["status"] == "unknown" and block["dc_window"]["calls"] == 0
         assert [(r["previous_remaining"], r["remaining"], r["precise"]) for r in w["recent_resets"]] == [
             (160, 999, True)
         ]
@@ -446,7 +450,9 @@ def test_cli_data_health_prints_the_snapshot(world, monkeypatch):
     app.command("search")(cli.search)
     r = CliRunner().invoke(app, ["data-health"])
     assert r.exit_code == 0, r.output
-    assert r.output.startswith("NAPIX window unknown: ")  # the window line first (design napix-window)
+    # the High Court window line first (design napix-window), then the District Court one (napix-window-per-family)
+    assert r.output.startswith("NAPIX High Court window unknown: ")
+    assert "NAPIX District Court window unknown: " in r.output
     snap = json.loads(r.output[r.output.index("{") :])
     assert {k["kind"]: k["failed"] for k in snap["queue"]["by_kind"]}["dossier"] == 1
     assert set(snap["documents_text"]) == {"order", "upload", "attachment"}  # design document-ocr, decision 4

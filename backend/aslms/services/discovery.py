@@ -818,9 +818,9 @@ def discovery_calls(session: Session, window: napix_window.WindowState, now: dat
     """Discovery-lane calls since the window's start (the last 3,600 s when the window is unknown): decision 6."""
     now = now or _now()
     return int(
-        napix_window.calls_since(session, _share_start(window, now), lane_split=True)["by_lane"].get(
-            "discovery", 0
-        )
+        napix_window.calls_since(session, _share_start(window, now), family="hc", lane_split=True)[
+            "by_lane"
+        ].get("discovery", 0)
     )
 
 
@@ -831,7 +831,7 @@ def summary(session: Session, settings: Settings, now: datetime | None = None) -
     from aslms.services.napix_window import to_ist
 
     now = now or _now()
-    window = napix_window.current(session, settings, now)
+    window = napix_window.current(session, settings, now, family="hc")
     used = discovery_calls(session, window, now)
     q = FetchQueueItem
     lane = q.lane == FetchLane.DISCOVERY
@@ -883,6 +883,7 @@ def summary(session: Session, settings: Settings, now: datetime | None = None) -
             "next_reset_at": to_ist(window.next_reset_at),
             "discovery_calls": used,
             "share_left": max(0, settings.napix_discovery_share - used),
+            "family": "hc",
         },
         "queue": {"by_kind": by_kind},
         "terms": {"active": len(active), "inactive": len(term_rows) - len(active)},

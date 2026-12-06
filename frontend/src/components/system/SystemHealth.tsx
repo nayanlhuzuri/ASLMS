@@ -11,7 +11,9 @@
  * 10). The court cards are read again every minute while the page is visible and after each send; the services when
  * the page opens, on "Check services again" (the page's one primary button) and on window focus. People are never
  * named: calls read "background work", "a person" or "your test". The Court Calls section (design
- * data-collection-redesign, decision 3) follows the services for holders of a health-reader function as well.
+ * data-collection-redesign, decision 3) follows the services for holders of a health-reader function as well. The
+ * headline's calls left are the High Court window's; the District Court Allowance card follows the Access token card
+ * (design napix-window-per-family, decision 9).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -45,6 +47,7 @@ import { useUrlOverlay } from "@/lib/useUrlOverlay";
 
 import { CONSOLE_TABS, ConsoleModal, type ConsoleTab } from "./Console";
 import { CourtCalls } from "./CourtCalls";
+import { DcAllowance } from "./DcAllowance";
 import s from "./system.module.css";
 import { TOKEN_TABS, TokenCard, TokenModal, useToken, type TokenTab } from "./Token";
 
@@ -116,6 +119,7 @@ export function SystemHealth({ params }: { params: Params }) {
             <span className="muted">{T.system.courtCount(summary.data.summary.working, summary.data.summary.total)}</span>
           </div>
           <TokenCard token={token.data} onOpen={() => open(TOKEN)} />
+          <DcAllowance window={summary.data.dc_window} />
           {summary.data.groups.map((g) => (
             <section key={g.key} className="stack" aria-labelledby={`group-${g.key}`}>
               <h3 id={`group-${g.key}`}>{T.system.groups[g.key] ?? g.label}</h3>

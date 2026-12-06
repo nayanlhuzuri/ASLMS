@@ -84,6 +84,8 @@ export type CallList = S["CallListOut"];
 export type CallRow = S["CallRowOut"];
 export type HealthCheck = S["HealthCheckOut"];
 export type SystemHealth = S["SystemHealthOut"];
+/** The District Court quota window (design napix-window-per-family). */
+export type NapixDcWindow = S["NapixDcWindowOut"];
 export type ApiCard = S["ApiCardOut"];
 export type ApiDetail = S["ApiDetailOut"];
 export type ApiTest = S["ApiTestOut"];

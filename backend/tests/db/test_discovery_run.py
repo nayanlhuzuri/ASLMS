@@ -327,4 +327,9 @@ def test_with_share_left_discovery_runs_and_counts(world, napix, tmp_path):
     assert rep.load_only and "discovery share spent: 1 of 1" in rep.stopped_reason
     with world.Session() as s:
         assert sum(1 for r in party_rows(s) if r.status == FetchStatus.PENDING) == len(years()) - 1
-        assert discovery.discovery_calls(s, discovery.napix_window.current(s, Settings(_env_file=None))) == 1
+        assert (
+            discovery.discovery_calls(
+                s, discovery.napix_window.current(s, Settings(_env_file=None), family="hc")
+            )
+            == 1
+        )
