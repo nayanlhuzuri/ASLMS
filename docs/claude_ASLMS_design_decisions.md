@@ -4980,3 +4980,19 @@ read as false precise resets). **This changes napix-window decision 4**: the pro
 Overview. Which allowance Overview counts against is settled by manual-case-entry round 1's live check (one extra
 call, owner 5 Dec 2026). The runner's District Court branch belongs to manual-case-entry round 2. Deviations of the
 build are in the design note.
+
+## Rows 252 and 224 deployed (2026-12-06)
+
+Deployed together from `main` at 6dff309 on the owner's go (owner present, daytime). `docker compose build` and
+`docker compose --profile ops build migrate`; `api worker worker2 scheduler web pgbouncer` stopped at 08:30;
+`migrate` wrote and listed the backup `20261206-0830-pre-migrate` and applied 0043 → 0044 (seed: nothing to insert;
+audit row `system.migrated`); then `up` with the court-data switch and the app services and the new `ai-writer`
+recreated with `--no-deps --force-recreate`. Checks: `NAPIX_ENABLED` and `RESEARCH_INDEX_ENABLED` true in api,
+worker and worker2; web build ID `hn60ndAkoePUJodqfBZxB` equal to the image's; `/` 307, `/login` 200, API health 200;
+`ai-writer` healthy and idle, because the owner left `SUMMARIES_ENABLED` off until the summary screens (row 284).
+Portal down 08:30 to 09:05. Court calls resumed at 09:04: the window probe is now one High Court Bench Master call
+(`hc-bench-master-api/bench`), and System Health shows the High Court window and an unknown District Court window
+separately. Not caused by the deploy: Backups "no restore check in the last 8 days" and the research model not yet
+loaded. Row 224's CI backend job was cancelled at its 45-minute limit (slow runners; the full suite passed locally,
+5,134 tests) and was rerun.
+
