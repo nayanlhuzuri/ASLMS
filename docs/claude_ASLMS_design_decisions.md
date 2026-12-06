@@ -4996,3 +4996,36 @@ separately. Not caused by the deploy: Backups "no restore check in the last 8 da
 loaded. Row 224's CI backend job was cancelled at its 45-minute limit (slow runners; the full suite passed locally,
 5,134 tests) and was rerun.
 
+## District Court client and live check, manual-case-entry round 1 (2026-12-06)
+
+Row 293 `dc-client-live-check`, branch `feature/dc-client-live-check`, in review. No migration, no table, and no
+application path calls the District Court yet. Design: `docs/design/manual-case-entry.md` (deviations section);
+report `docs/reports/2026-12-06-dc-search-live-check.md`.
+
+**Built.** `integration/napix/dc.py` (`NapixDistrictCourt` on the shared `NapixClient`: state, district, court
+complex, court list and case-type masters, case by CNR, Current Status for at most 300 CNRs, business, order, search
+by case number and by filing number); in `client.py`, an HTTP 400 carrying an encrypted `{"status": ...}` is decoded
+before raising (600 and 628 not found; 603-608, 619, 620, 623 input errors; any other status a protocol error); the
+token-mismatch warning names the family and the call keeps the answer; `NAPIX_STATUS` gains 619, 620, 623. Settings
+`NAPIX_DC_STATE_CODE` (18) and `NAPIX_DC_STATUS_BATCH` (250), in `.env.example`, read by nothing before round 4. The
+probe `backend/tools/dc_probe.py` (plan `round1`, one call at a time, each attempt logged at once) and
+`aslms napix-fields --dc`. The DC coverage addendum is section F of `docs/schema/napix_coverage.md`, with the field
+inventory `docs/specs/napix_dc_field_inventory.md` and samples in `docs/specs/samples/dc/`; notes section 10 added.
+
+**Live check (6 Dec 2026, 11 calls, `NAPIX_ENABLED` on for that one-off container only).** Case Number and Filing
+Number searches work and both expected CNRs came back from each; "no record" is HTTP 400 with an encrypted 628 (case
+type 0 also answers 628, so no input-error form was seen live and that mapping rests on the specification and unit
+tests); case-type codes are per establishment (`ASKM01` 93 types, `ASJR06` 79, 11 of the 60 shared codes name
+different types), so a District Court case type is stored and looked up by court and code; Current Status takes a
+batch (3 CNRs tried, in the order sent, `case_type_id` null); `ASJR06` answers normally; `response_token` never
+matched on District Court answers (answers kept with `token_verified = false`).
+
+**Decisions and deviations.** The batch default is 250, not 1, because only 3 were tried and the ceiling is the
+gateway's query-string limit (about 300). 600, 607 and 608 are mapped beyond the 628 and 603-606, 619, 620, 623
+named in the design. Overview counted against the District Court allowance (998, 997, 996); the change to
+`families.py` was not made here (outside this row's scope, touches row 224), see follow-up row 302. The DC coverage
+test checks paths only, because its columns arrive with migration 0045.
+
+**Left for later.** Overview into the `dc` family (row 302); the owner's approval of coverage addendum section F
+before migration 0045; round 2 (row 294) builds the courts tables and the runner's District Court branch.
+

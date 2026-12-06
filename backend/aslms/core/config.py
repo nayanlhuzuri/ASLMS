@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     napix_search_floor: int = 50
     # the same floor against the District Court window (design napix-window-per-family, decision 5)
     napix_dc_search_floor: int = Field(50, ge=0, le=500)
+    # the District Court APIs (design manual-case-entry, round 1): Assam's code in the District Court state master
+    # (18, notes §10.3; the High Court master's 18 is the Gauhati High Court), and CNRs per District Court Current
+    # Status call. The round 1 live check (6 Dec 2026) answered a batch of 3 CNRs in one call, one `cases{n}` row each
+    # in the order sent; the ceiling is the same gateway's query-string limit as the High Court's (HTTP 414 above about
+    # 300), so the High Court's 250 is the default. No application path reads either before round 4.
+    napix_dc_state_code: str = "18"
+    napix_dc_status_batch: int = Field(250, ge=1, le=300)
     napix_search_per_user_hour: int = 30
     napix_search_timeout_seconds: float = 60.0
     # the data-health connectivity check (design audit-screens, decision 10): one Overview call at most this often

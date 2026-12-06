@@ -1,0 +1,374 @@
+{
+  "casetype1": {
+    "case_type": "106",
+    "type_name": "AB Anticipatory Bail : AB Anticipatory Bail"
+  },
+  "casetype2": {
+    "case_type": "124",
+    "type_name": "Anticipatory Bail(AB) 482 : Anticipatory Bail(AB) 482"
+  },
+  "casetype3": {
+    "case_type": "29",
+    "type_name": "Appointment Of Guardian : Appointment of Guardian"
+  },
+  "casetype4": {
+    "case_type": "30",
+    "type_name": "Arbitration Matter : Arbitration Matter"
+  },
+  "casetype5": {
+    "case_type": "1",
+    "type_name": "Assam Forest Regulation : Assam Forest Regulation"
+  },
+  "casetype6": {
+    "case_type": "2",
+    "type_name": "Assam Shop and Establishment : Assam Shop and Establishment"
+  },
+  "casetype7": {
+    "case_type": "83",
+    "type_name": "Bail 437 : Bail 437"
+  },
+  "casetype8": {
+    "case_type": "3",
+    "type_name": "Bail 438 : Bail 438"
+  },
+  "casetype9": {
+    "case_type": "68",
+    "type_name": "Bail 439 : Bail 439"
+  },
+  "casetype10": {
+    "case_type": "123",
+    "type_name": "Bail 480 : Bail 480"
+  },
+  "casetype11": {
+    "case_type": "125",
+    "type_name": "Bail 483 : Bail 483"
+  },
+  "casetype12": {
+    "case_type": "31",
+    "type_name": "Claims U.S 166 M V Act : Claims U.S 166 M V Act"
+  },
+  "casetype13": {
+    "case_type": "113",
+    "type_name": "Claims US 166MV civ : Claims US 166MV civ"
+  },
+  "casetype14": {
+    "case_type": "119",
+    "type_name": "Commercial Appeal : Commercial Appeal"
+  },
+  "casetype15": {
+    "case_type": "118",
+    "type_name": "Commercial Suit : Commercial Suit"
+  },
+  "casetype16": {
+    "case_type": "6",
+    "type_name": "Complaint Case ( C R) : Complaint Case ( C R)"
+  },
+  "casetype17": {
+    "case_type": "7",
+    "type_name": "Copyright Act : Copyright Act"
+  },
+  "casetype18": {
+    "case_type": "8",
+    "type_name": "Criminal Appeal : Criminal Appeal"
+  },
+  "casetype19": {
+    "case_type": "9",
+    "type_name": "Criminal Miscellaneous : Criminal Miscellaneous"
+  },
+  "casetype20": {
+    "case_type": "10",
+    "type_name": "Criminal Revision : Criminal Revision"
+  },
+  "casetype21": {
+    "case_type": "120",
+    "type_name": "Education Tribunal Petition : Education Tribunal Petition"
+  },
+  "casetype22": {
+    "case_type": "32",
+    "type_name": "Election Petition : Election Petition"
+  },
+  "casetype23": {
+    "case_type": "15",
+    "type_name": "Excise Act : Excise Act"
+  },
+  "casetype24": {
+    "case_type": "91",
+    "type_name": "Extension Succession : Extension succession"
+  },
+  "casetype25": {
+    "case_type": "23",
+    "type_name": "G R Case : G R Case"
+  },
+  "casetype26": {
+    "case_type": "33",
+    "type_name": "Guardians and Wards Acts : Guardians and Wards Acts"
+  },
+  "casetype27": {
+    "case_type": "34",
+    "type_name": "Industrial Cases : Industrial Cases"
+  },
+  "casetype28": {
+    "case_type": "44",
+    "type_name": "L A Reference Case : L A Reference Case"
+  },
+  "casetype29": {
+    "case_type": "63",
+    "type_name": "Letter Of Administration : Letter of Administration"
+  },
+  "casetype30": {
+    "case_type": "59",
+    "type_name": "Misc. Adoption Case : Misc. Adoption Case"
+  },
+  "casetype31": {
+    "case_type": "39",
+    "type_name": "Misc. Appeal : Misc. Appeal"
+  },
+  "casetype32": {
+    "case_type": "107",
+    "type_name": "Misc. Appeal civ : Misc. Appeal civ"
+  },
+  "casetype33": {
+    "case_type": "84",
+    "type_name": "Misc Appeal (crl) : Misc appeal (Crl)"
+  },
+  "casetype34": {
+    "case_type": "50",
+    "type_name": "Misc. Arbitration : Misc. Arbitration"
+  },
+  "casetype35": {
+    "case_type": "82",
+    "type_name": "Misc. Arbitration(appeal) : Misc. Arbitration(Appeal)"
+  },
+  "casetype36": {
+    "case_type": "76",
+    "type_name": "Misc. Case : Misc. Case"
+  },
+  "casetype37": {
+    "case_type": "85",
+    "type_name": "Misc. Case(446 Cr.p.c) : Misc. case(446 Cr.p.c)"
+  },
+  "casetype38": {
+    "case_type": "105",
+    "type_name": "Misc Case 5 Of Limit. Act 1963 : Misc Case 5 of Limit. Act 1963"
+  },
+  "casetype39": {
+    "case_type": "103",
+    "type_name": "Misc. Case ( Civil ) : Misc. Case ( Civil )"
+  },
+  "casetype40": {
+    "case_type": "104",
+    "type_name": "Misc. Case ( Criminal ) : Misc. Case ( Criminal )"
+  },
+  "casetype41": {
+    "case_type": "52",
+    "type_name": "Misc. Case ( Domestic Violence) : Misc. Case ( Domestic Violence"
+  },
+  "casetype42": {
+    "case_type": "92",
+    "type_name": "Misc Case-sec.5 Limitation Act : Misc Case-Sec.5 Limitation Act"
+  },
+  "casetype43": {
+    "case_type": "53",
+    "type_name": "Misc. Guardianship : Misc. Guardianship"
+  },
+  "casetype44": {
+    "case_type": "87",
+    "type_name": "Misc(j.) : Misc(J.)"
+  },
+  "casetype45": {
+    "case_type": "38",
+    "type_name": "Misc. ( J) Case : Misc. ( J) Case"
+  },
+  "casetype46": {
+    "case_type": "110",
+    "type_name": "Misc.J. civ : Misc.J. civ"
+  },
+  "casetype47": {
+    "case_type": "72",
+    "type_name": "Misc. ( Motor Accident Case ) : Misc. ( Motor Accident Case )"
+  },
+  "casetype48": {
+    "case_type": "58",
+    "type_name": "Misc. Probate : Misc. Probate"
+  },
+  "casetype49": {
+    "case_type": "100",
+    "type_name": "Misc Reference : Misc Reference"
+  },
+  "casetype50": {
+    "case_type": "77",
+    "type_name": "Misc. Revocation : Misc. Revocation"
+  },
+  "casetype51": {
+    "case_type": "57",
+    "type_name": "Misc. Succession : Misc. Succession"
+  },
+  "casetype52": {
+    "case_type": "93",
+    "type_name": "Misc. Transfer : Misc. Transfer"
+  },
+  "casetype53": {
+    "case_type": "40",
+    "type_name": "Money Appeal : Money Appeal"
+  },
+  "casetype54": {
+    "case_type": "117",
+    "type_name": "Money Appeal civ : Money Appeal civ"
+  },
+  "casetype55": {
+    "case_type": "41",
+    "type_name": "Money Execution : Money Execution"
+  },
+  "casetype56": {
+    "case_type": "86",
+    "type_name": "Money Execution(arbitration) : Money Execution(Arbitration)"
+  },
+  "casetype57": {
+    "case_type": "111",
+    "type_name": "Money Execution civ : Money Execution civ"
+  },
+  "casetype58": {
+    "case_type": "42",
+    "type_name": "Money Suit : Money Suit"
+  },
+  "casetype59": {
+    "case_type": "70",
+    "type_name": "Money Suit Summary : Money Suit Summary"
+  },
+  "casetype60": {
+    "case_type": "18",
+    "type_name": "Motor Vehicle Act : Motor Vehicle Act"
+  },
+  "casetype61": {
+    "case_type": "21",
+    "type_name": "N D P S Act : N D P S Act"
+  },
+  "casetype62": {
+    "case_type": "73",
+    "type_name": "N G C/ R P F/ Post : N G C/ R P F/ Post"
+  },
+  "casetype63": {
+    "case_type": "20",
+    "type_name": "N I Act : N I Act"
+  },
+  "casetype64": {
+    "case_type": "108",
+    "type_name": "Police Report Case PRC : Police Report Case PRC"
+  },
+  "casetype65": {
+    "case_type": "43",
+    "type_name": "Probate Title Suit : Probate Title Suit"
+  },
+  "casetype66": {
+    "case_type": "112",
+    "type_name": "Probate TS civ : Probate TS civ"
+  },
+  "casetype67": {
+    "case_type": "25",
+    "type_name": "Sessions Case : Sessions Case"
+  },
+  "casetype68": {
+    "case_type": "114",
+    "type_name": "Sessions Special(Companies Act) : Sessions Special(Companies Act)"
+  },
+  "casetype69": {
+    "case_type": "69",
+    "type_name": "Sessions ( Spl.) : Sessions ( Spl.)"
+  },
+  "casetype70": {
+    "case_type": "94",
+    "type_name": "Sessions Spl. (land Grabbing) : Sessions Spl. (Land Grabbing)"
+  },
+  "casetype71": {
+    "case_type": "89",
+    "type_name": "Special Case : Special Case"
+  },
+  "casetype72": {
+    "case_type": "60",
+    "type_name": "Special Case ( Corruption Case ) : Special Case ( Corruption Case"
+  },
+  "casetype73": {
+    "case_type": "56",
+    "type_name": "Special Case E C A : Special Case E C A"
+  },
+  "casetype74": {
+    "case_type": "26",
+    "type_name": "Special Case ( Electricity) : Special Case ( Electricity)"
+  },
+  "casetype75": {
+    "case_type": "122",
+    "type_name": "Special Land Grabbing : Special Land Grabbing"
+  },
+  "casetype76": {
+    "case_type": "61",
+    "type_name": "Special N I A Case : Special N I A Case"
+  },
+  "casetype77": {
+    "case_type": "45",
+    "type_name": "Succesion Case : Succession Case"
+  },
+  "casetype78": {
+    "case_type": "78",
+    "type_name": "Succession Certificate : Succession certificate"
+  },
+  "casetype79": {
+    "case_type": "88",
+    "type_name": "Summary Money Suit : Summary Money Suit"
+  },
+  "casetype80": {
+    "case_type": "74",
+    "type_name": "Summary Suit : Summary Suit"
+  },
+  "casetype81": {
+    "case_type": "46",
+    "type_name": "Title Appeal : Title Appeal"
+  },
+  "casetype82": {
+    "case_type": "109",
+    "type_name": "Title Appeal civ : Title Appeal civ"
+  },
+  "casetype83": {
+    "case_type": "47",
+    "type_name": "Title Execution : Title Execution"
+  },
+  "casetype84": {
+    "case_type": "115",
+    "type_name": "Title Execution Civil : Title Execution Civil"
+  },
+  "casetype85": {
+    "case_type": "48",
+    "type_name": "Title Suit : Title Suit"
+  },
+  "casetype86": {
+    "case_type": "75",
+    "type_name": "Title Suit ( Arbitration ) : Title Suit ( Arbitration )"
+  },
+  "casetype87": {
+    "case_type": "95",
+    "type_name": "Title Suit ( D) : Title Suit ( D)"
+  },
+  "casetype88": {
+    "case_type": "97",
+    "type_name": "Title Suit ( J S) : Title Suit ( J S)"
+  },
+  "casetype89": {
+    "case_type": "121",
+    "type_name": "Title Suit (L.A) : Title Suit (L.A)"
+  },
+  "casetype90": {
+    "case_type": "96",
+    "type_name": "Title Suit ( R) : Title Suit ( R)"
+  },
+  "casetype91": {
+    "case_type": "90",
+    "type_name": "Transfer Misc. Case : Transfer Misc. Case"
+  },
+  "casetype92": {
+    "case_type": "101",
+    "type_name": "Transfer Misc. Case ( Civil ) : Transfer Misc. Case ( Civil )"
+  },
+  "casetype93": {
+    "case_type": "102",
+    "type_name": "Transfer Misc. Case ( Crl. ) : Transfer Misc. Case ( Crl. )"
+  }
+}

@@ -40,6 +40,9 @@ NAPIX_MEANINGS: dict[int, tuple[str, str]] = {
     610: ("INVALID_LITIGANT_NAME", "The party name is not valid."),
     614: ("INVALID_ADVOCATE_NAME", "The advocate name is not valid."),
     616: ("INVALID_CAUSELIST_DATE", "The cause-list date is not valid."),
+    619: ("INVALID_CAVEAT_PARTY_NAME", "The caveat party name is not valid."),
+    620: ("INVALID_SEARCH_TYPE", "The caveat search type is not valid, or was left out (notes §7)."),
+    623: ("INVALID_CAVEAT_CODE", "The caveat code is not valid."),
     624: ("INVALID_STATE_CODE", "The state code is not valid."),
     626: (
         "INVALID_TOKEN",

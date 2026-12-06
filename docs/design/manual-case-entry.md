@@ -1413,3 +1413,23 @@ owner confirms them by approving this note:
 - district courts numbered on their `est_code` (decision 25);
 - the defaults of `cases.enter_bulk` (Department Administrator only) and the file starting with the person who
   entered it (decisions 49 and 29).
+
+## Deviations
+
+**Round 1 (`dc-client-live-check`, row 293, built 6 Dec 2026):**
+- The HTTP 400 status mapping also reads 600 as not found (as the 200 path does) and 607 and 608 (the filing-number
+  input errors) as input errors, beside the 628 and 603–606, 619, 620, 623 named in "Services". Any other status is a
+  protocol error, as written.
+- `NAPIX_STATUS` already held 604, 605 and 606; round 1 adds 619, 620 and 623, with their meanings in
+  `services/napix_reference.py` (a test keeps the two tables equal).
+- `NAPIX_DC_STATE_CODE` and `NAPIX_DC_STATUS_BATCH` are added in round 1 (the "Jobs" list names them, with no round).
+  The batch defaults to 250, not 1: the live check answered a batch of 3, and the ceiling is the same gateway's
+  query-string limit as the High Court's (HTTP 414 above about 300). Nothing reads either setting before round 4.
+- The live check's input-error call (decision 56, call 5, case type 0) answered 628, so no input-error form was seen
+  live; the mapping rests on the specification and the unit tests.
+- The probe writes no District Court sample of the Overview answer, and the District Court inventory is its own file
+  (`docs/specs/napix_dc_field_inventory.md`, `aslms napix-fields --dc`); the DC addendum is §F of
+  `docs/schema/napix_coverage.md` with inventory-style paths, and `test_napix_coverage_dc` checks paths only, because
+  its columns come with migration 0045.
+- Overview counted against the District Court allowance (998, 997, 996). Moving it into `dc` in `families.py`
+  (`napix-window-per-family` decision 2) is not done in round 1; it is left for the owner to place.

@@ -169,3 +169,79 @@ def test_search_samples_are_grouped_under_their_api() -> None:
     assert api_name(Path("filing_2026-10-18.json")) == "filing"
     assert api_name(Path("party_name_2026-09-03.json")) == "party_name"
     assert api_name(Path("case_search_2026-09-03.json")) == "case_search"
+
+
+# ---------------------------------------------------------------------- District Court (design manual-case-entry)
+DC_INVENTORY = ROOT / "docs" / "specs" / "napix_dc_field_inventory.md"
+
+
+def load_dc_inventory() -> dict[str, dict[str, str]]:
+    out: dict[str, dict[str, str]] = {}
+    api = None
+    for line in DC_INVENTORY.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            api = line[3:].strip()
+            out[api] = {}
+        elif api and line.startswith("| `"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            out[api][TICK.search(cells[0]).group(1)] = cells[1]
+    return out
+
+
+def load_dc_addendum() -> dict[str, set[str]]:
+    """§F of the addendum (`| API | Path | Table.column |` tables, a blank API cell continuing the one above): api →
+    mapped path patterns. The columns are migration 0045's (round 2), so only the paths are read here."""
+    mapped: dict[str, set[str]] = {}
+    in_f = False
+    current: list[str] = []
+    for line in ADDENDUM.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            in_f = line.startswith("## F.")
+            continue
+        if not in_f or not line.startswith("| ") or line.startswith("|---") or line.startswith("| API"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 3:
+            continue
+        if cells[0]:
+            current = [a.strip() for a in cells[0].split(",")]
+        for api in current:
+            mapped.setdefault(api, set()).update(_paths_in_cell(cells[1]))
+    return mapped
+
+
+def test_napix_coverage_dc() -> None:
+    """Design manual-case-entry, round 1: every path of the District Court inventory has a home in §F."""
+    inventory, mapped = load_dc_inventory(), load_dc_addendum()
+    assert {"cnr", "current_status", "case_number", "filing", "casetype"} <= set(inventory)
+    missing: list[str] = []
+    for api, paths in inventory.items():
+        mapped_paths = mapped.get(api, set())
+        patterns = [_pattern(p) for p in mapped_paths]
+        for path, kind in paths.items():
+            probe = _norm(path[3:] if api == "current_status" and path.startswith("[].") else path)
+            if not _covered(probe, kind, mapped_paths, patterns):
+                missing.append(f"{api}: {path} ({kind})")
+    assert not missing, "District Court paths without a home in §F:\n  " + "\n  ".join(missing)
+
+
+def test_dc_inventory_is_current() -> None:
+    """The committed inventory is what `aslms napix-fields --dc` writes from the committed samples."""
+    from aslms.cli.napix_fields import DC_OUT, DC_SAMPLES, build_inventory, render
+
+    assert DC_OUT == DC_INVENTORY
+    assert render(build_inventory(DC_SAMPLES, dc=True), dc=True) == DC_INVENTORY.read_text(encoding="utf-8")
+
+
+def test_dc_sample_names() -> None:
+    from aslms.cli.napix_fields import dc_api_name
+
+    assert dc_api_name(Path("dc_cnr_ASKM010024792023_2026-11-03.json")) == "cnr"
+    assert dc_api_name(Path("dc_current_status_batch_2026-12-06.json")) == "current_status"
+    assert dc_api_name(Path("dc_court_complex_kamrup_metro_2026-11-03.json")) == "court_complex"
+    assert dc_api_name(Path("dc_case_number_ASKM01_44_49_2023_2026-12-06.json")) == "case_number"
+    assert dc_api_name(Path("dc_filing_ASKM01_46_524_2019_2026-12-06.json")) == "filing"
+    assert dc_api_name(Path("dc_casetype_ASJR06_2026-12-06.json")) == "casetype"
+    assert dc_api_name(Path("dc_advocate_causelist_2026-11-03.json")) == "advocate_causelist"
+    assert dc_api_name(Path("dc_probe_calls_2026-12-06.json")) is None
+    assert dc_api_name(Path("cnr_2026-09-03.json")) is None

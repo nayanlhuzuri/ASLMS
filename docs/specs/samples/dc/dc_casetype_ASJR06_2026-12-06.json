@@ -1,0 +1,318 @@
+{
+  "casetype1": {
+    "case_type": "29",
+    "type_name": "Appointment Of Guardian : Appointment of Guardian"
+  },
+  "casetype2": {
+    "case_type": "30",
+    "type_name": "Arbitration Matter : Arbitration Matter"
+  },
+  "casetype3": {
+    "case_type": "1",
+    "type_name": "Assam Forest Regulation : Assam Forest Regulation"
+  },
+  "casetype4": {
+    "case_type": "2",
+    "type_name": "Assam Shop and Establishment : Assam Shop and Establishment"
+  },
+  "casetype5": {
+    "case_type": "83",
+    "type_name": "Bail 437 : Bail 437"
+  },
+  "casetype6": {
+    "case_type": "3",
+    "type_name": "Bail 438 : Bail 438"
+  },
+  "casetype7": {
+    "case_type": "68",
+    "type_name": "Bail 439 : Bail 439"
+  },
+  "casetype8": {
+    "case_type": "4",
+    "type_name": "Cases Under Section 125 Cr P C : Cases Under Section 125 Cr P C"
+  },
+  "casetype9": {
+    "case_type": "96",
+    "type_name": "Commercial Appeal : Commercial Appeal"
+  },
+  "casetype10": {
+    "case_type": "95",
+    "type_name": "Commercial Suit : Commercial Suit"
+  },
+  "casetype11": {
+    "case_type": "6",
+    "type_name": "Complaint Case ( C R) : Complaint Case ( C R)"
+  },
+  "casetype12": {
+    "case_type": "7",
+    "type_name": "Copyright Act : Copyright Act"
+  },
+  "casetype13": {
+    "case_type": "8",
+    "type_name": "Criminal Appeal : Criminal Appeal"
+  },
+  "casetype14": {
+    "case_type": "9",
+    "type_name": "Criminal Miscellaneous : Criminal Miscellaneous"
+  },
+  "casetype15": {
+    "case_type": "10",
+    "type_name": "Criminal Revision : Criminal Revision"
+  },
+  "casetype16": {
+    "case_type": "20",
+    "type_name": "CR N I Act : CR N I Act"
+  },
+  "casetype17": {
+    "case_type": "11",
+    "type_name": "Dowry Prohibition Act : Dowry Prohibition ACT"
+  },
+  "casetype18": {
+    "case_type": "12",
+    "type_name": "Drugs and Cosmetic Act : Drugs and Cosmetic Act"
+  },
+  "casetype19": {
+    "case_type": "32",
+    "type_name": "Election Petition : Election Petition"
+  },
+  "casetype20": {
+    "case_type": "13",
+    "type_name": "Employees P F Act : Employees P F Act"
+  },
+  "casetype21": {
+    "case_type": "14",
+    "type_name": "Essential Commodities Act : Essential Commodities Act"
+  },
+  "casetype22": {
+    "case_type": "15",
+    "type_name": "Excise Act : Excise Act"
+  },
+  "casetype23": {
+    "case_type": "16",
+    "type_name": "Food Adulteration : Food Adulteration"
+  },
+  "casetype24": {
+    "case_type": "23",
+    "type_name": "G R Case : G R Case"
+  },
+  "casetype25": {
+    "case_type": "17",
+    "type_name": "Immoral Traffic ( P ) Act : Immoral Traffic ( P ) Act"
+  },
+  "casetype26": {
+    "case_type": "34",
+    "type_name": "Industrial Cases : Industrial Cases"
+  },
+  "casetype27": {
+    "case_type": "35",
+    "type_name": "Injunction Applications : Injunction Applications"
+  },
+  "casetype28": {
+    "case_type": "36",
+    "type_name": "Labour Cases : Labour Cases"
+  },
+  "casetype29": {
+    "case_type": "79",
+    "type_name": "L. A. Misc. : L. A. Misc."
+  },
+  "casetype30": {
+    "case_type": "44",
+    "type_name": "L A Reference Case : L A Reference Case"
+  },
+  "casetype31": {
+    "case_type": "63",
+    "type_name": "Letter Of Administration : Letter of Administration"
+  },
+  "casetype32": {
+    "case_type": "31",
+    "type_name": "M A C T : M A C T"
+  },
+  "casetype33": {
+    "case_type": "37",
+    "type_name": "Matrimonial Suit : Matrimonial Suit"
+  },
+  "casetype34": {
+    "case_type": "59",
+    "type_name": "Misc. Adoption Case : Misc. Adoption Case"
+  },
+  "casetype35": {
+    "case_type": "39",
+    "type_name": "Misc. Appeal : Misc. Appeal"
+  },
+  "casetype36": {
+    "case_type": "84",
+    "type_name": "Misc Appeal (crl) : Misc appeal (Crl)"
+  },
+  "casetype37": {
+    "case_type": "50",
+    "type_name": "Misc. Arbitration : Misc. Arbitration"
+  },
+  "casetype38": {
+    "case_type": "82",
+    "type_name": "Misc. Arbitration(appeal) : Misc. Arbitration(Appeal)"
+  },
+  "casetype39": {
+    "case_type": "76",
+    "type_name": "Misc. Case : Misc. Case"
+  },
+  "casetype40": {
+    "case_type": "85",
+    "type_name": "Misc. Case(446 Cr.p.c) : Misc. case(446 Cr.p.c)"
+  },
+  "casetype41": {
+    "case_type": "71",
+    "type_name": "Misc. Case( C B I) : Misc. Case( C B I)"
+  },
+  "casetype42": {
+    "case_type": "97",
+    "type_name": "Misc. Case (Domestic Violence) : Misc. Case (Domestic Violence)"
+  },
+  "casetype43": {
+    "case_type": "90",
+    "type_name": "Misc. Crl. : MISC CRIMINAL"
+  },
+  "casetype44": {
+    "case_type": "53",
+    "type_name": "Misc. Guardianship : Misc. Guardianship"
+  },
+  "casetype45": {
+    "case_type": "38",
+    "type_name": "Misc. ( J) Case : Misc. ( J) Case"
+  },
+  "casetype46": {
+    "case_type": "92",
+    "type_name": "Misc. Mact : MISC MACT"
+  },
+  "casetype47": {
+    "case_type": "58",
+    "type_name": "Misc. Probate : Misc. Probate"
+  },
+  "casetype48": {
+    "case_type": "77",
+    "type_name": "Misc. Revocation : Misc. Revocation"
+  },
+  "casetype49": {
+    "case_type": "57",
+    "type_name": "Misc. Succession : Misc. Succession"
+  },
+  "casetype50": {
+    "case_type": "40",
+    "type_name": "Money Appeal : Money Appeal"
+  },
+  "casetype51": {
+    "case_type": "41",
+    "type_name": "Money Execution : Money Execution"
+  },
+  "casetype52": {
+    "case_type": "86",
+    "type_name": "Money Execution(arbitration) : Money Execution(Arbitration)"
+  },
+  "casetype53": {
+    "case_type": "42",
+    "type_name": "Money Suit : Money Suit"
+  },
+  "casetype54": {
+    "case_type": "70",
+    "type_name": "Money Suit Summary : Money Suit Summary"
+  },
+  "casetype55": {
+    "case_type": "18",
+    "type_name": "Motor Vehicle Act : Motor Vehicle Act"
+  },
+  "casetype56": {
+    "case_type": "89",
+    "type_name": "(m) T.s. : M. TITLE SUIT"
+  },
+  "casetype57": {
+    "case_type": "21",
+    "type_name": "N D P S Act : N D P S Act"
+  },
+  "casetype58": {
+    "case_type": "22",
+    "type_name": "Police Act : POLICE ACT"
+  },
+  "casetype59": {
+    "case_type": "67",
+    "type_name": "PRC Case : PRC Case"
+  },
+  "casetype60": {
+    "case_type": "5",
+    "type_name": "Prevention of Corruption Act : Prevention of Corruption Act"
+  },
+  "casetype61": {
+    "case_type": "43",
+    "type_name": "Probate Title Suit : Probate Title Suit"
+  },
+  "casetype62": {
+    "case_type": "24",
+    "type_name": "Public Gambling Act : Public Gambling Act"
+  },
+  "casetype63": {
+    "case_type": "93",
+    "type_name": "R.s : Rent Suit"
+  },
+  "casetype64": {
+    "case_type": "25",
+    "type_name": "Sessions Case Type 1 : Sessions Case Type 1"
+  },
+  "casetype65": {
+    "case_type": "88",
+    "type_name": "Sessions Case Type 2 : Sessions Case Type 2"
+  },
+  "casetype66": {
+    "case_type": "69",
+    "type_name": "Sessions ( Spl.) : Sessions ( Spl.)"
+  },
+  "casetype67": {
+    "case_type": "60",
+    "type_name": "Special Case ( Corruption Case ) : Special Case ( Corruption Case"
+  },
+  "casetype68": {
+    "case_type": "56",
+    "type_name": "Special Case E C A : Special Case E C A"
+  },
+  "casetype69": {
+    "case_type": "26",
+    "type_name": "Special Case ( Electricity) : Special Case ( Electricity)"
+  },
+  "casetype70": {
+    "case_type": "61",
+    "type_name": "Special N I A Case : Special N I A Case"
+  },
+  "casetype71": {
+    "case_type": "45",
+    "type_name": "Succesion Case : Succession Case"
+  },
+  "casetype72": {
+    "case_type": "78",
+    "type_name": "Succession Certificate : Succession certificate"
+  },
+  "casetype73": {
+    "case_type": "54",
+    "type_name": "Suit U/S 92 of C P C : Suit U/S 92 of C P C"
+  },
+  "casetype74": {
+    "case_type": "74",
+    "type_name": "Summary Suit : Summary Suit"
+  },
+  "casetype75": {
+    "case_type": "46",
+    "type_name": "Title Appeal : Title Appeal"
+  },
+  "casetype76": {
+    "case_type": "47",
+    "type_name": "Title Execution : Title Execution"
+  },
+  "casetype77": {
+    "case_type": "48",
+    "type_name": "Title Suit : Title Suit"
+  },
+  "casetype78": {
+    "case_type": "49",
+    "type_name": "W A K F Matter : W A K F Matter"
+  },
+  "casetype79": {
+    "case_type": "27",
+    "type_name": "Weights and Measurement Act : Weights and Measurement Act"
+  }
+}

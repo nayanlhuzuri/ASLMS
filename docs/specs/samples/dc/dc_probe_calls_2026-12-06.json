@@ -1,0 +1,763 @@
+{
+  "plan": "round1",
+  "started_at": "2026-12-06T03:46:13.758460+00:00",
+  "steps": [
+    {
+      "label": "casetype_ASKM01",
+      "method": "case_type_master",
+      "why": "1: the case-type master, never called live"
+    },
+    {
+      "label": "case_number_ASKM01_44_49_2023",
+      "method": "search_case_number",
+      "why": "2: expect ASKM010024792023"
+    },
+    {
+      "label": "overview",
+      "method": "overview",
+      "why": "11: Overview between two District Court calls (row 224 decision 2)"
+    },
+    {
+      "label": "case_number_ASKM01_46_24_2019",
+      "method": "search_case_number",
+      "why": "3: expect ASKM010028022019"
+    },
+    {
+      "label": "case_number_ASKM01_44_9999999_2023",
+      "method": "search_case_number",
+      "why": "4: the no-record form"
+    },
+    {
+      "label": "case_number_ASKM01_0_49_2023",
+      "method": "search_case_number",
+      "why": "5: the input-error form (case type 0)"
+    },
+    {
+      "label": "filing_ASKM01_44_780_2023",
+      "method": "search_filing",
+      "why": "6: expect ASKM010024792023"
+    },
+    {
+      "label": "filing_ASKM01_46_524_2019",
+      "method": "search_filing",
+      "why": "7: expect ASKM010028022019"
+    },
+    {
+      "label": "filing_ASKM01_44_9999999_2023",
+      "method": "search_filing",
+      "why": "8: the no-record form"
+    },
+    {
+      "label": "current_status_batch",
+      "method": "current_status",
+      "why": "9: three CNRs in one call (the batch form)"
+    },
+    {
+      "label": "casetype_ASJR06",
+      "method": "case_type_master",
+      "why": "10: Majuli's CJM under Jorhat's prefix"
+    }
+  ],
+  "attempts": [
+    {
+      "api": "dc-casetype-master-api/casetypeMaster",
+      "params": {
+        "est_code": "ASKM01"
+      },
+      "called_at": "2026-12-06T03:46:14.618673+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 1990,
+      "token_verified": false,
+      "rate_limit_parsed": [
+        1000,
+        999
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-casetype-master-api/casetypeMaster",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,999;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-case-number-api/caseSearch",
+      "params": {
+        "est_code": "ASKM01",
+        "case_type": "44",
+        "reg_no": "49",
+        "reg_year": "2023"
+      },
+      "called_at": "2026-12-06T03:46:16.631674+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 256,
+      "token_verified": false,
+      "rate_limit_parsed": [
+        1000,
+        998
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-case-number-api/caseSearch",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,998;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "overview/overview",
+      "params": {},
+      "called_at": "2026-12-06T03:46:16.905331+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 147,
+      "token_verified": true,
+      "rate_limit_parsed": [
+        1000,
+        997
+      ],
+      "headers": {
+        "path": "/nic/ecourts/overview/overview",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,997;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-case-number-api/caseSearch",
+      "params": {
+        "est_code": "ASKM01",
+        "case_type": "46",
+        "reg_no": "24",
+        "reg_year": "2019"
+      },
+      "called_at": "2026-12-06T03:46:17.084387+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 654,
+      "token_verified": false,
+      "rate_limit_parsed": [
+        1000,
+        996
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-case-number-api/caseSearch",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,996;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-case-number-api/caseSearch",
+      "params": {
+        "est_code": "ASKM01",
+        "case_type": "44",
+        "reg_no": "9999999",
+        "reg_year": "2023"
+      },
+      "called_at": "2026-12-06T03:46:17.747811+00:00",
+      "ok": false,
+      "http_status": 400,
+      "napix_status": 628,
+      "error_family": "NapixNotFound",
+      "error": "NapixNotFound: NAPIX HTTP 400 with status 628 RECORD_NOT_FOUND",
+      "status_block": "{\"status_code\": \"628\", \"status\": \"RECORD_NOT_FOUND\"}",
+      "duration_ms": 365,
+      "token_verified": null,
+      "rate_limit_parsed": [
+        1000,
+        995
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-case-number-api/caseSearch",
+        "status": 400,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,995;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-php-response-code",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-case-number-api/caseSearch",
+      "params": {
+        "est_code": "ASKM01",
+        "case_type": "0",
+        "reg_no": "49",
+        "reg_year": "2023"
+      },
+      "called_at": "2026-12-06T03:46:18.115787+00:00",
+      "ok": false,
+      "http_status": 400,
+      "napix_status": 628,
+      "error_family": "NapixNotFound",
+      "error": "NapixNotFound: NAPIX HTTP 400 with status 628 RECORD_NOT_FOUND",
+      "status_block": "{\"status_code\": \"628\", \"status\": \"RECORD_NOT_FOUND\"}",
+      "duration_ms": 221,
+      "token_verified": null,
+      "rate_limit_parsed": [
+        1000,
+        994
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-case-number-api/caseSearch",
+        "status": 400,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,994;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-php-response-code",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-filing-number-api/filingNumber",
+      "params": {
+        "est_code": "ASKM01",
+        "case_type": "44",
+        "fil_no": "780",
+        "fil_year": "2023"
+      },
+      "called_at": "2026-12-06T03:46:18.340702+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 718,
+      "token_verified": false,
+      "rate_limit_parsed": [
+        1000,
+        993
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-filing-number-api/filingNumber",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,993;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-filing-number-api/filingNumber",
+      "params": {
+        "est_code": "ASKM01",
+        "case_type": "46",
+        "fil_no": "524",
+        "fil_year": "2019"
+      },
+      "called_at": "2026-12-06T03:46:19.064966+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 260,
+      "token_verified": false,
+      "rate_limit_parsed": [
+        1000,
+        992
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-filing-number-api/filingNumber",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,992;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-filing-number-api/filingNumber",
+      "params": {
+        "est_code": "ASKM01",
+        "case_type": "44",
+        "fil_no": "9999999",
+        "fil_year": "2023"
+      },
+      "called_at": "2026-12-06T03:46:19.330485+00:00",
+      "ok": false,
+      "http_status": 400,
+      "napix_status": 628,
+      "error_family": "NapixNotFound",
+      "error": "NapixNotFound: NAPIX HTTP 400 with status 628 RECORD_NOT_FOUND",
+      "status_block": "{\"status_code\": \"628\", \"status\": \"RECORD_NOT_FOUND\"}",
+      "duration_ms": 242,
+      "token_verified": null,
+      "rate_limit_parsed": [
+        1000,
+        991
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-filing-number-api/filingNumber",
+        "status": 400,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,991;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-php-response-code",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-current-status-api/currentStatus",
+      "params": {
+        "cino": "ASKM010024792023,ASKM010028022019,ASKM010028262019"
+      },
+      "called_at": "2026-12-06T03:46:19.575616+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 1086,
+      "token_verified": false,
+      "rate_limit_parsed": [
+        1000,
+        990
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-current-status-api/currentStatus",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,990;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    },
+    {
+      "api": "dc-casetype-master-api/casetypeMaster",
+      "params": {
+        "est_code": "ASJR06"
+      },
+      "called_at": "2026-12-06T03:46:20.669529+00:00",
+      "ok": true,
+      "http_status": 200,
+      "napix_status": null,
+      "error_family": null,
+      "error": null,
+      "status_block": null,
+      "duration_ms": 234,
+      "token_verified": false,
+      "rate_limit_parsed": [
+        1000,
+        989
+      ],
+      "headers": {
+        "path": "/nic/ecourts/dc-casetype-master-api/casetypeMaster",
+        "status": 200,
+        "rate_headers": {
+          "x-ratelimit-limit": "name=default,1000;",
+          "x-ratelimit-remaining": "name=default,989;"
+        },
+        "other_header_names": [
+          "cache-control",
+          "connection",
+          "content-encoding",
+          "content-security-policy",
+          "content-type",
+          "content_security_policy",
+          "date",
+          "expect-ct",
+          "expires",
+          "permissions-policy",
+          "pragma",
+          "referrer-policy",
+          "server",
+          "set-cookie",
+          "strict-transport-security",
+          "transfer-encoding",
+          "vary",
+          "x-content-type-options",
+          "x-frame-options",
+          "x-global-transaction-id",
+          "x-xss-protection"
+        ]
+      }
+    }
+  ],
+  "calls_already_spent": 0,
+  "overview": {
+    "dc_remaining_before": 998,
+    "overview_remaining": 997,
+    "dc_remaining_after": 996,
+    "verdict": "dc: Overview took one District Court call"
+  },
+  "windows_before": {
+    "read_at": "2026-12-06T03:46:14.475469+00:00",
+    "hc": {
+      "status": "unknown",
+      "started_at": "2026-12-06 09:04:27.244855+05:30",
+      "observed_at": "2026-12-06 09:04:27.244855+05:30",
+      "next_reset_at": null,
+      "seconds_to_next_reset": null,
+      "anchor_at": null,
+      "remaining": 293,
+      "last_reading_at": "2026-12-06 09:16:12.870122+05:30",
+      "recent_resets": [
+        {
+          "observed_at": "2026-12-06 09:04:27.244855+05:30",
+          "previous_at": "2026-12-06 08:04:40.149785+05:30",
+          "previous_remaining": 98,
+          "remaining": 998,
+          "precise": false
+        },
+        {
+          "observed_at": "2026-12-06 07:49:42.813195+05:30",
+          "previous_at": "2026-12-06 07:04:32.188121+05:30",
+          "previous_remaining": 98,
+          "remaining": 999,
+          "precise": false
+        },
+        {
+          "observed_at": "2026-12-06 06:49:45.734217+05:30",
+          "previous_at": "2026-12-06 05:48:36.282591+05:30",
+          "previous_remaining": 96,
+          "remaining": 999,
+          "precise": false
+        },
+        {
+          "observed_at": "2026-12-06 05:31:14.209192+05:30",
+          "previous_at": "2026-12-06 04:31:13.176129+05:30",
+          "previous_remaining": 96,
+          "remaining": 999,
+          "precise": false
+        }
+      ],
+      "window_seconds": 3600,
+      "margin_seconds": 60,
+      "probe_seconds": 180
+    },
+    "dc": {
+      "status": "unknown",
+      "started_at": null,
+      "observed_at": null,
+      "next_reset_at": null,
+      "seconds_to_next_reset": null,
+      "anchor_at": null,
+      "remaining": null,
+      "last_reading_at": null,
+      "recent_resets": [],
+      "window_seconds": 3600,
+      "margin_seconds": 60,
+      "probe_seconds": 180
+    }
+  },
+  "windows_after": {
+    "read_at": "2026-12-06T03:46:20.912176+00:00",
+    "hc": {
+      "status": "unknown",
+      "started_at": "2026-12-06 09:04:27.244855+05:30",
+      "observed_at": "2026-12-06 09:04:27.244855+05:30",
+      "next_reset_at": null,
+      "seconds_to_next_reset": null,
+      "anchor_at": null,
+      "remaining": 287,
+      "last_reading_at": "2026-12-06 09:16:19.271968+05:30",
+      "recent_resets": [
+        {
+          "observed_at": "2026-12-06 09:04:27.244855+05:30",
+          "previous_at": "2026-12-06 08:04:40.149785+05:30",
+          "previous_remaining": 98,
+          "remaining": 998,
+          "precise": false
+        },
+        {
+          "observed_at": "2026-12-06 07:49:42.813195+05:30",
+          "previous_at": "2026-12-06 07:04:32.188121+05:30",
+          "previous_remaining": 98,
+          "remaining": 999,
+          "precise": false
+        },
+        {
+          "observed_at": "2026-12-06 06:49:45.734217+05:30",
+          "previous_at": "2026-12-06 05:48:36.282591+05:30",
+          "previous_remaining": 96,
+          "remaining": 999,
+          "precise": false
+        },
+        {
+          "observed_at": "2026-12-06 05:31:14.209192+05:30",
+          "previous_at": "2026-12-06 04:31:13.176129+05:30",
+          "previous_remaining": 96,
+          "remaining": 999,
+          "precise": false
+        }
+      ],
+      "window_seconds": 3600,
+      "margin_seconds": 60,
+      "probe_seconds": 180
+    },
+    "dc": {
+      "status": "unknown",
+      "started_at": null,
+      "observed_at": null,
+      "next_reset_at": null,
+      "seconds_to_next_reset": null,
+      "anchor_at": null,
+      "remaining": 989,
+      "last_reading_at": "2026-12-06 09:16:20.669529+05:30",
+      "recent_resets": [],
+      "window_seconds": 3600,
+      "margin_seconds": 60,
+      "probe_seconds": 180
+    }
+  },
+  "token_requests_seen": []
+}

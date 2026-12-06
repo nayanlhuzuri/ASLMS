@@ -62,6 +62,7 @@ def _warn_mismatch(api: str) -> None:
     log.warning(
         "napix response_token mismatch",
         api=api,
+        family=napix_family(api),
         mismatches_since_last_warning=quiet,
         warned_at_most_every_seconds=MISMATCH_WARN_SECONDS,
     )
@@ -81,6 +82,9 @@ NAPIX_STATUS: dict[int, str] = {
     610: "INVALID_LITIGANT_NAME",
     614: "INVALID_ADVOCATE_NAME",
     616: "INVALID_CAUSELIST_DATE",
+    619: "INVALID_CAVEAT_PARTY_NAME",
+    620: "INVALID_SEARCH_TYPE",
+    623: "INVALID_CAVEAT_CODE",
     624: "INVALID_STATE_CODE",
     626: "INVALID_TOKEN",
     627: "INVALID_DEPT_ID",
@@ -95,6 +99,11 @@ NOT_FOUND_CODES = frozenset({600, 628})
 RETRY_CODES = frozenset({629})
 AUTH_CODES = frozenset({626, 627})
 GATEWAY_CODES = frozenset({631})
+# An answer other than HTTP 200 may carry an encrypted `{"status": …}` body: the District Court sends "no record" (628)
+# as HTTP 400 that way (notes §10.3; design manual-case-entry, round 1). Its status is decrypted before raising: a
+# not-found code → NapixNotFound, one of these input codes → NapixInputError, any other → NapixProtocolError naming the
+# decrypted status (never retried, never read as an auth or gateway fault).
+HTTP_ERROR_INPUT_CODES = frozenset({603, 604, 605, 606, 607, 608, 619, 620, 623})
 
 PRINT_R_STATUS = re.compile(r"\[status_code\]\s*=>\s*(\d{3})")
 PRINT_R_NAME = re.compile(r"\[status\]\s*=>\s*([A-Z_]+)")
@@ -666,7 +675,7 @@ class NapixClient:
                     f"NAPIX gateway 404 for {api_path}: wrong path or product", api=api_path
                 )
             if r.status_code != 200:
-                raise NapixProtocolError(f"NAPIX HTTP {r.status_code}: {r.text[:300]}", api=api_path)
+                self._raise_for_http_error(r, result)
             self._parse_response(r, result)
             result.ok = True
             return result
@@ -762,26 +771,51 @@ class NapixClient:
             )
 
         if isinstance(body, dict) and "status" in body and len(body) <= 3:
-            status_val = body["status"]
-            if isinstance(status_val, str) and not status_val.strip().isdigit():
-                try:
-                    dec = self.crypto.decrypt(status_val)
-                except ValueError as e:
-                    raise NapixProtocolError(
-                        "NAPIX returned an encrypted status that NAPIX_AUTH_KEY cannot decrypt",
-                        api=result.api,
-                    ) from e
-                parsed = _json_or_none(dec)
-                status = _status_code(parsed) if isinstance(parsed, dict) else _int_or_none(dec)
-                if status is None:
-                    m = PRINT_R_STATUS.search(dec)
-                    status = int(m.group(1)) if m else None
-                body = parsed if parsed is not None else {"status": dec}
-            else:
-                status = _int_or_none(status_val)
+            status, body = self._status_block(body, result)
             if status is not None:
                 self._raise_for_status(status, result, body)
         result.data = body
+
+    def _status_block(self, body: dict[str, Any], result: NapixResult) -> tuple[int | None, Any]:
+        """The status of a `{"status": …}` body (an encrypted Base64 string or a plain number) and the body as read
+        (the decrypted JSON when it was encrypted). Raises NapixProtocolError when the key cannot decrypt it."""
+        status_val = body["status"]
+        if isinstance(status_val, str) and not status_val.strip().isdigit():
+            try:
+                dec = self.crypto.decrypt(status_val)
+            except ValueError as e:
+                raise NapixProtocolError(
+                    "NAPIX returned an encrypted status that NAPIX_AUTH_KEY cannot decrypt",
+                    api=result.api,
+                ) from e
+            parsed = _json_or_none(dec)
+            status = _status_code(parsed) if isinstance(parsed, dict) else _int_or_none(dec)
+            if status is None:
+                m = PRINT_R_STATUS.search(dec)
+                status = int(m.group(1)) if m else None
+            return status, parsed if parsed is not None else {"status": dec}
+        return _int_or_none(status_val), body
+
+    def _raise_for_http_error(self, r: httpx.Response, result: NapixResult) -> None:
+        """An answer other than 200, 401, 404, 429 and 5xx. A `{"status": …}` body is decrypted first (the District
+        Court's HTTP 400 "no record", notes §10.3): a not-found code raises NapixNotFound, an input code
+        NapixInputError, any other status NapixProtocolError naming it; the decrypted block is kept as `raw_text`.
+        Any other body is a protocol error with its first 300 characters, as before."""
+        body = _json_or_none(r.text)
+        status: int | None = None
+        block: Any = None
+        if isinstance(body, dict) and "status" in body and len(body) <= 3:
+            status, block = self._status_block(body, result)
+        if status is None:
+            raise NapixProtocolError(f"NAPIX HTTP {r.status_code}: {r.text[:300]}", api=result.api)
+        result.napix_status = status
+        result.raw_text = json.dumps(block, ensure_ascii=False, default=str)[:2000]
+        msg = f"NAPIX HTTP {r.status_code} with status {status} {NAPIX_STATUS.get(status, 'UNKNOWN')}"
+        if status in NOT_FOUND_CODES:
+            raise NapixNotFound(msg, napix_status=status, api=result.api)
+        if status in HTTP_ERROR_INPUT_CODES:
+            raise NapixInputError(f"{msg}: {str(block)[:200]}", napix_status=status, api=result.api)
+        raise NapixProtocolError(f"{msg}: {str(block)[:200]}", napix_status=status, api=result.api)
 
     def _raise_for_status(self, status: int, result: NapixResult, body: Any) -> None:
         result.napix_status = status
