@@ -231,7 +231,7 @@ def test_snapshot_counts_exact(world):
             "calls": 5,
             "failed": 2,
             "by_family": {"NapixProtocolError": 1, "NapixUnavailable": 1},
-            "by_court": {"hc": 4, "dc": 0, "none": 1},  # design napix-window-per-family: adds up to `calls`
+            "by_court": {"hc": 4, "dc": 1, "none": 0},  # adds up to `calls`; Overview is `dc` (row 302)
             "token_unverified": 1,
         }
         assert napix["window"]["last_reading_at"] == _ist(NOW.replace(minute=1))

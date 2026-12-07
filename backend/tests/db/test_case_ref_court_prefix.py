@@ -235,9 +235,14 @@ def test_ck_cases_ref_no_court_refuses_goa_and_bad_format(world):
 
 
 def test_courts_ref_code_format_and_one_code_per_court(world):
-    insert = "INSERT INTO courts (est_code, name, high_court_id, ref_code) VALUES (:est, :name, :hc, :code) RETURNING id"
+    insert = (
+        "INSERT INTO courts (est_code, name, high_court_id, ref_code, napix_family) "
+        "VALUES (:est, :name, :hc, :code, 'hc') RETURNING id"
+    )
     with world.Session() as s:
-        codes = dict(s.execute(sa.select(Court.est_code, Court.ref_code)).all())
+        codes = dict(
+            s.execute(sa.select(Court.est_code, Court.ref_code).where(Court.est_code.isnot(None))).all()
+        )
         assert codes == {"GAHC01": "GHC", "GAHC02": "GHC", "GAHC03": "GHC", "GAHC04": "GHC"}
         gauhati = gahc01(s).high_court_id
         other = HighCourt(napix_state_code=99, name="Another High Court")
@@ -259,8 +264,10 @@ def test_courts_ref_code_format_and_one_code_per_court(world):
             )
         # two courts without a High Court are two courts: one code each
         with s.begin_nested():
-            s.execute(sa.text(insert), {"est": "SCI001", "name": "Supreme Court", "hc": None, "code": "SCI"})
-        _refused(s, insert, {"est": "SCI002", "name": "Another", "hc": None, "code": "SCI"})
+            s.execute(sa.text(insert), {"est": "TOP001", "name": "Top court", "hc": None, "code": "TOPC"})
+        _refused(s, insert, {"est": "TOP002", "name": "Another", "hc": None, "code": "TOPC"})
+        # the seeded Supreme Court (`SCI`, no family) holds its code too (manual-case-entry, decision 24)
+        _refused(s, insert, {"est": "TOP003", "name": "Another", "hc": None, "code": "SCI"})
         s.rollback()
 
 

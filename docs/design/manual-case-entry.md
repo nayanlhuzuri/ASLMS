@@ -1433,3 +1433,62 @@ owner confirms them by approving this note:
   its columns come with migration 0045.
 - Overview counted against the District Court allowance (998, 997, 996). Moving it into `dc` in `families.py`
   (`napix-window-per-family` decision 2) is not done in round 1; it is left for the owner to place.
+
+**Round 2 (`courts-and-forums`, row 294, built 6 Dec 2026):**
+- The services named `services/master_sync.py` and `services/dossier.py` are the existing `services/masters.py` and
+  `services/cases.py` (where the masters sync and the dossier, Current Status and Show Business apply already live);
+  the new functions are `sync_dc_state_master`, `sync_dc_district_master`, `sync_dc_court_complexes`,
+  `sync_dc_case_types`, `sync_hc_case_types`, `sync_dc_masters` and `dc_plan` there, and `apply_show_business` in
+  `services/cases.py`. `sync_case_type_master` takes the master kind and touches only `source = napix` rows.
+- `ck_courts_dc_napix` is written `court_level <> 'dc' OR napix_family IS NOT NULL` instead of `... OR napix_family =
+  'dc'`: a CHECK passes when it is NULL, so the written form let a District Court without a family through (found by
+  `test_courts_family_checks`). With `ck_courts_family_level` the meaning is the one the design gives.
+- The runner's District Court branch is the smallest one: a `masters` row whose ref starts `dc_` is claimed only while
+  the District Court window's remaining count is unknown or at least `NAPIX_LIVE_RESERVE` (`queue.claim(...,
+  exclude_dc=True)` otherwise); there is no separate District Court probe (the High Court Bench Master stays the
+  probe, row 224) and the High Court bands still apply to every row. Spawned `dc_*` rows and Load Case Types take a
+  new queue priority `masters_dc` (65) in the daily lane (a load-lane parent spawns into the daily lane; a request-lane
+  parent keeps its person).
+- `dc_complexes:<dist_code>` reads the district's name from the result of the latest `dc_districts` row (kept as
+  `districts`), else from what is held.
+- An establishment listed under a second district while it is active stays where it was first listed and is reported
+  `also_listed` (Majuli's `ASJR06`); an inactive one moves. An establishment whose code is an office code, another
+  court's `ref_code` or a court of another family is skipped and reported (`collisions`).
+- The weekly job `masters-dc-weekly` (Sunday 04:45 IST, `schedules.enqueue_dc_masters`) also queues
+  `hc_case_types:<est>` for every active High Court seat other than `NAPIX_EST_CODE` (whose case types come with the
+  daily `all`).
+- Error codes the API table leaves unnamed: `not_forum` (409) for a change to a court or case type read from NAPIX,
+  `not_napix` (409) for Load Case Types on a forum, `bad_code`, `bad_name`, `bad_reason`, `bad_filter` (400), and
+  `name_taken` (409) also for a forum's name and for reactivating a forum whose name an active forum now has.
+  `bad_level` (400) is also the answer for an unknown level. `/admin/case-types/{id}/deactivate` and `/reactivate`
+  take an optional `{reason}`.
+- `GET /admin/courts` pages by `limit` (1–200, default 50) and `offset`; inactive rows come last. `GET
+  /reference/courts` filters `district` by a district's id. Both search `q` in the name, short name, codes, complex,
+  district name and place.
+- `GET /reference/labels` gains `court_levels` as `{code, label}` (High Court, District Court, Supreme Court,
+  Tribunal, Other Court or Forum) from a fixed list in `services/reference.py`, `court_level` being a database enum.
+- The `aslms masters` group holds `sync` (the five High Court masters, as `sync-masters`, which stays), `sync --dc
+  [--dry-run]` and `sync --hc-case-types CODES`; `--dry-run` prints `dc_plan` (what is held and the calls a run would
+  cost) and makes no call. `aslms courts list` takes `--level`, `--family`, `--q` and `--inactive`.
+- The Insights case-type list (`/admin/insights/case-types`) and `aslms insights groups check` list the case types of
+  the High Court seats and the forums only, not the District Court masters' per-establishment types; a forum type,
+  which has no court code, sorts after the coded ones. `case_filters.matching_case_types` compares short names in SQL
+  (the District Court masters add thousands of rows).
+- Audit actions `court.created`, `court.updated`, `court.deactivated`, `court.reactivated`,
+  `court.case_types_requested` and `case_type.created`, `.updated`, `.deactivated`, `.reactivated` (registry and
+  portal names). The seed's `SCI` row writes no audit row (reference data, the 0016 precedent).
+- Overview's move into `dc` (row 302) is done here: `families.EXTRA_PATHS` and `extra_paths`, used by
+  `napix_window.family_condition`; the Connection test guard and the System Health console read each API's family
+  (`ApiEntry.family`) and the family's search floor (`napix_window.search_floor`). `tools/dc_probe.py`'s Overview step
+  writes no sample (row 303, point 4).
+- `aslms masters sync --dc` and `--hc-case-types` (review finding, 7 Dec 2026): the recorder is built with a session
+  factory, so every call row is committed apart and a failed call's row is written whatever happens to the master
+  writes; the recorder is flushed once more when the run ends, also on an error. In `sync_dc_masters` a District Court
+  call that fails with no data, wrong parameters, the gateway, a protocol error or a time-out is counted in
+  `MasterReport.failed`, named in `errors` (`district 322 court complexes: NapixNotFound: ...`) and skipped, as the
+  queue runner skips the item; nothing held is changed for it (a district whose court complexes failed keeps its
+  establishments, none deactivated). A failed state master is skipped; a failed district master ends the run, as
+  there is nothing more to read (the districts already held are not used as a fallback). An authentication error
+  stops the run, since every later call would fail alike. The CLI exits 1 when any call failed and was skipped
+  (run again to retry them) and 2 when an error stopped it. `aslms masters sync` without options (the five High Court
+  masters) still stops at the first failure, as `sync-masters` does, but now with every call row written.

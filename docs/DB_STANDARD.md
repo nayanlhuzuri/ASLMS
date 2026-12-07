@@ -1,4 +1,4 @@
-# ASLMS Database Standard (v1.5, 5 Dec 2026 — approved for execution)
+# ASLMS Database Standard (v1.6, 6 Dec 2026 — approved for execution)
 
 Binding standard for every table, column, key and identifier in ASLMS v2 (`backend/`). It is written against
 the database that exists today: migrations `0001_phase1_core`, `0002_ownership_unit`, `0003_phase2_workflow`,
@@ -16,6 +16,9 @@ v1.4 (23 Nov 2026) adds §13, vector data (pgvector), and the derived tables `re
 v1.5 (5 Dec 2026) adds `research_case_vectors` and `case_summaries` to the derived row and `ai_requests` to the
 transaction row of §0, and one sentence to §13 on aggregate vectors kept current in place (design
 `similar-and-summaries`, decision 31, approved by the owner on 26 Nov 2026).
+v1.6 (6 Dec 2026) amends §0 rule 2 for courts without a NAPIX family (forums kept by the Super Administrator) and §3
+for the case-number codes of district courts (their `est_code`), the Supreme Court (`SCI`) and forums (design
+`manual-case-entry`, decisions 23 to 25, approved by the owner on 5 Dec 2026; migration 0045).
 
 Sources: PostgreSQL community conventions; RFC 9562 (UUID v7); RFC 3339 / ISO 8601; MeitY *Metadata and
 Data Standards* (MDDS); Local Government Directory (LGD) codes; the eCourts CNR; eOffice file numbering as
@@ -42,8 +45,11 @@ Rules that follow from the class:
 1. A transaction never stores a master value as free text once a master exists (`users.designation` →
    `designation_id`; `case_acts.act_name` → `act_id` with `act_name_as_listed` kept; `case_advocates.name` →
    `advocate_id` nullable with `name_as_listed` kept).
-2. Court masters are synced, never typed (`master_sync`), keyed by the court's own code, never deleted on
-   sync; rows absent upstream get `is_active=false`, `deactivated_at`.
+2. Court masters with a NAPIX family are synced, never typed (`master_sync`), keyed by the court's own code, never
+   deleted on sync; rows absent upstream get `is_active=false`, `deactivated_at`. Rows without one (`courts` with
+   `napix_family IS NULL`: the Supreme Court, tribunals and other forums, and their `case_types` with `source =
+   admin`) are kept by the Super Administrator (`admin.courts`, audited) and the seed, have no `est_code` and are
+   deactivated, never deleted (v1.6). A district court row always has the `dc` family: no one types a district court.
 3. Organisation masters are versioned: `offices` and `designations` gain `valid_from` / `valid_to`.
 4. Masters are deactivated, never deleted. The four `DELETE` endpoints in `api/routers/admin.py`
    (codes, patterns, keywords, watchlist) become deactivation.
@@ -82,8 +88,12 @@ Records people quote carry `ref_no varchar(40) NOT NULL UNIQUE` in the Secretari
 ASLMS/<OFFICE>/<TYPE>/<YYYY>/<NNNNNN>      e.g. ASLMS/GHC/CASE/2026/001842, ASLMS/EDU/NOTE/2026/000042
 ```
 `OFFICE` is the code of the allocating office, from `offices.code`. For `TYPE = CASE` it is instead the
-**court's code**, `courts.ref_code` of the case's court (`GHC` for the Gauhati High Court; later `SCI` for
-the Supreme Court of India and a short code for each district court). The court's code is used however the
+**court's code**, `courts.ref_code` of the case's court: `GHC` for the Gauhati High Court; for a district court
+establishment its NAPIX `est_code` (`ASLMS/ASKM01/CASE/2026/000001`), written by the masters sync, the court's own
+identifier, never one ASLMS makes up (an establishment whose code equals an office or another court's code is
+skipped and reported); `SCI` for the Supreme Court of India (seed); for each forum the code the Super Administrator
+gives it (2 to 10 capitals or digits, starting with a letter, not `GOA`, equal to no office or court code), which
+cannot change once a case uses it (v1.6). The court's code is used however the
 case is created: cause list, dossier, court search, watchlist, data load or department discovery. `TYPE`
 comes from `ref_record_type`. There is one sequence per (code, type, year) in `ref_sequences` (Appendix C);
 its column `office_code` holds the office code, or the court code for `CASE`. A `ref_no` is at most 40

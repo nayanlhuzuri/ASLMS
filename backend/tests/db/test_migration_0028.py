@@ -15,7 +15,7 @@ from datetime import datetime
 import pytest
 import sqlalchemy as sa
 from alembic import command
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import load_only, sessionmaker
 
 from aslms.domain.courts import Court
 from aslms.services.refno import allocate_case_ref_no
@@ -210,7 +210,12 @@ def test_upgrade_renumbers_and_downgrade_restores(at_0027, engine):
 
     # the next case continues the counter on the court's code
     with sessionmaker(bind=engine)() as s:
-        court = s.scalar(sa.select(Court).where(Court.est_code == "GAHC01"))
+        # only the columns 0028 has (the model also carries those of later migrations, e.g. 0045's napix_family)
+        court = s.scalar(
+            sa.select(Court)
+            .options(load_only(Court.id, Court.est_code, Court.ref_code))
+            .where(Court.est_code == "GAHC01")
+        )
         assert allocate_case_ref_no(s, court, datetime(2026, 6, 1)) == f"{NEW}2026/000006"
         s.rollback()
 

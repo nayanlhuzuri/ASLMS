@@ -35,10 +35,19 @@
     "case.ref_renumbered",
     "case.reopened",
     "case.search_court",
+    "case_type.created",
+    "case_type.deactivated",
+    "case_type.reactivated",
+    "case_type.updated",
     "counsel_code.create",
     "counsel_code.deactivate",
     "counsel_code.reactivate",
     "counsel_code.update",
+    "court.case_types_requested",
+    "court.created",
+    "court.deactivated",
+    "court.reactivated",
+    "court.updated",
     "custody.recalled",
     "custody.sent",
     "data_load.collect_requested",
@@ -195,7 +204,9 @@
       "judicial_branch",
       "category",
       "category_code",
-      "sub_category"
+      "sub_category",
+      "ci_cri",
+      "court_no"
     ],
     "court_transfers": [
       "transfer_date",
@@ -236,7 +247,10 @@
       "petitioner_summary",
       "respondent_summary",
       "pet_advocate",
-      "res_advocate"
+      "res_advocate",
+      "hide_pet_name",
+      "hide_res_name",
+      "hide_party_names"
     ],
     "place": [
       "state_id",
@@ -342,6 +356,10 @@
       "disposed",
       "unknown"
     ],
+    "CaseTypeSource": [
+      "napix",
+      "admin"
+    ],
     "Channel": [
       "in_app",
       "email",
@@ -349,7 +367,10 @@
     ],
     "CourtLevel": [
       "hc",
-      "dc"
+      "dc",
+      "sc",
+      "tribunal",
+      "other"
     ],
     "DigestMode": [
       "none",
@@ -469,7 +490,8 @@
       "causelist",
       "search",
       "discovery",
-      "link"
+      "link",
+      "manual"
     ],
     "GeneralRequestKind": [
       "new_user",
@@ -559,12 +581,20 @@
       "district",
       "bench",
       "case_type",
-      "act"
+      "act",
+      "dc_state",
+      "dc_district",
+      "dc_court_complex",
+      "dc_case_type"
     ],
     "MessageRole": [
       "user",
       "assistant",
       "system"
+    ],
+    "NapixFamily": [
+      "hc",
+      "dc"
     ],
     "NextDateSource": [
       "causelist",
@@ -764,7 +794,8 @@
       "insights.department",
       "admin.insights_groups",
       "requests.handle",
-      "admin.requests"
+      "admin.requests",
+      "admin.courts"
     ],
     "PermissionEffect": [
       "grant",

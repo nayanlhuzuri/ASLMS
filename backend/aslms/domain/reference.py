@@ -271,6 +271,8 @@ class Permission(enum.StrEnum):
     # General requests (design general-requests, decision 21; appended so earlier sort orders stay)
     REQUESTS_HANDLE = "requests.handle"  # the department's first level
     ADMIN_REQUESTS = "admin.requests"  # reserved: the State level, the super admin's alone
+    # Courts and forums (design manual-case-entry, decision 50; appended so earlier sort orders stay)
+    ADMIN_COURTS = "admin.courts"  # reserved: the court list and forum case types, the super admin's alone
 
     @property
     def module(self) -> str:

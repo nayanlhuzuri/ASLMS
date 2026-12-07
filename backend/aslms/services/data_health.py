@@ -115,7 +115,7 @@ def window_block(
 
 
 def calls_by_court(session: Session, start: datetime) -> dict[str, int]:
-    """Calls since `start` split by court family: `hc`, `dc` and `none` (Overview and any other path), adding up to
+    """Calls since `start` split by court family: `hc`, `dc` (Overview included, row 302) and `none` (any other path), adding up to
     every call (napix-window-per-family, decision 8)."""
     hc, dc, total = session.execute(
         select(

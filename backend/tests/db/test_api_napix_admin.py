@@ -369,8 +369,8 @@ def test_health_check_one_call_logged_and_audited(api, world, gateway, switch_on
     # the NAPIX block shows the check; a second check within the minute is refused
     block = api.get("/admin/napix/health", headers=h).json()
     assert block["last_check"]["ok"] is True
-    # an Overview reading is in neither window (design napix-window-per-family, decision 1)
-    assert block["window"]["remaining"] is None and block["dc_window"]["remaining"] is None
+    # an Overview reading is a District Court reading (row 302), never a High Court one
+    assert block["window"]["remaining"] is None and block["dc_window"]["remaining"] == 812
     again = api.post("/admin/napix/health/check", headers=h)
     assert again.status_code == 429 and again.json()["detail"]["code"] == "check_too_soon"
 
@@ -404,9 +404,19 @@ def test_health_check_refusals_make_no_call(api, world, gateway, monkeypatch):
     with world.Session() as s:
         s.execute(sa.text("SET session_replication_role = replica"))
         s.execute(sa.delete(NapixCallLog))
+        # a High Court count near zero does not stop the check: Overview spends the District Court allowance
         s.add(
             NapixCallLog(
                 api="hc-cnr-api/CNR",
+                params_sha256="0" * 64,
+                ok=True,
+                rate_limit_remaining=10,
+                called_at=datetime.now(UTC) - timedelta(seconds=12),
+            )
+        )
+        s.add(
+            NapixCallLog(
+                api="dc-cnr-api/cnr",
                 params_sha256="0" * 64,
                 ok=True,
                 rate_limit_remaining=10,

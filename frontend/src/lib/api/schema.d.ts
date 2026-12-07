@@ -142,6 +142,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/case-types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a Forum Case Type
+         * @description Changes a forum case type's short or full name (409 `name_taken` for a short name already on the forum). A case type read from the court's master answers 409 `not_forum`. Audited when something changed.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        patch: operations["update_case_type_admin_case_types__type_id__patch"];
+        trace?: never;
+    };
+    "/admin/case-types/{type_id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a Forum Case Type
+         * @description Takes a forum case type out of the pickers, with an optional reason; cases already entered keep it. A case type read from the court's master answers 409 `not_forum`. Never deleted; audited.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        post: operations["deactivate_case_type_admin_case_types__type_id__deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/case-types/{type_id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate a Forum Case Type
+         * @description Brings a deactivated forum case type back, with an optional reason. A case type read from the court's master answers 409 `not_forum`. Audited.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        post: operations["reactivate_case_type_admin_case_types__type_id__reactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/counsel-codes": {
         parameters: {
             query?: never;
@@ -274,6 +340,150 @@ export interface paths {
          *     **Who may call it.** Requires the function Counsel Codes (`admin.counsel_codes`). Only rules of offices inside the caller's offices are visible and may be changed; any other rule answers 404, except the generic State codes, which every holder of the function may read.
          */
         post: operations["reactivate_counsel_code_admin_counsel_codes__rule_id__reactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/courts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Courts and Forums for Administration
+         * @description Every court and forum, active and inactive unless `active` is given, with the number of cases held for each and of its active case types, and whether it is kept here (`editable`, true for a forum). Filters as for the pickers, paged by `limit` (1 to 200) and `offset`.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        get: operations["list_courts_admin_courts_get"];
+        put?: never;
+        /**
+         * Add a Forum
+         * @description Adds a forum with its name, level (hc for another High Court, sc, tribunal or other; District Courts come only from the court's masters, 400 `bad_level`) and code, the court part of its cases' numbers: 2 to 10 capital letters or digits starting with a letter, not held by another court or by an office (409 `code_taken`). The name is unique among active forums whatever its case (409 `name_taken`). Audited.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        post: operations["create_forum_admin_courts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/courts/{court_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a Forum
+         * @description Changes a forum's name, short name or place, and its code only while no case of the forum exists (409 `code_in_use`, with the count). Only a forum (a row with no NAPIX family) is changed here; a High Court seat or a District Court read from the court's masters answers 409 `not_forum`. Audited when something changed.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        patch: operations["update_forum_admin_courts__court_id__patch"];
+        trace?: never;
+    };
+    "/admin/courts/{court_id}/case-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a Court's Case Types for Administration
+         * @description Every case type of one court or forum, active and inactive, with its source and whether its master has been read (`loaded`).
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        get: operations["admin_case_types_admin_courts__court_id__case_types_get"];
+        put?: never;
+        /**
+         * Add a Forum Case Type
+         * @description Adds a case type to a forum with a short name and an optional full name; the short name is unique on the forum whatever its case (409 `name_taken`). Only a forum (a row with no NAPIX family) is changed here; a High Court seat or a District Court read from the court's masters answers 409 `not_forum`. Audited.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        post: operations["create_case_type_admin_courts__court_id__case_types_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/courts/{court_id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a Forum
+         * @description Takes a forum out of the pickers, with a reason. Refused while a case entered by hand for the forum is still Open (409 `open_cases`, with the count). Only a forum (a row with no NAPIX family) is changed here; a High Court seat or a District Court read from the court's masters answers 409 `not_forum`. Never deleted; audited.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        post: operations["deactivate_forum_admin_courts__court_id__deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/courts/{court_id}/load-case-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue the Reading of a Court's Case Types
+         * @description Queues the case-type master of one High Court seat or District Court for the background worker, which reads it in that court family's hourly allowance; nothing is called here. `queued` is false when the same request is already waiting. A forum answers 409 `not_napix`. Audited.
+         *
+         *     **Who may call it.** Requires one of the functions Courts and Forums (`admin.courts`) or Refresh Court Masters (`admin.masters_sync`).
+         */
+        post: operations["load_case_types_admin_courts__court_id__load_case_types_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/courts/{court_id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate a Forum
+         * @description Brings a deactivated forum back, with a reason, while no other active forum has its name (409 `name_taken`). Only a forum (a row with no NAPIX family) is changed here; a High Court seat or a District Court read from the court's masters answers 409 `not_forum`. Audited.
+         *
+         *     **Who may call it.** Requires the function Courts and Forums (`admin.courts`).
+         */
+        post: operations["reactivate_forum_admin_courts__court_id__reactivate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1339,7 +1549,7 @@ export interface paths {
         };
         /**
          * Read the Court Connection State
-         * @description The court connection as this API sees it: whether court collection is switched on, the detected High Court hourly allowance window (`window`: state, start, expected next reset, recent resets), the District Court window beside it (`dc_window`, a separate allowance; `unknown` until a reset is seen), today's calls (IST; `today.by_court` splits them into High Court, District Court and neither, such as Overview, which is in no window), the last call, success, failure and connection check. `by_user` (calls by the person who caused them: the High Court window and today, and the District Court window) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls the court.
+         * @description The court connection as this API sees it: whether court collection is switched on, the detected High Court hourly allowance window (`window`: state, start, expected next reset, recent resets), the District Court window beside it (`dc_window`, a separate allowance; `unknown` until a reset is seen), today's calls (IST; `today.by_court` splits them into High Court, District Court (Overview included, since Overview counts against the District Court allowance) and neither), the last call, success, failure and connection check. `by_user` (calls by the person who caused them: the High Court window and today, and the District Court window) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls the court.
          *
          *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
@@ -1363,7 +1573,7 @@ export interface paths {
         put?: never;
         /**
          * Check the Court Connection
-         * @description Makes one Overview call to the court through the integration layer, logged and audited, and reports whether it answered and how fast; the court's answer itself is not returned. Refused without a call when court collection is switched off (409 `napix_off`), a connection check or test is running (409 `check_running`), a check ran in the last minute (429 `check_too_soon`) or the window's remaining allowance is below its floor (429 `napix_budget`, with `retry_after` to the expected reset).
+         * @description Makes one Overview call to the court through the integration layer, logged and audited, and reports whether it answered and how fast; the court's answer itself is not returned. Refused without a call when court collection is switched off (409 `napix_off`), a connection check or test is running (409 `check_running`), a check ran in the last minute (429 `check_too_soon`) or the District Court window's remaining allowance, which Overview spends, is below its floor (429 `napix_budget`, with `retry_after` to the expected reset).
          *
          *     **Who may call it.** Requires one of the functions Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          *
@@ -5754,6 +5964,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reference/courts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Courts and Forums for Pickers
+         * @description The courts and forums for court pickers, active rows by default, by level then name: the High Court seats, the District Courts read from the court's masters and the forums the Super Administrator keeps (the Supreme Court, tribunals, commissions, other High Courts). Each row names its level, NAPIX family (none for a forum), establishment code, the court part of its cases' numbers, district, complex and place. Filter by `level`, `family` (hc, dc or none), `district` and words in `q`. Court master data, the same for every reader; no court call.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        get: operations["reference_courts_reference_courts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reference/courts/{court_id}/case-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a Court's Case Types
+         * @description The active case types of one court or forum by short name, each with its source (the court's master or kept by the Super Administrator). `loaded` is false for a NAPIX court whose case-type master has not been read yet. Court master data; no court call.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        get: operations["reference_court_case_types_reference_courts__court_id__case_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reference/labels": {
         parameters: {
             query?: never;
@@ -7971,10 +8225,20 @@ export interface components {
             category: string | null;
             /** Category Code */
             category_code: number | null;
+            /**
+             * Ci Cri
+             * @description the District Court's civil (1) or criminal (2) code
+             */
+            ci_cri?: number | null;
             /** Coram */
             coram: string | null;
             /** Coram Designation */
             coram_designation: string | null;
+            /**
+             * Court No
+             * @description the District Court's court number
+             */
+            court_no?: string | null;
             /** Judicial Branch */
             judicial_branch: string | null;
             /** Napix Bench Id */
@@ -8229,6 +8493,12 @@ export interface components {
         };
         /** CasePartiesAsPrintedOut */
         CasePartiesAsPrintedOut: {
+            /** Hide Party Names */
+            hide_party_names?: boolean | null;
+            /** Hide Pet Name */
+            hide_pet_name?: boolean | null;
+            /** Hide Res Name */
+            hide_res_name?: boolean | null;
             /** Pet Advocate */
             pet_advocate: string | null;
             /** Petitioner Summary */
@@ -8462,6 +8732,11 @@ export interface components {
             short_name: string | null;
             /** Type Name */
             type_name: string;
+        };
+        /** CaseTypeReasonIn */
+        CaseTypeReasonIn: {
+            /** Reason */
+            reason?: string | null;
         };
         /** CaseVectorCountsOut */
         CaseVectorCountsOut: {
@@ -9439,6 +9714,154 @@ export interface components {
             /** Weight */
             weight?: number | null;
         };
+        /** CourtAdminOut */
+        CourtAdminOut: {
+            /**
+             * Case Types
+             * @description active case types
+             * @default 0
+             */
+            case_types: number;
+            /**
+             * Cases
+             * @default 0
+             */
+            cases: number;
+            /**
+             * Complex
+             * @description the District Court complex
+             */
+            complex?: string | null;
+            /** Dc Dist Code */
+            dc_dist_code?: number | null;
+            /** Deactivated At */
+            deactivated_at?: string | null;
+            /** District */
+            district?: string | null;
+            /**
+             * Editable
+             * @description true for a forum (kept here); false for a court read from NAPIX
+             */
+            editable: boolean;
+            /**
+             * Est Code
+             * @description the NAPIX establishment code; null for a forum
+             */
+            est_code?: string | null;
+            /**
+             * Family
+             * @description hc or dc for a court read from NAPIX; null for a forum
+             */
+            family?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Level
+             * @description hc, dc, sc, tribunal or other
+             */
+            level: string;
+            /** Name */
+            name: string;
+            /** Place */
+            place?: string | null;
+            /**
+             * Ref Code
+             * @description the court part of its cases' ASLMS numbers
+             */
+            ref_code: string;
+            /** Short Name */
+            short_name?: string | null;
+        };
+        /**
+         * CourtBriefOut
+         * @description One court or forum as the pickers show it.
+         */
+        CourtBriefOut: {
+            /**
+             * Complex
+             * @description the District Court complex
+             */
+            complex?: string | null;
+            /** District */
+            district?: string | null;
+            /**
+             * Est Code
+             * @description the NAPIX establishment code; null for a forum
+             */
+            est_code?: string | null;
+            /**
+             * Family
+             * @description hc or dc for a court read from NAPIX; null for a forum
+             */
+            family?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Level
+             * @description hc, dc, sc, tribunal or other
+             */
+            level: string;
+            /** Name */
+            name: string;
+            /** Place */
+            place?: string | null;
+            /**
+             * Ref Code
+             * @description the court part of its cases' ASLMS numbers
+             */
+            ref_code: string;
+            /** Short Name */
+            short_name?: string | null;
+        };
+        /** CourtCaseTypeOut */
+        CourtCaseTypeOut: {
+            /**
+             * Case Type Code
+             * @description the court master's code; null for a forum's own type
+             */
+            case_type_code?: number | null;
+            /**
+             * Court Id
+             * Format: uuid
+             */
+            court_id: string;
+            /** Full Name */
+            full_name?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Short Name */
+            short_name?: string | null;
+            /**
+             * Source
+             * @description napix (the court master) or admin (kept by the Super Administrator)
+             */
+            source: string;
+            /** Type Name */
+            type_name: string;
+        };
+        /** CourtCaseTypesOut */
+        CourtCaseTypesOut: {
+            /** Items */
+            items: components["schemas"]["CourtCaseTypeOut"][];
+            /**
+             * Loaded
+             * @description false for a NAPIX court whose case-type master has not been read yet
+             */
+            loaded: boolean;
+        };
         /**
          * CourtNumberOut
          * @description A court number printed in the cause lists of the window (trimmed).
@@ -9453,6 +9876,11 @@ export interface components {
              * Format: date
              */
             last_listed: string;
+        };
+        /** CourtReasonIn */
+        CourtReasonIn: {
+            /** Reason */
+            reason: string;
         };
         /** CourtRefOut */
         CourtRefOut: {
@@ -9603,6 +10031,22 @@ export interface components {
             to_court_text: string | null;
             /** Transfer Date */
             transfer_date: string | null;
+        };
+        /** CourtsOut */
+        CourtsOut: {
+            /** Items */
+            items: components["schemas"]["CourtBriefOut"][];
+        };
+        /** CourtsPageOut */
+        CourtsPageOut: {
+            /** Items */
+            items: components["schemas"]["CourtAdminOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
         };
         /**
          * CoverageOut
@@ -11574,6 +12018,47 @@ export interface components {
          * @enum {string}
          */
         FetchStatus: "pending" | "running" | "done" | "failed" | "skipped";
+        /** ForumCaseTypeIn */
+        ForumCaseTypeIn: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Short Name */
+            short_name: string;
+        };
+        /** ForumCaseTypePatchIn */
+        ForumCaseTypePatchIn: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Short Name */
+            short_name?: string | null;
+        };
+        /** ForumIn */
+        ForumIn: {
+            /**
+             * Level
+             * @description hc, sc, tribunal or other
+             */
+            level: string;
+            /** Name */
+            name: string;
+            /** Place */
+            place?: string | null;
+            /** Ref Code */
+            ref_code: string;
+            /** Short Name */
+            short_name?: string | null;
+        };
+        /** ForumPatchIn */
+        ForumPatchIn: {
+            /** Name */
+            name?: string | null;
+            /** Place */
+            place?: string | null;
+            /** Ref Code */
+            ref_code?: string | null;
+            /** Short Name */
+            short_name?: string | null;
+        };
         /**
          * GapCaseOut
          * @description A case held without details and the state of its dossier row (design data-collection-redesign, decision
@@ -12978,6 +13463,16 @@ export interface components {
              */
             superseded: boolean;
         };
+        /** LoadCaseTypesOut */
+        LoadCaseTypesOut: {
+            /**
+             * Queued
+             * @description true when the masters row was queued or revived; the runner makes the call
+             */
+            queued: boolean;
+            /** Ref */
+            ref: string;
+        };
         /** LoadFailureKindOut */
         LoadFailureKindOut: {
             /** Failed */
@@ -13638,7 +14133,7 @@ export interface components {
             hc: number;
             /**
              * None
-             * @description Overview and any other path outside both families
+             * @description Any path outside both families (Overview is in `dc` since row 302)
              */
             none: number;
         };
@@ -15242,7 +15737,7 @@ export interface components {
          *     (`user_permissions`). The part before the dot is the module.
          * @enum {string}
          */
-        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests";
+        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts";
         /** PermissionOut */
         PermissionOut: {
             code: components["schemas"]["Permission"];
@@ -15672,6 +16167,11 @@ export interface components {
         ReferenceLabelsOut: {
             /** Alert Kinds */
             alert_kinds: components["schemas"]["LabelOut"][];
+            /**
+             * Court Levels
+             * @description the levels of courts and forums (design manual-case-entry, round 2)
+             */
+            court_levels?: components["schemas"]["LabelOut"][];
             /** Office Kinds */
             office_kinds: components["schemas"]["OfficeKindLabelOut"][];
             /** Ticket Kinds */
@@ -18095,6 +18595,228 @@ export interface operations {
             };
         };
     };
+    update_case_type_admin_case_types__type_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForumCaseTypePatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtCaseTypeOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_name`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `name_taken`, `not_forum`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deactivate_case_type_admin_case_types__type_id__deactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CaseTypeReasonIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtCaseTypeOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_forum`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reactivate_case_type_admin_case_types__type_id__reactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CaseTypeReasonIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtCaseTypeOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_forum`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_counsel_codes_admin_counsel_codes_get: {
         parameters: {
             query?: {
@@ -18532,6 +19254,588 @@ export interface operations {
                 };
             };
             /** @description Refused: the current state does not allow it. The answer is a plain sentence. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_courts_admin_courts_get: {
+        parameters: {
+            query?: {
+                /** @description hc, dc, sc, tribunal or other */
+                level?: string | null;
+                /** @description hc, dc or none */
+                family?: string | null;
+                /** @description a district's id */
+                district?: string | null;
+                q?: string | null;
+                /** @description omit for active and inactive rows */
+                active?: boolean | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtsPageOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_filter`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_forum_admin_courts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForumIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtAdminOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_code`, `bad_level`, `bad_name`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `code_taken`, `name_taken`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_forum_admin_courts__court_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                court_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForumPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtAdminOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_code`, `bad_name`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `code_in_use`, `code_taken`, `name_taken`, `not_forum`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_case_types_admin_courts__court_id__case_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                court_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtCaseTypesOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_case_type_admin_courts__court_id__case_types_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                court_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForumCaseTypeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtCaseTypeOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_name`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `name_taken`, `not_forum`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deactivate_forum_admin_courts__court_id__deactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                court_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourtReasonIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtAdminOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_reason`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_forum`, `open_cases`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_case_types_admin_courts__court_id__load_case_types_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                court_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadCaseTypesOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_napix`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reactivate_forum_admin_courts__court_id__reactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                court_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourtReasonIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtAdminOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_reason`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `name_taken`, `not_forum`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -36131,6 +37435,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    reference_courts_reference_courts_get: {
+        parameters: {
+            query?: {
+                /** @description hc, dc, sc, tribunal or other */
+                level?: string | null;
+                /** @description hc, dc or none */
+                family?: string | null;
+                /** @description a district's id */
+                district?: string | null;
+                q?: string | null;
+                active?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtsOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_filter`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reference_court_case_types_reference_courts__court_id__case_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                court_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtCaseTypesOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -25,8 +25,8 @@ OPS: dict[str, Op] = {
         "The court connection as this API sees it: whether court collection is switched on, the detected "
         "High Court hourly allowance window (`window`: state, start, expected next reset, recent resets), the "
         "District Court window beside it (`dc_window`, a separate allowance; `unknown` until a reset is seen), "
-        "today's calls (IST; `today.by_court` splits them into High Court, District Court and neither, such as "
-        "Overview, which is in no window), the last call, success, failure and connection check. `by_user` (calls "
+        "today's calls (IST; `today.by_court` splits them into High Court, District Court (Overview included, "
+        "since Overview counts against the District Court allowance) and neither), the last call, success, failure and connection check. `by_user` (calls "
         "by the person who caused them: the High Court window and today, and the District Court window) only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`), otherwise null. Never calls "
         "the court.",
         READERS,
@@ -59,8 +59,9 @@ OPS: dict[str, Op] = {
         "Makes one Overview call to the court through the integration layer, logged and audited, and reports "
         "whether it answered and how fast; the court's answer itself is not returned. Refused without a call "
         "when court collection is switched off (409 `napix_off`), a connection check or test is running (409 "
-        "`check_running`), a check ran in the last minute (429 `check_too_soon`) or the window's remaining "
-        "allowance is below its floor (429 `napix_budget`, with `retry_after` to the expected reset).",
+        "`check_running`), a check ran in the last minute (429 `check_too_soon`) or the District Court window's "
+        "remaining allowance, which Overview spends, is below its floor (429 `napix_budget`, with `retry_after` to "
+        "the expected reset).",
         OPERATORS,
         court="",
         errors={409: "napix_off check_running", 429: "check_too_soon napix_budget", 503: "napix_busy"},

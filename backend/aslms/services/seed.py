@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aslms.domain.courts import Court, CourtLevel, District, HighCourt, State
+from aslms.domain.courts import Court, CourtLevel, District, HighCourt, NapixFamily, State
 from aslms.domain.org import Designation, Office
 from aslms.domain.reference import (
     REF_TABLES,
@@ -485,11 +485,36 @@ def seed_courts(session: Session, report: SeedReport) -> HighCourt:
                     bench_location=bench_name,
                     court_level=CourtLevel.HC,
                     ref_code=GAUHATI_HC_REF_CODE,
+                    napix_family=NapixFamily.HC,
                 )
             )
             report.add("courts")
     session.flush()
     return hc
+
+
+# design manual-case-entry, decisions 24 and 27: the Supreme Court of India, a forum without a NAPIX family (no
+# est_code), numbered on `SCI` (the decisions log reserves the code; DB_STANDARD v1.6 §3)
+SUPREME_COURT = {
+    "ref_code": "SCI",
+    "name": "Supreme Court of India",
+    "short_name": "Supreme Court",
+    "bench_location": "New Delhi",
+}
+
+
+def seed_supreme_court(session: Session, report: SeedReport) -> None:
+    """Inserts the Supreme Court once, keyed by its code; skipped with a note when an office or another court already
+    holds `SCI` (never renamed). Rows without a family are otherwise written only by `services/courts_admin.py`."""
+    code = SUPREME_COURT["ref_code"]
+    if session.scalar(select(Court.id).where(Court.ref_code == code).limit(1)) is not None:
+        return
+    if session.scalar(select(Office.id).where(Office.code == code).limit(1)) is not None:
+        report.notes.append(f"Supreme Court not seeded: an office holds the code {code}")
+        return
+    session.add(Court(est_code=None, napix_family=None, court_level=CourtLevel.SC, **SUPREME_COURT))
+    session.flush()
+    report.add("courts")
 
 
 ROOT_OFFICE_CODE = "GOA"
@@ -514,6 +539,7 @@ def seed_all(session: Session) -> SeedReport:
     seed_places(session, report)
     seed_courts(session, report)
     root = seed_offices(session, report)
+    seed_supreme_court(session, report)
     seed_matrix(session, report)
     seed_super_admin(session, report, root)
     scoring_settings.seed_default(session, report)

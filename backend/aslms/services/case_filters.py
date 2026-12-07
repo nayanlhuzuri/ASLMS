@@ -347,12 +347,16 @@ def compact_sql(col):
 
 
 def matching_case_types(session: Session, type_compact: str) -> list[CaseType]:
-    """Case types whose short name or an alias equals the compact type."""
-    return [
-        ct
-        for ct in session.scalars(select(CaseType)).all()
-        if compact(ct.short_name) == type_compact or any(compact(a) == type_compact for a in ct.aliases or [])
-    ]
+    """Case types whose short name or an alias equals the compact type. The short name is compared in SQL (the
+    District Court masters add thousands of rows, design manual-case-entry, round 2); aliases, which few rows carry,
+    in Python."""
+    by_name = select(CaseType).where(compact_sql(CaseType.short_name) == type_compact)
+    with_aliases = select(CaseType).where(func.cardinality(CaseType.aliases) > 0)
+    out = {ct.id: ct for ct in session.scalars(by_name).all()}
+    for ct in session.scalars(with_aliases).all():
+        if ct.id not in out and any(compact(a) == type_compact for a in ct.aliases or []):
+            out[ct.id] = ct
+    return list(out.values())
 
 
 def case_type_ids(session: Session, type_compact: str) -> list[uuid.UUID]:

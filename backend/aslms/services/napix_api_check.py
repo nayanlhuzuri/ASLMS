@@ -374,8 +374,9 @@ def guard(
         raise TestRefused("sample_hidden", SAMPLE_HIDDEN, 409)
     _too_soon(session, settings, key, now)
     _over_cap(session, settings, user, now)
-    window = napix_window.current(session, settings, now, family="hc")
-    if window.remaining is not None and window.remaining < settings.napix_search_floor:
+    family = system_health.BY_KEY[key].family  # Overview spends the District Court allowance (row 302)
+    window = napix_window.current(session, settings, now, family=family)
+    if window.remaining is not None and window.remaining < napix_window.search_floor(settings, family):
         resume = now + timedelta(seconds=window.retry_after(now))
         raise TestRefused(
             "napix_budget",

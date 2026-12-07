@@ -40,6 +40,15 @@ def assignable_types(session: Session, user: User) -> set[Role]:
     return set()
 
 
+COURT_LEVEL_LABELS: tuple[tuple[str, str], ...] = (
+    ("hc", "High Court"),
+    ("dc", "District Court"),
+    ("sc", "Supreme Court"),
+    ("tribunal", "Tribunal"),
+    ("other", "Other Court or Forum"),
+)
+
+
 def _rows(session: Session, model) -> list:
     return session.scalars(
         select(model).where(model.is_active.is_(True)).order_by(model.sort_order, model.code)
@@ -65,6 +74,8 @@ def labels(session: Session, user: User) -> dict:
         ],
         "ticket_kinds": [{"code": r.code, "label": r.label} for r in _rows(session, RefTicketKind)],
         "alert_kinds": [{"code": r.code, "label": r.label} for r in _rows(session, RefAlertKind)],
+        # design manual-case-entry, round 2: the levels of `courts.court_level` (a database enum, no `ref_*` table)
+        "court_levels": [{"code": code, "label": label} for code, label in COURT_LEVEL_LABELS],
     }
 
 

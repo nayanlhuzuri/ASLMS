@@ -16,8 +16,9 @@ or an order PDF, retry a failed queue row or every failed row of a kind, and the
   `napix.queue_retry`, `napix.queue_retry_failed`, `napix.health_checked`); no event, no alert.
 - **The check** (decision 10) is the only NAPIX call here, through the integration layer with a `NapixRecorder`:
   one Overview call, refused without a call when the switch is off, a check ran within
-  `NAPIX_HEALTH_CHECK_MIN_SECONDS`, or the detected window's remaining quota is below `NAPIX_SEARCH_FLOOR` (design
-  `napix-window`, decision 6). Only Overview calls without a `job_run_id` count as checks: the runner's window
+  `NAPIX_HEALTH_CHECK_MIN_SECONDS`, or the detected District Court window's remaining quota is below
+  `NAPIX_DC_SEARCH_FLOOR` (design `napix-window`, decision 6; Overview counts against the District Court allowance
+  since row 302). Only Overview calls without a `job_run_id` count as checks: the runner's window
   probes carry their pass's id. The payload is never returned or stored in the audit row. The check takes the
   Connection test's advisory lock `napix-api-test:overview` (409 `check_running`) and looks at the guard once more;
   its call rows and its audit row are committed in sessions of their own as soon as each is known (design
@@ -525,9 +526,10 @@ def check_guard(session: Session, settings: Settings, now: datetime | None = Non
                 429,
                 retry_after=max(1, int(min_s - elapsed + 0.999)),
             )
-    window = napix_window.current(session, settings, now, family="hc")
+    # the check is one Overview call, which spends the District Court allowance (row 302, 6 Dec 2026)
+    window = napix_window.current(session, settings, now, family="dc")
     remaining = window.remaining
-    if remaining is not None and remaining < settings.napix_search_floor:
+    if remaining is not None and remaining < settings.napix_dc_search_floor:
         raise CheckRefused(
             "napix_budget",
             f"the court gateway's hourly quota is nearly spent ({remaining} calls left)",

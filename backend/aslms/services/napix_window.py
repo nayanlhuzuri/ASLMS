@@ -25,9 +25,10 @@ guards, the runner's seed, the health block and the console's allowance card (de
 
 **Two windows** (design `napix-window-per-family`): the High Court (`hc-…` paths) and the District Court (`dc-…`) have
 separate allowances, so every database reader takes a required keyword `family` and reads only that family's rows
-(`family_condition`, the SQL form of `integration/napix/families.napix_family`). Overview belongs to neither window: since
-3 Nov 2026 its readings are not readings of the High Court allowance (decisions 1 and 2). The runner's probe is the High
-Court Bench Master (decision 3). The pure part (`detect`, `assess`) is the same for both families."""
+(`family_condition`, the SQL form of `integration/napix/families.napix_family`). Overview is read in the District Court
+window: since 3 Nov 2026 its readings are not readings of the High Court allowance (decisions 1 and 2), and row 293's
+live check read it against the District Court allowance (row 302, 6 Dec 2026). The runner's probe is the High Court
+Bench Master (decision 3). The pure part (`detect`, `assess`) is the same for both families."""
 
 from __future__ import annotations
 
@@ -37,13 +38,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from aslms.core.config import Settings
 from aslms.domain.ops import JobRun, NapixCallLog, failed_call
 from aslms.domain.org import User
-from aslms.integration.napix.families import PREFIXES, check_family
+from aslms.integration.napix.families import PREFIXES, check_family, extra_paths
 from aslms.integration.napix.hc import API
 from aslms.services.audit_search import to_ist
 from aslms.services.job_repair import SLOT_JOBS
@@ -244,9 +245,18 @@ def assess(
 
 
 def family_condition(family: str) -> Any:
-    """The SQL form of `napix_family` on `napix_call_log.api`: `api LIKE 'hc-%'` or `api LIKE 'dc-%'`. The prefixes
-    hold no LIKE wildcard other than `-`, which is literal."""
-    return NapixCallLog.api.like(PREFIXES[check_family(family)] + "%")
+    """The SQL form of `napix_family` on `napix_call_log.api`: `api LIKE 'hc-%'`, or `api LIKE 'dc-%' OR api IN
+    ('overview/overview')` (row 302). The prefixes hold no LIKE wildcard other than `-`, which is literal."""
+    fam = check_family(family)
+    cond = NapixCallLog.api.like(PREFIXES[fam] + "%")
+    extra = extra_paths(fam)
+    return or_(cond, NapixCallLog.api.in_(extra)) if extra else cond
+
+
+def search_floor(settings: Settings, family: str) -> int:
+    """The floor below which a person's call in `family` is refused: `NAPIX_SEARCH_FLOOR` for the High Court,
+    `NAPIX_DC_SEARCH_FLOOR` for the District Court (napix-window-per-family, decision 5)."""
+    return settings.napix_dc_search_floor if check_family(family) == "dc" else settings.napix_search_floor
 
 
 def readings(session: Session, now: datetime | None = None, *, family: str) -> list[Reading]:

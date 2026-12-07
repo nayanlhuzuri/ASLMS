@@ -1,6 +1,6 @@
 """The quota window per court family (design `napix-window-per-family`) against the test database: the SQL family
 condition agrees with `napix_family`; a District Court reading never moves the High Court window, nor the reverse; an
-Overview reading moves neither; calls, calls by person and the hourly limit are counted per family; the court-search
+Overview reading is a District Court reading (row 302); calls, calls by person and the hourly limit are counted per family; the court-search
 guard reads its own family's window and floor while the per-person limit is one count; the runner's probe is the High
 Court Bench Master and `probes_since` counts only queue-pass probes; the console figures keep the High Court meaning
 with the District Court beside them; the operations metric carries a `family` label. Every gateway is scripted; no
@@ -89,6 +89,10 @@ def test_family_condition_matches_python(session):
     assert OVERVIEW not in {
         a for a in session.scalars(sa.select(NapixCallLog.api).where(napix_window.family_condition("hc")))
     }
+    # row 302: Overview is read in the District Court window
+    assert OVERVIEW in {
+        a for a in session.scalars(sa.select(NapixCallLog.api).where(napix_window.family_condition("dc")))
+    }
     with pytest.raises(ValueError):
         napix_window.family_condition("overview")
 
@@ -130,7 +134,8 @@ def test_hc_reading_never_moves_dc_window(session):
     assert after.status == "unknown" and after.remaining == 997 and after.recent_resets == ()
 
 
-def test_overview_reading_in_no_window(session):
+def test_overview_reading_in_dc_window(session):
+    """Row 302 (6 Dec 2026): an Overview reading is a District Court reading and never a High Court one."""
     now = datetime.now(UTC)
     _row(session, HC, now - timedelta(minutes=4), 99)
     _row(session, OVERVIEW, now - timedelta(minutes=2), 998)
@@ -141,8 +146,8 @@ def test_overview_reading_in_no_window(session):
     assert hc.remaining == 98
     assert [r.remaining for r in napix_window.readings(session, now, family="hc")] == [99, 98]
     dc = napix_window.current(session, SETTINGS, now, family="dc")
-    assert dc.remaining is None and dc.last_reading_at is None
-    assert napix_window.readings(session, now, family="dc") == []
+    assert dc.remaining == 998 and dc.last_reading_at == now - timedelta(minutes=2)
+    assert [r.remaining for r in napix_window.readings(session, now, family="dc")] == [998]
 
 
 def test_calls_since_and_by_user_per_family(world):
@@ -164,14 +169,14 @@ def test_calls_since_and_by_user_per_family(world):
         hc = napix_window.calls_since(s, start, family="hc", lane_split=True)
         dc = napix_window.calls_since(s, start, family="dc", lane_split=True)
         assert (hc["calls"], hc["failed"]) == (2, 1)
-        assert (dc["calls"], dc["failed"]) == (3, 0)
-        assert hc["by_lane"]["outside_queue"] == 2 and dc["by_lane"]["outside_queue"] == 2
+        assert (dc["calls"], dc["failed"]) == (4, 0)  # the Overview call included (row 302)
+        assert hc["by_lane"]["outside_queue"] == 2 and dc["by_lane"]["outside_queue"] == 3
         assert dc["by_lane"]["daily"] == 1 and hc["by_lane"]["daily"] == 0
         assert napix_window.by_user(s, start, family="hc") == [
             {"user_id": edu.id, "name": edu.full_name, "calls": 2, "failed": 1}
         ]
         assert napix_window.by_user(s, start, family="dc") == [
-            {"user_id": op.id, "name": op.full_name, "calls": 2, "failed": 0},
+            {"user_id": op.id, "name": op.full_name, "calls": 3, "failed": 0},
             {"user_id": edu.id, "name": edu.full_name, "calls": 1, "failed": 0},
         ]
         assert napix_window.calls_since(s, None, family="dc") == {"calls": 0, "failed": 0}
@@ -188,7 +193,7 @@ def test_hourly_limit_per_family(session):
     _row(session, OVERVIEW, now - timedelta(minutes=5), 999)
     session.flush()
     assert data_load.hourly_limit(session, now, family="hc") == 900
-    assert data_load.hourly_limit(session, now, family="dc") == 999
+    assert data_load.hourly_limit(session, now, family="dc") == 1000  # the Overview reading 999 (row 302)
     with pytest.raises(TypeError):
         data_load.hourly_limit(session, now)  # every caller names its family
 
@@ -329,7 +334,7 @@ def test_allowance_pulse_health_figures_per_family(api, world):
     assert before["/admin/data-load"]["allowance"]["dc"]["hourly_limit"] is None
     with (
         world.Session() as s
-    ):  # District Court rows with a precise reset of their own, and an Overview reading
+    ):  # District Court rows with a precise reset of their own, and an Overview reading (a District Court one)
         dc_anchor = now - timedelta(minutes=20)
         _row(s, DC, dc_anchor - timedelta(seconds=10), 5)
         _row(s, DC, dc_anchor, 999)
@@ -349,22 +354,27 @@ def test_allowance_pulse_health_figures_per_family(api, world):
     assert after["/admin/napix/health"]["window"]["remaining"] == 640
     # the District Court block counts its own
     dc = after["/admin/data-load"]["allowance"]["dc"]
-    assert (dc["window_status"], dc["remaining"], dc["used"], dc["hourly_limit"]) == ("current", 998, 2, 1000)
+    assert (dc["window_status"], dc["remaining"], dc["used"], dc["hourly_limit"]) == ("current", 999, 3, 1000)
     assert dc["search_floor"] == api.settings.napix_dc_search_floor
     pulse_dc = after["/admin/data-load/pulse"]["dc_window"]
-    assert (pulse_dc["family"], pulse_dc["remaining"], pulse_dc["used"]) == ("dc", 998, 2)
+    assert (pulse_dc["family"], pulse_dc["remaining"], pulse_dc["used"]) == ("dc", 999, 3)
     for path in ("/admin/napix/health", "/admin/system-health"):
         w = after[path]["dc_window"]
-        assert (w["family"], w["status"], w["remaining"], w["calls"]) == ("dc", "current", 998, 2), path
+        assert (w["family"], w["status"], w["remaining"], w["calls"]) == ("dc", "current", 999, 3), path
         assert "reserve" not in w and "live_reserve" not in w
         assert [(r["previous_remaining"], r["remaining"]) for r in w["recent_resets"]] == [(5, 999)]
     # today's calls are every call; `by_court` adds up to them
     today = after["/admin/napix/health"]["today"]
     assert today["calls"] == sum(today["by_court"].values())
     day_start = ist_midnight(today_ist(now))  # rows before the IST midnight are not today's
-    dc_times = (dc_anchor - timedelta(seconds=10), dc_anchor, now - timedelta(minutes=1))
+    dc_times = (
+        dc_anchor - timedelta(seconds=10),
+        dc_anchor,
+        now - timedelta(minutes=1),
+        now - timedelta(seconds=40),  # the Overview call (row 302)
+    )
     assert today["by_court"]["dc"] == sum(1 for t in dc_times if t >= day_start)
-    assert today["by_court"]["none"] == (1 if now - timedelta(seconds=40) >= day_start else 0)
+    assert today["by_court"]["none"] == 0
     assert after["/admin/napix/health"]["by_user"]["dc_window"] == []
 
 
@@ -380,4 +390,4 @@ def test_ops_metrics_window_remaining_family_label(session):
     by_family = {s.labels.get("family"): s.value for s in samples if s.name == "aslms_napix_window_remaining"}
     assert set(by_family) == {"hc", "dc"}
     assert by_family["hc"] == 640
-    assert by_family["dc"] != by_family["dc"]  # NaN: no District Court reading
+    assert by_family["dc"] == 999  # the Overview reading is a District Court reading (row 302)

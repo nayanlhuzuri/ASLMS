@@ -257,6 +257,10 @@ class ReferenceLabelsOut(BaseModel):
     office_kinds: list[OfficeKindLabelOut]
     ticket_kinds: list[LabelOut]
     alert_kinds: list[LabelOut]  # design portal-workflow, decision 20f: active `ref_alert_kind` rows
+    court_levels: list[LabelOut] = Field(
+        default_factory=list,
+        description="the levels of courts and forums (design manual-case-entry, round 2)",
+    )
 
 
 class OfficeNameOut(BaseModel):
@@ -1103,6 +1107,9 @@ class CaseClassificationOut(BaseModel):
     category: str | None
     category_code: int | None
     sub_category: str | None
+    # the District Court paths (design manual-case-entry, round 2; addendum §F.2); null for a High Court case
+    ci_cri: int | None = Field(None, description="the District Court's civil (1) or criminal (2) code")
+    court_no: str | None = Field(None, description="the District Court's court number")
 
 
 class CasePlaceOut(BaseModel):
@@ -1125,6 +1132,10 @@ class CasePartiesAsPrintedOut(BaseModel):
     respondent_summary: str | None
     pet_advocate: str | None
     res_advocate: str | None
+    # the District Court's masking flags, kept as given (addendum §F.2); null for a High Court case
+    hide_pet_name: bool | None = None
+    hide_res_name: bool | None = None
+    hide_party_names: bool | None = None
 
 
 class CasePortalOut(BaseModel):
@@ -3245,7 +3256,7 @@ class NapixByCourtOut(BaseModel):
 
     hc: int
     dc: int
-    none: int = Field(description="Overview and any other path outside both families")
+    none: int = Field(description="Any path outside both families (Overview is in `dc` since row 302)")
 
 
 class NapixTodayOut(BaseModel):
@@ -6314,3 +6325,100 @@ class GeneralRequestStepIn(BaseModel):
 
     expected_seq: int
     remark: str | None = Field(None, max_length=2000)
+
+
+# ------------------------------------------------------------------------------------------------ courts and forums
+# design `manual-case-entry`, round 2 (row 294 `courts-and-forums`)
+
+
+class CourtBriefOut(BaseModel):
+    """One court or forum as the pickers show it."""
+
+    id: uuid.UUID
+    name: str
+    short_name: str | None = None
+    level: str = Field(description="hc, dc, sc, tribunal or other")
+    family: str | None = Field(None, description="hc or dc for a court read from NAPIX; null for a forum")
+    est_code: str | None = Field(None, description="the NAPIX establishment code; null for a forum")
+    ref_code: str = Field(description="the court part of its cases' ASLMS numbers")
+    district: str | None = None
+    complex: str | None = Field(None, description="the District Court complex")
+    place: str | None = None
+
+
+class CourtsOut(BaseModel):
+    items: list[CourtBriefOut]
+
+
+class CourtCaseTypeOut(BaseModel):
+    id: uuid.UUID
+    court_id: uuid.UUID
+    case_type_code: int | None = Field(
+        None, description="the court master's code; null for a forum's own type"
+    )
+    type_name: str
+    short_name: str | None = None
+    full_name: str | None = None
+    source: str = Field(description="napix (the court master) or admin (kept by the Super Administrator)")
+    is_active: bool
+
+
+class CourtCaseTypesOut(BaseModel):
+    items: list[CourtCaseTypeOut]
+    loaded: bool = Field(description="false for a NAPIX court whose case-type master has not been read yet")
+
+
+class CourtAdminOut(CourtBriefOut):
+    is_active: bool
+    deactivated_at: datetime | None = None
+    editable: bool = Field(description="true for a forum (kept here); false for a court read from NAPIX")
+    cases: int = 0
+    case_types: int = Field(0, description="active case types")
+    dc_dist_code: int | None = None
+
+
+class CourtsPageOut(BaseModel):
+    items: list[CourtAdminOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class ForumIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    level: str = Field(min_length=1, max_length=10, description="hc, sc, tribunal or other")
+    ref_code: str = Field(min_length=2, max_length=10)
+    short_name: str | None = Field(None, max_length=60)
+    place: str | None = Field(None, max_length=200)
+
+
+class ForumPatchIn(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    short_name: str | None = Field(None, max_length=60)
+    place: str | None = Field(None, max_length=200)
+    ref_code: str | None = Field(None, min_length=2, max_length=10)
+
+
+class CourtReasonIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class CaseTypeReasonIn(BaseModel):
+    reason: str | None = Field(None, max_length=500)
+
+
+class ForumCaseTypeIn(BaseModel):
+    short_name: str = Field(min_length=1, max_length=60)
+    full_name: str | None = Field(None, max_length=300)
+
+
+class ForumCaseTypePatchIn(BaseModel):
+    short_name: str | None = Field(None, min_length=1, max_length=60)
+    full_name: str | None = Field(None, max_length=300)
+
+
+class LoadCaseTypesOut(BaseModel):
+    queued: bool = Field(
+        description="true when the masters row was queued or revived; the runner makes the call"
+    )
+    ref: str

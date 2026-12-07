@@ -23,13 +23,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from aslms.domain.cases import Case, CaseStatus
-from aslms.domain.courts import CaseType, Court
+from aslms.domain.courts import CaseType, Court, NapixFamily
 from aslms.domain.insights import (
     GROUP_KINDS,
     InsightCaseFact,
@@ -1024,7 +1024,15 @@ def list_case_types(
     )
     counts = _case_counts_by_type(session)
     out = []
-    for ct in session.scalars(select(CaseType).order_by(CaseType.case_type_code, CaseType.id)).all():
+    # the High Court seats and the forums (design manual-case-entry, round 2: the District Court masters' thousands
+    # of per-establishment types are not grouped here)
+    listed = (
+        select(CaseType)
+        .join(Court, Court.id == CaseType.court_id)
+        .where(or_(Court.napix_family == NapixFamily.HC, Court.napix_family.is_(None)))
+        .order_by(CaseType.case_type_code.asc().nulls_last(), CaseType.id)
+    )
+    for ct in session.scalars(listed).all():
         gid = mapped.get(ct.id)
         code = groups.get(gid) if gid is not None else "other"
         n, p = counts.get(ct.id, (0, 0))
@@ -1054,7 +1062,8 @@ def _sorted(
 
     def k(i: dict[str, Any]):
         v = i[key]
-        return (v.lower() if isinstance(v, str) else v, i["code"])
+        code = i["code"]  # a forum's own case type has no court code (design manual-case-entry, round 2)
+        return (v.lower() if isinstance(v, str) else v, code is None, code if code is not None else 0)
 
     present.sort(key=k, reverse=direction == "desc")
     return present + blank

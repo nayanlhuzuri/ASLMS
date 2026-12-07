@@ -61,6 +61,9 @@ from aslms.services.load_policy import NOW_BULK, QueueOrigin, now_priority_of
 
 PRIORITY = {
     "masters": 10,
+    # the District Court masters a weekly or button row spawns (design manual-case-entry, decision 27): about 286
+    # rows, after the routine refresh and live order PDFs, so the High Court's daily work never waits behind them
+    "masters_dc": 65,
     "list_today": 20,
     "list_recheck": 21,
     "list_catchup": 22,
@@ -209,8 +212,17 @@ PAUSE_CLAUSE = (
 )
 
 
+# the District Court rows of the queue (design manual-case-entry, round 2): the `masters` refs starting `dc_`; the
+# runner leaves them out while the District Court window is below its reserve
+DC_ROW_SQL = "(kind = 'masters' AND left(ref, 3) = 'dc_')"
+
+
 def _filters(
-    kinds: list[FetchKind] | None, lanes: list[FetchLane] | None, max_priority: int | None = None
+    kinds: list[FetchKind] | None,
+    lanes: list[FetchLane] | None,
+    max_priority: int | None = None,
+    *,
+    exclude_dc: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     # without named kinds the local kinds are left out (design safety-fixes, decision 13): the runner never takes them
     kind_filter = (
@@ -220,9 +232,10 @@ def _filters(
     )
     lane_filter = "AND lane = ANY(CAST(:lanes AS fetch_lane[]))" if lanes else ""
     priority_filter = "AND priority <= :max_priority" if max_priority is not None else ""
+    dc_filter = f"AND NOT {DC_ROW_SQL}" if exclude_dc else ""
     where = (
         "status = 'pending' AND (not_before IS NULL OR not_before <= now()) "
-        f"{priority_filter} {kind_filter} {lane_filter} {PAUSE_CLAUSE}"
+        f"{priority_filter} {kind_filter} {lane_filter} {dc_filter} {PAUSE_CLAUSE}"
     )
     params = {
         "max_priority": max_priority,
@@ -234,11 +247,15 @@ def _filters(
 
 
 def has_runnable(
-    session: Session, kinds: list[FetchKind] | None = None, lanes: list[FetchLane] | None = None
+    session: Session,
+    kinds: list[FetchKind] | None = None,
+    lanes: list[FetchLane] | None = None,
+    *,
+    exclude_dc: bool = False,
 ) -> bool:
     """Whether `claim` would find a row (its conditions and pause clause), without locking or claiming: the runner
     probes the window only when work is waiting (design `napix-window`, decision 4)."""
-    where, params = _filters(kinds, lanes)
+    where, params = _filters(kinds, lanes, exclude_dc=exclude_dc)
     return bool(session.scalar(text(f"SELECT EXISTS (SELECT 1 FROM fetch_queue WHERE {where})"), params))
 
 
@@ -255,12 +272,15 @@ def claim(
     *,
     lanes: list[FetchLane] | None = None,
     max_priority: int | None = None,
+    exclude_dc: bool = False,
 ) -> FetchQueueItem | None:
     """The highest-priority runnable row, marked running. `load` rows are skipped while the load is paused (read
     by this query, so a pause bites at the next claim of any worker); `lanes` narrows the lanes (the runner's
     budget bands, decision 4); `max_priority` takes only rows at that priority or better (the runner's "now" claim,
-    design `data-collection-redesign`, decision 24). Returns None when nothing is runnable."""
-    where, params = _filters(kinds, lanes, max_priority)
+    design `data-collection-redesign`, decision 24); `exclude_dc` leaves out the District Court rows (`DC_ROW_SQL`)
+    while the District Court window is below its reserve (design `manual-case-entry`, round 2). Returns None when
+    nothing is runnable."""
+    where, params = _filters(kinds, lanes, max_priority, exclude_dc=exclude_dc)
     row = session.execute(
         text(
             f"""

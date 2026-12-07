@@ -28,6 +28,7 @@ from aslms.core.config import Settings
 from aslms.domain.ops import COUNTED_CALL_SQL
 from aslms.domain.org import User
 from aslms.integration.base import CauseListRef
+from aslms.integration.napix.families import napix_family
 from aslms.integration.napix.hc import API, NapixHighCourt
 from aslms.services import data_health, napix_samples, napix_window
 from aslms.services.access import Member
@@ -74,6 +75,11 @@ class ApiEntry:
     @property
     def path(self) -> str:
         return API[self.key]
+
+    @property
+    def family(self) -> str:
+        """The quota window the API's calls spend: `hc`, or `dc` for Overview (row 302)."""
+        return napix_family(self.path) or "hc"
 
     @property
     def chooser(self) -> Callable:

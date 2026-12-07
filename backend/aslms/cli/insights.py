@@ -20,11 +20,11 @@ import json
 
 import typer
 from rich import print as rprint
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from aslms.core.config import get_settings
 from aslms.db.session import get_sessionmaker, session_scope
-from aslms.domain.courts import CaseType
+from aslms.domain.courts import CaseType, Court, NapixFamily
 from aslms.domain.insights import InsightCaseTypeGroup, InsightGroup, InsightSubjectCategory
 from aslms.services import insights_facts, insights_groups
 
@@ -137,10 +137,18 @@ def groups_check() -> None:
             }
         )
         mapped = set(s.scalars(select(InsightCaseTypeGroup.case_type_id)).all())
+        listed = (
+            select(CaseType)
+            .join(Court, Court.id == CaseType.court_id)
+            .where(or_(Court.napix_family == NapixFamily.HC, Court.napix_family.is_(None)))
+        )  # as the Insights list: High Court seats and forums (design manual-case-entry, round 2)
         types = sorted(
-            (ct.case_type_code, ct.short_name or ct.type_name)
-            for ct in s.scalars(select(CaseType)).all()
-            if ct.id not in mapped
+            (
+                (ct.case_type_code, ct.short_name or ct.type_name)
+                for ct in s.scalars(listed).all()
+                if ct.id not in mapped
+            ),
+            key=lambda t: (t[0] is None, t[0] or 0, t[1]),
         )
         seedable = insights_groups.seed_case_types_missing(s)
     rprint(

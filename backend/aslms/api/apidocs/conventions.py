@@ -206,6 +206,13 @@ TAGS: list[dict] = [
         "State-wide designation list.",
     },
     {
+        "name": "courts",
+        "x-displayName": "Courts and Forums",
+        "description": "Every court and forum in one list: the High Court seats and District Courts read from the "
+        "court's masters, and the forums the Super Administrator keeps (the Supreme Court, tribunals, commissions), "
+        "with their case types.",
+    },
+    {
         "name": "tickets",
         "x-displayName": "Head-Change Requests",
         "description": "Requests to name, replace or end a department head, with their government orders, decided "
@@ -290,7 +297,17 @@ TAG_GROUPS: list[dict] = [
     {"name": "Oversight", "tags": ["dashboard", "reports", "insights", "audit"]},
     {
         "name": "Administration",
-        "tags": ["users", "access", "offices", "tickets", "requests", "matching", "discovery", "reference"],
+        "tags": [
+            "users",
+            "access",
+            "offices",
+            "courts",
+            "tickets",
+            "requests",
+            "matching",
+            "discovery",
+            "reference",
+        ],
     },
     {"name": "Operations", "tags": ["data-load", "data-health", "system-health", "sourcetrace", "ops"]},
 ]

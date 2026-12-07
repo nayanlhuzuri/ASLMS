@@ -114,8 +114,8 @@ def test_retired_functions_excluded_from_the_active_set():
     assert not (access.ACTIVE_FUNCTIONS & RETIRED_PERMISSIONS)
     assert {Permission.CUSTODY_RECALL, Permission.CUSTODY_TRACK} <= access.ACTIVE_FUNCTIONS
     # next-date-direct: two functions; close-case: cases.close and cases.reopen; state-insights: three;
-    # general-requests: requests.handle and admin.requests
-    assert len(Permission) == 62 and len(access.ACTIVE_FUNCTIONS) == 60
+    # general-requests: requests.handle and admin.requests; manual-case-entry: admin.courts
+    assert len(Permission) == 63 and len(access.ACTIVE_FUNCTIONS) == 61
 
 
 def test_send_field_checks():

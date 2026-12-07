@@ -5036,3 +5036,35 @@ row 293) as written on 6 Dec 2026; migration 0045 of row 294 `courts-and-forums`
 design's "Migration 0045" paragraphs. The owner also placed row 302 inside row 294: `overview/overview` moves into the
 `dc` family in `integration/napix/families.py` (row 293's live check showed Overview counted against the District
 Court allowance: 998, 997, 996), with the windows, the Connection test guard and their tests updated in that cycle.
+
+## Courts and forums, round 2 of manual case entry (2026-12-06)
+
+Row 294 `courts-and-forums` (branch `feature/courts-and-forums`, tests and review passed, in review). Row 302 (Overview
+into the `dc` family) is done inside it. Design: `docs/design/manual-case-entry.md` (round 2 deviations listed there);
+as-built schema in `docs/schema/schema.md` ("Courts and forums") and DB_STANDARD v1.6.
+
+**Built.** Migration 0045: one `courts` list for every court and forum (`est_code` nullable, `court_level` gains `sc`,
+`tribunal`, `other`, new `napix_family` hc / dc / none, the District Court columns of coverage addendum section F),
+forum case types in `case_types`, and `case_processes`. `SCI` (Supreme Court) in the seed. Services: `courts_admin.py`
+(the Courts and Forums admin API, function `admin.courts`, audit actions `court.*` and `case_type.*`), the masters sync in
+`masters.py` (`sync_dc_masters`, `dc_plan`, `sync_hc_case_types`), and the District Court dossier, Current Status and
+Show Business apply in `cases.py`. API: `/admin/courts*`, `/admin/case-types*`, `/reference/courts`, `court_levels` on
+`/reference/labels`. Commands: `aslms masters sync [--dc [--dry-run]] [--hc-case-types CODES]`, `aslms courts list`. Job:
+`masters-dc-weekly`, Sunday 04:45 IST. Runner: a `dc_*` masters row is claimed only while the District Court window
+allows; new queue priority `masters_dc` (65). Overview moves into the `dc` family (`families.EXTRA_PATHS`).
+
+**Decisions and deviations.**
+- `ck_courts_dc_napix` is written `court_level <> 'dc' OR napix_family IS NOT NULL`: the design's `= 'dc'` form lets a
+  NULL family pass a CHECK (found by `test_courts_family_checks`).
+- The design's `master_sync.py` and `dossier.py` are the existing `masters.py` and `cases.py`.
+- No separate District Court probe: the High Court Bench Master stays the window probe (row 224).
+- An establishment listed under two districts stays under the first and is reported `also_listed`; one whose code
+  collides with an office code or another court is skipped and reported.
+- Review finding (7 Dec): every master call row is committed apart (a failed call's row survives); a failed District
+  Court call is counted, named and skipped as the runner does, nothing held changed; authentication errors stop the
+  run; CLI exit 1 (skipped calls), 2 (stopped).
+- Insights case-type lists show High Court seats and forums only, not per-establishment District Court types.
+
+**Left for later.** The live run of the masters sync (row 304); manual case entry rows 295 to 299 (entry service,
+recheck, portal, import, guides); row 253 after them.
+

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from aslms.integration.napix.client import NapixResult, RateLimiter
-from aslms.integration.napix.families import FAMILIES, check_family, napix_family
+from aslms.integration.napix.families import FAMILIES, check_family, extra_paths, napix_family
 from aslms.integration.napix.hc import API
 from aslms.services import napix_window
 from aslms.services.napix_store import NapixRecorder
@@ -46,7 +46,11 @@ def test_napix_family_of_every_path():
     assert {"dc-cnr-api/cnr", "dc-oreder-api/order", "dc-state-api/state"} <= set(dc_paths)
     assert len(dc_paths) == 25 and all(napix_family(p) == "dc" for p in dc_paths)
     assert napix_family("/dc-cnr-api/cnr") == "dc"
-    for other in ("overview/overview", "/overview/overview", API["overview"], "made-up-api/x", "", None):
+    # row 302 (6 Dec 2026): Overview counts against the District Court allowance (row 293's live check)
+    for overview in ("overview/overview", "/overview/overview", API["overview"]):
+        assert napix_family(overview) == "dc"
+    assert extra_paths("dc") == ("overview/overview",) and extra_paths("hc") == ()
+    for other in ("made-up-api/x", "overview/other", "", None):
         assert napix_family(other) is None
     assert FAMILIES == ("hc", "dc")
     assert check_family("dc") == "dc"
@@ -107,12 +111,14 @@ def test_recorder_remaining_per_family():
     assert rec.remaining_of("hc") == 97  # the District Court result left it as it was
     assert rec.remaining_of("dc") == 998
     assert rec.last_remaining == 998  # the latest of any API
-    rec.on_call(_result("overview/overview", 999))
-    assert (rec.remaining_of("hc"), rec.remaining_of("dc"), rec.last_remaining) == (97, 998, 999)
+    rec.on_call(_result("overview/overview", 997))  # Overview reads the District Court allowance (row 302)
+    assert (rec.remaining_of("hc"), rec.remaining_of("dc"), rec.last_remaining) == (97, 997, 997)
+    rec.on_call(_result("made-up-api/x", 999))  # a path of neither family moves neither count
+    assert (rec.remaining_of("hc"), rec.remaining_of("dc"), rec.last_remaining) == (97, 997, 999)
     rec.on_call(_result("hc-order-api/order", None))  # no reading: nothing moves
     assert (rec.remaining_of("hc"), rec.last_remaining) == (97, 999)
     rec.set_remaining("hc", None)
-    assert rec.remaining_of("hc") is None and rec.remaining_of("dc") == 998
+    assert rec.remaining_of("hc") is None and rec.remaining_of("dc") == 997
     with pytest.raises(ValueError):
         rec.remaining_of("overview")
 

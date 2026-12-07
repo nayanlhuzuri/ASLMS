@@ -25,7 +25,7 @@ def test_seed_twice_inserts_nothing_the_second_time(session):
         assert session.scalar(sa.select(sa.func.count()).select_from(model)) == len(enum_cls), table
     assert first.inserted["designations"] == len(DESIGNATIONS) == 18
     assert first.inserted["districts"] == len(ASSAM_DISTRICTS) == 35
-    assert first.inserted["courts"] == len(GAUHATI_HC_COURTS) == 4
+    assert first.inserted["courts"] == len(GAUHATI_HC_COURTS) + 1 == 5  # and the Supreme Court (SCI)
     assert (
         first.inserted["high_courts"] == 1
         and first.inserted["states"] == 1

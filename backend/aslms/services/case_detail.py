@@ -94,6 +94,8 @@ CLASSIFICATION = (
     "category",
     "category_code",
     "sub_category",
+    "ci_cri",  # the District Court paths (design manual-case-entry, round 2; addendum §F.2)
+    "court_no",
 )
 PLACE = (
     "state_id",
@@ -109,7 +111,15 @@ PLACE = (
     "uniform_code",
     "main_matter_text",
 )
-PARTIES_AS_PRINTED = ("petitioner_summary", "respondent_summary", "pet_advocate", "res_advocate")
+PARTIES_AS_PRINTED = (
+    "petitioner_summary",
+    "respondent_summary",
+    "pet_advocate",
+    "res_advocate",
+    "hide_pet_name",  # the District Court's masking flags, kept as given (addendum §F.2)
+    "hide_res_name",
+    "hide_party_names",
+)
 PORTAL = (
     "is_provisional",
     "is_tracked",

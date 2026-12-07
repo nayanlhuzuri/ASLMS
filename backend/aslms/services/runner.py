@@ -32,9 +32,12 @@ and writes `queue-run` passes; `--slot second` claims every NAPIX kind except `s
 same window and bands. A routine nightly `dossier` row (56 to 59) whose case was fully refreshed after the row was
 queued ends `done` with `fresh_since_queued` and makes no call (decision 6).
 
-The runner reads the High Court window only (`FAMILY`; design `napix-window-per-family`, decisions 3, 6 and 7): its
-seed, re-reads, discovery share, bands and probe, and the recorder's `remaining_of("hc")`, so a District Court or
-Overview answer never moves its budget. Its District Court branch comes with the first District Court queue work."""
+The runner reads the High Court window for its bands (`FAMILY`; design `napix-window-per-family`, decisions 3, 6 and
+7): its seed, re-reads, discovery share, bands and probe, and the recorder's `remaining_of("hc")`, so a District Court
+or Overview answer never moves its budget. Its District Court branch (design `manual-case-entry`, round 2, the first
+District Court queue work: the `masters` refs `dc_*`): each pass also seeds the District Court count, and the District
+Court rows are claimed only while that count is unknown or at least `NAPIX_LIVE_RESERVE` (an unknown count lets the
+first call tell; no District Court probe). The High Court bands still apply to every row."""
 
 from __future__ import annotations
 
@@ -57,8 +60,9 @@ from aslms.domain.cases import Case, FirstSeenSource
 from aslms.domain.courts import Court
 from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, JobRun, JobStatus
 from aslms.integration.napix.client import NapixClient
+from aslms.integration.napix.dc import NapixDistrictCourt
 from aslms.integration.napix.hc import NapixHighCourt
-from aslms.services import case_dedupe, court_search, discovery, napix_window, queue
+from aslms.services import case_dedupe, court_search, discovery, masters, napix_window, queue
 from aslms.services.cases import find_case, get_or_create_case
 from aslms.services.causelists import load_causelist_day, recheck_day
 from aslms.services.job_repair import SLOT_JOBS
@@ -72,6 +76,7 @@ from aslms.services.tracking import run_status_batch
 log = structlog.get_logger(__name__)
 
 FAMILY = "hc"  # the quota window the runner reads and spends (napix-window-per-family, decision 7)
+DC_FAMILY = "dc"  # the District Court rows' window (manual-case-entry, round 2)
 
 
 class BudgetExhausted(Exception):
@@ -144,10 +149,15 @@ class QueueRunner:
         causelist_dir: Path | None = None,
         recorder: NapixRecorder | None = None,
         reserve: int | None = None,
+        dc: NapixDistrictCourt | None = None,
     ):
         self.settings = settings or get_settings()
         self.session_factory = session_factory
         self.hc = hc
+        # the District Court APIs on the same client (one token, one encryption, one recorder)
+        self.dc = dc or (
+            NapixDistrictCourt(hc.client, self.settings.napix_dc_state_code) if hc is not None else None
+        )
         self.store = store or LocalStore(self.settings.storage_dir)
         self.causelist_dir = causelist_dir if causelist_dir is not None else Path(self.settings.causelist_dir)
         self.recorder = recorder or NapixRecorder()
@@ -214,6 +224,12 @@ class QueueRunner:
     def budget_ok(self) -> bool:
         return self.budget_lanes()[0]
 
+    def dc_blocked(self) -> bool:
+        """The District Court rows wait while the District Court window's count is known and below the live reserve
+        (manual-case-entry, round 2); unknown lets the first call tell."""
+        rem = self.recorder.remaining_of(DC_FAMILY)
+        return rem is not None and rem < self.live_reserve
+
     def seed_remaining(self, now: datetime | None = None) -> napix_window.WindowState:
         """The detected window from the call log (design `napix-window`, decision 6): its remaining count seeds the
         recorder (None = unknown: the next call will tell), so a fresh pass does not spend the reserve on its first
@@ -221,7 +237,9 @@ class QueueRunner:
         with self.session_factory() as s:
             self.window = napix_window.current(s, self.settings, now, family=FAMILY)
             self.read_share(s, now)
+            dc_window = napix_window.current(s, self.settings, now, family=DC_FAMILY)
         self.recorder.set_remaining(FAMILY, self.window.remaining)
+        self.recorder.set_remaining(DC_FAMILY, dc_window.remaining)
         return self.window
 
     def _claim_now(self, kinds: list[FetchKind] | None) -> Claimed | None:
@@ -232,14 +250,14 @@ class QueueRunner:
         if rem is not None and rem < 1:
             return None
         with self.session_factory() as s:
-            item = queue.claim(s, kinds, max_priority=NOW_BULK)
+            item = queue.claim(s, kinds, max_priority=NOW_BULK, exclude_dc=self.dc_blocked())
             claimed = Claimed.of(item) if item is not None else None
             s.commit()
         return claimed
 
     def has_runnable(self, kinds: list[FetchKind] | None) -> bool:
         with self.session_factory() as s:
-            return queue.has_runnable(s, kinds)
+            return queue.has_runnable(s, kinds, exclude_dc=self.dc_blocked())
 
     async def probe(self, report: RunReport) -> bool:
         """One High Court Bench Master call through the integration layer to read the window (napix-window decision 4,
@@ -328,7 +346,7 @@ class QueueRunner:
                         read_at = report.processed
                         continue
                     with self.session_factory() as s:
-                        item = queue.claim(s, kinds, lanes=lanes)
+                        item = queue.claim(s, kinds, lanes=lanes, exclude_dc=self.dc_blocked())
                         share_waits = (
                             item is None
                             and lanes is not None
@@ -462,7 +480,7 @@ class QueueRunner:
             # decision 13: stored by the Celery task `aslms.store_search_rows`, never by the NAPIX runner
             raise RuntimeError(f"queue kind {kind.value} is not run by the queue runner")
         if kind == FetchKind.MASTERS:
-            return await self._masters(s), False
+            return await self._masters(s, ref, origin)
         if kind == FetchKind.CAUSELIST_DAY:
             return await self._causelist_day(s, date.fromisoformat(ref), origin)
         if kind == FetchKind.CAUSELIST_RECHECK:
@@ -491,11 +509,74 @@ class QueueRunner:
             raise RuntimeError(f"court {est} is not seeded")
         return court
 
-    async def _masters(self, s: Session) -> dict[str, Any]:
-        if self.hc is None:
+    async def _masters(self, s: Session, ref: str, origin: QueueOrigin) -> tuple[dict[str, Any], bool]:
+        """`all`: the five High Court masters. The District Court masters chain (manual-case-entry, decision 27):
+        `dc_states` queues `dc_districts`, which queues `dc_complexes:<dist_code>` per district (its result keeps the
+        names), each of which queues `dc_case_types:<est_code>` per establishment. `hc_case_types:<est_code>` is the
+        High Court case-type master of another seat. Spawned rows take the masters_dc priority in the row's lane."""
+        if self.hc is None or self.dc is None:
             raise RuntimeError("NAPIX is off: masters cannot be synced")
-        rep = await sync_masters(s, self.hc, job_run_id=self.recorder.job_run_id)
-        return rep.counts
+        if ref == "all":
+            rep = await sync_masters(s, self.hc, job_run_id=self.recorder.job_run_id)
+            return rep.counts, False
+        report = masters.MasterReport()
+        out: dict[str, Any] = {}
+        spawn: list[str] = []
+        if ref == masters.DC_STATES:
+            masters.sync_dc_state_master(s, await self.dc.state_master(), masters.assam(s), report)
+            spawn = [masters.DC_DISTRICTS]
+        elif ref == masters.DC_DISTRICTS:
+            districts = masters.sync_dc_district_master(
+                s, await self.dc.district_master(), masters.assam(s), report
+            )
+            out["districts"] = {str(k): v for k, v in districts.items()}
+            spawn = [f"{masters.DC_COMPLEXES}{code}" for code in districts]
+        elif ref.startswith(masters.DC_COMPLEXES):
+            code = int(ref.removeprefix(masters.DC_COMPLEXES))
+            name = self._dc_district_name(s, code)
+            ests = masters.sync_dc_court_complexes(s, await self.dc.court_complexes(code), code, name, report)
+            spawn = [f"{masters.DC_CASE_TYPES}{est}" for est in ests]
+        elif ref.startswith(masters.DC_CASE_TYPES):
+            if not await masters.sync_dc_case_types(
+                s, self.dc, ref.removeprefix(masters.DC_CASE_TYPES), report
+            ):
+                return {**report.counts, "errors": report.errors}, True
+        elif ref.startswith(masters.HC_CASE_TYPES):
+            if not await masters.sync_hc_case_types(
+                s, self.hc, ref.removeprefix(masters.HC_CASE_TYPES), report
+            ):
+                return {**report.counts, "errors": report.errors}, True
+        else:
+            raise ValueError(f"unknown masters ref {ref!r}")
+        lane = origin.lane if origin.lane != FetchLane.LOAD else FetchLane.DAILY
+        requested_by = origin.requested_by if lane == FetchLane.REQUEST else None
+        queued = 0
+        for child in spawn:
+            if queue.enqueue(
+                s,
+                FetchKind.MASTERS,
+                child,
+                queue.PRIORITY["masters_dc"],
+                requeue=True,
+                lane=lane,
+                requested_by=requested_by,
+            ):
+                queued += 1
+        out.update(report.counts)
+        if report.errors:
+            out["errors"] = report.errors[:50]
+        if spawn:
+            out["queued"] = queued
+        return out, False
+
+    @staticmethod
+    def _dc_district_name(s: Session, code: int) -> str | None:
+        """The district's name from the latest `dc_districts` run (its result), else from what is held."""
+        row = queue.get_state(s, FetchKind.MASTERS, masters.DC_DISTRICTS)
+        names = (row.result or {}).get("districts") if row is not None else None
+        if isinstance(names, dict) and names.get(str(code)):
+            return str(names[str(code)])[:100]
+        return masters.district_name_for(s, code)
 
     async def _causelist_day(
         self, s: Session, list_date: date, origin: QueueOrigin

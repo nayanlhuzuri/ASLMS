@@ -49,6 +49,8 @@ export const CASE_FIELD_LABELS: Readonly<Record<string, string>> = {
   category: "Category",
   category_code: "Category Code",
   sub_category: "Sub-category",
+  ci_cri: "Civil or Criminal Code",
+  court_no: "Court Number",
   sitting_bench: "Sitting Bench",
   judges: "Judges",
   // place
@@ -67,6 +69,9 @@ export const CASE_FIELD_LABELS: Readonly<Record<string, string>> = {
   respondent_summary: "Respondent",
   pet_advocate: "Petitioner's Advocate",
   res_advocate: "Respondent's Advocate",
+  hide_pet_name: "Petitioner's Name Hidden by the Court",
+  hide_res_name: "Respondent's Name Hidden by the Court",
+  hide_party_names: "Party Names Hidden by the Court",
   // acts
   act_name_as_listed: "Act",
   national_act_code: "National Act Code",

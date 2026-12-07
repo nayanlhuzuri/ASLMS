@@ -19,6 +19,9 @@
         `<est_code>|<case number>` without one; design `safety-fixes`, decision 9), and a retry at 60 of order PDFs
         the court had not published (design `rolling-case-refresh`, decision 14); fetched cases are the nightly
         refresh's
+- Sunday 04:45 the District Court masters (design `manual-case-entry`, decision 27): `dc_states`, which chains the
+        district, court-complex and case-type masters (about 286 District Court calls, in the District Court window),
+        and the High Court case-type masters of the other seats (`GAHC02`-`GAHC04`, one call each)
 """
 
 from __future__ import annotations
@@ -41,6 +44,41 @@ log = logging.getLogger(__name__)
 
 def enqueue_masters(session: Session) -> bool:
     return queue.enqueue(session, FetchKind.MASTERS, "all", queue.PRIORITY["masters"], requeue=True)
+
+
+def enqueue_dc_masters(session: Session, settings: Any = None) -> dict[str, int]:
+    """Sunday 04:45 IST: `dc_states` (the District Court chain) and `hc_case_types:<est>` for every active High Court
+    seat other than the configured one, whose case types come with the daily `all`. Only enqueues."""
+    from aslms.core.config import get_settings
+    from aslms.domain.courts import Court, NapixFamily
+    from aslms.services import masters
+
+    cfg = settings or get_settings()
+    dc = int(
+        queue.enqueue(
+            session, FetchKind.MASTERS, masters.DC_STATES, queue.PRIORITY["masters_dc"], requeue=True
+        )
+    )
+    seats = session.scalars(
+        select(Court.est_code).where(
+            Court.napix_family == NapixFamily.HC,
+            Court.is_active.is_(True),
+            Court.est_code != cfg.napix_est_code,
+        )
+    ).all()
+    hc = sum(
+        int(
+            queue.enqueue(
+                session,
+                FetchKind.MASTERS,
+                f"{masters.HC_CASE_TYPES}{est}",
+                queue.PRIORITY["masters_dc"],
+                requeue=True,
+            )
+        )
+        for est in sorted(seats)
+    )
+    return {"dc_states": dc, "hc_case_types": hc}
 
 
 def enqueue_daily_lists(session: Session, today: date | None = None) -> int:
@@ -301,6 +339,13 @@ PLAIN_SCHEDULE: tuple[dict[str, Any], ...] = (
         "beat": "weekly-sweep",
         "when": "Sundays 02:00",
         "what": "Fetch cases never fully fetched, and try again for orders the court had not published",
+        "job": None,
+    },
+    {
+        "key": "masters-dc",
+        "beat": "masters-dc-weekly",
+        "when": "Sundays 04:45",
+        "what": "Update the District Courts' reference lists and the case types of the other High Court seats",
         "job": None,
     },
     {

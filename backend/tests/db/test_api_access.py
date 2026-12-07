@@ -102,7 +102,7 @@ def test_login_me_refresh_logout(api):
     assert me["user"]["role"] == "super_admin" and me["user"]["office"]["code"] == "GOA"
     assert me["user"]["must_change_password"] is False
     assert (
-        len(me["functions"]) == 60
+        len(me["functions"]) == 61
     )  # next-date-direct: 2; close-case: 2; state-insights: 3; general-requests: 2
     r = api.post("/auth/refresh", json={"refresh_token": tok["refresh_token"]})
     assert r.status_code == 200 and r.json()["refresh_token"] != tok["refresh_token"]
@@ -202,7 +202,7 @@ def test_department_admin_creates_users_within_scope(api):
         == 403
     )
     perms = api.get("/admin/permissions", headers=root).json()
-    assert len(perms) == 62 and {p["module"] for p in perms} >= {"users", "cases", "notes"}
+    assert len(perms) == 63 and {p["module"] for p in perms} >= {"users", "cases", "notes"}
     # root sees everyone; audit rows exist for the changes
     assert len(api.get("/admin/users", headers=root).json()) == 4
     assert api.get("/admin/offices", headers=admin).json()[0]["code"] == "EDU"

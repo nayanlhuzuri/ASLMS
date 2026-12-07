@@ -65,6 +65,9 @@ class FirstSeenSource(enum.StrEnum):
     SEARCH = "search"
     DISCOVERY = "discovery"
     LINK = "link"
+    MANUAL = (
+        "manual"  # entered by hand (design manual-case-entry, round 3; the value is added by migration 0045)
+    )
 
 
 class Case(TimestampMixin, RefNoMixin, CreatedByMixin, Base):
@@ -164,6 +167,13 @@ class Case(TimestampMixin, RefNoMixin, CreatedByMixin, Base):
     police_st_code: Mapped[str | None] = mapped_column(String(20))
     uniform_code: Mapped[str | None] = mapped_column(String(20))
     main_matter_text: Mapped[str | None] = mapped_column(String(200))
+    # District Court paths (coverage addendum §F.2, migration 0045): civil (2) or criminal (3) as the court gives it,
+    # the court room as text, and the court's party-name masking flags (the portal never unmasks a name)
+    ci_cri: Mapped[int | None] = mapped_column(SmallInteger)
+    court_no: Mapped[str | None] = mapped_column(String(10))
+    hide_pet_name: Mapped[bool | None] = mapped_column(Boolean)
+    hide_res_name: Mapped[bool | None] = mapped_column(Boolean)
+    hide_party_names: Mapped[bool | None] = mapped_column(Boolean)  # hide_partyname_est
     # parties as printed (details in case_parties / case_advocates)
     petitioner_summary: Mapped[str | None] = mapped_column(Text)
     respondent_summary: Mapped[str | None] = mapped_column(Text)
@@ -236,6 +246,9 @@ class CaseAdvocate(TimestampMixin, Base):
     bar_reg_no: Mapped[str | None] = mapped_column(String(40))
     counsel_code: Mapped[str | None] = mapped_column(String(60), index=True)  # "SC, EDU" when printed
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    court_adv_code: Mapped[str | None] = mapped_column(
+        String(20)
+    )  # pet_adv_cd / res_adv_cd, '0' stored as NULL
 
 
 class HearingSource(enum.StrEnum):
@@ -392,6 +405,22 @@ class CaseLink(TimestampMixin, Base):
     source: Mapped[LinkSource] = mapped_column(
         pg_enum(LinkSource, "link_source"), nullable=False, server_default="dossier"
     )
+
+
+class CaseProcess(TimestampMixin, Base):
+    """`processes[]` of a District Court dossier (coverage addendum §F.2, migration 0045): the summonses and notices
+    the court issued, keyed by its own `process_id`. Written only by the dossier apply; a process that leaves a later
+    dossier is kept."""
+
+    __tablename__ = "case_processes"
+    __table_class__ = TableClass.TRANSACTION
+    __table_args__ = (UniqueConstraint("case_id", "process_id"),)
+    id: Mapped[uuid.UUID] = uuid_pk()
+    case_id: Mapped[uuid.UUID] = uuid_fk("cases.id")
+    process_id: Mapped[str] = mapped_column(String(60), nullable=False)  # as issued: PASKM010024792023_1_1
+    process_date: Mapped[date | None] = mapped_column(Date)
+    process_title: Mapped[str | None] = mapped_column(Text)
+    raw: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class SnapshotSource(enum.StrEnum):

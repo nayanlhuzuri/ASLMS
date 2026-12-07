@@ -127,8 +127,11 @@ def test_migration_0038_cycles(db_url, engine):
                 "withdrawn",
                 "closed",
             ]
-        # a filled table goes down and up too
+        # a filled table goes down and up too: filled at head (today's models carry later columns, e.g. 0045's on
+        # `cases` and `courts`), then down to 0037 through the later downgrades, which pass on this data
+        command.upgrade(cfg, "head")
         _fill(engine)
+        command.downgrade(cfg, "0038")
         with engine.connect() as conn:
             assert conn.execute(sa.text("SELECT count(*) FROM order_sections")).scalar() == 1
         command.downgrade(cfg, "0037")

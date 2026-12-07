@@ -1,6 +1,9 @@
 """Cases: creation from a cause-list entry (provisional until the dossier arrives), and `apply_dossier` /
 `apply_status`, which write every path of the Search by CNR and Current Status responses to its column
-(docs/schema/napix_coverage.md §C) after storing the whole block in `case_snapshots`. Both are idempotent:
+(docs/schema/napix_coverage.md §C, and §F.2 for the District Court: establishment name, state and district by their
+District Court codes, `ci_cri`, `court_no`, the `hide_*` flags, advocate codes and bar numbers, `processes`, the
+sentinels `0` and space-only read as absent) after storing the whole block in `case_snapshots`; `apply_show_business`
+writes a Show Business answer to the hearing of its business date (§D, §F.3). They are idempotent:
 the same payload applied twice changes nothing; child rows are keyed by their natural keys, and parties or
 advocates that leave the dossier are marked not current, never deleted."""
 
@@ -28,6 +31,7 @@ from aslms.domain.cases import (
     CaseLowerCourt,
     CaseObjection,
     CaseParty,
+    CaseProcess,
     CaseSnapshot,
     CaseStatus,
     CaseTransfer,
@@ -40,7 +44,7 @@ from aslms.domain.cases import (
     PartyRole,
     SnapshotSource,
 )
-from aslms.domain.courts import Bench, CaseType, Court, District, State
+from aslms.domain.courts import Advocate, Bench, CaseType, Court, District, NapixFamily, State
 from aslms.domain.documents import Order, OrderKind
 from aslms.domain.events import Event, EventVisibility
 from aslms.domain.reference import EventType
@@ -232,9 +236,25 @@ def _court_for(session: Session, case: Case, data: dict[str, Any]) -> Court:
     return session.get(Court, case.court_id)
 
 
+def _dc_absent(v: Any, limit: int | None = None) -> str | None:
+    """A District Court text where `0` or spaces mean none (coverage addendum §F.2: `goshwara_no`, `reason_for_rej`,
+    `pet_adv_cd`)."""
+    t = as_text(v, limit)
+    return None if t in (None, "0") else t
+
+
+def is_dc(court: Court | None) -> bool:
+    return court is not None and court.napix_family == NapixFamily.DC
+
+
 def apply_core_fields(session: Session, case: Case, data: dict[str, Any], court: Court) -> None:
-    """The scalar paths shared by the dossier and Current Status (§C)."""
-    case.court_est_name = as_text(data.get("court_est_name"), 200) or case.court_est_name
+    """The scalar paths shared by the dossier and Current Status (§C; §F.2 for a District Court case)."""
+    dc = is_dc(court)
+    case.court_est_name = (
+        as_text(data.get("court_est_name"), 200)
+        or as_text(data.get("establishment_name"), 200)
+        or case.court_est_name
+    )
     type_reg = as_text(data.get("type_name_reg") or data.get("type_name"), 60)
     if type_reg:
         case.case_type_text = type_reg
@@ -298,6 +318,8 @@ def apply_core_fields(session: Session, case: Case, data: dict[str, Any], court:
         )
         if case.status == CaseStatus.DISPOSED and case.closed_at is None:
             case.closed_at = _now()
+    if "disp_name" in data:  # the District Court dossier's name for the nature of disposal (§F.2)
+        case.disposal_nature = as_text(data.get("disp_name"), 200)
     for src, dst, lim in (
         ("disposal_type", "disposal_type", 200),
         ("disp_nature", "disposal_nature", 200),
@@ -322,6 +344,23 @@ def apply_core_fields(session: Session, case: Case, data: dict[str, Any], court:
     ):
         if src in data:
             setattr(case, dst, as_text(data.get(src), lim))
+    if dc:
+        for src in ("goshwara_no", "reason_for_rej"):
+            if src in data:
+                setattr(case, src, _dc_absent(data.get(src), 10 if src == "goshwara_no" else None))
+    # District Court paths (§F.2): civil or criminal, the court room (an int in the dossier, a string in Current
+    # Status) and the court's masking flags; names are kept exactly as the court gave them
+    if "ci_cri" in data:
+        case.ci_cri = as_int(data.get("ci_cri"))
+    if "court_no" in data:
+        case.court_no = as_text(data.get("court_no"), 10)
+    for src, dst in (
+        ("hide_pet_name", "hide_pet_name"),
+        ("hide_res_name", "hide_res_name"),
+        ("hide_partyname_est", "hide_party_names"),
+    ):
+        if src in data:
+            setattr(case, dst, as_bool_yn(data.get(src)))
     if "fir_year" in data:
         case.fir_year = as_int(data.get("fir_year"))
     if "bench_type" in data:
@@ -340,6 +379,18 @@ def apply_core_fields(session: Session, case: Case, data: dict[str, Any], court:
     if isinstance(doc, dict):
         case.filing_state_code = as_int(doc.get("case_state_code"))
         case.filing_district_code = as_int(doc.get("case_dist_code"))
+    if dc:
+        # by the District Court codes (§F.2): `states.dc_state_code`, `districts.dc_dist_code`; never by a guess
+        st_code, dist_code = as_int(data.get("state_code")), as_int(data.get("district_code"))
+        if st_code is not None:
+            st = session.scalar(select(State).where(State.dc_state_code == st_code))
+            if st is not None:
+                case.state_id = st.id
+        if dist_code is not None:
+            d = session.scalar(select(District).where(District.dc_dist_code == dist_code).limit(1))
+            if d is not None:
+                case.district_id = d.id
+        return
     state_name = as_text(data.get("state_name"), 100)
     if state_name:
         st = session.scalar(select(State).where(State.name.ilike(state_name)))
@@ -441,6 +492,90 @@ def _sync_advocates(session: Session, case: Case, data: dict[str, Any], counts: 
     for k, row in existing.items():
         if k not in seen and row.is_current:
             row.is_current = False
+    _sync_dc_advocates(session, case, data, existing, counts)
+
+
+def _extra_advocate_names(v: Any) -> list[str]:
+    """`pet_extra_adv` / `res_extra_adv` (seen only as null, not in the specification; §F.2): the names of a numbered
+    dict, a list or a comma-separated text, when they ever arrive."""
+    if isinstance(v, dict):
+        items: list[Any] = list(v.values())
+    elif isinstance(v, list):
+        items = v
+    elif isinstance(v, str):
+        items = v.split(",")
+    else:
+        return []
+    return [t for t in (as_text(x, 300) for x in items if not isinstance(x, dict | list)) if t]
+
+
+def _sync_dc_advocates(
+    session: Session,
+    case: Case,
+    data: dict[str, Any],
+    existing: dict[tuple[AdvocateSide, str], CaseAdvocate],
+    counts: dict[str, int],
+) -> None:
+    """The District Court's advocate paths (§F.2): `pet_adv_bar_reg` / `res_adv_bar_reg` and `pet_adv_cd` /
+    `res_adv_cd` (`'0'` read as absent) on the side's main advocate row, the advocates master by bar number when it is
+    given, and the extra advocates as rows of their side."""
+    session.flush()
+    rows = {
+        (a.side, a.name_as_listed): a
+        for a in session.scalars(select(CaseAdvocate).where(CaseAdvocate.case_id == case.id)).all()
+    }
+    for side, p in ((AdvocateSide.PETITIONER, "pet"), (AdvocateSide.RESPONDENT, "res")):
+        for name in _extra_advocate_names(data.get(f"{p}_extra_adv")):
+            if (side, name) not in rows:
+                row = CaseAdvocate(case_id=case.id, side=side, name_as_listed=name)
+                session.add(row)
+                rows[(side, name)] = row
+                counts["case_advocates"] = counts.get("case_advocates", 0) + 1
+            else:
+                rows[(side, name)].is_current = True
+        bar_key, code_key = f"{p}_adv_bar_reg", f"{p}_adv_cd"
+        if bar_key not in data and code_key not in data:
+            continue
+        main = as_text(data.get(f"{p}_adv"), 300)
+        row = rows.get((side, main)) if main else None
+        if row is None:
+            continue
+        bar = as_text(data.get(bar_key), 40)
+        if code_key in data:
+            row.court_adv_code = _dc_absent(data.get(code_key), 20)
+        if bar_key in data:
+            row.bar_reg_no = bar
+        if bar:
+            adv = session.scalar(select(Advocate).where(Advocate.bar_reg_no == bar))
+            if adv is None:
+                adv = Advocate(bar_reg_no=bar, name=main[:200], name_normalised=normalise_name(main)[:200])
+                session.add(adv)
+                session.flush()
+            row.advocate_id = adv.id
+
+
+def _sync_processes(session: Session, case: Case, data: dict[str, Any], counts: dict[str, int]) -> None:
+    """`processes[]` (§F.2) → `case_processes` by the court's `process_id`; a process that leaves a later dossier is
+    kept."""
+    if "processes" not in data:
+        return
+    existing = {
+        p.process_id: p
+        for p in session.scalars(select(CaseProcess).where(CaseProcess.case_id == case.id)).all()
+    }
+    for _n, row in block_items(data.get("processes")):
+        pid = as_text(row.get("process_id"), 60)
+        if not pid:
+            continue
+        p = existing.get(pid)
+        if p is None:
+            p = CaseProcess(case_id=case.id, process_id=pid)
+            session.add(p)
+            existing[pid] = p
+            counts["case_processes"] = counts.get("case_processes", 0) + 1
+        p.process_date = as_date(row.get("process_date"))
+        p.process_title = as_text(row.get("process_title"))
+        p.raw = row
 
 
 def _sync_acts(session: Session, case: Case, data: dict[str, Any], counts: dict[str, int]) -> None:
@@ -706,6 +841,7 @@ def apply_dossier(session: Session, case: Case, data: dict[str, Any]) -> ApplyRe
     _sync_writ_info(session, case, data, counts)
     _sync_links(session, case, data, counts)
     _sync_lower_courts(session, case, data, counts)
+    _sync_processes(session, case, data, counts)
     case.raw = json.loads(json.dumps(data, default=str))
     case.is_provisional = False
     case.dossier_stale = False
@@ -824,6 +960,35 @@ def apply_status(session: Session, case: Case, block: dict[str, Any]) -> ApplyRe
         _match_next_dates(session, case)
         _refresh_next_hearing(session, case)
     return ApplyReport(case.id, case.cnr, changed=bool(changes), snapshot_new=new, status_changes=changes)
+
+
+def apply_show_business(session: Session, case: Case, data: dict[str, Any]) -> CaseHearing | None:
+    """A Show Business answer (§D; §F.3 for the District Court) → the case's hearing of that business date: the
+    printed case number (zero-padded, kept as given), the business, the short order and the judge's designation. The
+    hearing the dossier wrote for the date is filled; with none, a hearing of source `show_business` is added. None
+    when the answer has no business date."""
+    bd = as_date(data.get("business_date"))
+    if bd is None:
+        return None
+    rows = session.scalars(
+        select(CaseHearing)
+        .where(CaseHearing.case_id == case.id, CaseHearing.business_date == bd)
+        .order_by(CaseHearing.created_at, CaseHearing.id)
+    ).all()
+    h = rows[0] if rows else None
+    if h is None:
+        h = CaseHearing(case_id=case.id, business_date=bd, purpose="", source=HearingSource.SHOW_BUSINESS)
+        session.add(h)
+    for src, dst, lim in (
+        ("case_number", "case_number_text", 80),
+        ("business", "business_text", None),
+        ("short_order_det", "short_order_text", None),
+        ("desgname", "judge_designation", 100),
+    ):
+        if src in data:
+            setattr(h, dst, as_text(data.get(src), lim))
+    session.flush()
+    return h
 
 
 # ------------------------------------------------------------------------------------------------ references

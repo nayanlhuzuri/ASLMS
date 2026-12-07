@@ -55,15 +55,18 @@ def _rows(engine, *, only_new: bool = False) -> list[tuple]:
 
 def _seed(engine) -> None:
     """Today's seed. On a database below 0040 (no `weight_named_in_title`, design state-insights; below 0027 no
-    `weight_counsel_code_partial` either) its scoring-settings step is left out, and below 0028 (no `courts.ref_code`,
-    design case-ref-court-prefix) its courts step: neither is what these tests are about."""
+    `weight_counsel_code_partial` either) its scoring-settings step is left out, below 0028 (no `courts.ref_code`,
+    design case-ref-court-prefix) its courts step, and below 0045 (no `courts.napix_family`, design manual-case-entry)
+    its places, courts and Supreme Court steps: none is what these tests are about."""
     with engine.connect() as conn:
-        has_partial, has_ref_code = conn.execute(
+        has_partial, has_ref_code, has_family = conn.execute(
             sa.text(
                 "select exists (select 1 from information_schema.columns where table_name = 'scoring_settings' "
                 "and column_name = 'weight_named_in_title'), "
                 "exists (select 1 from information_schema.columns where table_name = 'courts' "
-                "and column_name = 'ref_code')"
+                "and column_name = 'ref_code'), "
+                "exists (select 1 from information_schema.columns where table_name = 'courts' "
+                "and column_name = 'napix_family')"
             )
         ).one()
     with ExitStack() as stack:
@@ -73,6 +76,10 @@ def _seed(engine) -> None:
             )
         if not has_ref_code:
             stack.enter_context(patch.object(seed_module, "seed_courts", lambda s, report: None))
+        if not has_family:
+            # below 0045 (design manual-case-entry) the places and courts carry no District Court columns
+            for step in ("seed_places", "seed_courts", "seed_supreme_court"):
+                stack.enter_context(patch.object(seed_module, step, lambda s, report: None))
         # below 0043 (design general-requests) there is no ref_general_request_kind to seed
         stack.enter_context(seed_ref_tables_present(engine))
         with sessionmaker(bind=engine)() as s:

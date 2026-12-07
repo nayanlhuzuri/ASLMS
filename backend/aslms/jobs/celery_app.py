@@ -78,6 +78,11 @@ app.conf.update(
     worker_hijack_root_logger=False,
     beat_schedule={
         "masters-daily": {"task": "aslms.enqueue_masters", "schedule": crontab(hour=6, minute=0)},
+        # design manual-case-entry, decision 27: the District Court masters and the other High Court seats' case types
+        "masters-dc-weekly": {
+            "task": "aslms.enqueue_dc_masters",
+            "schedule": crontab(day_of_week="sunday", hour=4, minute=45),
+        },
         # design court-data-freshness, decisions 8 and 14: the day rows plus the rechecks of held lists
         "lists-daily": {"task": "aslms.enqueue_morning_lists", "schedule": crontab(hour=6, minute=30)},
         "lists-evening": {"task": "aslms.enqueue_evening_lists", "schedule": crontab(hour=18, minute=30)},
@@ -170,6 +175,12 @@ def dispatch_catchup() -> bool:
 def enqueue_masters() -> bool:
     with session_scope() as s:
         return schedules.enqueue_masters(s)
+
+
+@app.task(name="aslms.enqueue_dc_masters")
+def enqueue_dc_masters() -> dict[str, int]:
+    with session_scope() as s:
+        return schedules.enqueue_dc_masters(s, settings)
 
 
 @app.task(name="aslms.enqueue_daily_lists")

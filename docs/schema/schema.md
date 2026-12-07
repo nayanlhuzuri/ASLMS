@@ -138,7 +138,7 @@ written from this document plus the approved addendum. **As built (1 Oct 2026):*
 ## Group 2 — Court masters (NAPIX) and places
 | Table | Columns | Notes |
 |---|---|---|
-| `courts` | est_code (unique, e.g. `GAHC01`), name, state_code, bench_location, court_level (`hc` / `dc`), ref_code varchar(10) NOT NULL (case-ref-court-prefix, migration 0028), is_active, deactivated_at | District courts are Phase 3 rows. `ref_code` is the court's short code in case reference numbers (`GHC` on `GAHC01`–`GAHC04`), written by the seed and the migration, never by NAPIX sync. A new establishment added by `sync_bench_master` takes the code its High Court's other establishments already hold, and is skipped with a report error when they hold none. The row is never deleted, and FKs to it stay RESTRICT. CHECK `ck_courts_ref_code_format` (`ref_code ~ '^[A-Z][A-Z0-9]{1,9}$' AND ref_code <> 'GOA'`); exclusion `ex_courts_ref_code_one_court` `EXCLUDE USING gist (ref_code WITH =, (COALESCE(high_court_id, id)) WITH <>)`: establishments of one High Court share a code, and different courts never do (needs `btree_gist`). An office code may not equal a court code; `services/offices.py` enforces this. The audit columns are unchanged (`created_at`, `updated_at`, `is_active`, `deactivated_at`). |
+| `courts` | est_code (unique, NULL for a forum without a NAPIX family, e.g. `GAHC01`), name, state_code, bench_location, court_level (`hc` / `dc` / `sc` / `tribunal` / `other`), napix_family (`hc` / `dc` / NULL), ref_code varchar(10) NOT NULL (case-ref-court-prefix, migration 0028), is_active, deactivated_at | Assam district courts, the Supreme Court and forums are rows since migration 0045 (see "Courts and forums" below). `ref_code` is the court's short code in case reference numbers (`GHC` on `GAHC01`–`GAHC04`), written by the seed and the migration, never by NAPIX sync. A new establishment added by `sync_bench_master` takes the code its High Court's other establishments already hold, and is skipped with a report error when they hold none. The row is never deleted, and FKs to it stay RESTRICT. CHECK `ck_courts_ref_code_format` (`ref_code ~ '^[A-Z][A-Z0-9]{1,9}$' AND ref_code <> 'GOA'`); exclusion `ex_courts_ref_code_one_court` `EXCLUDE USING gist (ref_code WITH =, (COALESCE(high_court_id, id)) WITH <>)`: establishments of one High Court share a code, and different courts never do (needs `btree_gist`). An office code may not equal a court code; `services/offices.py` enforces this. The audit columns are unchanged (`created_at`, `updated_at`, `is_active`, `deactivated_at`). |
 | `benches` | court_id, bench_id (NAPIX), judge_names, bench_type, first_seen, last_seen, is_active, deactivated_at | Bench ids change daily; keep every id as seen. |
 | `case_types` | court_id, case_type_code (NAPIX numeric), type_name (e.g. `WP(C)`), full_name, aliases text[], is_active, deactivated_at | Aliases hold the spellings printed in cause lists. |
 | `states` | lgd_code (unique, nullable until entered), ecourts_code (unique), name (unique), is_active, deactivated_at | Seeded with Assam (LGD 18); `master_sync` fills `ecourts_code`. |
@@ -596,8 +596,87 @@ Super Administrator) through the seed only. `job_runs.job` gains `general-reques
 refuses while `general_requests` holds a row; otherwise it drops the five tables, the trigger function, the four enum
 types and the four reference rows (if unused), and restores `ck_alerts_case`.
 
-Still deferred: district-court rows in `courts` and the NAPIX DC integration (Phase 3; no DC API specification in
-the repository yet); PostgreSQL schemas per bounded context (DB_STANDARD §9, revisited with Phase 3).
+### Courts and forums (design `manual-case-entry`, round 2, row 294 `courts-and-forums`, migration 0045)
+
+One `courts` list for every court and forum: the Gauhati High Court seats and the Assam district court establishments
+synced from NAPIX (each with its `napix_family`), and the Supreme Court, tribunals and other forums kept by the Super
+Administrator (no family, no `est_code`). Forum case types live in `case_types` beside the NAPIX ones. Written from
+the design's "Migration 0045 `courts_and_forums`" paragraphs and the DC coverage addendum
+(`docs/schema/napix_coverage.md` §F, approved by the owner on 6 Dec 2026). DB_STANDARD v1.6 amends §0 rule 2 and §3.
+
+> **`courts`** (master) changes:
+> - `est_code` becomes NULL-able. The unique constraint stays, and NULLs are distinct.
+> - `court_level` (enum) gains `sc`, `tribunal` and `other`, in an autocommit block. They are not removable by the
+>   downgrade.
+> - New enum `napix_family` (`hc`, `dc`) and column `napix_family napix_family NULL`. The migration sets `hc` on
+>   every existing row (`GAHC01`–`GAHC04`).
+> - New columns: `dc_dist_code smallint NULL` (the District Court district master's code, 300–739);
+>   `dc_dist_name varchar(100) NULL`; `court_complex_name varchar(200) NULL`;
+>   `district_id uuid NULL → districts RESTRICT` (filled only by exact-name match); `short_name varchar(60) NULL`;
+>   `created_by`, `updated_by` (→ users SET NULL; NULL for sync writes).
+> - CHECK `ck_courts_napix_est`: `(napix_family IS NULL) = (est_code IS NULL)`.
+> - CHECK `ck_courts_family_level`:
+>   `napix_family IS NULL OR (napix_family = 'hc' AND court_level = 'hc') OR (napix_family = 'dc' AND court_level = 'dc')`.
+> - CHECK `ck_courts_dc_napix`: `court_level <> 'dc' OR napix_family IS NOT NULL` (with `ck_courts_family_level`, a District Court is always of the `dc` family; written NULL-safe because a CHECK passes on NULL).
+> - Index `ix_courts_level_active` (court_level, is_active); partial index `ix_courts_dc_dist`
+>   (dc_dist_code) WHERE napix_family = 'dc'.
+> - `ref_code`, the exclusion `ex_courts_ref_code_one_court` and the format CHECK are unchanged.
+>
+> Who writes the rows:
+> - **Rows with a family** are written only by the masters sync. A `dc` row's `ref_code` is its `est_code`, and an
+>   establishment whose code collides with an office or court code is skipped and reported.
+> - **Rows without a family** are written only by `services/courts_admin.py` (`admin.courts`, audited) and the seed
+>   (`SCI`).
+>
+> Never deleted. Deactivated by sync (absent upstream) or by the Super Administrator (forums only).
+
+> **`case_types`** (master) changes:
+> - `case_type_code` becomes NULL-able.
+> - New enum `case_type_source` (`napix`, `admin`) and column `source case_type_source NOT NULL DEFAULT 'napix'`.
+> - `created_by`, `updated_by` (→ users SET NULL).
+> - CHECK `ck_case_types_source_code`: `(source = 'napix') = (case_type_code IS NOT NULL)`.
+> - Partial unique index `ix_case_types_admin_name` (court_id, lower(short_name)) WHERE source = 'admin'.
+> - Admin rows need `short_name` (1 to 60 characters) and may have `full_name` (≤ 300). `type_name` is stored as
+>   `short_name` or `short_name : full_name`.
+> - Admin rows are only on courts with `napix_family IS NULL` (service rule, tested).
+> - The unique constraint (court_id, case_type_code) stays.
+> - Never deleted.
+
+> **`states`**: + `dc_state_code integer NULL UNIQUE` (the District Court state master; Assam 18). The High Court
+> master's 18 (the Gauhati High Court) stays in `high_courts.napix_state_code`.
+>
+> **`districts`**: + `dc_dist_code smallint NULL`, `dc_dist_name varchar(100) NULL`, and unique
+> (state_id, dc_dist_code). They are filled only for an exact-name match. Unmatched District Court districts are
+> reported and live on `courts` only.
+
+> **`cases`** (transaction): + `ci_cri smallint NULL` (`2` civil, `3` criminal, as the court gives it; no CHECK, so a
+> new value is kept), `court_no varchar(10) NULL` (court room, stored as text), and `hide_pet_name`,
+> `hide_res_name`, `hide_party_names` (boolean NULL; `Y` / `N` of `hide_pet_name`, `hide_res_name`,
+> `hide_partyname_est`). The portal shows names exactly as the court gave them and never unmasks them.
+> `first_seen_source` gains `manual` (autocommit block). It is used from round 3; it is added here so that one
+> migration touches the enum.
+
+> **`case_advocates`**: + `court_adv_code varchar(20) NULL`, from `pet_adv_cd` / `res_adv_cd` (`'0'` stored as NULL).
+> `bar_reg_no` (existing) takes `pet_adv_bar_reg` / `res_adv_bar_reg`.
+
+> **`case_processes`** (transaction, new): id (uuid v7 PK); case_id (→ cases RESTRICT, NOT NULL); process_id
+> (varchar 60 NOT NULL, as issued, e.g. `PASKM010024792023_1_1`); process_date (date NULL); process_title (text
+> NULL); raw (jsonb NULL); created_at; updated_at.
+> - Unique (case_id, process_id). Index on case_id.
+> - Written only by the dossier apply (system; no `created_by`, as the other `case_*` court tables).
+> - A process that disappears from a later dossier is kept.
+> - Grants: `aslms_app` SELECT, INSERT, UPDATE.
+
+> **`master_sync_runs.master`** (enum `master_kind`) gains `dc_state`, `dc_district`, `dc_court_complex` and
+> `dc_case_type`.
+
+Downgrade of 0045:
+- it refuses while any court has `napix_family = 'dc'` or NULL beyond the seeded rows, any admin case type exists,
+  or any `case_processes` row exists (a restore is needed, runbook section 6);
+- otherwise it drops the columns, the table and the checks;
+- the enum values stay.
+
+Still deferred: PostgreSQL schemas per bounded context (DB_STANDARD §9, revisited with Phase 3).
 
 Removed by `custody-workflow` (migration 0009, after checking they are empty): `requests`, `request_messages`,
 `ref_request_kind`, the `request_status` enum and the `request_id` columns of `custody` and `custody_history`

@@ -847,7 +847,7 @@ def console(
     chosen = napix_samples.choose(session, settings, key, user)
     rows, values, marks = form(settings, key, chosen)
     p = preview(settings, key, e.invoke, values, marks)
-    window = napix_window.current(session, settings, now, family="hc")
+    window = napix_window.current(session, settings, now, family=e.family)
     send = system_health.send_state(session, settings, user, key, now)
     doc = napix_reference.doc_link(key)
     return {

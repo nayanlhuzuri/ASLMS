@@ -73,7 +73,13 @@ ROUND1: tuple[Step, ...] = (
         ("ASKM01", 44, 49, 2023),
         "2: expect ASKM010024792023",
     ),
-    Step("overview", "overview", (), "11: Overview between two District Court calls (row 224 decision 2)"),
+    Step(
+        "overview",
+        "overview",
+        (),
+        "11: Overview between two District Court calls (row 224 decision 2)",
+        sample=False,  # no District Court sample of the Overview answer (design Deviations, round 1)
+    ),
     Step(
         "case_number_ASKM01_46_24_2019",
         "search_case_number",

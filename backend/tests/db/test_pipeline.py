@@ -61,7 +61,7 @@ def test_masters_sync_is_idempotent_and_deactivates(clean_db, napix, engine):
         assert s.scalar(sa.select(District).where(District.ecourts_name == "CBI")).kind.value == "agency"
         baska = s.scalar(sa.select(District).where(District.ecourts_name == "Baska"))
         assert baska is not None and baska.ecourts_code == 122
-        assert s.scalar(sa.select(sa.func.count()).select_from(Court)) == 4
+        assert s.scalar(sa.select(sa.func.count()).select_from(Court)) == 5  # four seats and the seeded SCI
         wa = s.scalar(sa.select(CaseType).where(CaseType.short_name == "WA"))
         assert wa.case_type_code == 112 and wa.full_name.startswith("Appeal before Division Bench")
         n_acts = s.scalar(sa.select(sa.func.count()).select_from(Act))

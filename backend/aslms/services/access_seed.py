@@ -183,6 +183,12 @@ PERMISSION_LABELS: dict[P, tuple[str, str]] = {
         "General Requests at the State Level",
         "Read every general request; remark, send back, take and resolve at the State level (Super Administrator).",
     ),
+    # design manual-case-entry, decision 50
+    P.ADMIN_COURTS: (
+        "Courts and Forums",
+        "Keep the courts and forums list: add forums and their case types, and queue a court's case types "
+        "(Super Administrator).",
+    ),
 }
 
 # design case-workspace-admin, decision 26: the plain-language groups of the user-type page, in order; every active
@@ -275,6 +281,7 @@ PERMISSION_GROUPS: tuple[tuple[str, str, tuple[P, ...]], ...] = (
             P.ADMIN_INSIGHTS_GROUPS,  # design state-insights, decision 14 (reserved)
             P.REQUESTS_HANDLE,  # design general-requests, decision 21
             P.ADMIN_REQUESTS,  # (reserved)
+            P.ADMIN_COURTS,  # design manual-case-entry, decision 50 (reserved)
         ),
     ),
 )
