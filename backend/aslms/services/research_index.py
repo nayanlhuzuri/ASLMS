@@ -234,7 +234,8 @@ def retire_old_chunker(session: Session, *, now: datetime | None = None) -> int:
 
 def sheet_inputs(session: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Decision 11: each live case's sheet text, from court-public fields only (`cases`, `courts`, `case_parties`,
-    `case_acts`, `case_hearings`)."""
+    `case_acts`, `case_hearings`). A case entered by hand and not linked to the court record has no sheet: its typed
+    details are the department's record, not court information (design manual-case-entry, decision 45)."""
     ids = list(dict.fromkeys(case_ids))
     if not ids:
         return {}
@@ -246,6 +247,7 @@ def sheet_inputs(session: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID,
                    c.disposal_nature, c.short_order, c.petitioner_summary, c.respondent_summary
             FROM cases c JOIN courts ct ON ct.id = c.court_id
             WHERE c.id = ANY(:ids) AND c.merged_into_case_id IS NULL
+              AND NOT (c.first_seen_source = 'manual' AND c.cnr IS NULL)
             """
         ),
         {"ids": ids},
@@ -311,7 +313,8 @@ def _changed_cases(
     if since is None:
         sql = """
             SELECT c.id, c.updated_at FROM cases c
-            WHERE c.merged_into_case_id IS NULL AND NOT EXISTS (
+            WHERE c.merged_into_case_id IS NULL AND NOT (c.first_seen_source = 'manual' AND c.cnr IS NULL)
+              AND NOT EXISTS (
                 SELECT 1 FROM research_chunks r
                 WHERE r.kind = 'case_sheet' AND r.retired_at IS NULL AND r.case_id = c.id)
             ORDER BY c.updated_at DESC, c.id LIMIT :limit

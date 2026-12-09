@@ -26,8 +26,9 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased
 
 from aslms.core.clock import today_ist
-from aslms.domain.cases import Case, CaseStatus
+from aslms.domain.cases import Case, CaseStatus, FirstSeenSource
 from aslms.domain.causelists import CURRENT_LIST, Causelist, CauselistEntry
+from aslms.domain.courts import Court, NapixFamily
 from aslms.domain.org import Office, User
 from aslms.domain.ownership import (
     CaseOfficeScore,
@@ -183,6 +184,18 @@ def summaries(
     hearings = next_hearing.outs(session, cases)
     for cid in set(hidden) & hearings.keys():
         hearings[cid] = next_hearing.court_public(hearings[cid])
+    # design manual-case-entry: the court's family in one batched query
+    court_ids = {c.court_id for c in cases}
+    families = (
+        {
+            cid: fam
+            for cid, fam in session.execute(
+                select(Court.id, Court.napix_family).where(Court.id.in_(court_ids))
+            ).all()
+        }
+        if court_ids
+        else {}
+    )
     out: dict[uuid.UUID, CaseSummary] = {}
     for c in cases:
         last = listings.get(c.id)
@@ -199,6 +212,8 @@ def summaries(
             "last_listed_on": last["list_date"] if last else None,
             "last_listing": last,
             "closed": None if c.id in hidden_ids else c.id in closed,
+            "manual_entry": c.first_seen_source == FirstSeenSource.MANUAL and c.cnr is None,
+            "court_family": NapixFamily(families[c.court_id]).value if families.get(c.court_id) else None,
         }
     return out
 

@@ -169,7 +169,7 @@ def search(
             if user is None:
                 raise typer.BadParameter("--login names no login")
             ids, _trunc = src.focus_cases(s, user, "my_cases", None)
-            focus = tuple(CaseContext(**c) for c in src.case_contexts(s, ids or []))
+            focus = tuple(CaseContext(**c) for c in src.case_contexts(s, ids or [], manual_open=ids or []))
         s.rollback()
     key, _readiness_ = _readiness(cfg, client)
     query = (

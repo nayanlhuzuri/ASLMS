@@ -229,7 +229,7 @@ def test_data_health_block(api, world):
     assert r.status_code == 200
     block = r.json()["insights"]
     assert block["live_cases"] == 2 and block["facts_built"] == 2 and block["waiting"] == 0
-    assert block["reader_version"] == "2" and block["unmapped_phrases"] == 1
+    assert block["reader_version"] == "3" and block["unmapped_phrases"] == 1
     assert set(block["state_bases"]) == {"party", "officer", "counsel", "title", "writ"}
 
 

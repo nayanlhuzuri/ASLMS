@@ -36,6 +36,7 @@ function found(n: number, extra: Partial<DiscoveryCase> = {}): DiscoveryCase {
       cnr: `GAHC0100000${n}2026`,
       case_no_text: `CONT.CAS(C)/${n}/2026`,
       is_provisional: false,
+      manual_entry: false,
       petitioner_summary: "RAM KUMAR",
       respondent_summary: "PRITAM SAIKIA AND 2 ORS",
       status: "pending",

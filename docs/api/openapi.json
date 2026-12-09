@@ -2163,6 +2163,17 @@
             "description": "set when the source is no longer available to the reader; every field naming it is then null",
             "title": "Unavailable Reason"
           },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "a court order uploaded on a case entered by hand: the office that uploaded it (shown as \"Uploaded by <office name>\"; design manual-case-entry, decision 44); null otherwise"
+          },
           "visibility": {
             "anyOf": [
               {
@@ -2552,13 +2563,31 @@
             "type": "string"
           },
           "order_no": {
-            "title": "Order No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a court order uploaded on a case entered by hand",
+            "title": "Order No"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the office that uploaded a court order on a case entered by hand (shown as \"Uploaded by <office name>\"); null for an order of the court record"
           }
         },
         "required": [
           "id",
-          "order_no",
           "order_date",
           "kind",
           "judge"
@@ -4541,6 +4570,11 @@
       },
       "Body_upload_document_cases__ref__documents_post": {
         "properties": {
+          "court_order_confirmed": {
+            "default": false,
+            "title": "Court Order Confirmed",
+            "type": "boolean"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -4569,6 +4603,17 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "order_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Kind"
           },
           "visibility": {
             "title": "Visibility",
@@ -5017,6 +5062,34 @@
         "title": "CaseBriefOut",
         "type": "object"
       },
+      "CaseChainOut": {
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/ChainCaseOut"
+          },
+          "earlier": {
+            "items": {
+              "$ref": "#/components/schemas/ChainItemOut"
+            },
+            "title": "Earlier",
+            "type": "array"
+          },
+          "later": {
+            "items": {
+              "$ref": "#/components/schemas/ChainItemOut"
+            },
+            "title": "Later",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case",
+          "earlier",
+          "later"
+        ],
+        "title": "CaseChainOut",
+        "type": "object"
+      },
       "CaseClassificationOut": {
         "properties": {
           "bench_id": {
@@ -5084,7 +5157,7 @@
                 "type": "null"
               }
             ],
-            "description": "the District Court's civil (1) or criminal (2) code",
+            "description": "the District Court's civil (2) or criminal (3) code",
             "title": "Ci Cri"
           },
           "coram": {
@@ -5518,6 +5591,22 @@
               }
             ]
           },
+          "court_family": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hc",
+                  "dc"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the court's NAPIX family; null for a court or forum ASLMS cannot check",
+            "title": "Court Family"
+          },
           "court_transfers": {
             "items": {
               "$ref": "#/components/schemas/CourtTransferOut"
@@ -5553,6 +5642,12 @@
             },
             "title": "Lower Courts",
             "type": "array"
+          },
+          "manual_entry": {
+            "default": false,
+            "description": "the case was entered by hand and is not linked to a court record (design manual-case-entry, decision 35); the entry is at `GET /cases/{id}/entry`",
+            "title": "Manual Entry",
+            "type": "boolean"
           },
           "merged_into_ref_no": {
             "anyOf": [
@@ -5674,6 +5769,1369 @@
           "workflow"
         ],
         "title": "CaseDetailOut",
+        "type": "object"
+      },
+      "CaseEntryAdvocateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "bar_reg_no": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bar Reg No"
+          },
+          "counsel_code": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counsel Code"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CaseEntryAdvocateIn",
+        "type": "object"
+      },
+      "CaseEntryAdvocatesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "other": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEntryAdvocateIn"
+            },
+            "maxItems": 20,
+            "title": "Other",
+            "type": "array"
+          },
+          "ours": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEntryAdvocateIn"
+            },
+            "maxItems": 20,
+            "title": "Ours",
+            "type": "array"
+          }
+        },
+        "title": "CaseEntryAdvocatesIn",
+        "type": "object"
+      },
+      "CaseEntryAskHolderIn": {
+        "properties": {
+          "lookup_id": {
+            "description": "the asker's own unexpired lookup whose outcome is `held_elsewhere`; never a case id",
+            "format": "uuid",
+            "title": "Lookup Id",
+            "type": "string"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "remark": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Remark",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lookup_id",
+          "remark"
+        ],
+        "title": "CaseEntryAskHolderIn",
+        "type": "object"
+      },
+      "CaseEntryByOut": {
+        "properties": {
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "office_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Name"
+          }
+        },
+        "required": [
+          "name",
+          "designation",
+          "office_code",
+          "office_name"
+        ],
+        "title": "CaseEntryByOut",
+        "type": "object"
+      },
+      "CaseEntryCandidateOut": {
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "case_no_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No Text"
+          },
+          "cnr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnr"
+          },
+          "petitioner_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Petitioner Summary"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          },
+          "respondent_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respondent Summary"
+          }
+        },
+        "required": [
+          "case_id",
+          "ref_no",
+          "cnr",
+          "case_no_text",
+          "petitioner_summary",
+          "respondent_summary"
+        ],
+        "title": "CaseEntryCandidateOut",
+        "type": "object"
+      },
+      "CaseEntryCourtOut": {
+        "properties": {
+          "family": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hc",
+                  "dc"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "family"
+        ],
+        "title": "CaseEntryCourtOut",
+        "type": "object"
+      },
+      "CaseEntryCreateIn": {
+        "properties": {
+          "candidate_cnr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the court record chosen when the lookup found several",
+            "title": "Candidate Cnr"
+          },
+          "confirm": {
+            "default": false,
+            "description": "true to claim the court record the lookup found",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "lookup_id": {
+            "format": "uuid",
+            "title": "Lookup Id",
+            "type": "string"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "officer_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assign Now: the dealing officer (needs cases.allot)",
+            "title": "Officer User Id"
+          },
+          "unit_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assign Now: the responsible unit (needs cases.allot)",
+            "title": "Unit Code"
+          },
+          "values": {
+            "$ref": "#/components/schemas/CaseEntryValuesIn"
+          }
+        },
+        "required": [
+          "lookup_id",
+          "values"
+        ],
+        "title": "CaseEntryCreateIn",
+        "type": "object"
+      },
+      "CaseEntryCreatedOut": {
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "manual",
+              "court"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "ref_no",
+          "state"
+        ],
+        "title": "CaseEntryCreatedOut",
+        "type": "object"
+      },
+      "CaseEntryEnteredByOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "office_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Name"
+          }
+        },
+        "required": [
+          "name",
+          "designation",
+          "office_code",
+          "office_name",
+          "at"
+        ],
+        "title": "CaseEntryEnteredByOut",
+        "type": "object"
+      },
+      "CaseEntryFoundOut": {
+        "description": "The found court record (court information), shown only while it is unclaimed.",
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "case_no_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No Text"
+          },
+          "case_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Type"
+          },
+          "cnr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnr"
+          },
+          "court": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Court"
+          },
+          "disposal_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disposal Date"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "filing_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing No"
+          },
+          "filing_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Year"
+          },
+          "has_details": {
+            "description": "the court's full record of the case is held",
+            "title": "Has Details",
+            "type": "boolean"
+          },
+          "next_hearing_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Hearing On"
+          },
+          "petitioner_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Petitioner Summary"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          },
+          "reg_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reg No"
+          },
+          "reg_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reg Year"
+          },
+          "registration_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Date"
+          },
+          "respondent_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respondent Summary"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "ref_no",
+          "cnr",
+          "court",
+          "case_type",
+          "case_no_text",
+          "reg_no",
+          "reg_year",
+          "filing_no",
+          "filing_year",
+          "petitioner_summary",
+          "respondent_summary",
+          "status",
+          "filing_date",
+          "registration_date",
+          "disposal_date",
+          "next_hearing_on",
+          "has_details"
+        ],
+        "title": "CaseEntryFoundOut",
+        "type": "object"
+      },
+      "CaseEntryHolderOut": {
+        "properties": {
+          "case_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "only when the asker's own department holds the case",
+            "title": "Case Id"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "office": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the office holding the file"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "department",
+          "ref_no",
+          "office",
+          "case_id"
+        ],
+        "title": "CaseEntryHolderOut",
+        "type": "object"
+      },
+      "CaseEntryLookupIn": {
+        "properties": {
+          "case_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Type Id"
+          },
+          "cnr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "for a High Court seat or an Assam district court only",
+            "title": "Cnr"
+          },
+          "court_id": {
+            "format": "uuid",
+            "title": "Court Id",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "number_kind": {
+            "default": "registration",
+            "enum": [
+              "registration",
+              "filing"
+            ],
+            "title": "Number Kind",
+            "type": "string"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the department the officer acts for; optional with one",
+            "title": "Office Code"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "court_id"
+        ],
+        "title": "CaseEntryLookupIn",
+        "type": "object"
+      },
+      "CaseEntryLookupOut": {
+        "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the acting department's recommendation band",
+            "title": "Band"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEntryCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseEntryFoundOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseEntryHolderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookup_id": {
+            "format": "uuid",
+            "title": "Lookup Id",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "found",
+              "not_found",
+              "unavailable",
+              "not_covered",
+              "held_elsewhere",
+              "already_held"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "why the court could not be checked: napix_off, napix_budget, napix_busy, search_limit, timeout or gateway",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "lookup_id",
+          "outcome",
+          "reason",
+          "calls",
+          "expires_at",
+          "found",
+          "candidates",
+          "band",
+          "holder"
+        ],
+        "title": "CaseEntryLookupOut",
+        "type": "object"
+      },
+      "CaseEntryOut": {
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "court": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseEntryCourtOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "additionalProperties": true,
+            "title": "Current",
+            "type": "object"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "integer"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entered_by": {
+            "$ref": "#/components/schemas/CaseEntryEnteredByOut"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "linked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked At"
+          },
+          "lookup_outcome": {
+            "enum": [
+              "found",
+              "not_found",
+              "unavailable",
+              "not_covered"
+            ],
+            "title": "Lookup Outcome",
+            "type": "string"
+          },
+          "matches": {
+            "description": "link candidates, for the holder only (from round 4)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "origin": {
+            "enum": [
+              "form",
+              "search",
+              "import"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "recheck": {
+            "$ref": "#/components/schemas/CaseEntryRecheckOut"
+          },
+          "state": {
+            "enum": [
+              "manual",
+              "court"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "typed_cnr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typed Cnr"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEntryVersionOut"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "state",
+          "origin",
+          "lookup_outcome",
+          "court",
+          "department",
+          "entered_by",
+          "linked_at",
+          "typed_cnr",
+          "current_version",
+          "current",
+          "versions",
+          "matches",
+          "recheck"
+        ],
+        "title": "CaseEntryOut",
+        "type": "object"
+      },
+      "CaseEntryPartiesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "petitioners": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEntryPartyIn"
+            },
+            "maxItems": 50,
+            "title": "Petitioners",
+            "type": "array"
+          },
+          "respondents": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEntryPartyIn"
+            },
+            "maxItems": 50,
+            "title": "Respondents",
+            "type": "array"
+          }
+        },
+        "title": "CaseEntryPartiesIn",
+        "type": "object"
+      },
+      "CaseEntryPartyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CaseEntryPartyIn",
+        "type": "object"
+      },
+      "CaseEntryPatchIn": {
+        "properties": {
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": true,
+            "description": "only the fields that change, in the shape of the entry's values",
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values",
+          "reason"
+        ],
+        "title": "CaseEntryPatchIn",
+        "type": "object"
+      },
+      "CaseEntryRecheckOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At"
+          },
+          "last_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Outcome"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At"
+          }
+        },
+        "required": [
+          "next_at",
+          "count",
+          "last_at",
+          "last_outcome"
+        ],
+        "title": "CaseEntryRecheckOut",
+        "type": "object"
+      },
+      "CaseEntryValuesIn": {
+        "additionalProperties": false,
+        "description": "The typed record. The minimum is a CNR, or a case type, number and year; the identity must equal the\nlookup's.",
+        "properties": {
+          "advocates": {
+            "$ref": "#/components/schemas/CaseEntryAdvocatesIn"
+          },
+          "case_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Type Id"
+          },
+          "cnr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnr"
+          },
+          "court_id": {
+            "format": "uuid",
+            "title": "Court Id",
+            "type": "string"
+          },
+          "decision_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Date"
+          },
+          "disposal_nature": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disposal Nature"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "insight_group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "an active Insights subject group",
+            "title": "Insight Group Id"
+          },
+          "next_hearing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Hearing Date"
+          },
+          "next_purpose": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Purpose"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "number_as_printed": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number As Printed"
+          },
+          "number_kind": {
+            "default": "registration",
+            "enum": [
+              "registration",
+              "filing"
+            ],
+            "title": "Number Kind",
+            "type": "string"
+          },
+          "our_side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "petitioner",
+                  "respondent",
+                  "proforma"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Our Side"
+          },
+          "parties": {
+            "$ref": "#/components/schemas/CaseEntryPartiesIn"
+          },
+          "status": {
+            "default": "pending",
+            "enum": [
+              "pending",
+              "disposed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "court_id"
+        ],
+        "title": "CaseEntryValuesIn",
+        "type": "object"
+      },
+      "CaseEntryVersionOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/CaseEntryByOut"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "entered",
+              "corrected",
+              "hearing_update",
+              "court_linked"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "values": {
+            "additionalProperties": true,
+            "title": "Values",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "kind",
+          "changed",
+          "reason",
+          "by",
+          "at",
+          "values"
+        ],
+        "title": "CaseEntryVersionOut",
         "type": "object"
       },
       "CaseIdentityOut": {
@@ -6875,6 +8333,22 @@
             ],
             "title": "Cnr"
           },
+          "court_family": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hc",
+                  "dc"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the court's NAPIX family; null for a court or forum ASLMS cannot check",
+            "title": "Court Family"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -6905,6 +8379,12 @@
                 "type": "null"
               }
             ]
+          },
+          "manual_entry": {
+            "default": false,
+            "description": "the case was entered by hand and is not linked to a court record (design manual-case-entry, decision 35): its number is as entered",
+            "title": "Manual Entry",
+            "type": "boolean"
           },
           "next_hearing": {
             "anyOf": [
@@ -8000,6 +9480,576 @@
           "has_pdf"
         ],
         "title": "CauselistOut",
+        "type": "object"
+      },
+      "ChainCaseOut": {
+        "properties": {
+          "case_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the viewer may not open the case",
+            "title": "Case Id"
+          },
+          "case_no_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No Text"
+          },
+          "court": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChainCourtOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "petitioner_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Petitioner Summary"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          },
+          "respondent_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respondent Summary"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_id",
+          "visible",
+          "ref_no",
+          "case_no_text",
+          "court",
+          "petitioner_summary",
+          "respondent_summary"
+        ],
+        "title": "ChainCaseOut",
+        "type": "object"
+      },
+      "ChainCourtOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "level"
+        ],
+        "title": "ChainCourtOut",
+        "type": "object"
+      },
+      "ChainEndIn": {
+        "properties": {
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ChainEndIn",
+        "type": "object"
+      },
+      "ChainEnterOut": {
+        "properties": {
+          "court_id": {
+            "format": "uuid",
+            "title": "Court Id",
+            "type": "string"
+          },
+          "court_name": {
+            "title": "Court Name",
+            "type": "string"
+          },
+          "number_as_printed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number As Printed"
+          }
+        },
+        "required": [
+          "court_id",
+          "court_name",
+          "number_as_printed"
+        ],
+        "title": "ChainEnterOut",
+        "type": "object"
+      },
+      "ChainItemOut": {
+        "properties": {
+          "case_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the viewer may not open the case",
+            "title": "Case Id"
+          },
+          "case_no_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No Text"
+          },
+          "court": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChainCourtOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChainLinkInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "petitioner_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Petitioner Summary"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          },
+          "respondent_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respondent Summary"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_id",
+          "visible",
+          "ref_no",
+          "case_no_text",
+          "court",
+          "petitioner_summary",
+          "respondent_summary",
+          "link"
+        ],
+        "title": "ChainItemOut",
+        "type": "object"
+      },
+      "ChainLinkIn": {
+        "properties": {
+          "lower_court_row_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the court's lower-court row the link accepts",
+            "title": "Lower Court Row Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "other_case": {
+            "format": "uuid",
+            "title": "Other Case",
+            "type": "string"
+          },
+          "position": {
+            "description": "where the other case stands in the chain",
+            "enum": [
+              "earlier",
+              "later"
+            ],
+            "title": "Position",
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "appeal",
+              "revision",
+              "review",
+              "writ",
+              "transfer",
+              "execution",
+              "other"
+            ],
+            "title": "Relation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "other_case",
+          "relation",
+          "position"
+        ],
+        "title": "ChainLinkIn",
+        "type": "object"
+      },
+      "ChainLinkInfoOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "linked_at": {
+            "format": "date-time",
+            "title": "Linked At",
+            "type": "string"
+          },
+          "linked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked By"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "officer",
+              "suggestion"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "relation",
+          "note",
+          "source",
+          "linked_by",
+          "linked_at"
+        ],
+        "title": "ChainLinkInfoOut",
+        "type": "object"
+      },
+      "ChainLinkOut": {
+        "properties": {
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "higher_case_id": {
+            "format": "uuid",
+            "title": "Higher Case Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lower_case_id": {
+            "format": "uuid",
+            "title": "Lower Case Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "officer",
+              "suggestion"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lower_case_id",
+          "higher_case_id",
+          "relation",
+          "note",
+          "source",
+          "ended_at",
+          "end_reason"
+        ],
+        "title": "ChainLinkOut",
+        "type": "object"
+      },
+      "ChainSuggestionOut": {
+        "properties": {
+          "action": {
+            "enum": [
+              "link",
+              "enter",
+              "none"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "case": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChainCaseOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "case_no_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No Text"
+          },
+          "court_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Court Name"
+          },
+          "decision_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Date"
+          },
+          "enter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChainEnterOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "lower_court_row_id": {
+            "format": "uuid",
+            "title": "Lower Court Row Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lower_court_row_id",
+          "level",
+          "court_name",
+          "case_no_text",
+          "decision_date",
+          "action",
+          "case",
+          "enter"
+        ],
+        "title": "ChainSuggestionOut",
+        "type": "object"
+      },
+      "ChainSuggestionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChainSuggestionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ChainSuggestionsOut",
         "type": "object"
       },
       "ClaimIn": {
@@ -10459,8 +12509,16 @@
       "CourtRefOut": {
         "properties": {
           "est_code": {
-            "title": "Est Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a court or forum without a NAPIX family",
+            "title": "Est Code"
           },
           "name": {
             "title": "Name",
@@ -10468,7 +12526,6 @@
           }
         },
         "required": [
-          "est_code",
           "name"
         ],
         "title": "CourtRefOut",
@@ -12925,6 +14982,16 @@
           "mail": {
             "$ref": "#/components/schemas/MailOutboxOut"
           },
+          "manual_entries": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManualEntriesHealthOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "masters": {
             "items": {
               "$ref": "#/components/schemas/MasterSyncOut"
@@ -14911,13 +16978,20 @@
             "type": "string"
           },
           "order_no": {
-            "title": "Order No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a court order uploaded on a case entered by hand",
+            "title": "Order No"
           }
         },
         "required": [
           "id",
-          "order_no",
           "order_date",
           "kind"
         ],
@@ -16738,7 +18812,8 @@
           "order_pdf",
           "party_search",
           "search_rows",
-          "causelist_recheck"
+          "causelist_recheck",
+          "entry_recheck"
         ],
         "title": "FetchKind",
         "type": "string"
@@ -17034,8 +19109,16 @@
             "type": "string"
           },
           "order_no": {
-            "title": "Order No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a court order uploaded on a case entered by hand (design manual-case-entry, 44)",
+            "title": "Order No"
           },
           "printed": {
             "$ref": "#/components/schemas/GapPrintedOut"
@@ -17044,7 +19127,6 @@
         "required": [
           "case",
           "order_id",
-          "order_no",
           "order_date",
           "kind",
           "form",
@@ -18465,6 +20547,117 @@
           "source"
         ],
         "title": "HearingOut",
+        "type": "object"
+      },
+      "HearingUpdateIn": {
+        "properties": {
+          "decision_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Date"
+          },
+          "disposal_nature": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disposal Nature"
+          },
+          "hearing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "defaults to the next hearing date when it has passed",
+            "title": "Hearing Date"
+          },
+          "next_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Date"
+          },
+          "next_purpose": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Purpose"
+          },
+          "no_date_reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Date Reason"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          },
+          "outcome": {
+            "enum": [
+              "adjourned",
+              "heard",
+              "reserved",
+              "disposed",
+              "other"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "what_happened": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "What Happened",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what_happened",
+          "outcome"
+        ],
+        "title": "HearingUpdateIn",
         "type": "object"
       },
       "HeldItemOut": {
@@ -22007,6 +24200,59 @@
         "title": "MailOutboxOut",
         "type": "object"
       },
+      "ManualEntriesFamilyOut": {
+        "properties": {
+          "dc": {
+            "default": 0,
+            "title": "Dc",
+            "type": "integer"
+          },
+          "hc": {
+            "default": 0,
+            "title": "Hc",
+            "type": "integer"
+          },
+          "none": {
+            "default": 0,
+            "description": "courts and forums ASLMS cannot check (no NAPIX family)",
+            "title": "None",
+            "type": "integer"
+          }
+        },
+        "title": "ManualEntriesFamilyOut",
+        "type": "object"
+      },
+      "ManualEntriesHealthOut": {
+        "description": "Design manual-case-entry, decision 47: cases entered by hand, counted apart from the provisional rows.",
+        "properties": {
+          "by_family": {
+            "$ref": "#/components/schemas/ManualEntriesFamilyOut"
+          },
+          "linked": {
+            "description": "entries linked to the court record",
+            "title": "Linked",
+            "type": "integer"
+          },
+          "manual": {
+            "description": "entries not yet linked to a court record",
+            "title": "Manual",
+            "type": "integer"
+          },
+          "waiting_recheck": {
+            "description": "manual entries whose next re-check is due now",
+            "title": "Waiting Recheck",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "manual",
+          "by_family",
+          "waiting_recheck",
+          "linked"
+        ],
+        "title": "ManualEntriesHealthOut",
+        "type": "object"
+      },
       "MasterSyncOut": {
         "properties": {
           "fetched_at": {
@@ -24259,8 +26505,16 @@
             "type": "string"
           },
           "order_no": {
-            "title": "Order No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a court order uploaded on a case entered by hand",
+            "title": "Order No"
           },
           "phrase": {
             "anyOf": [
@@ -24287,7 +26541,6 @@
         },
         "required": [
           "id",
-          "order_no",
           "order_date",
           "document_id"
         ],
@@ -24686,13 +26939,20 @@
             "type": "string"
           },
           "order_no": {
-            "title": "Order No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a court order uploaded on a case entered by hand",
+            "title": "Order No"
           }
         },
         "required": [
           "id",
-          "order_no",
           "order_date",
           "document_id"
         ],
@@ -24871,13 +27131,20 @@
             "type": "string"
           },
           "order_no": {
-            "title": "Order No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a court order uploaded on a case entered by hand",
+            "title": "Order No"
           }
         },
         "required": [
           "id",
-          "order_no",
           "order_date",
           "document_id"
         ],
@@ -26452,8 +28719,16 @@
             "title": "Order Judge Name"
           },
           "order_no": {
-            "title": "Order No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the court's order number; null for a court order uploaded to a case entered by hand",
+            "title": "Order No"
           },
           "page_count": {
             "anyOf": [
@@ -26497,6 +28772,16 @@
             "description": "the reading's state as the caller may know it (design order-sections-review-advisories, decision 15): `withheld` when the caller may not open the order's PDF (decided first); null when the order has no stored PDF",
             "title": "Reading State"
           },
+          "source": {
+            "default": "napix",
+            "description": "`upload` for a court order an officer uploaded to a case entered by hand (design manual-case-entry, decision 44)",
+            "enum": [
+              "napix",
+              "upload"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
           "text_status": {
             "anyOf": [
               {
@@ -26507,11 +28792,21 @@
               }
             ],
             "title": "Text Status"
+          },
+          "uploaded_by_office": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the office that uploaded the order (shown as \"Uploaded by <office name>\"); null otherwise"
           }
         },
         "required": [
           "id",
-          "order_no",
           "order_date",
           "kind",
           "order_details",
@@ -27996,7 +30291,8 @@
           "admin.insights_groups",
           "requests.handle",
           "admin.requests",
-          "admin.courts"
+          "admin.courts",
+          "cases.enter"
         ],
         "title": "Permission",
         "type": "string"
@@ -56926,6 +59222,326 @@
         ]
       }
     },
+    "/case-entries": {
+      "post": {
+        "description": "Saves the case after a lookup by the same person that is not expired (409 `lookup_expired`) or used (409 `lookup_used`), with the same court and number. With `confirm` true the court record the lookup found (`candidate_cnr` when it found several) is claimed for the department; otherwise a case entered by hand is made, with no CNR, the number as typed and an ASLMS number on the court's code, and claimed. The duplicate check runs again under a lock: 409 `held_elsewhere` or `already_held`. The claim is the officer's own act for their department, and the case starts with them unless Assign Now names a unit or officer (which needs Assign Cases, `cases.allot`). Audited.\n\n**Who may call it.** Requires the function Enter Cases (`cases.enter`).",
+        "operationId": "create_case_entries_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseEntryCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseEntryCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_values`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "bad_values",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `already_claimed`, `already_held`, `held_elsewhere`, `lookup_expired`, `lookup_used`.",
+            "x-aslms-codes": [
+              "already_claimed",
+              "already_held",
+              "held_elsewhere",
+              "lookup_expired",
+              "lookup_used"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enter a Case and Claim It",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter"
+        ]
+      }
+    },
+    "/case-entries/ask-holder": {
+      "post": {
+        "description": "Sends an alert with the remark (10 to 500 characters) to the administrators of the department that holds the case and to the officer the case is with, asking them to suggest the case to the asker's department or to transfer it. Named by the `lookup_id` of the asker's own lookup that answered `held_elsewhere`, never by a case id. Moves nothing; once a day per case and department. Audited.\n\n**Who may call it.** Requires the function Enter Cases (`cases.enter`). The lookup must be the caller's own, within `ENTRY_LOOKUP_TTL_MINUTES`, with the outcome `held_elsewhere` for the acting department (the lookup's, unless `office_code` names it), and the case still held by another department. Any other lookup, or an id that is not one, gets the same answer, 409 `lookup_expired`, so the route reveals nothing about a case.",
+        "operationId": "ask_holder_case_entries_ask_holder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseEntryAskHolderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `lookup_expired`.",
+            "x-aslms-codes": [
+              "lookup_expired"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask the Holding Department",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter"
+        ]
+      }
+    },
+    "/case-entries/lookup": {
+      "post": {
+        "description": "Checks whether a case is already known before it is entered by hand, by CNR (High Court seats and Assam district courts only; the CNR must begin with the court's code, 400 `cnr_court_mismatch`) or by case type, number and year (a registration or a filing number). ASLMS's own records are checked first: a case holding the CNR or the number in that court, or another open entry with the typed CNR, answers `already_held` (your department holds it), `held_elsewhere` (with the holding department, its ASLMS number and the office the case is with, never the record) or `found` (an unclaimed court record, shown with the department's recommendation band). A court ASLMS cannot check answers `not_covered`. Otherwise one court search is made: `found` (with `candidates` when the court lists several cases), `not_found`, or `unavailable` with its `reason` when the court could not be checked. The answer's `lookup_id` is used to save within `ENTRY_LOOKUP_TTL_MINUTES`. Never creates a case.\n\n**Who may call it.** Requires the function Enter Cases (`cases.enter`).\n\n**Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance. ASLMS's own records answer first with no court call. The same person's identical court search of the last `ENTRY_LOOKUP_TTL_MINUTES` that found nothing is reused. A refusal (court collection switched off, the court family's hourly allowance below its floor, the person's hourly searches used, every court request slot busy) or a court failure is the `unavailable` outcome with `reason` napix_off, napix_budget, search_limit, napix_busy, timeout or gateway, never an error.",
+        "operationId": "lookup_case_entries_lookup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "case_type_id": "0190a1b2-0000-7000-8000-000000000044",
+                "court_id": "0190a1b2-0000-7000-8000-000000000001",
+                "number": 49,
+                "number_kind": "registration",
+                "year": 2023
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CaseEntryLookupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseEntryLookupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `cnr_court_mismatch`, `no_case_types`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "cnr_court_mismatch",
+              "no_case_types",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Look Up a Case Before Entering It",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter"
+        ],
+        "x-aslms-court-call": true,
+        "x-aslms-court-refusal": "outcome"
+      }
+    },
     "/cases": {
       "get": {
         "description": "The cases the caller may open: the work list of officers, directorate users, standing counsel and State-wide readers. `q` is optional (a CNR, a case number, an ASLMS reference number or words from the parties and advocates; `field` narrows what it is matched against); the shared case filters, `case_state` (`active`, `disposed` or `all`) and `owner` narrow the list. `total` is counted up to 10,000 (`total_capped`). Paging with `limit` and `offset`; `total` counts every item.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Returns only cases the caller may open.",
@@ -58512,6 +61128,471 @@
         ]
       }
     },
+    "/cases/{ref}/chain": {
+      "get": {
+        "description": "The earlier and later stages of the same dispute (an appeal, revision, review, writ, transfer or execution) through active links, in court order. A linked case the caller may not open is shown by its court, number and ASLMS number only, with no case id. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The case must be one the caller may open (404 otherwise).",
+        "operationId": "get_chain_cases__ref__chain_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseChainOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a Case's Chain",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      },
+      "post": {
+        "description": "Links the case to another case as its earlier or later stage, with a relation and an optional note. No case is linked to itself, the chain never goes round in a circle (409 `cycle`) and a pair is linked once (409 `exists`). Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Enter Cases (`cases.enter`). The caller must be able to open both cases, and the acting department must hold at least one of them (403 `not_holder`).",
+        "operationId": "post_chain_cases__ref__chain_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChainLinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChainLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "not_holder",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `cycle`, `exists`.",
+            "x-aslms-codes": [
+              "cycle",
+              "exists"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Link Two Stages of a Case",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter"
+        ]
+      }
+    },
+    "/cases/{ref}/chain/suggestions": {
+      "get": {
+        "description": "The court's lower-court details of the case, each matched against the cases the caller's departments hold: `link` with the matching case, `enter` with the court and number filled in when the court is a High Court seat or an Assam district court and no held case matches, otherwise `none`. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The case must be one the caller may open (404 otherwise).",
+        "operationId": "get_chain_suggestions_cases__ref__chain_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChainSuggestionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Suggest Earlier Stages of a Case",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      }
+    },
+    "/cases/{ref}/chain/{link_id}/end": {
+      "post": {
+        "description": "Ends a link with a reason of 5 to 300 characters; the link is kept and shown no more. A link is ended once (409 `already_ended`). Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Enter Cases (`cases.enter`). As for linking: sight of the case, and the acting department holds one of the two cases.",
+        "operationId": "end_chain_cases__ref__chain__link_id__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Link Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChainEndIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChainLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "not_holder",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `already_ended`.",
+            "x-aslms-codes": [
+              "already_ended"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "End a Link Between Stages",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter"
+        ]
+      }
+    },
     "/cases/{ref}/claim": {
       "post": {
         "description": "Claims the case for the caller's department: as owner when no department owns it, otherwise as a watcher. A case belongs to a department only after it claims it, and once claimed it never returns to the unclaimed pool. An owning claim closes the other departments' recommendations as claimed elsewhere and queues a refresh of the court record. `unit_code` and `officer_user_id` assign the case in the same step (needs Assign Cases, `cases.allot`). Audited; joins the timeline. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.\n\n**Who may call it.** Requires the function Claim Cases (`cases.claim`). The Super Administrator names `office_code` for any department. A case the caller's department may not act on answers 404, never 403.",
@@ -59747,6 +62828,234 @@
         ]
       }
     },
+    "/cases/{ref}/entry": {
+      "get": {
+        "description": "The record of a case entered by hand: its state (`manual`, or `court` once linked to the court record), how it was entered, by whom, the current values and every version with what changed and why. 404 when the case was not entered by hand. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The case must be one the caller may open (404 otherwise).",
+        "operationId": "get_entry_cases__ref__entry_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a Case's Entry",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.view_scope",
+          "cases.view_all"
+        ]
+      },
+      "patch": {
+        "description": "Changes the entry's values with a reason of 5 to 500 characters, as a new version; the case's details follow for a case entered by hand. On a case linked to the court record only our side, the subject and the Insights group change (409 `court_field`). Changing the court or number runs the duplicate check again (409 `held_elsewhere` or `already_held`); the ASLMS number never changes. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Enter Cases (`cases.enter`). The holder rule: the officer the case is with, or an officer of the department that holds the case (primary ownership), with the function in that membership.",
+        "operationId": "patch_entry_cases__ref__entry_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseEntryPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_values`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "bad_values"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "not_holder",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `already_held`, `court_field`, `held_elsewhere`.",
+            "x-aslms-codes": [
+              "already_held",
+              "court_field",
+              "held_elsewhere"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edit a Case's Entry",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter"
+        ]
+      }
+    },
     "/cases/{ref}/fetch-court": {
       "post": {
         "description": "Fetches and stores the court record of a case that has none yet; a provisional case (no CNR yet) is first found at the court by its number, and the CNR always comes from the court. The caller need not be able to open the case: the call only fills court data. A case that already has its record answers 409 `already_fetched` before any guard. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Search the High Court (`cases.search_court`).\n\n**Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused like a court search: 503 `napix_off` or `napix_budget`, 429 `search_limit`.",
@@ -59921,6 +63230,141 @@
           "cases.search_court"
         ],
         "x-aslms-court-call": true
+      }
+    },
+    "/cases/{ref}/hearing-update": {
+      "post": {
+        "description": "Records what happened at a hearing of a case entered by hand: the hearing date (by default the next hearing date once it has passed), what happened, the outcome, and the next date and purpose, or No Date Given with a reason, or for a disposal the decision date and nature. The next date replaces the earlier one and a disposal changes the case's status. Only for cases entered by hand (409 `not_manual`); the court's record updates the others. Answers the case brief. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The holder rule: the officer the case is with, or an officer of the department that holds the case (primary ownership), with the function in that membership.",
+        "operationId": "hearing_update_cases__ref__hearing_update_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HearingUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_values`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "bad_values"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "not_holder",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `already_entered`, `already_recorded`, `not_manual`.",
+            "x-aslms-codes": [
+              "already_entered",
+              "already_recorded",
+              "not_manual"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update After Hearing",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "next_dates.review"
+        ]
       }
     },
     "/cases/{ref}/hearings": {
@@ -76331,6 +79775,11 @@
       "x-displayName": "Cases"
     },
     {
+      "description": "Cases of any court or forum entered by hand after a lookup in ASLMS and at the court, claimed by the officer's department; their entries and versions, Update After Hearing and the chain of a dispute's stages.",
+      "name": "case-entries",
+      "x-displayName": "Cases Entered by Hand"
+    },
+    {
       "description": "The department's recommended, claimed and unclaimed cases and transfers, and the caller's own cases, with their counts.",
       "name": "inbox",
       "x-displayName": "Case Inbox"
@@ -76472,6 +79921,7 @@
       "name": "Case Work",
       "tags": [
         "cases",
+        "case-entries",
         "inbox",
         "ownership",
         "workflow",

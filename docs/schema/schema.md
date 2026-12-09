@@ -277,7 +277,7 @@ adds `sent`, `recalled` and (with `user-memberships`) `reassigned_on_exit`.
 As built by `alerts-notifications` (migration 0007, 6 Oct 2026): `alerts` gains `office_id`, `data`, `closed_at`, `closed_by_user_id` (indexed), CHECKs and indexes; `notifications` gains `severity`, `attempts`, `next_attempt_at` and the outbox index; `digests` gains its sending state. `ref_alert_kind` gains `ownership` and `new_document` (seed only). The rows below are the as-built columns.
 | Table | Columns | Notes |
 |---|---|---|
-| `next_dates` (transaction) | ref_no (unique; `ASLMS/<office>/NXT/<yyyy>/<n>` on the acting office, `manual` rows only), case_id (→ cases RESTRICT), next_date, source (`causelist` / `current_status` / `order_specific` / `order_period` / `manual`), order_id (→ orders RESTRICT; the order read, or the order a manual date answers), confidence numeric(4,3) (1.000 plain written date, 0.800 returnable date or a date qualified by "after", "from", "commencing", "onwards" and the like, 0.600 counted period), needs_review, review_status (`not_needed` / `pending` / `confirmed` / `rejected` / `superseded` / `expired`), reviewed_by_user_id (→ users SET NULL), reviewed_at, note (≤ 300, manual and rejected rows; shown to every reader of the case), created_by, updated_by (→ users SET NULL), created_at, updated_at | Unique (case_id, next_date, source, order_id) NULLS NOT DISTINCT. CHECKs `ck_next_dates_manual_ref` (`(source = 'manual') = (ref_no IS NOT NULL)`), `ck_next_dates_pending_review` (`review_status <> 'pending' OR needs_review`), `ck_next_dates_reviewed` (`review_status NOT IN ('confirmed', 'rejected') OR reviewed_at IS NOT NULL`). Partial index `ix_next_dates_pending` (`case_id`, `next_date`) WHERE `review_status = 'pending'`. Written by `services/tracking.py` (`current_status`) and `services/next_dates.py` (order readings, reviews, manual dates; design `next-date-extraction`, migration 0018). A reading becomes a row only for the case's current order with a date today or later, and is `not_needed` (needs review false): it is the court-given date from orders, shown directly, around for periods, qualified and returnable dates (design `next-date-direct`, owner 28 Oct 2026). `pending` remains only on rows written before migration 0034 and is retired by `aslms next-dates direct --apply`; no code path writes it. A user may enter a `manual` row only when the case has no court-given date (409 `court_date_fixed` otherwise); an open `manual` row is `superseded` by a system closure, audited `next_date.superseded_by_court`, as soon as the court's record or an order reading gives a date. A reading of the latest order is changed only by `next_dates.correct` (`rejected`, the reason in `note`, reviewer and time set; an optional correct date as a `manual` row linked to the same order); the order's reading columns are never changed. `superseded` and `expired` are system closures; `superseded` also closes the open rows of older orders, and manual rows without an order entered before its date, when the case's current order is read without a usable date. The case's one next hearing is kept on `cases.next_hearing_*`. Never deleted; changed only by review. |
+| `next_dates` (transaction) | ref_no (unique; `ASLMS/<office>/NXT/<yyyy>/<n>` on the acting office, `manual` rows only), case_id (→ cases RESTRICT), next_date, source (`causelist` / `current_status` / `order_specific` / `order_period` / `manual`), order_id (→ orders RESTRICT; the order read, or the order a manual date answers), confidence numeric(4,3) (1.000 plain written date, 0.800 returnable date or a date qualified by "after", "from", "commencing", "onwards" and the like, 0.600 counted period), needs_review, review_status (`not_needed` / `pending` / `confirmed` / `rejected` / `superseded` / `expired`), reviewed_by_user_id (→ users SET NULL), reviewed_at, note (≤ 300, manual and rejected rows; shown to every reader of the case), created_by, updated_by (→ users SET NULL), created_at, updated_at | Unique (case_id, next_date, source, order_id) NULLS NOT DISTINCT. CHECKs `ck_next_dates_manual_ref` (`(source = 'manual') = (ref_no IS NOT NULL)`), `ck_next_dates_pending_review` (`review_status <> 'pending' OR needs_review`), `ck_next_dates_reviewed` (`review_status NOT IN ('confirmed', 'rejected') OR reviewed_at IS NOT NULL`). Partial index `ix_next_dates_pending` (`case_id`, `next_date`) WHERE `review_status = 'pending'`. Written by `services/tracking.py` (`current_status`) and `services/next_dates.py` (order readings, reviews, manual dates; design `next-date-extraction`, migration 0018). A reading becomes a row only for the case's current order with a date today or later, and is `not_needed` (needs review false): it is the court-given date from orders, shown directly, around for periods, qualified and returnable dates (design `next-date-direct`, owner 28 Oct 2026). `pending` remains only on rows written before migration 0034 and is retired by `aslms next-dates direct --apply`; no code path writes it. A user may enter a `manual` row only when the case has no court-given date (409 `court_date_fixed` otherwise); an open `manual` row is `superseded` by a system closure, audited `next_date.superseded_by_court`, as soon as the court's record or an order reading gives a date. A reading of the latest order is changed only by `next_dates.correct` (`rejected`, the reason in `note`, reviewer and time set; an optional correct date as a `manual` row linked to the same order); the order's reading columns are never changed. `superseded` and `expired` are system closures; `superseded` also closes the open rows of older orders, and manual rows without an order entered before its date, when the case's current order is read without a usable date. On a case entered by hand the entry's next hearing is its one open `manual` row: a new date closes the other open manual rows, no next hearing closes them all (audited `next_date.superseded_by_entry`), and a date entered again reopens its row (`next_date.reopened`); an archived uploaded court order is left out of every reading and its open rows close (`next_date.ended_with_order`; design `manual-case-entry`, decisions 36, 42 and 44). The case's one next hearing is kept on `cases.next_hearing_*`. Never deleted; changed only by review. |
 | `alerts` (transaction) | ref_no (unique, `ASLMS/GOA/ALR/<yyyy>/<n>`, allocated only for a new dedupe key), case_id (→ cases RESTRICT, NULL only for `admin_ticket` and `general_request`), kind (→ `ref_alert_kind`: `hearing_due`, `next_date_changed`, `new_order`, `status_changed`, `compliance_due`, `request_due` (retired), `recommendation`, `ownership`, `new_document`, `admin_ticket`, `workflow` (custody-workflow: file received, file recalled, due / overdue; key `workflow_due:<leg id>` for the date alert), `new_note` (alerts-visibility-roles: key `new_note:<note id>`; `data`: `note_id`, `ref_no`, `seq_no`, `kind`, `kind_label`, `visibility`, `office_code`, `author_name`, `author_designation`, `supersedes_ref_no`, `finalised`; never the note text; every reading path applies the note rule), `listed_tomorrow` (alerts-visibility-roles: key `listed_tomorrow:<case id>:<YYYY-MM-DD>`; `data`: `hearing_date`, `entries` [`list_type`, `court_no`, `item_no`, `bench_text`] up to 5, `entries_total`; closes an open `hearing_due` of the same case and date as `done` / `listed_tomorrow`)), office_id (→ offices RESTRICT; the office addressed), due_at, severity (`critical` / `high` / `normal`; may only rise), status (`open` / `acknowledged` / `done` / `expired`), title, body, data jsonb (links and dates: `order_id`, `document_id`, `recommendation_id`, `request_id`, `transfer_id`, `hearing_date`, `previous_date`, `source`, `closed_reason`), source_event_id (→ events), dedupe_key (unique, `<kind>:<subject>`), acknowledged_by_user_id, acknowledged_at, closed_at, closed_by_user_id (→ users SET NULL), created_at, updated_at | CHECKs `ck_alerts_closed` (done/expired ⇔ closed_at), `ck_alerts_acknowledged`, `ck_alerts_case` ((case_id IS NULL) = (kind IN ('admin_ticket', 'general_request')); user-memberships, migration 0008, widened by general-requests, migration 0043: a case-less alert is visible only to its notified recipients). Indexes `ix_alerts_case_status`, partial `ix_alerts_open_kind`, `ix_alerts_office_id`. Written by the event scan and the date sweep (design `alerts-notifications`); raised only for cases with an active owner or watcher, except `recommendation`. Never deleted; closed by state. |
 | `notifications` (derived) | alert_id (CASCADE), user_id (CASCADE), channel (`in_app` / `email`; `sms` reserved), status (`queued` / `sent` / `failed` / `read`), severity (the level notified), title, body, attempts, next_attempt_at, sent_at, read_at, error, dedupe_key (unique, `n:<alert>:<user>:<channel>:<severity>`), created_at | CHECK `ck_notifications_read` (`read` only for in-app, with read_at). Indexes `ix_notifications_user_inbox`, partial `ix_notifications_outbox`. In-app rows are `sent` on insert; e-mail rows are sent by the sender job, retried up to 3 times. |
 | `digests` (derived) | user_id (CASCADE), digest_date (unique per user), status (`queued` / `sent` / `failed`), item_count, alert_ids uuid[], body, attempts, next_attempt_at, sent_at, error, created_at | Daily 08:00 IST digest; no row when there is nothing to send. |
@@ -674,6 +674,198 @@ Downgrade of 0045:
 - it refuses while any court has `napix_family = 'dc'` or NULL beyond the seeded rows, any admin case type exists,
   or any `case_processes` row exists (a restore is needed, runbook section 6);
 - otherwise it drops the columns, the table and the checks;
+- the enum values stay.
+
+### Manual case entry (design `manual-case-entry`, round 3, row 295 `manual-case-entry`, migration 0046)
+
+Cases entered by hand for any court, looked up in ASLMS and then in NAPIX first; the entry record with its versions,
+the lookups, the link candidates (used from round 4), the case chain, uploaded court orders and the Insights entry
+group. Written from the design's "Migration 0046 `manual_case_entry`" paragraphs. None of the new tables is on the
+§6 cascade list; `aslms_app` has no DELETE on any of them.
+
+> **`case_entries`** (transaction, new). One row per case entered by hand. Columns:
+> - id (uuid v7 PK);
+> - case_id (→ cases RESTRICT, NOT NULL, UNIQUE);
+> - court_id (→ courts RESTRICT, NOT NULL; the court entered);
+> - department_id (→ offices RESTRICT, NOT NULL; the claiming department);
+> - membership_id (→ user_memberships RESTRICT, NOT NULL; the entering membership);
+> - origin (`case_entry_origin`: `form` / `search` / `import`);
+> - import_row_id (uuid NULL; its foreign key to `case_entry_import_rows` RESTRICT is added by 0047);
+> - lookup_id (→ case_entry_lookups RESTRICT, NULL);
+> - lookup_outcome (`case_entry_lookup_outcome`: `found` / `not_found` / `unavailable` / `not_covered`);
+> - state (`case_entry_state`: `manual` / `court`);
+> - linked_at (timestamptz NULL) and linked_by_user_id (→ users SET NULL);
+> - typed_cnr (varchar 16 NULL);
+> - current_version (smallint NOT NULL);
+> - our_side (`our_side`: `petitioner` / `respondent` / `proforma`, NULL);
+> - subject (varchar 500 NULL);
+> - entry_group_id (uuid NULL) and entry_group_kind (varchar 10 NOT NULL DEFAULT 'subject'), together
+>   → insight_groups (id, kind) RESTRICT;
+> - recheck_next_at (timestamptz NULL), recheck_daily_until (date NULL), recheck_count (integer NOT NULL
+>   DEFAULT 0), last_recheck_at (timestamptz NULL), last_recheck_outcome (varchar 20 NULL);
+> - the actor snapshot (the enterer);
+> - created_at, updated_at.
+>
+> Checks and indexes:
+> - CHECK `ck_case_entries_linked`: `(state = 'court') = (linked_at IS NOT NULL)`. A case confirmed at entry has
+>   `linked_at = created_at`.
+> - CHECK `ck_case_entries_recheck`: `recheck_next_at IS NULL OR state = 'manual'`.
+> - CHECK `ck_case_entries_group_kind`: `entry_group_kind = 'subject'`.
+> - Partial index `ix_case_entries_recheck_due` (recheck_next_at) WHERE state = 'manual' AND recheck_next_at IS NOT
+>   NULL.
+> - Partial unique index `ix_case_entries_typed_cnr` (typed_cnr) WHERE state = 'manual' AND typed_cnr IS NOT NULL.
+> - Index `ix_case_entries_department_created` (department_id, created_at); index `ix_case_entries_entry_group_id`
+>   (entry_group_id) for the composite foreign key.
+>
+> Behaviour:
+> - The service checks `typed_cnr` with the existing `CNR_RE` and the court's `est_code` prefix.
+> - Updated only for state and link, the re-check columns, and the current entry-only values (from the latest
+>   version).
+> - Written only by `services/case_entry.py` and `services/entry_recheck.py`.
+> - Never deleted.
+
+> **`case_entry_versions`** (transaction, append-only, new). Columns:
+> - id (uuid v7 PK);
+> - entry_id (→ case_entries RESTRICT);
+> - version (smallint NOT NULL);
+> - kind (`case_entry_version_kind`: `entered` / `corrected` / `hearing_update` / `court_linked`);
+> - values (jsonb NOT NULL; the whole typed record after this version, shape below);
+> - changed (varchar(40)[] NOT NULL DEFAULT '{}'; the field keys changed);
+> - reason (varchar 500 NULL);
+> - acting_membership_id (→ user_memberships RESTRICT, NULL for a system `court_linked` version);
+> - the actor snapshot;
+> - created_at.
+>
+> Checks: unique (entry_id, version); CHECK `ck_case_entry_versions_reason`
+> (`kind <> 'corrected' OR char_length(reason) BETWEEN 5 AND 500`). Trigger `aslms_forbid_change`; in
+> `APPEND_ONLY_TABLES`; `aslms_app` SELECT and INSERT only.
+>
+> The `values` shape (validated by a Pydantic model, `values_version` 1):
+> - identity: `court_id`, `case_type_id`, `number_kind` (`registration` / `filing`), `number`, `year`,
+>   `number_as_printed`, `cnr`;
+> - parties: `parties` {`petitioners`: [{`name`}], `respondents`: [{`name`}]} and `our_side`;
+> - dates: `filing_date`, `status` (`pending` / `disposed`), `next_hearing_date`, `next_purpose`, `decision_date`,
+>   `disposal_nature`;
+> - `subject` and `insight_group_id`;
+> - advocates: `advocates` {`ours`: [{`name`, `counsel_code`, `bar_reg_no`}], `other`: [same]};
+> - `last_hearing` {`date`, `what_happened`, `outcome`} on a `hearing_update` version.
+>
+> Lengths: names ≤ 300, purpose ≤ 200, disposal nature ≤ 200, subject ≤ 500, at most 50 parties a side and 20
+> advocates a side.
+
+> **`case_entry_lookups`** (transaction, new). One row per lookup a person or a sheet asked for. Columns:
+> - id (uuid v7 PK);
+> - user_id (→ users RESTRICT, NULL for a system lookup) and membership_id (→ user_memberships RESTRICT, NULL);
+> - court_id (→ courts RESTRICT);
+> - request (jsonb NOT NULL; the identity values asked, no personal data beyond them);
+> - family (`napix_family` NULL);
+> - outcome (`case_entry_lookup_result`: `found` / `not_found` / `unavailable` / `not_covered` / `held_elsewhere` /
+>   `already_held`);
+> - reason (varchar 40 NULL; for `unavailable`);
+> - found_case_id (→ cases RESTRICT, NULL) and held_by_office_id (→ offices RESTRICT, NULL);
+> - candidates (jsonb NOT NULL DEFAULT '[]'; the court rows offered when the court returned more than one for the
+>   number);
+> - calls (smallint NOT NULL DEFAULT 0);
+> - expires_at (timestamptz NOT NULL; created_at + `ENTRY_LOOKUP_TTL_MINUTES`, 30) and used_at (timestamptz NULL);
+> - created_at, updated_at.
+>
+> Checks and indexes:
+> - CHECK `ck_case_entry_lookups_found`: `outcome NOT IN ('found', 'held_elsewhere', 'already_held') OR found_case_id
+>   IS NOT NULL OR candidates <> '[]'::jsonb` (a `found` answer with several court rows names its candidates and no
+>   case until the officer picks one).
+> - Index `ix_case_entry_lookups_user_created` (user_id, created_at).
+>
+> Behaviour:
+> - A save must name an unexpired, unused lookup of the same person, court and identity; the save sets `used_at`.
+> - Never deleted.
+
+> **`case_entry_matches`** (transaction, new). Link candidates (written from round 4). Columns:
+> - id (uuid v7 PK);
+> - entry_id (→ case_entries RESTRICT);
+> - cnr (varchar 16 NOT NULL);
+> - court_case_id (→ cases RESTRICT, NULL; the court row when one exists);
+> - found_by (`entry_match_source`: `recheck` / `pipeline`);
+> - summary (jsonb NOT NULL; the court's type, number, year, parties and status as returned);
+> - napix_response_id (→ napix_responses RESTRICT, NULL);
+> - status (`entry_match_status`: `open` / `confirmed` / `rejected` / `superseded`);
+> - result (varchar 30 NULL: `linked` / `merged_court_row` / `held_elsewhere`);
+> - alert_id (→ alerts RESTRICT, NULL);
+> - decided_at (timestamptz NULL), decision_remark (varchar 500 NULL), and the decider's snapshot
+>   (decided_by_user_id → users SET NULL, decided_by_name, decided_by_designation, decided_by_office_code);
+> - created_at, updated_at.
+>
+> Checks and indexes:
+> - Unique (entry_id, cnr): a rejected CNR is never proposed again.
+> - Partial unique index `ix_case_entry_matches_open` (entry_id) WHERE status = 'open'.
+> - Partial index `ix_case_entry_matches_court_case` (court_case_id) WHERE status = 'open', for the pool hold-back.
+> - CHECK `ck_case_entry_matches_decided`: `(status = 'open') = (decided_at IS NULL)`.
+> - CHECK `ck_case_entry_matches_reject`: `status <> 'rejected' OR char_length(decision_remark) >= 3`.
+>
+> Never deleted.
+
+> **`case_chain_links`** (transaction, new). Columns:
+> - id (uuid v7 PK);
+> - lower_case_id and higher_case_id (→ cases RESTRICT, NOT NULL);
+> - relation (`chain_relation`: `appeal` / `revision` / `review` / `writ` / `transfer` / `execution` / `other`);
+> - note (varchar 300 NULL);
+> - source (`chain_link_source`: `officer` / `suggestion`);
+> - lower_court_row_id (→ case_lower_courts RESTRICT, NULL; the suggestion accepted);
+> - the actor snapshot (the linker) and acting_membership_id (→ user_memberships RESTRICT);
+> - ended_at (timestamptz NULL), end_reason (varchar 300 NULL), and the ender's snapshot (ended_by_user_id
+>   → users SET NULL, ended_by_name, ended_by_designation, ended_by_office_code);
+> - created_at, updated_at.
+>
+> Checks and indexes:
+> - CHECK `ck_case_chain_links_not_self`: `lower_case_id <> higher_case_id`.
+> - CHECK `ck_case_chain_links_ended`: `(ended_at IS NULL) = (end_reason IS NULL)`.
+> - Partial unique index `ix_case_chain_links_active` (lower_case_id, higher_case_id) WHERE ended_at IS NULL.
+> - Indexes on higher_case_id and lower_case_id.
+>
+> Behaviour:
+> - No cycle (service, under both case locks in id order).
+> - Updated only to end, once (trigger `case_chain_links_end_once`, the 0035 pattern).
+> - Never deleted.
+
+> **`orders`** changes:
+> - `order_no` becomes NULL-able.
+> - New enum `order_source` (`napix`, `upload`) and column `source order_source NOT NULL DEFAULT 'napix'`.
+> - New column `uploaded_office_id uuid NULL → offices RESTRICT`.
+> - CHECK `ck_orders_source`: `(source = 'napix') = (order_no IS NOT NULL) AND (source = 'napix') =
+>   (uploaded_office_id IS NULL) AND (source = 'napix' OR document_id IS NOT NULL)`.
+> - Partial unique index `ix_orders_upload_document` (document_id) WHERE source = 'upload'.
+> - The unique constraint (case_id, order_no, order_date) is unchanged: an upload has a NULL `order_no`.
+> - An upload's `download_status` is `stored`.
+> - Written for uploads only by `services/documents.py` on an `uploaded_order` upload to a manual case.
+
+> **`insight_case_facts`**: + `entry_group_id uuid NULL` and `entry_group_kind varchar(10) NOT NULL DEFAULT 'subject'`
+> → insight_groups (id, kind) RESTRICT, CHECK `entry_group_kind = 'subject'`, partial index
+> `ix_insight_case_facts_entry_group_id` (entry_group_id) WHERE entry_group_id IS NOT NULL. They are copied by the
+> builder from `case_entries` (reader version 3).
+
+> **Enums.** `hearing_source` gains `manual`. `fetch_kind` gains `entry_recheck`. New enum types:
+> `case_entry_origin`, `case_entry_state`, `case_entry_lookup_outcome`, `case_entry_lookup_result`, `our_side`,
+> `case_entry_version_kind`, `entry_match_source`, `entry_match_status`, `chain_relation`, `chain_link_source` and
+> `order_source`.
+
+> **Reference rows** (migration and seed, `ON CONFLICT DO NOTHING`, no audit row, as 0016):
+> - `ref_event_type`:
+>   - `case_entered` ("Case entered by hand", tracking card);
+>   - `entry_corrected` ("Entry corrected");
+>   - `hearing_recorded` ("Hearing recorded", tracking card);
+>   - `court_record_found` ("Court record found");
+>   - `court_record_linked` ("Linked to the court record", tracking card);
+>   - `chain_linked` ("Linked to another stage");
+>   - `chain_ended` ("Stage link ended").
+> - `ref_alert_kind`: `entry_match` ("Court Record Found", `high`) and `hearing_update_due` ("Enter What Happened",
+>   `high`).
+> - `ref_doc_type`: `uploaded_order` ("Court Order", group `court_filing`).
+> - `ref_general_request_kind`: `case_type` ("Add a Case Type").
+>
+> `ref_permission`: `cases.enter` (seed only).
+
+Downgrade of 0046:
+- it refuses while any `case_entries`, `case_chain_links` or upload `orders` row exists;
+- otherwise it drops the tables, columns and reference rows (if unused);
 - the enum values stay.
 
 Still deferred: PostgreSQL schemas per bounded context (DB_STANDARD §9, revisited with Phase 3).

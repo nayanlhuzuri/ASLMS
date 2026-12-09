@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from aslms.domain.alerts import NextDate, NextDateSource
 from aslms.domain.assistant import AssistantConversation
-from aslms.domain.cases import Case, CaseLink, LinkKind, LinkSource
+from aslms.domain.cases import Case, CaseLink, FirstSeenSource, LinkKind, LinkSource
 from aslms.domain.documents import Document
 from aslms.domain.ownership import (
     CaseOfficeScore,
@@ -142,6 +142,13 @@ def case_key(case: Case) -> NumberKey:
 
 
 COMPACT_EXPR = func.upper(func.regexp_replace(Case.case_no_text, r"\s", "", "g"))
+# design manual-case-entry, decision 37: a case entered by hand (no court CNR yet) is never adopted or merged
+# automatically; a court row with its number raises a link candidate instead (round 4)
+NOT_MANUAL = Case.first_seen_source != FirstSeenSource.MANUAL
+
+
+def is_manual(case: Case) -> bool:
+    return case.first_seen_source == FirstSeenSource.MANUAL and case.cnr is None
 
 
 def key_condition(key: NumberKey):
@@ -173,13 +180,13 @@ def lock_number(session: Session, court_id: uuid.UUID, key: NumberKey) -> None:
 
 
 def find_provisional(session: Session, court_id: uuid.UUID, key: NumberKey) -> Case | None:
-    """The oldest provisional row (no CNR, not merged) of the court with this key."""
+    """The oldest provisional row (no CNR, not merged, not entered by hand) of the court with this key."""
     key = NumberKey(court_id, key.compact, key.case_type_id, key.reg_no, key.reg_year)
     if not key.usable:
         return None
     return session.scalar(
         select(Case)
-        .where(key_condition(key), Case.cnr.is_(None), Case.merged_into_case_id.is_(None))
+        .where(key_condition(key), Case.cnr.is_(None), Case.merged_into_case_id.is_(None), NOT_MANUAL)
         .order_by(Case.created_at, Case.id)
         .limit(1)
     )
@@ -588,7 +595,7 @@ def check_case(
     """The rules for one row: a provisional row sharing its key with a CNR row is merged into the oldest such row;
     a CNR row absorbs the provisional rows sharing its key; a CNR row is linked to its court duplicates."""
     report = DedupeReport()
-    if case.merged_into_case_id is not None:
+    if case.merged_into_case_id is not None or is_manual(case):
         return report
     key = case_key(case)
     if case.cnr is None:
@@ -600,7 +607,7 @@ def check_case(
         for p in list(
             session.scalars(
                 select(Case)
-                .where(key_condition(key), Case.cnr.is_(None), Case.merged_into_case_id.is_(None))
+                .where(key_condition(key), Case.cnr.is_(None), Case.merged_into_case_id.is_(None), NOT_MANUAL)
                 .order_by(Case.created_at, Case.id)
             ).all()
         ):
@@ -653,6 +660,7 @@ def _candidate_ids(session: Session) -> list[uuid.UUID]:
                        upper(regexp_replace(case_no_text, '\s', '', 'g')) AS cno,
                        upper(regexp_replace(filing_case_type_text, '\s', '', 'g')) AS ftype
                 FROM cases WHERE merged_into_case_id IS NULL
+                  AND NOT (cnr IS NULL AND first_seen_source = 'manual')
             ),
             by_no AS (
                 SELECT court_id, cno FROM live WHERE cno IS NOT NULL AND cno !~ '/0*/' AND cno !~ '/0+$'
@@ -751,6 +759,7 @@ def _provisional_pair(session: Session, case: Case, *, dry_run: bool, actor: Act
             key_condition(key),
             Case.cnr.is_(None),
             Case.merged_into_case_id.is_(None),
+            NOT_MANUAL,
             Case.id != case.id,
             or_(
                 Case.created_at < case.created_at, and_(Case.created_at == case.created_at, Case.id < case.id)

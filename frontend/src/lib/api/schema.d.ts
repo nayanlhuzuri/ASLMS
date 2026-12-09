@@ -3844,6 +3844,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/case-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter a Case and Claim It
+         * @description Saves the case after a lookup by the same person that is not expired (409 `lookup_expired`) or used (409 `lookup_used`), with the same court and number. With `confirm` true the court record the lookup found (`candidate_cnr` when it found several) is claimed for the department; otherwise a case entered by hand is made, with no CNR, the number as typed and an ASLMS number on the court's code, and claimed. The duplicate check runs again under a lock: 409 `held_elsewhere` or `already_held`. The claim is the officer's own act for their department, and the case starts with them unless Assign Now names a unit or officer (which needs Assign Cases, `cases.allot`). Audited.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`).
+         */
+        post: operations["create_case_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/case-entries/ask-holder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the Holding Department
+         * @description Sends an alert with the remark (10 to 500 characters) to the administrators of the department that holds the case and to the officer the case is with, asking them to suggest the case to the asker's department or to transfer it. Named by the `lookup_id` of the asker's own lookup that answered `held_elsewhere`, never by a case id. Moves nothing; once a day per case and department. Audited.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`). The lookup must be the caller's own, within `ENTRY_LOOKUP_TTL_MINUTES`, with the outcome `held_elsewhere` for the acting department (the lookup's, unless `office_code` names it), and the case still held by another department. Any other lookup, or an id that is not one, gets the same answer, 409 `lookup_expired`, so the route reveals nothing about a case.
+         */
+        post: operations["ask_holder_case_entries_ask_holder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/case-entries/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look Up a Case Before Entering It
+         * @description Checks whether a case is already known before it is entered by hand, by CNR (High Court seats and Assam district courts only; the CNR must begin with the court's code, 400 `cnr_court_mismatch`) or by case type, number and year (a registration or a filing number). ASLMS's own records are checked first: a case holding the CNR or the number in that court, or another open entry with the typed CNR, answers `already_held` (your department holds it), `held_elsewhere` (with the holding department, its ASLMS number and the office the case is with, never the record) or `found` (an unclaimed court record, shown with the department's recommendation band). A court ASLMS cannot check answers `not_covered`. Otherwise one court search is made: `found` (with `candidates` when the court lists several cases), `not_found`, or `unavailable` with its `reason` when the court could not be checked. The answer's `lookup_id` is used to save within `ENTRY_LOOKUP_TTL_MINUTES`. Never creates a case.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`).
+         *
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance. ASLMS's own records answer first with no court call. The same person's identical court search of the last `ENTRY_LOOKUP_TTL_MINUTES` that found nothing is reused. A refusal (court collection switched off, the court family's hourly allowance below its floor, the person's hourly searches used, every court request slot busy) or a court failure is the `unavailable` outcome with `reason` napix_off, napix_budget, search_limit, napix_busy, timeout or gateway, never an error.
+         */
+        post: operations["lookup_case_entries_lookup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cases": {
         parameters: {
             query?: never;
@@ -3972,6 +4040,78 @@ export interface paths {
          *     **Who may call it.** Requires the function Assign Cases (`cases.allot`). The caller's department must hold the case. A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["allot_cases__ref__allot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a Case's Chain
+         * @description The earlier and later stages of the same dispute (an appeal, revision, review, writ, transfer or execution) through active links, in court order. A linked case the caller may not open is shown by its court, number and ASLMS number only, with no case id. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The case must be one the caller may open (404 otherwise).
+         */
+        get: operations["get_chain_cases__ref__chain_get"];
+        put?: never;
+        /**
+         * Link Two Stages of a Case
+         * @description Links the case to another case as its earlier or later stage, with a relation and an optional note. No case is linked to itself, the chain never goes round in a circle (409 `cycle`) and a pair is linked once (409 `exists`). Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`). The caller must be able to open both cases, and the acting department must hold at least one of them (403 `not_holder`).
+         */
+        post: operations["post_chain_cases__ref__chain_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/chain/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest Earlier Stages of a Case
+         * @description The court's lower-court details of the case, each matched against the cases the caller's departments hold: `link` with the matching case, `enter` with the court and number filled in when the court is a High Court seat or an Assam district court and no held case matches, otherwise `none`. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The case must be one the caller may open (404 otherwise).
+         */
+        get: operations["get_chain_suggestions_cases__ref__chain_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/chain/{link_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a Link Between Stages
+         * @description Ends a link with a reason of 5 to 300 characters; the link is kept and shown no more. A link is ended once (409 `already_ended`). Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`). As for linking: sight of the case, and the acting department holds one of the two cases.
+         */
+        post: operations["end_chain_cases__ref__chain__link_id__end_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4138,6 +4278,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{ref}/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a Case's Entry
+         * @description The record of a case entered by hand: its state (`manual`, or `court` once linked to the court record), how it was entered, by whom, the current values and every version with what changed and why. 404 when the case was not entered by hand. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The case must be one the caller may open (404 otherwise).
+         */
+        get: operations["get_entry_cases__ref__entry_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a Case's Entry
+         * @description Changes the entry's values with a reason of 5 to 500 characters, as a new version; the case's details follow for a case entered by hand. On a case linked to the court record only our side, the subject and the Insights group change (409 `court_field`). Changing the court or number runs the duplicate check again (409 `held_elsewhere` or `already_held`); the ASLMS number never changes. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`). The holder rule: the officer the case is with, or an officer of the department that holds the case (primary ownership), with the function in that membership.
+         */
+        patch: operations["patch_entry_cases__ref__entry_patch"];
+        trace?: never;
+    };
     "/cases/{ref}/fetch-court": {
         parameters: {
             query?: never;
@@ -4156,6 +4324,28 @@ export interface paths {
          *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused like a court search: 503 `napix_off` or `napix_budget`, 429 `search_limit`.
          */
         post: operations["fetch_court_cases__ref__fetch_court_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/hearing-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update After Hearing
+         * @description Records what happened at a hearing of a case entered by hand: the hearing date (by default the next hearing date once it has passed), what happened, the outcome, and the next date and purpose, or No Date Given with a reason, or for a disposal the decision date and nature. The next date replaces the earlier one and a disposal changes the case's status. Only for cases entered by hand (409 `not_manual`); the court's record updates the others. Answers the case brief. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The holder rule: the officer the case is with, or an officer of the department that holds the case (primary ownership), with the function in that membership.
+         */
+        post: operations["hearing_update_cases__ref__hearing_update_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7265,6 +7455,8 @@ export interface components {
              * @description set when the source is no longer available to the reader; every field naming it is then null
              */
             unavailable_reason?: string | null;
+            /** @description a court order uploaded on a case entered by hand: the office that uploaded it (shown as "Uploaded by <office name>"; design manual-case-entry, decision 44); null otherwise */
+            uploaded_by?: components["schemas"]["OfficeRefOut"] | null;
             /**
              * Visibility
              * @description an internal record's own setting (a file movement with remarks counts as private_to_office); the portal presets Copy to note to the narrowest of the cited records
@@ -7376,8 +7568,13 @@ export interface components {
              * Format: date
              */
             order_date: string;
-            /** Order No */
-            order_no: string;
+            /**
+             * Order No
+             * @description null for a court order uploaded on a case entered by hand
+             */
+            order_no?: string | null;
+            /** @description the office that uploaded a court order on a case entered by hand (shown as "Uploaded by <office name>"); null for an order of the court record */
+            uploaded_by?: components["schemas"]["OfficeRefOut"] | null;
         };
         /** AssistantCourtOrderViewOut */
         AssistantCourtOrderViewOut: {
@@ -8064,6 +8261,11 @@ export interface components {
         };
         /** Body_upload_document_cases__ref__documents_post */
         Body_upload_document_cases__ref__documents_post: {
+            /**
+             * Court Order Confirmed
+             * @default false
+             */
+            court_order_confirmed: boolean;
             /** Description */
             description: string;
             /**
@@ -8077,6 +8279,8 @@ export interface components {
             doc_type: string;
             /** File */
             file: string;
+            /** Order Kind */
+            order_kind?: string | null;
             /** Visibility */
             visibility: string;
         };
@@ -8213,6 +8417,14 @@ export interface components {
             /** Ref No */
             ref_no: string;
         };
+        /** CaseChainOut */
+        CaseChainOut: {
+            case: components["schemas"]["ChainCaseOut"];
+            /** Earlier */
+            earlier: components["schemas"]["ChainItemOut"][];
+            /** Later */
+            later: components["schemas"]["ChainItemOut"][];
+        };
         /** CaseClassificationOut */
         CaseClassificationOut: {
             /** Bench Id */
@@ -8227,7 +8439,7 @@ export interface components {
             category_code: number | null;
             /**
              * Ci Cri
-             * @description the District Court's civil (1) or criminal (2) code
+             * @description the District Court's civil (2) or criminal (3) code
              */
             ci_cri?: number | null;
             /** Coram */
@@ -8343,6 +8555,11 @@ export interface components {
             closure?: components["schemas"]["CaseClosureOut"] | null;
             counts: components["schemas"]["CaseCountsOut"];
             court: components["schemas"]["CourtRefOut"] | null;
+            /**
+             * Court Family
+             * @description the court's NAPIX family; null for a court or forum ASLMS cannot check
+             */
+            court_family?: ("hc" | "dc") | null;
             /** Court Transfers */
             court_transfers: components["schemas"]["CourtTransferOut"][];
             custody: components["schemas"]["CustodyCardOut"] | null;
@@ -8356,6 +8573,12 @@ export interface components {
             identity: components["schemas"]["CaseIdentityOut"];
             /** Lower Courts */
             lower_courts: components["schemas"]["LowerCourtOut"][];
+            /**
+             * Manual Entry
+             * @description the case was entered by hand and is not linked to a court record (design manual-case-entry, decision 35); the entry is at `GET /cases/{id}/entry`
+             * @default false
+             */
+            manual_entry: boolean;
             /** Merged Into Ref No */
             merged_into_ref_no: string | null;
             next_date_from_orders?: components["schemas"]["NextDateOut"] | null;
@@ -8380,6 +8603,431 @@ export interface components {
             workflow: components["schemas"]["CaseWorkflowActionsOut"];
             /** Writ Info */
             writ_info: components["schemas"]["WritInfoOut"][];
+        };
+        /** CaseEntryAdvocateIn */
+        CaseEntryAdvocateIn: {
+            /** Bar Reg No */
+            bar_reg_no?: string | null;
+            /** Counsel Code */
+            counsel_code?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** CaseEntryAdvocatesIn */
+        CaseEntryAdvocatesIn: {
+            /** Other */
+            other?: components["schemas"]["CaseEntryAdvocateIn"][];
+            /** Ours */
+            ours?: components["schemas"]["CaseEntryAdvocateIn"][];
+        };
+        /** CaseEntryAskHolderIn */
+        CaseEntryAskHolderIn: {
+            /**
+             * Lookup Id
+             * Format: uuid
+             * @description the asker's own unexpired lookup whose outcome is `held_elsewhere`; never a case id
+             */
+            lookup_id: string;
+            /** Office Code */
+            office_code?: string | null;
+            /** Remark */
+            remark: string;
+        };
+        /** CaseEntryByOut */
+        CaseEntryByOut: {
+            /** Designation */
+            designation: string | null;
+            /** Name */
+            name: string | null;
+            /** Office Code */
+            office_code: string | null;
+            /** Office Name */
+            office_name: string | null;
+        };
+        /** CaseEntryCandidateOut */
+        CaseEntryCandidateOut: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Case No Text */
+            case_no_text: string | null;
+            /** Cnr */
+            cnr: string | null;
+            /** Petitioner Summary */
+            petitioner_summary: string | null;
+            /** Ref No */
+            ref_no: string;
+            /** Respondent Summary */
+            respondent_summary: string | null;
+        };
+        /** CaseEntryCourtOut */
+        CaseEntryCourtOut: {
+            /** Family */
+            family: ("hc" | "dc") | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** CaseEntryCreateIn */
+        CaseEntryCreateIn: {
+            /**
+             * Candidate Cnr
+             * @description the court record chosen when the lookup found several
+             */
+            candidate_cnr?: string | null;
+            /**
+             * Confirm
+             * @description true to claim the court record the lookup found
+             * @default false
+             */
+            confirm: boolean;
+            /**
+             * Lookup Id
+             * Format: uuid
+             */
+            lookup_id: string;
+            /** Office Code */
+            office_code?: string | null;
+            /**
+             * Officer User Id
+             * @description Assign Now: the dealing officer (needs cases.allot)
+             */
+            officer_user_id?: string | null;
+            /**
+             * Unit Code
+             * @description Assign Now: the responsible unit (needs cases.allot)
+             */
+            unit_code?: string | null;
+            values: components["schemas"]["CaseEntryValuesIn"];
+        };
+        /** CaseEntryCreatedOut */
+        CaseEntryCreatedOut: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Ref No */
+            ref_no: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "manual" | "court";
+        };
+        /** CaseEntryEnteredByOut */
+        CaseEntryEnteredByOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Designation */
+            designation: string | null;
+            /** Name */
+            name: string | null;
+            /** Office Code */
+            office_code: string | null;
+            /** Office Name */
+            office_name: string | null;
+        };
+        /**
+         * CaseEntryFoundOut
+         * @description The found court record (court information), shown only while it is unclaimed.
+         */
+        CaseEntryFoundOut: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Case No Text */
+            case_no_text: string | null;
+            /** Case Type */
+            case_type: string | null;
+            /** Cnr */
+            cnr: string | null;
+            /** Court */
+            court: string | null;
+            /** Disposal Date */
+            disposal_date: string | null;
+            /** Filing Date */
+            filing_date: string | null;
+            /** Filing No */
+            filing_no: number | null;
+            /** Filing Year */
+            filing_year: number | null;
+            /**
+             * Has Details
+             * @description the court's full record of the case is held
+             */
+            has_details: boolean;
+            /** Next Hearing On */
+            next_hearing_on: string | null;
+            /** Petitioner Summary */
+            petitioner_summary: string | null;
+            /** Ref No */
+            ref_no: string;
+            /** Reg No */
+            reg_no: number | null;
+            /** Reg Year */
+            reg_year: number | null;
+            /** Registration Date */
+            registration_date: string | null;
+            /** Respondent Summary */
+            respondent_summary: string | null;
+            /** Status */
+            status: string;
+        };
+        /** CaseEntryHolderOut */
+        CaseEntryHolderOut: {
+            /**
+             * Case Id
+             * @description only when the asker's own department holds the case
+             */
+            case_id: string | null;
+            department: components["schemas"]["OfficeRefOut"] | null;
+            /** @description the office holding the file */
+            office: components["schemas"]["OfficeRefOut"] | null;
+            /** Ref No */
+            ref_no: string;
+        };
+        /** CaseEntryLookupIn */
+        CaseEntryLookupIn: {
+            /** Case Type Id */
+            case_type_id?: string | null;
+            /**
+             * Cnr
+             * @description for a High Court seat or an Assam district court only
+             */
+            cnr?: string | null;
+            /**
+             * Court Id
+             * Format: uuid
+             */
+            court_id: string;
+            /** Number */
+            number?: number | null;
+            /**
+             * Number Kind
+             * @default registration
+             * @enum {string}
+             */
+            number_kind: "registration" | "filing";
+            /**
+             * Office Code
+             * @description the department the officer acts for; optional with one
+             */
+            office_code?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** CaseEntryLookupOut */
+        CaseEntryLookupOut: {
+            /**
+             * Band
+             * @description the acting department's recommendation band
+             */
+            band: ("high" | "medium") | null;
+            /** Calls */
+            calls: number;
+            /** Candidates */
+            candidates: components["schemas"]["CaseEntryCandidateOut"][];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            found: components["schemas"]["CaseEntryFoundOut"] | null;
+            holder: components["schemas"]["CaseEntryHolderOut"] | null;
+            /**
+             * Lookup Id
+             * Format: uuid
+             */
+            lookup_id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "found" | "not_found" | "unavailable" | "not_covered" | "held_elsewhere" | "already_held";
+            /**
+             * Reason
+             * @description why the court could not be checked: napix_off, napix_budget, napix_busy, search_limit, timeout or gateway
+             */
+            reason: string | null;
+        };
+        /** CaseEntryOut */
+        CaseEntryOut: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            court: components["schemas"]["CaseEntryCourtOut"] | null;
+            /** Current */
+            current: {
+                [key: string]: unknown;
+            };
+            /** Current Version */
+            current_version: number;
+            department: components["schemas"]["OfficeRefOut"] | null;
+            entered_by: components["schemas"]["CaseEntryEnteredByOut"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Linked At */
+            linked_at: string | null;
+            /**
+             * Lookup Outcome
+             * @enum {string}
+             */
+            lookup_outcome: "found" | "not_found" | "unavailable" | "not_covered";
+            /**
+             * Matches
+             * @description link candidates, for the holder only (from round 4)
+             */
+            matches: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "form" | "search" | "import";
+            recheck: components["schemas"]["CaseEntryRecheckOut"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "manual" | "court";
+            /** Typed Cnr */
+            typed_cnr: string | null;
+            /** Versions */
+            versions: components["schemas"]["CaseEntryVersionOut"][];
+        };
+        /** CaseEntryPartiesIn */
+        CaseEntryPartiesIn: {
+            /** Petitioners */
+            petitioners?: components["schemas"]["CaseEntryPartyIn"][];
+            /** Respondents */
+            respondents?: components["schemas"]["CaseEntryPartyIn"][];
+        };
+        /** CaseEntryPartyIn */
+        CaseEntryPartyIn: {
+            /** Name */
+            name: string;
+        };
+        /** CaseEntryPatchIn */
+        CaseEntryPatchIn: {
+            /** Office Code */
+            office_code?: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Values
+             * @description only the fields that change, in the shape of the entry's values
+             */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** CaseEntryRecheckOut */
+        CaseEntryRecheckOut: {
+            /** Count */
+            count: number;
+            /** Last At */
+            last_at: string | null;
+            /** Last Outcome */
+            last_outcome: string | null;
+            /** Next At */
+            next_at: string | null;
+        };
+        /**
+         * CaseEntryValuesIn
+         * @description The typed record. The minimum is a CNR, or a case type, number and year; the identity must equal the
+         *     lookup's.
+         */
+        CaseEntryValuesIn: {
+            advocates?: components["schemas"]["CaseEntryAdvocatesIn"];
+            /** Case Type Id */
+            case_type_id?: string | null;
+            /** Cnr */
+            cnr?: string | null;
+            /**
+             * Court Id
+             * Format: uuid
+             */
+            court_id: string;
+            /** Decision Date */
+            decision_date?: string | null;
+            /** Disposal Nature */
+            disposal_nature?: string | null;
+            /** Filing Date */
+            filing_date?: string | null;
+            /**
+             * Insight Group Id
+             * @description an active Insights subject group
+             */
+            insight_group_id?: string | null;
+            /** Next Hearing Date */
+            next_hearing_date?: string | null;
+            /** Next Purpose */
+            next_purpose?: string | null;
+            /** Number */
+            number?: number | null;
+            /** Number As Printed */
+            number_as_printed?: string | null;
+            /**
+             * Number Kind
+             * @default registration
+             * @enum {string}
+             */
+            number_kind: "registration" | "filing";
+            /** Our Side */
+            our_side?: ("petitioner" | "respondent" | "proforma") | null;
+            parties?: components["schemas"]["CaseEntryPartiesIn"];
+            /**
+             * Status
+             * @default pending
+             * @enum {string}
+             */
+            status: "pending" | "disposed";
+            /** Subject */
+            subject?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** CaseEntryVersionOut */
+        CaseEntryVersionOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            by: components["schemas"]["CaseEntryByOut"];
+            /** Changed */
+            changed: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "entered" | "corrected" | "hearing_update" | "court_linked";
+            /** Reason */
+            reason: string | null;
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: number;
         };
         /** CaseIdentityOut */
         CaseIdentityOut: {
@@ -8676,6 +9324,11 @@ export interface components {
             /** Cnr */
             cnr: string | null;
             /**
+             * Court Family
+             * @description the court's NAPIX family; null for a court or forum ASLMS cannot check
+             */
+            court_family?: ("hc" | "dc") | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -8685,6 +9338,12 @@ export interface components {
             /** Last Listed On */
             last_listed_on: string | null;
             last_listing: components["schemas"]["CaseLastListingOut"] | null;
+            /**
+             * Manual Entry
+             * @description the case was entered by hand and is not linked to a court record (design manual-case-entry, decision 35): its number is as entered
+             * @default false
+             */
+            manual_entry: boolean;
             next_hearing: components["schemas"]["NextHearingOut"] | null;
             /** Petitioner Summary */
             petitioner_summary: string | null;
@@ -9047,6 +9706,187 @@ export interface components {
              * @default 1
              */
             version: number;
+        };
+        /** ChainCaseOut */
+        ChainCaseOut: {
+            /**
+             * Case Id
+             * @description null when the viewer may not open the case
+             */
+            case_id: string | null;
+            /** Case No Text */
+            case_no_text: string | null;
+            court: components["schemas"]["ChainCourtOut"] | null;
+            /** Petitioner Summary */
+            petitioner_summary: string | null;
+            /** Ref No */
+            ref_no: string;
+            /** Respondent Summary */
+            respondent_summary: string | null;
+            /** Visible */
+            visible: boolean;
+        };
+        /** ChainCourtOut */
+        ChainCourtOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Level */
+            level: string | null;
+            /** Name */
+            name: string;
+        };
+        /** ChainEndIn */
+        ChainEndIn: {
+            /** Office Code */
+            office_code?: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** ChainEnterOut */
+        ChainEnterOut: {
+            /**
+             * Court Id
+             * Format: uuid
+             */
+            court_id: string;
+            /** Court Name */
+            court_name: string;
+            /** Number As Printed */
+            number_as_printed: string | null;
+        };
+        /** ChainItemOut */
+        ChainItemOut: {
+            /**
+             * Case Id
+             * @description null when the viewer may not open the case
+             */
+            case_id: string | null;
+            /** Case No Text */
+            case_no_text: string | null;
+            court: components["schemas"]["ChainCourtOut"] | null;
+            link: components["schemas"]["ChainLinkInfoOut"] | null;
+            /** Petitioner Summary */
+            petitioner_summary: string | null;
+            /** Ref No */
+            ref_no: string;
+            /** Respondent Summary */
+            respondent_summary: string | null;
+            /** Visible */
+            visible: boolean;
+        };
+        /** ChainLinkIn */
+        ChainLinkIn: {
+            /**
+             * Lower Court Row Id
+             * @description the court's lower-court row the link accepts
+             */
+            lower_court_row_id?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Office Code */
+            office_code?: string | null;
+            /**
+             * Other Case
+             * Format: uuid
+             */
+            other_case: string;
+            /**
+             * Position
+             * @description where the other case stands in the chain
+             * @enum {string}
+             */
+            position: "earlier" | "later";
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "appeal" | "revision" | "review" | "writ" | "transfer" | "execution" | "other";
+        };
+        /** ChainLinkInfoOut */
+        ChainLinkInfoOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+            /** Linked By */
+            linked_by: string | null;
+            /** Note */
+            note: string | null;
+            /** Relation */
+            relation: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "officer" | "suggestion";
+        };
+        /** ChainLinkOut */
+        ChainLinkOut: {
+            /** End Reason */
+            end_reason: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Higher Case Id
+             * Format: uuid
+             */
+            higher_case_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lower Case Id
+             * Format: uuid
+             */
+            lower_case_id: string;
+            /** Note */
+            note: string | null;
+            /** Relation */
+            relation: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "officer" | "suggestion";
+        };
+        /** ChainSuggestionOut */
+        ChainSuggestionOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "link" | "enter" | "none";
+            case: components["schemas"]["ChainCaseOut"] | null;
+            /** Case No Text */
+            case_no_text: string | null;
+            /** Court Name */
+            court_name: string | null;
+            /** Decision Date */
+            decision_date: string | null;
+            enter: components["schemas"]["ChainEnterOut"] | null;
+            /** Level */
+            level: string;
+            /**
+             * Lower Court Row Id
+             * Format: uuid
+             */
+            lower_court_row_id: string;
+        };
+        /** ChainSuggestionsOut */
+        ChainSuggestionsOut: {
+            /** Items */
+            items: components["schemas"]["ChainSuggestionOut"][];
         };
         /** ClaimIn */
         ClaimIn: {
@@ -9884,8 +10724,11 @@ export interface components {
         };
         /** CourtRefOut */
         CourtRefOut: {
-            /** Est Code */
-            est_code: string;
+            /**
+             * Est Code
+             * @description null for a court or forum without a NAPIX family
+             */
+            est_code?: string | null;
             /** Name */
             name: string;
         };
@@ -10746,6 +11589,7 @@ export interface components {
             /** Jobs */
             jobs: components["schemas"]["JobRunOut"][];
             mail: components["schemas"]["MailOutboxOut"];
+            manual_entries?: components["schemas"]["ManualEntriesHealthOut"] | null;
             /** Masters */
             masters: components["schemas"]["MasterSyncOut"][];
             napix: components["schemas"]["NapixHealthOut"];
@@ -11434,8 +12278,11 @@ export interface components {
              * Format: date
              */
             order_date: string;
-            /** Order No */
-            order_no: string;
+            /**
+             * Order No
+             * @description null for a court order uploaded on a case entered by hand
+             */
+            order_no?: string | null;
         };
         /** DocumentOut */
         DocumentOut: {
@@ -12004,7 +12851,7 @@ export interface components {
          * FetchKind
          * @enum {string}
          */
-        FetchKind: "masters" | "causelist_day" | "dossier" | "status_batch" | "order_pdf" | "party_search" | "search_rows" | "causelist_recheck";
+        FetchKind: "masters" | "causelist_day" | "dossier" | "status_batch" | "order_pdf" | "party_search" | "search_rows" | "causelist_recheck" | "entry_recheck";
         /**
          * FetchLane
          * @description Who asked for a queue row (design `data-load-console`, decision 1), in order of precedence: a person's
@@ -12104,8 +12951,11 @@ export interface components {
              * Format: uuid
              */
             order_id: string;
-            /** Order No */
-            order_no: string;
+            /**
+             * Order No
+             * @description null for a court order uploaded on a case entered by hand (design manual-case-entry, 44)
+             */
+            order_no?: string | null;
             printed: components["schemas"]["GapPrintedOut"];
         };
         /**
@@ -12546,6 +13396,33 @@ export interface components {
             short_order_text: string | null;
             /** Source */
             source: string;
+        };
+        /** HearingUpdateIn */
+        HearingUpdateIn: {
+            /** Decision Date */
+            decision_date?: string | null;
+            /** Disposal Nature */
+            disposal_nature?: string | null;
+            /**
+             * Hearing Date
+             * @description defaults to the next hearing date when it has passed
+             */
+            hearing_date?: string | null;
+            /** Next Date */
+            next_date?: string | null;
+            /** Next Purpose */
+            next_purpose?: string | null;
+            /** No Date Reason */
+            no_date_reason?: string | null;
+            /** Office Code */
+            office_code?: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "adjourned" | "heard" | "reserved" | "disposed" | "other";
+            /** What Happened */
+            what_happened: string;
         };
         /** HeldItemOut */
         HeldItemOut: {
@@ -13757,6 +14634,47 @@ export interface components {
             /** Email Queued */
             email_queued: number;
         };
+        /** ManualEntriesFamilyOut */
+        ManualEntriesFamilyOut: {
+            /**
+             * Dc
+             * @default 0
+             */
+            dc: number;
+            /**
+             * Hc
+             * @default 0
+             */
+            hc: number;
+            /**
+             * None
+             * @description courts and forums ASLMS cannot check (no NAPIX family)
+             * @default 0
+             */
+            none: number;
+        };
+        /**
+         * ManualEntriesHealthOut
+         * @description Design manual-case-entry, decision 47: cases entered by hand, counted apart from the provisional rows.
+         */
+        ManualEntriesHealthOut: {
+            by_family: components["schemas"]["ManualEntriesFamilyOut"];
+            /**
+             * Linked
+             * @description entries linked to the court record
+             */
+            linked: number;
+            /**
+             * Manual
+             * @description entries not yet linked to a court record
+             */
+            manual: number;
+            /**
+             * Waiting Recheck
+             * @description manual entries whose next re-check is due now
+             */
+            waiting_recheck: number;
+        };
         /** MasterSyncOut */
         MasterSyncOut: {
             /**
@@ -14508,8 +15426,11 @@ export interface components {
              * Format: date
              */
             order_date: string;
-            /** Order No */
-            order_no: string;
+            /**
+             * Order No
+             * @description null for a court order uploaded on a case entered by hand
+             */
+            order_no?: string | null;
             /** Phrase */
             phrase?: string | null;
             /** Rule */
@@ -14646,8 +15567,11 @@ export interface components {
              * Format: date
              */
             order_date: string;
-            /** Order No */
-            order_no: string;
+            /**
+             * Order No
+             * @description null for a court order uploaded on a case entered by hand
+             */
+            order_no?: string | null;
         };
         /**
          * NextHearingDetailOut
@@ -14718,8 +15642,11 @@ export interface components {
              * Format: date
              */
             order_date: string;
-            /** Order No */
-            order_no: string;
+            /**
+             * Order No
+             * @description null for a court order uploaded on a case entered by hand
+             */
+            order_no?: string | null;
         };
         /**
          * NextHearingOut
@@ -15263,8 +16190,11 @@ export interface components {
             order_details: string | null;
             /** Order Judge Name */
             order_judge_name: string | null;
-            /** Order No */
-            order_no: string;
+            /**
+             * Order No
+             * @description the court's order number; null for a court order uploaded to a case entered by hand
+             */
+            order_no?: string | null;
             /** Page Count */
             page_count?: number | null;
             /** @description the order's reading by rules (design order-sections, decision 20); null unless `reading_state` is `read` */
@@ -15274,8 +16204,17 @@ export interface components {
              * @description the reading's state as the caller may know it (design order-sections-review-advisories, decision 15): `withheld` when the caller may not open the order's PDF (decided first); null when the order has no stored PDF
              */
             reading_state?: ("read" | "not_read_yet" | "scanned" | "text_failed" | "reading_failed" | "withheld") | null;
+            /**
+             * Source
+             * @description `upload` for a court order an officer uploaded to a case entered by hand (design manual-case-entry, decision 44)
+             * @default napix
+             * @enum {string}
+             */
+            source: "napix" | "upload";
             /** Text Status */
             text_status?: string | null;
+            /** @description the office that uploaded the order (shown as "Uploaded by <office name>"); null otherwise */
+            uploaded_by_office?: components["schemas"]["OfficeRefOut"] | null;
         };
         /** OrderOutcomeOut */
         OrderOutcomeOut: {
@@ -15737,7 +16676,7 @@ export interface components {
          *     (`user_permissions`). The part before the dot is the module.
          * @enum {string}
          */
-        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts";
+        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts" | "cases.enter";
         /** PermissionOut */
         PermissionOut: {
             code: components["schemas"]["Permission"];
@@ -30155,6 +31094,211 @@ export interface operations {
             };
         };
     };
+    create_case_entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseEntryCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseEntryCreatedOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_values`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_claimed`, `already_held`, `held_elsewhere`, `lookup_expired`, `lookup_used`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_holder_case_entries_ask_holder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseEntryAskHolderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `lookup_expired`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_case_entries_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "case_type_id": "0190a1b2-0000-7000-8000-000000000044",
+                 *       "court_id": "0190a1b2-0000-7000-8000-000000000001",
+                 *       "number": 49,
+                 *       "number_kind": "registration",
+                 *       "year": 2023
+                 *     }
+                 */
+                "application/json": components["schemas"]["CaseEntryLookupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseEntryLookupOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `cnr_court_mismatch`, `no_case_types`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_cases_cases_get: {
         parameters: {
             query?: {
@@ -30938,6 +32082,283 @@ export interface operations {
             };
         };
     };
+    get_chain_cases__ref__chain_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseChainOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_chain_cases__ref__chain_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChainLinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChainLinkOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `cycle`, `exists`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_chain_suggestions_cases__ref__chain_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChainSuggestionsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_chain_cases__ref__chain__link_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChainEndIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChainLinkOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_ended`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     claim_cases__ref__claim_post: {
         parameters: {
             query?: never;
@@ -31680,6 +33101,144 @@ export interface operations {
             };
         };
     };
+    get_entry_cases__ref__entry_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseEntryOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_entry_cases__ref__entry_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseEntryPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseEntryOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_values`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_held`, `court_field`, `held_elsewhere`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     fetch_court_cases__ref__fetch_court_post: {
         parameters: {
             query?: never;
@@ -31788,6 +33347,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    hearing_update_cases__ref__hearing_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HearingUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseSummaryOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_values`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `already_recorded`, `not_manual`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

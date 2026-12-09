@@ -99,12 +99,14 @@ DOC_GROUP = {
     DocType.INSTRUCTIONS_TO_COUNSEL: "internal",
     DocType.GOVERNMENT_ORDER: "internal",
     DocType.REQUEST_ATTACHMENT: "internal",  # design general-requests, decision 16
+    DocType.UPLOADED_ORDER: "court_filing",  # design manual-case-entry, decision 44 (migration 0046)
 }
 # labels that differ from the code (design documents-uploads, decision 6; new databases only)
 DOC_TYPE_LABELS = {
     DocType.COUNTER_AFFIDAVIT: "Affidavit-in-opposition (counter affidavit)",
     DocType.GOVERNMENT_ORDER: "Government order / notification",
     DocType.REQUEST_ATTACHMENT: "Supporting Document",  # design general-requests (migration 0043)
+    DocType.UPLOADED_ORDER: "Court Order",  # design manual-case-entry (migration 0046)
 }
 # labels that differ from the code (design custody-workflow, decision 15; new rows only, plus `hearing` while
 # it still carries its generated label)
@@ -158,6 +160,8 @@ ALERT_SEVERITY = {
     AlertKind.NEW_NOTE: "normal",  # design alerts-visibility-roles
     AlertKind.LISTED_TOMORROW: "critical",
     AlertKind.NEXT_DATE_REPORTED: "normal",  # design next-date-direct
+    AlertKind.ENTRY_MATCH: "high",  # design manual-case-entry (migration 0046)
+    AlertKind.HEARING_UPDATE_DUE: "high",
 }
 # labels that differ from the code (design alerts-notifications, decision 13; new databases only)
 ALERT_KIND_LABELS = {
@@ -170,6 +174,8 @@ ALERT_KIND_LABELS = {
     AlertKind.LISTED_TOMORROW: "Listed for tomorrow",
     AlertKind.NEXT_DATE_REPORTED: "Next date reported as wrong",  # design next-date-direct, migration 0034
     AlertKind.GENERAL_REQUEST: "General Request",  # design general-requests, migration 0043
+    AlertKind.ENTRY_MATCH: "Court Record Found",  # design manual-case-entry, migration 0046
+    AlertKind.HEARING_UPDATE_DUE: "Enter What Happened",
 }
 # design general-requests (migration 0043): the record type's label differs from its code
 RECORD_TYPE_LABELS = {RecordType.GRQ: "General request"}
@@ -186,6 +192,11 @@ GENERAL_REQUEST_KIND_COLUMNS: dict[GeneralRequestKind, tuple[str, str]] = {
         "Report something in ASLMS that does not work.",
     ),
     GeneralRequestKind.OTHER: ("Other", "Anything else for your Department Administrator."),
+    # design manual-case-entry, decision 50 (the same row as migration 0046)
+    GeneralRequestKind.CASE_TYPE: (
+        "Add a Case Type",
+        "Ask for a case type missing from a court or forum's list, naming the forum.",
+    ),
 }
 TRACKING_CARD_EVENTS = {
     EventType.CASE_CREATED,
@@ -206,6 +217,19 @@ TRACKING_CARD_EVENTS = {
     EventType.LISTING_CHANGED,  # design court-data-freshness: cause-list placement is public court data
     EventType.CASE_CLOSED,  # design close-case, migration 0035
     EventType.CASE_REOPENED,
+    EventType.CASE_ENTERED,  # design manual-case-entry, migration 0046
+    EventType.HEARING_RECORDED,
+    EventType.COURT_RECORD_LINKED,
+}
+# design manual-case-entry (migration 0046): the labels of the new event types, also their timeline labels
+ENTRY_EVENT_LABELS = {
+    EventType.CASE_ENTERED: "Case entered by hand",
+    EventType.ENTRY_CORRECTED: "Entry corrected",
+    EventType.HEARING_RECORDED: "Hearing recorded",
+    EventType.COURT_RECORD_FOUND: "Court record found",
+    EventType.COURT_RECORD_LINKED: "Linked to the court record",
+    EventType.CHAIN_LINKED: "Linked to another stage",
+    EventType.CHAIN_ENDED: "Stage link ended",
 }
 # timeline labels that differ from the label (new rows only)
 EVENT_TIMELINE_LABELS = {
@@ -215,6 +239,7 @@ EVENT_TIMELINE_LABELS = {
     EventType.NEXT_DATE_DIFFERS: "Next date differs from the court",  # design next-date-direct, migration 0034
     EventType.CASE_CLOSED: "Case closed",  # design close-case, migration 0035
     EventType.CASE_REOPENED: "Case reopened",
+    **ENTRY_EVENT_LABELS,
 }
 # the office kinds' label, description and sort order (design offices-import, decision 1; the same rows as migration
 # 0036). Used on insert; `directorate` is relabelled only while it still reads "Directorate" (`_relabel_office_kinds`).
@@ -257,6 +282,7 @@ OFFICE_KIND_OLD_LABELS = {OfficeKind.DIRECTORATE: "Directorate"}
 EVENT_TYPE_LABELS = {
     EventType.ALLOTTED: "Assigned",  # design claim-assign-wording, decision 8 (migration 0030)
     EventType.NEXT_DATE_DIFFERS: "Next date differs from the court",  # design next-date-direct, migration 0034
+    **ENTRY_EVENT_LABELS,
 }
 
 

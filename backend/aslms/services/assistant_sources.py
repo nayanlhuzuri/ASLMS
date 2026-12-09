@@ -3,8 +3,9 @@
 
 Two corpora:
 - **court orders** (court-public, decision 3): an order PDF of the court (`order_nature()` of the ingestion rule:
-  kind `order`, group `court_record`, scan `skipped`, an `orders` row pointing at it), not archived, of a case that
-  is not merged, optionally of the focus cases. No visibility predicate: every assistant user may search, cite and
+  kind `order`, group `court_record`, scan `skipped`, an `orders` row pointing at it), or a court order uploaded on a
+  case entered by hand (`uploaded_order_nature()`, design manual-case-entry, decision 44), not archived, of a case
+  that is not merged, optionally of the focus cases. No visibility predicate: every assistant user may search, cite and
   open the court orders of every case in ASLMS (the owner's decision of 23 Oct 2026).
 - **court filings** (department copies, decision 4): a clean court filing (`filing_nature()`), never
   `private_to_office`, not archived, of a case with a CNR that is not merged, and visible to the asker under the
@@ -23,7 +24,7 @@ import uuid
 from collections.abc import Iterable
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, String, and_, exists, func, literal, not_, select
+from sqlalchemy import ColumnElement, String, and_, exists, func, literal, not_, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from aslms.domain.cases import Case, CaseAct, CaseAdvocate, CaseHearing, CaseParty, CaseStatus, PartyRole
@@ -33,7 +34,13 @@ from aslms.domain.documents import Document, DocumentText, Order, SourcetraceSta
 from aslms.domain.org import User
 from aslms.services import next_hearing, visibility
 from aslms.services.my_cases import my_cases_condition
-from aslms.services.sourcetrace_ingest import filing_nature, has_cnr, order_nature
+from aslms.services.sourcetrace_ingest import (
+    filing_nature,
+    has_cnr,
+    order_nature,
+    uploaded_order_exists,
+    uploaded_order_nature,
+)
 
 Scope = Literal["case", "my_cases", "research"]
 Mode = Literal["preview", "sourcetrace", "ollama"]
@@ -70,7 +77,14 @@ def court_order_condition(
     "related orders in other cases" of the case scope). Neither: every court order in ASLMS (research)."""
     focus = _ids(focus_case_ids)
     exclude = _ids(exclude_case_ids)
-    conds: list[ColumnElement[bool]] = [order_nature(), Document.archived_at.is_(None)]
+    # design manual-case-entry, decision 44: a court order uploaded on a case entered by hand is a court order too
+    conds: list[ColumnElement[bool]] = [
+        or_(
+            order_nature(),
+            and_(uploaded_order_nature(), Document.visibility != Visibility.PRIVATE_TO_OFFICE),
+        ),
+        Document.archived_at.is_(None),
+    ]
     if focus is not None:
         conds.append(_order_of_case(focus) if focus else literal(False))
     elif exclude:
@@ -87,6 +101,7 @@ def filing_base_condition(*, document_ids: Iterable[uuid.UUID] | None = None) ->
     allow-list it received)."""
     conds: list[ColumnElement[bool]] = [
         filing_nature(),
+        not_(uploaded_order_exists()),  # an uploaded court order is read as a court order, never twice
         Document.visibility != Visibility.PRIVATE_TO_OFFICE,
         Document.archived_at.is_(None),
         exists(
@@ -195,26 +210,40 @@ def _names(rows: Iterable[tuple[uuid.UUID, str]]) -> dict[uuid.UUID, list[str]]:
     return out
 
 
-def case_contexts(session: Session, case_ids: list[uuid.UUID]) -> list[dict[str, Any]]:
+def case_contexts(
+    session: Session, case_ids: list[uuid.UUID], *, manual_open: Iterable[uuid.UUID] = ()
+) -> list[dict[str, Any]]:
     """The court-public facts of each case (decisions 3 and 12), in the order of `case_ids`: the keyword arguments
     of the connector's `CaseContext` (this module imports no connector). Nothing internal: no owner, custody,
-    stage, note, recommendation or `ref_no`."""
-    return _contexts(session, case_ids)[0]
+    stage, note, recommendation or `ref_no`. A case entered by hand with no court CNR is left out unless it is in
+    `manual_open` (the cases the asker may open): its typed details are the department's record, not court information
+    (design manual-case-entry, decision 45)."""
+    return _contexts(session, case_ids, manual_open=manual_open)[0]
+
+
+def is_manual_case(case: Case) -> bool:
+    """A case entered by hand that the court has not confirmed yet (no CNR; design manual-case-entry)."""
+    return case.cnr is None and _v(case.first_seen_source) == "manual"
 
 
 def _contexts(
-    session: Session, case_ids: list[uuid.UUID]
+    session: Session, case_ids: list[uuid.UUID], *, manual_open: Iterable[uuid.UUID] = ()
 ) -> tuple[list[dict[str, Any]], dict[uuid.UUID, Case]]:
     """`case_contexts` and the `Case` rows it loaded (design assistant-polish-followups, decision 4)."""
     ids = list(dict.fromkeys(case_ids))
     if not ids:
         return [], {}
+    allowed = set(manual_open)
     cases = {
         c.id: (c, court_name)
         for c, court_name in session.execute(
             select(Case, Court.name).join(Court, Court.id == Case.court_id).where(Case.id.in_(ids))
         ).all()
+        if c.id in allowed or not is_manual_case(c)
     }
+    ids = [i for i in ids if i in cases]
+    if not ids:
+        return [], {}
     parties = _names(
         session.execute(
             select(CaseParty.case_id, CaseParty.name)
@@ -276,6 +305,7 @@ def case_details(
     hearings: int,
     listings: int,
     open_ids: Iterable[uuid.UUID] = (),
+    manual_open: Iterable[uuid.UUID] = (),
 ) -> list[dict[str, Any]]:
     """Design `assistant-ollama`, decision 3(a): the "Case Details (Court Record)" of each case, in the order of
     `case_ids`: the court-public facts of `case_contexts`, plus the last `hearings` hearings (business date, next date,
@@ -288,7 +318,8 @@ def case_details(
     in `open_ids` (the cases the asker may open); every other case gets the court-public value
     (`next_hearing.court_public`: `manual` and `confirmed` blanked, the discrepancy dropped)."""
     open_set = set(open_ids)
-    out, rows_by_id = _contexts(session, case_ids)
+    # design manual-case-entry, decision 45: a case entered by hand only for those who may open it (`manual_open`)
+    out, rows_by_id = _contexts(session, case_ids, manual_open=manual_open)
     ids = [c["case_id"] for c in out]
     if not ids:
         return out

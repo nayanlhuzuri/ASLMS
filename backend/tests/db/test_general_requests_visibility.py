@@ -348,7 +348,14 @@ def test_api_flow_and_refusals(world, tmp_path):
     api = make_api(world, tmp_path)
     off1, admin, root = login(api, "edu_off1"), login(api, "edu_admin"), login(api, "root")
     kinds = api.get("/requests/kinds", headers=off1).json()["items"]
-    assert [k["code"] for k in kinds] == ["new_user", "access_change", "case_data", "portal_problem", "other"]
+    assert [k["code"] for k in kinds] == [
+        "new_user",
+        "access_change",
+        "case_data",
+        "portal_problem",
+        "other",
+        "case_type",  # design manual-case-entry, decision 50 (migration 0046)
+    ]
     assert kinds[0]["label"] == "New User" and "email" in kinds[0]["fields"]["properties"]
     assert api.get("/requests/routing", headers=off1).json() == {
         "level": "department",

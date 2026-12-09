@@ -149,6 +149,20 @@ class InsightCaseFact(TimestampMixin, Base):
             "AND cardinality(named_title_department_ids) >= ALL (title_phrase_department_pos))",
             name="phrase_pos",
         ),
+        # design manual-case-entry, decision 47 (migration 0046): the subject group a manual entry gave, copied from
+        # `case_entries` by the builder (reader version 3)
+        CheckConstraint("entry_group_kind = 'subject'", name="entry_group_kind"),
+        ForeignKeyConstraint(
+            ["entry_group_id", "entry_group_kind"],
+            ["insight_groups.id", "insight_groups.kind"],
+            ondelete="RESTRICT",
+            name="fk_insight_case_facts_entry_group_id_insight_groups",
+        ),
+        Index(
+            "ix_insight_case_facts_entry_group_id",
+            "entry_group_id",
+            postgresql_where=text("entry_group_id IS NOT NULL"),
+        ),
         Index("ix_insight_case_facts_built_at", "built_at"),
         Index(
             "ix_insight_case_facts_main_case_id",
@@ -211,6 +225,10 @@ class InsightCaseFact(TimestampMixin, Base):
     title_order_id: Mapped[uuid.UUID | None] = uuid_fk("orders.id", nullable=True, index=False)
     reader_version: Mapped[str] = mapped_column(String(20), nullable=False)
     built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    entry_group_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    entry_group_kind: Mapped[str] = mapped_column(
+        String(10), nullable=False, server_default=text("'subject'")
+    )
 
 
 class OfficeTitleName(TimestampMixin, DeactivateMixin, CreatedByMixin, Base):

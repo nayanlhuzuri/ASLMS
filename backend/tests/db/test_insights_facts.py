@@ -289,10 +289,10 @@ def test_reader_version_change_marks_all_dirty(world, monkeypatch):
         cases = [ins.case(s) for _ in range(3)]
         insights_facts.refresh(s)
         assert insights_facts.dirty_case_ids(s, 100) == []
-        monkeypatch.setattr(R, "READER_VERSION", "3")
+        monkeypatch.setattr(R, "READER_VERSION", "4")
         assert set(insights_facts.dirty_case_ids(s, 100)) == {c.id for c in cases}
         insights_facts.refresh(s)
-        assert {ins.fact(s, c).reader_version for c in cases} == {"3"}
+        assert {ins.fact(s, c).reader_version for c in cases} == {"4"}
         s.rollback()
 
 

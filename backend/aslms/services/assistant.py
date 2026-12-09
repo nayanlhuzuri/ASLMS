@@ -53,8 +53,8 @@ from aslms.core import clock
 from aslms.core.config import Settings, get_settings
 from aslms.domain.assistant import AssistantConversation, AssistantMessage, AssistantScope, MessageRole
 from aslms.domain.cases import Case
-from aslms.domain.documents import Document, DocumentText, Order, SourcetraceStatus
-from aslms.domain.org import User
+from aslms.domain.documents import Document, DocumentText, Order, OrderSource, SourcetraceStatus
+from aslms.domain.org import Office, User
 from aslms.domain.reference import Permission, RefDocType, RefNoteKind
 from aslms.domain.workflow import CaseNote
 from aslms.integration.sourcetrace import (
@@ -784,7 +784,8 @@ def _prepare(
             else None
         )
         orders = _orders_corpus(scope, include_related)
-        contexts = src.case_contexts(s, focus_ids or [])
+        # the focus cases are the asker's own sight (focus_cases), so a case entered by hand among them keeps its details
+        contexts = src.case_contexts(s, focus_ids or [], manual_open=focus_ids or [])
         history = (
             []
             if new or facts
@@ -2066,6 +2067,7 @@ def _unavailable(kind: str) -> dict[str, Any]:
         "doc_type_label": None,
         "doc_date": None,
         "order_no": None,
+        "uploaded_by": None,
         "page": None,
         "passage": None,
         "related": False,
@@ -2160,6 +2162,7 @@ def _internal_out(
         "doc_type_label": doc_type_label,
         "doc_date": doc_date,
         "order_no": None,
+        "uploaded_by": None,
         "page": c.get("page"),
         "passage": None,
         "related": False,
@@ -2212,6 +2215,7 @@ def _details_out(
             hearings=n,
             listings=listings,
             open_ids=[case.id] if case_visible and not compact else [],
+            manual_open=[case.id] if case_visible else [],
         )
         context = ollama.details_text(rows[0], compact=compact) if rows else None
     if cache is not None:
@@ -2229,6 +2233,7 @@ def _details_out(
         "doc_type_label": None,
         "doc_date": None,
         "order_no": None,
+        "uploaded_by": None,
         "page": None,
         "passage": None,
         "related": False,
@@ -2259,6 +2264,7 @@ def _work_out(c: dict[str, Any], visible: set[uuid.UUID], cases: dict[uuid.UUID,
         "doc_type_label": None,
         "doc_date": None,
         "order_no": None,
+        "uploaded_by": None,
         "page": None,
         "passage": None,
         "related": False,
@@ -2357,6 +2363,16 @@ def messages_out(session: Session, user: User, msgs: list[AssistantMessage]) -> 
         if order_ids
         else {}
     )
+    # design manual-case-entry, decision 44: an uploaded court order is shown as "Uploaded by <office name>"
+    up_offices = {o.uploaded_office_id for o in orders.values() if o.uploaded_office_id}
+    uploaders = (
+        {
+            o.id: {"code": o.code, "name": o.name}
+            for o in session.scalars(select(Office).where(Office.id.in_(list(up_offices)))).all()
+        }
+        if up_offices
+        else {}
+    )
     order_docs = {
         d for _, c in cits if c.get("source_kind") != "court_filing" and (d := _uuid(c.get("document_id")))
     }
@@ -2452,6 +2468,9 @@ def messages_out(session: Session, user: User, msgs: list[AssistantMessage]) -> 
             "doc_type_label": labels.get(doc_type, doc_type) if doc_type else None,
             "doc_date": order.order_date if order is not None else doc.doc_date,
             "order_no": order.order_no if order is not None else None,
+            "uploaded_by": uploaders.get(order.uploaded_office_id)
+            if order is not None and OrderSource(order.source) == OrderSource.UPLOAD
+            else None,
             "page": c.get("page"),
             "passage": c.get("passage"),
             "related": bool(c.get("related")),
@@ -2750,6 +2769,29 @@ def _opened(
     )
 
 
+def _withheld_facts(session: Session, case: Case) -> dict[str, Any]:
+    """The court-record view's case block for a case entered by hand that the reader may not open: the court and the
+    number as entered, nothing else (no parties, advocates, acts, status or dates)."""
+    from aslms.domain.courts import Court
+
+    court = session.get(Court, case.court_id) if case.court_id else None
+    return {
+        "cnr": None,
+        "case_no_text": case.case_no_text,
+        "filing_no_text": None,
+        "court": court.name if court is not None else None,
+        "bench": None,
+        "case_type": None,
+        "year": None,
+        "status": None,
+        "parties": [],
+        "advocates": [],
+        "acts": [],
+        "last_hearing_date": None,
+        "next_hearing_date": None,
+    }
+
+
 def court_order_view(
     session: Session,
     actor: Actor,
@@ -2762,7 +2804,10 @@ def court_order_view(
     recommendations, custody, stage, notes, documents, alerts or `ref_no`. Audited."""
     cited = _cited_order(session, user, order_id, message_id, anchor)
     case_visible = visibility.can_view_case(session, user, cited.case)
-    facts = src.case_contexts(session, [cited.case.id])[0]
+    # design manual-case-entry, decision 45: the typed details of a case entered by hand only for those who may open
+    # it; anyone else sees the court and the number as entered (printed on the order itself), nothing typed
+    found = src.case_contexts(session, [cited.case.id], manual_open=[cited.case.id] if case_visible else [])
+    facts = found[0] if found else _withheld_facts(session, cited.case)
     facts.pop("case_id", None)
     # design next-date-direct, decision 11: the case's one next hearing beside the court's own date
     from aslms.services import next_hearing
@@ -2775,6 +2820,7 @@ def court_order_view(
     facts["acts"] = list(facts["acts"])
     _opened(session, actor, cited, what="facts", disposition=None, case_visible=case_visible)
     o = cited.order
+    up = session.get(Office, o.uploaded_office_id) if o.uploaded_office_id else None
     return {
         "order": {
             "id": o.id,
@@ -2782,6 +2828,7 @@ def court_order_view(
             "order_date": o.order_date,
             "kind": _value(o.kind),
             "judge": o.order_judge_name,
+            "uploaded_by": {"code": up.code, "name": up.name} if up is not None else None,
         },
         "case": facts,
         "case_visible": case_visible,

@@ -35,6 +35,7 @@ from aslms.domain.documents import (
     DocKind,
     Document,
     Order,
+    OrderSource,
     ScanStatus,
     SourcetraceStatus,
     Visibility,
@@ -234,6 +235,22 @@ def filing_nature():
         Document.doc_group == DocGroup.COURT_FILING,
         Document.virus_scan_status == ScanStatus.CLEAN,
     )
+
+
+def uploaded_order_exists():
+    """An `orders` row of source `upload` points at the document: a court order an office uploaded on a case entered
+    by hand (design manual-case-entry, decision 44)."""
+    return exists(
+        select(Order.id).where(Order.document_id == Document.id, Order.source == OrderSource.UPLOAD)
+    )
+
+
+def uploaded_order_nature():
+    """Design manual-case-entry, decision 44: an uploaded court order is both a court order and an uploaded court
+    filing (a clean upload of group `court_filing` that an `orders` row of source `upload` points at). The Case
+    Assistant reads it in the court-order corpus. SourceTrace takes it as an uploaded court filing, so it waits for
+    the case's CNR like every filing (decision 8)."""
+    return and_(filing_nature(), uploaded_order_exists())
 
 
 def nature_condition():

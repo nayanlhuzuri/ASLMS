@@ -16,6 +16,9 @@ the case's orders, or none):
    date after O but before T and the candidate when it is a reading dated before T (decision 3; on a tie, `court`);
 4. else the latest open `manual` row dated ≥ T: basis `manual`;
 5. else none.
+Only live orders count (`domain.documents.live_order`): an archived uploaded court order is left out of O and of the
+readings (design manual-case-entry, decision 44). On a case entered by hand (decision 42) an open `manual` row dated
+≥ T wins over a passed reading and over a reading made before it (`_merge`, `entered`).
 The discrepancy flag (decision 5): basis `court` and a step-2 candidate that is an exact (`order` / `confirmed`)
 reading giving a different date (a correction never raises it).
 
@@ -42,7 +45,8 @@ from aslms.core import clock
 from aslms.domain.alerts import Alert, AlertStatus, NextDate, NextDateSource, ReviewStatus
 from aslms.domain.cases import COURT_GIVEN_BASES, Case, NextHearingBasis
 from aslms.domain.causelists import CURRENT_LIST, Causelist, CauselistEntry
-from aslms.domain.documents import Order
+from aslms.domain.documents import Order, live_order
+from aslms.domain.entries import CaseEntry, CaseEntryState
 from aslms.domain.reference import AlertKind, EventType
 from aslms.services import next_date_rules as rules
 from aslms.services.audit import Actor, write_audit
@@ -172,7 +176,7 @@ def compute(
     }
     latest_order = (
         select(Order.case_id.label("case_id"), func.max(Order.order_date).label("o"))
-        .where(Order.case_id.in_(ids))
+        .where(Order.case_id.in_(ids), live_order())
         .group_by(Order.case_id)
         .subquery("latest_order")
     )
@@ -197,9 +201,9 @@ def compute(
     }
     readings = latest_order_candidates(session, ids)
     manual = {
-        cid: (row_id, d)
-        for row_id, cid, d in session.execute(
-            select(NextDate.id, NextDate.case_id, NextDate.next_date)
+        cid: (row_id, d, made)
+        for row_id, cid, d, made in session.execute(
+            select(NextDate.id, NextDate.case_id, NextDate.next_date, NextDate.updated_at)
             .where(
                 NextDate.case_id.in_(ids),
                 NextDate.source == NextDateSource.MANUAL,
@@ -210,6 +214,13 @@ def compute(
             .order_by(NextDate.case_id, NextDate.created_at.desc(), NextDate.id.desc())
         ).all()
     }
+    entered = set(
+        session.scalars(
+            select(CaseEntry.case_id).where(
+                CaseEntry.case_id.in_(ids), CaseEntry.state == CaseEntryState.MANUAL
+            )
+        ).all()
+    )
     out: dict[uuid.UUID, NextHearing | None] = {}
     for cid in ids:
         if cid not in court:
@@ -222,6 +233,7 @@ def compute(
             listing=listings.get(cid, (None, None)),
             reading=readings.get(cid),
             manual=manual.get(cid),
+            entered=cid in entered,
         )
     return out
 
@@ -233,9 +245,21 @@ def _merge(
     o: date | None,
     listing: tuple[date | None, date | None],
     reading: _Reading | None,
-    manual: tuple[uuid.UUID, date] | None,
+    manual: tuple[uuid.UUID, date, datetime | None] | None,
+    entered: bool = False,
 ) -> NextHearing | None:
-    """Steps 1 to 5 for one case; `reading` is the latest order's step-2 candidate (a reading or a correction)."""
+    """Steps 1 to 5 for one case; `reading` is the latest order's step-2 candidate (a reading or a correction).
+
+    `entered` (a case entered by hand and not linked to the court record, design manual-case-entry, decision 42): its
+    orders are uploaded by the holder, and the holder's own next date (Update After Hearing, Edit Entry) is the newer
+    word. An open manual row dated today or later therefore wins over a passed reading (step 3), and over a reading
+    dated today or later made before the row was entered or last reopened (`updated_at`, step 2)."""
+    if entered and manual is not None and reading is not None:
+        made = manual[2]
+        if reading.date < today or (
+            made is not None and reading.created_at is not None and made > reading.created_at
+        ):
+            reading = None
 
     def after_order(d: date | None) -> bool:
         return d is not None and (o is None or d > o)
@@ -279,7 +303,7 @@ def latest_order_candidates(session: Session, case_ids: Iterable[Any]) -> dict[u
         return {}
     latest_order = (
         select(Order.case_id.label("case_id"), func.max(Order.order_date).label("o"))
-        .where(Order.case_id.in_(ids))
+        .where(Order.case_id.in_(ids), live_order())
         .group_by(Order.case_id)
         .subquery("cand_latest_order")
     )
@@ -309,7 +333,7 @@ def latest_order_candidates(session: Session, case_ids: Iterable[Any]) -> dict[u
             latest_order,
             and_(latest_order.c.case_id == NextDate.case_id, latest_order.c.o == Order.order_date),
         )
-        .where(NextDate.case_id.in_(ids), NextDate.review_status.in_(OPEN_REVIEW))
+        .where(NextDate.case_id.in_(ids), NextDate.review_status.in_(OPEN_REVIEW), live_order())
     )
     readings = base.add_columns(literal(False).label("corrected")).where(NextDate.source.in_(ORDER_SOURCES))
     corrections = base.add_columns(literal(True).label("corrected")).where(

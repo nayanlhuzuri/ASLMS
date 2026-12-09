@@ -83,9 +83,18 @@ def test_seed_and_migration_hold_the_same_kinds():
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    migration = {code: (label, description) for code, label, description, _ in module.KINDS}
+    later = importlib.util.spec_from_file_location(
+        "m0046", ROOT / "migrations" / "versions" / "0046_manual_case_entry.py"
+    )
+    m0046 = importlib.util.module_from_spec(later)
+    later.loader.exec_module(m0046)
+    kinds = [
+        *module.KINDS,
+        m0046.REQUEST_KIND,
+    ]  # 0046 adds `case_type` (design manual-case-entry, decision 50)
+    migration = {code: (label, description) for code, label, description, _ in kinds}
     assert migration == {k.value: v for k, v in GENERAL_REQUEST_KIND_COLUMNS.items()}
-    assert [code for code, *_ in module.KINDS] == [k.value for k in GeneralRequestKind]
+    assert [code for code, *_ in kinds] == [k.value for k in GeneralRequestKind]
     assert module.STEP_KINDS == tuple(k.value for k in GeneralRequestStepKind)
 
 

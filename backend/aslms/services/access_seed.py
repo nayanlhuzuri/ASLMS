@@ -189,6 +189,10 @@ PERMISSION_LABELS: dict[P, tuple[str, str]] = {
         "Keep the courts and forums list: add forums and their case types, and queue a court's case types "
         "(Super Administrator).",
     ),
+    P.CASES_ENTER: (
+        "Enter Cases",
+        "Enter a case by hand for any court after ASLMS looks it up; saving it claims it for your department.",
+    ),
 }
 
 # design case-workspace-admin, decision 26: the plain-language groups of the user-type page, in order; every active
@@ -227,6 +231,7 @@ PERMISSION_GROUPS: tuple[tuple[str, str, tuple[P, ...]], ...] = (
             P.CASES_ALLOT,
             P.CASES_RELEASE,
             P.CASES_TAKE_OVER,
+            P.CASES_ENTER,  # design manual-case-entry, decision 50
         ),
     ),
     (
@@ -361,8 +366,9 @@ DEFAULT_MATRIX: dict[Role, set[P]] = {
     | _OWNERSHIP
     | _DEPT_ADMIN
     | {P.CUSTODY_RECALL, P.CUSTODY_TRACK, P.CASES_REOPEN, P.INSIGHTS_DEPARTMENT}
-    | {P.REQUESTS_HANDLE},  # design general-requests, decision 21
-    Role.DEPT_OFFICER: _CASE_WORK | {P.CASES_CLOSE},
+    | {P.REQUESTS_HANDLE}  # design general-requests, decision 21
+    | {P.CASES_ENTER},  # design manual-case-entry, decision 50
+    Role.DEPT_OFFICER: _CASE_WORK | {P.CASES_CLOSE, P.CASES_ENTER},
     Role.DIRECTORATE_USER: _CASE_WORK - {P.CASES_SEARCH_COURT},
     Role.REFERRAL_REVIEWER: _READ_CASES | {P.NOTES_ADD, P.STAGES_SET, P.ALERTS_ACKNOWLEDGE},
     Role.STANDING_COUNSEL: _READ_CASES | {P.NOTES_ADD, P.NOTES_VIEW_COUNSEL_SHARED, P.DOCUMENTS_UPLOAD},

@@ -76,6 +76,7 @@ export function summary(n: number, extra: Partial<CaseSummary> = {}): CaseSummar
     cnr: `ASHC01000${n}002026`,
     case_no_text: `WP(C)/${n}/2026`,
     is_provisional: false,
+    manual_entry: false,
     petitioner_summary: "RAM KUMAR",
     respondent_summary: "STATE OF ASSAM",
     status: "pending",

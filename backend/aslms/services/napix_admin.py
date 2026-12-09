@@ -40,7 +40,7 @@ from uuid6 import uuid7
 
 from aslms.core.config import Settings
 from aslms.core.errors import IntegrationError
-from aslms.domain.cases import Case
+from aslms.domain.cases import Case, FirstSeenSource
 from aslms.domain.courts import Court
 from aslms.domain.documents import DownloadStatus, Order
 from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, FetchStatus, NapixCallLog
@@ -88,6 +88,18 @@ class Merged(AdminConflict):
 
 class NoReference(AdminConflict):
     code = "no_reference"
+
+
+class ManualEntry(NoReference):
+    """A case entered by hand and not yet linked to a court record (design manual-case-entry, decision 37): its typed
+    number is never fetched as if the court had printed it, so nothing is queued for it."""
+
+    code = "manual_entry"
+
+
+def is_manual_entry(case: Case) -> bool:
+    """A case entered by hand that holds no court CNR yet (design manual-case-entry, decisions 35 and 37)."""
+    return case.first_seen_source == FirstSeenSource.MANUAL and case.cnr is None
 
 
 class AlreadyStored(AdminConflict):
@@ -330,7 +342,12 @@ def day_held(session: Session, list_date: date) -> dict[str, Any] | None:
 
 
 def dossier_ref(session: Session, case: Case) -> str:
-    """The runner's ref: the CNR, or `<est_code>|<case number as printed>` for a provisional case."""
+    """The runner's ref: the CNR, or `<est_code>|<case number as printed>` for a provisional case. A manual entry
+    without a CNR raises `ManualEntry` (a `NoReference`): its typed number is not the court's."""
+    if is_manual_entry(case):
+        raise ManualEntry(
+            "the case was entered by hand and is not linked to a court record; it is not fetched"
+        )
     if case.cnr:
         return case.cnr
     if case.case_no_text:

@@ -17,6 +17,7 @@ from aslms.api.routers import alerts as alerts_router
 from aslms.api.routers import assistant as assistant_router
 from aslms.api.routers import audit as audit_router
 from aslms.api.routers import auth as auth_router
+from aslms.api.routers import case_entries as case_entries_router
 from aslms.api.routers import cases as cases_router
 from aslms.api.routers import causelists as causelists_router
 from aslms.api.routers import courts as courts_router
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None, session_factory=None, apart_ses
     app.include_router(matching_router.router)
     app.include_router(inbox_router.router)
     app.include_router(cases_router.router)
+    app.include_router(case_entries_router.router)
     app.include_router(summaries_router.router)
     app.include_router(causelists_router.router)
     app.include_router(documents_router.router)

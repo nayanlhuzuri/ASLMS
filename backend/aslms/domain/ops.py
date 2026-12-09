@@ -185,6 +185,9 @@ class FetchKind(enum.StrEnum):
     SEARCH_ROWS = "search_rows"
     # the evening recheck of a date's held NAPIX lists, Show Cause List only (design court-data-freshness, 0023)
     CAUSELIST_RECHECK = "causelist_recheck"
+    # the re-check of a manual entry against NAPIX (design manual-case-entry, decision 41; the value is added by
+    # migration 0046, the handler by round 4)
+    ENTRY_RECHECK = "entry_recheck"
 
 
 class FetchStatus(enum.StrEnum):

@@ -319,6 +319,13 @@ def render_alert(kind: AlertKind | str, case: Any, data: dict[str, Any]) -> tupl
         elif sub == "transfer_decided":
             title = f"Transfer {d.get('decision') or 'decided'} by {d.get('to_office_code') or '?'}: {label}"
             body = f"Your transfer request {d.get('ref_no') or ''} was {d.get('decision') or 'decided'}."
+        elif sub == "ask_holder":  # design manual-case-entry, decision 33
+            asker = d.get("from_office_name") or d.get("from_office_code") or "Another department"
+            title = f"{asker} asks about your case: {label}"
+            body = (
+                f"{asker} tried to enter this case and found that your department holds it. They ask you to suggest "
+                f"the case to them (joint holding) or to transfer it. Their remark: {d.get('remark') or ''}"
+            )
         elif sub == "recommendation_closed":  # design ownership-refinements, decision 10
             by = d.get("claimed_by_office_code") or "Another department"
             title = f"Claimed by {by}: {label}"
@@ -339,6 +346,17 @@ def render_alert(kind: AlertKind | str, case: Any, data: dict[str, Any]) -> tupl
         title, body = render_listed_tomorrow(d, label)
     elif kind == AlertKind.NEXT_DATE_REPORTED:
         title, body = render_next_date_reported(d, label)
+    elif kind == AlertKind.ENTRY_MATCH:  # design manual-case-entry, decision 39 (raised from round 4)
+        title = f"Court record found: {label}"
+        body = (
+            f"The court's record {d.get('cnr') or ''} may be this case entered by hand. Open the case and choose "
+            "This Is Our Case or Not Our Case."
+        ).replace("record  may", "record may")
+    elif kind == AlertKind.HEARING_UPDATE_DUE:  # design manual-case-entry, decision 43 (raised from round 4)
+        title = f"Enter what happened on {_d(d.get('hearing_date'))}: {label}"
+        body = (
+            "The hearing date of this case entered by hand has passed; enter what happened and the next date."
+        )
     else:
         title = f"{kind.value}: {label}"
         body = ""

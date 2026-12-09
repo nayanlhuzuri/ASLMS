@@ -329,6 +329,8 @@ def _queue_court_refresh(session: Session, case: Case, requester: User | Member 
     fetched = case.last_full_refresh_at
     if fetched is not None and fetched >= _now() - CLAIM_REFRESH_AFTER:
         return "fresh"
+    if napix_admin.is_manual_entry(case):
+        return "manual_entry"  # design manual-case-entry, decision 37: never adopted, nothing queued
     try:
         with session.begin_nested():
             ref = napix_admin.dossier_ref(session, case)
@@ -458,12 +460,16 @@ def _check_claim(
     *,
     office_code: str | None = None,
     allot_too: bool = False,
+    via_entry: bool = False,
 ) -> tuple[Member, Office, Recommendation | None, list[CaseOwnership]]:
-    """Everything `claim` checks before it writes (no lock, no write); raises what `claim` raises."""
-    access.require(session, actor_user, Permission.CASES_CLAIM)
+    """Everything `claim` checks before it writes (no lock, no write); raises what `claim` raises. `via_entry`
+    (design manual-case-entry, decision 28): the claim of the case being entered checks `cases.enter` in the acting
+    membership in place of `cases.claim`, and grants no claim of any other case."""
+    function = Permission.CASES_ENTER if via_entry else Permission.CASES_CLAIM
+    access.require(session, actor_user, function)
     if allot_too:
         access.require(session, actor_user, Permission.CASES_ALLOT)
-    member, dept = acting_member(session, actor_user, office_code, Permission.CASES_CLAIM)
+    member, dept = acting_member(session, actor_user, office_code, function)
     if allot_too and not member.holds(Permission.CASES_ALLOT):
         raise access.Forbidden(f"cases.allot is not enabled for you in {dept.code}")
     rec, rows = _claim_state(session, case, dept)
@@ -480,8 +486,12 @@ def claim(
     unit_code: str | None = None,
     officer_user_id: uuid.UUID | None = None,
     note: str | None = None,
+    via_entry: bool = False,
 ) -> CaseOwnership:
-    access.require(session, actor_user, Permission.CASES_CLAIM)
+    """`via_entry` is the claim of a case entered by hand (design manual-case-entry, decisions 28 and 29): it checks
+    `cases.enter` in place of `cases.claim`, is audited with `via: "entry"`, and the custody leg goes to the entering
+    membership unless Assign Now names a unit or officer. The caller (`case_entry.save`) holds the case lock."""
+    access.require(session, actor_user, Permission.CASES_ENTER if via_entry else Permission.CASES_CLAIM)
     allot_too = unit_code is not None or officer_user_id is not None
     if allot_too:
         access.require(session, actor_user, Permission.CASES_ALLOT)
@@ -489,7 +499,7 @@ def claim(
     _lock(session, case)
     session.refresh(case)
     member, dept, rec, rows = _check_claim(
-        session, actor_user, case, office_code=office_code, allot_too=allot_too
+        session, actor_user, case, office_code=office_code, allot_too=allot_too, via_entry=via_entry
     )
     actor = access.actor_as(actor, member)
     has_primary = any(OwnershipRole(r.role) == OwnershipRole.PRIMARY for r in rows)
@@ -521,6 +531,7 @@ def claim(
                 {"recommendation_id": str(r.id), "office_code": _code(session, r.office_id)} for r in closed
             ],
             "court_refresh": court_refresh,
+            **({"via": "entry"} if via_entry else {}),
         },
         case_id=case.id,
     )
@@ -535,7 +546,19 @@ def claim(
         _closed_event(
             session, case, r, claimed_by=dept.code, ownership_id=row.id, actor_user_id=actor.user_id
         )
-    _custody_for(session, actor, case, row, "claimed")
+    if via_entry and not allot_too and OwnershipRole(row.role) == OwnershipRole.PRIMARY:
+        # decision 29: the file starts with the person who entered it
+        move_custody(
+            session,
+            actor,
+            case,
+            office=member.office,
+            user=member.user,
+            membership=member.membership,
+            reason="claimed",
+        )
+    else:
+        _custody_for(session, actor, case, row, "claimed")
     if allot_too:
         _apply_allot(
             session,

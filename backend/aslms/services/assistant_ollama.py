@@ -41,7 +41,8 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from aslms.domain.cases import Case
-from aslms.domain.documents import DocKind, Document, Order
+from aslms.domain.documents import DocKind, Document, Order, OrderSource
+from aslms.domain.org import Office
 from aslms.domain.reference import RefDocType
 from aslms.integration.ollama import ModelState, OllamaClient, OllamaReply, model_name_ok, url_problem
 from aslms.integration.sourcetrace.connector import (
@@ -1080,6 +1081,9 @@ class OllamaConnector:
                     hearings=self.hearings,
                     listings=self.hearings,
                     open_ids=own,
+                    # design manual-case-entry, decision 45: a case entered by hand only within the asker's own
+                    # focus (cases they may open), never from a court passage of All Court Orders
+                    manual_open=focus_ids,
                 )
             }
             if focus and focus_ids and focus_ids[0] in rows:
@@ -1187,6 +1191,18 @@ class OllamaConnector:
         """Decisions 13 and 19: an order passage's source names the kind and the full context line; its citation
         carries the traceability fields in `record`. Pages of today's search keep today's sources."""
         out: list[Source] = []
+        # design manual-case-entry, decision 44: a court order uploaded on a case entered by hand names its office
+        order_ids = [p.holder.order_id for p in passages if p.kind == "order" and p.holder is not None]
+        uploaded: dict[uuid.UUID, str] = {}
+        if order_ids:
+            budget.arm(s)
+            uploaded = dict(
+                s.execute(
+                    select(Order.id, Office.name)
+                    .join(Office, Office.id == Order.uploaded_office_id)
+                    .where(Order.id.in_(order_ids), Order.source == OrderSource.UPLOAD)
+                ).all()
+            )
         for pos, p in enumerate(passages):
             if p.kind == "page" and p.page_passage is not None:
                 out.extend(self._court_sources(s, budget, (p.page_passage,), focus_ids))
@@ -1213,7 +1229,11 @@ class OllamaConnector:
             out.append(
                 Source(
                     kind="court_order",
-                    header=f"Court Order (Court Record): {p.context_line}",
+                    header=(
+                        f"Court Order (Uploaded by {uploaded[h.order_id]}): {p.context_line}"
+                        if h.order_id in uploaded
+                        else f"Court Order (Court Record): {p.context_line}"
+                    ),
                     body=body,
                     citation=Citation(
                         reference=str(h.document_id),
@@ -1260,12 +1280,22 @@ class OllamaConnector:
                 select(Case).where(Case.id.in_([d.case_id for d in docs.values() if d.case_id]))
             ).all()
         }
+        # design manual-case-entry, decision 44: a court order uploaded on a case entered by hand, named by its office
+        up_ids = {o.uploaded_office_id for o, _ in orders.values() if o.uploaded_office_id}
+        offices = (
+            dict(s.execute(select(Office.id, Office.name).where(Office.id.in_(list(up_ids)))).all())
+            if up_ids
+            else {}
+        )
         out: list[Source] = []
         for rank_pos, p in enumerate(passages):
             doc = docs.get(p.document_id)
             if doc is None:
                 continue
             page = f", page {p.page}" if p.page else ""
+            uploaded = orders.get(doc.id, (None, None))[0]
+            if uploaded is not None and OrderSource(uploaded.source) != OrderSource.UPLOAD:
+                uploaded = None
             if DocKind(doc.kind) == DocKind.ORDER:
                 kind = "court_order"
                 o, c = orders.get(doc.id, (None, None))
@@ -1275,6 +1305,15 @@ class OllamaConnector:
                     f"No. {o.order_no if o else '-'}, {number}{page}"
                 )
                 case_id = c.id if c is not None else doc.case_id
+            elif uploaded is not None:
+                kind = "court_order"
+                c = orders[doc.id][1]
+                number = c.case_no_text or "-"
+                office = offices.get(uploaded.uploaded_office_id) or "an office"
+                header = (
+                    f"Court Order (Uploaded by {office}) dated {_date(uploaded.order_date)}, {number}{page}"
+                )
+                case_id = c.id
             else:
                 kind = "court_filing"
                 c = filing_cases.get(doc.case_id)

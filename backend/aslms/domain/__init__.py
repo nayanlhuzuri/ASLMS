@@ -8,6 +8,7 @@ from aslms.domain import (  # noqa: F401
     causelists,
     courts,
     documents,
+    entries,
     events,
     general_requests,
     insights,

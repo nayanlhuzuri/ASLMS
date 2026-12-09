@@ -28,7 +28,10 @@ from aslms.domain.documents import (
     DocKind,
     Document,
     DocumentText,
+    DownloadStatus,
     Order,
+    OrderKind,
+    OrderSource,
     ScanStatus,
     SourcetraceStatus,
     TextStatus,
@@ -58,6 +61,10 @@ from aslms.services.visibility import (
 SYSTEM_TYPES = frozenset({DocType.CAUSELIST, DocType.ORDER, DocType.JUDGMENT})
 # supporting documents of admin tickets and general requests (design general-requests, decision 16), never of a case
 ADMIN_TYPES = frozenset({DocType.GOVERNMENT_ORDER, DocType.REQUEST_ATTACHMENT})
+# a court order an officer uploads to a case entered by hand (design manual-case-entry, decision 44): offered only on
+# a manual case (left out of the general upload types), with the order's date and kind and a confirmation
+COURT_ORDER_TYPES = frozenset({DocType.UPLOADED_ORDER})
+ORDER_KINDS = {k.value: k for k in OrderKind}
 USER_KINDS = (DocKind.UPLOAD, DocKind.ATTACHMENT)
 WRITE_KINDS = (DocKind.UPLOAD, DocKind.ATTACHMENT, DocKind.ADMIN)
 EARLIEST_DOC_DATE = date(1950, 1, 1)
@@ -83,6 +90,7 @@ class UploadRefused(DocumentError):
         "bad_field": 400,
         "not_working_on_case": 403,
         "duplicate": 409,
+        "court_orders_from_court": 409,
         "too_large": 413,
         "type_not_allowed": 415,
         "infected": 422,
@@ -333,6 +341,8 @@ def upload(
     allowed_types: frozenset[DocType] | None = None,
     inspected=None,
     office: Office | None = None,
+    order_kind: str | None = None,
+    court_order_confirmed: bool = False,
 ) -> Document:
     """Decisions 3–6, 9, 12. Order: fields → working relation → size → type → scan → store → row, event,
     audit. Raises `NotVisibleCase` (404) or `UploadRefused`. Kind `admin` (design `user-memberships`, decision
@@ -357,6 +367,14 @@ def upload(
         vis = _visibility(visibility)
     if kind == DocKind.ADMIN and doc_date is None:
         doc_date = today_ist()
+    order_form = None
+    if kind == DocKind.UPLOAD and DocType(type_row.code) in COURT_ORDER_TYPES:
+        order_form = _court_order_fields(session, case, order_kind, court_order_confirmed)
+        vis = Visibility.COUNSEL_SHARED  # decision 44: everyone who may see the case, as court records
+    elif order_kind is not None or court_order_confirmed:
+        raise UploadRefused(
+            "bad_field", "order_kind and court_order_confirmed are for doc_type uploaded_order"
+        )
     when = _doc_date(doc_date)
     name = safe_filename(filename)
     if case is not None:
@@ -398,7 +416,9 @@ def upload(
                 f"this file is already on the case as {existing.ref_no}",
                 extra={"existing_ref_no": existing.ref_no},
             )
-    return create_document(
+    if order_form is not None and case is not None:
+        _refuse_same_order(session, case, when, sha)
+    doc = create_document(
         session,
         actor,
         user,
@@ -414,7 +434,67 @@ def upload(
         visibility=vis,
         office=office,
         store=store,
+        audit_extra={"as_court_order": True, "order_kind": order_form.value}
+        if order_form is not None
+        else None,
     )
+    if order_form is not None and case is not None:
+        session.add(
+            Order(
+                case_id=case.id,
+                order_no=None,
+                order_date=when,
+                kind=order_form,
+                source=OrderSource.UPLOAD,
+                uploaded_office_id=office.id,
+                document_id=doc.id,
+                download_status=DownloadStatus.STORED,
+            )
+        )
+        session.flush()
+    return doc
+
+
+def _court_order_fields(
+    session: Session, case: Case | None, order_kind: str | None, confirmed: bool
+) -> OrderKind:
+    """Decision 44: an uploaded court order only on a case entered by hand and not linked to the court record (409
+    `court_orders_from_court` otherwise: the court's own orders come from the court), with its kind (interim, final or
+    judgment) and the tick "This is the court's order as issued"."""
+    from aslms.services import case_entry
+
+    if case is None or not case_entry.is_manual(session, case):
+        raise UploadRefused(
+            "court_orders_from_court",
+            "court orders of a case known to the court come from the court; upload one only on a case entered by hand",
+        )
+    form = ORDER_KINDS.get(str(order_kind or "").strip().lower())
+    if form is None:
+        raise UploadRefused("bad_field", "order_kind is interim, final or judgment")
+    if not confirmed:
+        raise UploadRefused("bad_field", "confirm that this is the court's order as issued")
+    return form
+
+
+def _refuse_same_order(session: Session, case: Case, order_date: date, sha: str) -> None:
+    """The same file uploaded again as an order of the case (any office) is refused as a duplicate."""
+    existing = session.scalar(
+        select(Document.ref_no)
+        .join(Order, Order.document_id == Document.id)
+        .where(
+            Order.case_id == case.id,
+            Order.source == OrderSource.UPLOAD,
+            Document.sha256 == sha,
+            Document.archived_at.is_(None),
+        )
+        .limit(1)
+    )
+    if existing is not None:
+        raise UploadRefused(
+            "duplicate",
+            f"this court order is already on the case as {existing}",
+            extra={"existing_ref_no": existing},
+        )
 
 
 def create_document(
@@ -434,6 +514,7 @@ def create_document(
     visibility: Visibility,
     office: Office,
     store: LocalStore,
+    audit_extra: dict[str, Any] | None = None,
 ) -> Document:
     """Stores a checked file (`check_file`) and writes its row, the `document_uploaded` event (case documents)
     and the `document.uploaded` audit row (design documents-uploads decisions 5, 9, 12; split out by
@@ -521,6 +602,7 @@ def create_document(
             "size_bytes": stored.size,
             "sha256": stored.sha256,
             "sourcetrace_status": doc.sourcetrace_status.value,
+            **(audit_extra or {}),
         },
     )
     session.flush()
@@ -915,6 +997,7 @@ def archive(session: Session, actor: Actor, user: User, doc: Document, reason: s
     doc.archived_at = _now()
     doc.archive_reason = text_
     session.flush()
+    ended = _end_uploaded_order(session, actor, doc)
     write_audit(
         session,
         actor,
@@ -923,9 +1006,29 @@ def archive(session: Session, actor: Actor, user: User, doc: Document, reason: s
         doc.id,
         case_id=doc.case_id,
         before={"sourcetrace_status": before_status},
-        after={"ref_no": doc.ref_no, "reason": text_, "sourcetrace_status": _value(doc.sourcetrace_status)},
+        after={
+            "ref_no": doc.ref_no,
+            "reason": text_,
+            "sourcetrace_status": _value(doc.sourcetrace_status),
+            **({"order_reading_ended": ended} if ended is not None else {}),
+        },
     )
     return doc
+
+
+def _end_uploaded_order(session: Session, actor: Actor, doc: Document) -> dict[str, int] | None:
+    """Design manual-case-entry, decision 44: an archived uploaded court order's `orders` row stops being read; its
+    next dates end and the case's next hearing is worked out again (`next_dates.end_archived_order`)."""
+    if DocType(doc.doc_type) != DocType.UPLOADED_ORDER:
+        return None
+    from aslms.services import next_dates
+
+    order = session.scalar(
+        select(Order).where(Order.document_id == doc.id, Order.source == OrderSource.UPLOAD)
+    )
+    if order is None:
+        return None
+    return next_dates.end_archived_order(session, actor, order)
 
 
 # ------------------------------------------------------------------------------------------------ types, search
@@ -945,7 +1048,9 @@ def upload_types(session: Session) -> list[dict[str, Any]]:
             "group_choosable": DocType(r.code) == DocType.OTHER,
         }
         for r in rows
-        if DocType(r.code) not in SYSTEM_TYPES and DocType(r.code) not in ADMIN_TYPES
+        if DocType(r.code) not in SYSTEM_TYPES
+        and DocType(r.code) not in ADMIN_TYPES
+        and DocType(r.code) not in COURT_ORDER_TYPES
     ]
 
 

@@ -86,6 +86,9 @@ KIND_LINK = aliased(InsightCaseTypeGroup, name="kind_link")
 KIND_GROUP = aliased(InsightGroup, name="kind_group")
 SUBJECT_CATEGORY = aliased(InsightSubjectCategory, name="subject_category")
 SUBJECT_GROUP = aliased(InsightGroup, name="subject_group")
+# design manual-case-entry, decision 47: the subject group an officer chose when entering the case by hand, used
+# when the case has no court category
+ENTRY_GROUP = aliased(InsightGroup, name="entry_group")
 CUSTODY = HELD
 
 
@@ -300,6 +303,7 @@ def from_clause():
             SUBJECT_GROUP,
             and_(SUBJECT_GROUP.id == SUBJECT_CATEGORY.group_id, SUBJECT_GROUP.is_active.is_(True)),
         )
+        .outerjoin(ENTRY_GROUP, and_(ENTRY_GROUP.id == FACTS.entry_group_id, ENTRY_GROUP.is_active.is_(True)))
         .outerjoin(CUSTODY, CUSTODY.case_id == Case.id)
     )
 
@@ -364,6 +368,10 @@ def expressions(today: date, soon_days: int) -> Expr:
     )
     subject = case(
         (and_(kind == "contempt", FACTS.original_writ_case_id.is_(None)), literal("contempt")),
+        (
+            and_(FACTS.subject_category_code.is_(None), ENTRY_GROUP.id.is_not(None)),
+            ENTRY_GROUP.code,
+        ),
         (FACTS.subject_category_code.is_(None), literal("none")),
         (SUBJECT_GROUP.id.is_(None), literal("not_grouped")),
         else_=SUBJECT_GROUP.code,

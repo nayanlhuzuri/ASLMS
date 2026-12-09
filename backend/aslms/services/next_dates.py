@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -66,8 +66,15 @@ from aslms.core.config import Settings, get_settings
 from aslms.domain.alerts import Alert, AlertStatus, NextDate, NextDateSource, ReviewStatus
 from aslms.domain.cases import Case, CaseStatus, NextHearingBasis
 from aslms.domain.causelists import CURRENT_LIST, Causelist, CauselistEntry
-from aslms.domain.documents import Document, DocumentText, Order, OrderNextDateStatus, TextStatus
-from aslms.domain.events import Event
+from aslms.domain.documents import (
+    Document,
+    DocumentText,
+    Order,
+    OrderNextDateStatus,
+    TextStatus,
+    live_order,
+)
+from aslms.domain.events import AuditLog, Event
 from aslms.domain.ops import JobRun, JobStatus
 from aslms.domain.org import Office, User
 from aslms.domain.ownership import CaseOwnership, OwnershipRole, OwnershipStatus
@@ -208,9 +215,12 @@ def answered_condition(order=Order) -> ColumnElement[bool]:
 
 
 def current_order_condition(order=Order) -> ColumnElement[bool]:
-    """No order of the case has a later `order_date` (decision 5)."""
+    """No order of the case has a later `order_date` (decision 5); an archived uploaded order is left out (design
+    manual-case-entry, decision 44)."""
     later = aliased(Order)
-    return ~exists().where(later.case_id == order.case_id, later.order_date > order.order_date)
+    return ~exists().where(
+        later.case_id == order.case_id, later.order_date > order.order_date, live_order(later)
+    )
 
 
 def marked_wrong_condition(order=Order) -> ColumnElement[bool]:
@@ -296,6 +306,7 @@ def queue_subquery(
                 or_(Order.next_date_status.in_(ENTER_STATUSES), wrong),
                 Order.order_date >= today - timedelta(days=cfg.unclear_days),
                 current_order_condition(),
+                live_order(),
                 ~manual_since,
                 Case.status != CaseStatus.DISPOSED,
                 no_court_date_condition(),
@@ -432,8 +443,13 @@ def match_after_court_change(session: Session, case_ids) -> int:
 
 
 def is_current(session: Session, order: Order) -> bool:
+    """No live order of the case is dated later, and the order itself is live (decision 44 of manual-case-entry)."""
+    if not session.scalar(select(live_order()).where(Order.id == order.id)):
+        return False
     return not session.scalar(
-        select(exists().where(Order.case_id == order.case_id, Order.order_date > order.order_date))
+        select(
+            exists().where(Order.case_id == order.case_id, Order.order_date > order.order_date, live_order())
+        )
     )
 
 
@@ -670,7 +686,11 @@ def candidates(session: Session, *, batch: int, order_id: uuid.UUID | None = Non
     stmt = (
         select(Order.id)
         .join(Document, Document.id == Order.document_id)
-        .where(Order.next_date_status == OrderNextDateStatus.PENDING, Document.text_status.in_(READABLE_TEXT))
+        .where(
+            Order.next_date_status == OrderNextDateStatus.PENDING,
+            Document.text_status.in_(READABLE_TEXT),
+            Document.archived_at.is_(None),
+        )
     )
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
@@ -788,7 +808,9 @@ def dry_run(
             .join(Document, Document.id == Order.document_id)
             .outerjoin(DocumentText, DocumentText.document_id == Document.id)
             .where(
-                Order.next_date_status == OrderNextDateStatus.PENDING, Document.text_status.in_(READABLE_TEXT)
+                Order.next_date_status == OrderNextDateStatus.PENDING,
+                Document.text_status.in_(READABLE_TEXT),
+                Document.archived_at.is_(None),
             )
             .order_by(Order.created_at, Order.id)
             .limit(page if limit is None else min(page, limit - out["read"]))
@@ -1288,6 +1310,201 @@ def _insert_manual(
         },
     )
     return row
+
+
+# ------------------------------------------------------------------------------------------------ cases entered by hand
+
+
+def _close_rows(
+    session: Session, actor: Actor, rows: Iterable[NextDate], action: str, replaced_by: dict[str, Any]
+) -> int:
+    """Open rows → `superseded`; a person's record (a manual row or a reviewed reading) gets one audit row."""
+    n = 0
+    for row in rows:
+        before = _snapshot(row)
+        row.review_status = ReviewStatus.SUPERSEDED
+        session.flush()
+        n += 1
+        if NextDateSource(row.source) == NextDateSource.MANUAL or row.reviewed_at is not None:
+            write_audit(
+                session,
+                actor,
+                action,
+                "next_date",
+                row.id,
+                case_id=row.case_id,
+                before=before,
+                after={**_snapshot(row), "replaced_by": replaced_by},
+            )
+    return n
+
+
+def _reopen(session: Session, actor: Actor, row: NextDate, reason: dict[str, Any]) -> None:
+    before = _snapshot(row)
+    row.review_status = ReviewStatus.CONFIRMED if row.reviewed_at is not None else ReviewStatus.NOT_NEEDED
+    row.updated_by = actor.user_id
+    session.flush()
+    write_audit(
+        session,
+        actor,
+        "next_date.reopened",
+        "next_date",
+        row.id,
+        case_id=row.case_id,
+        before=before,
+        after={**_snapshot(row), "reason": reason},
+    )
+
+
+def project_entry_date(
+    session: Session,
+    actor: Actor,
+    member: Member,
+    case: Case,
+    *,
+    wanted: date | None,
+    note: str | None,
+    version: int | None = None,
+) -> NextDate | None:
+    """Design manual-case-entry, decisions 36, 38 and 42: the next hearing of a case entered by hand is its one open
+    manual date. A new date is entered as a manual row (`_insert_manual`) and closes the case's other open manual rows;
+    no next hearing (the date cleared, or the case disposed) closes them all; a date entered again after its row was
+    closed reopens that row (one row per date, the table's unique key). Closures are audited as
+    `next_date.superseded_by_entry`. The caller refreshes the case's next hearing."""
+    open_rows = list(
+        session.scalars(
+            select(NextDate)
+            .where(
+                NextDate.case_id == case.id,
+                NextDate.source == NextDateSource.MANUAL,
+                NextDate.review_status.in_(OPEN_REVIEW),
+            )
+            .order_by(NextDate.created_at.desc(), NextDate.id.desc())
+            .with_for_update()
+        ).all()
+    )
+    keep: NextDate | None = None
+    if wanted is not None:
+        if open_rows and open_rows[0].next_date == wanted and open_rows[0].order_id is None:
+            keep = open_rows[0]
+        else:
+            held = session.scalar(
+                select(NextDate)
+                .where(
+                    NextDate.case_id == case.id,
+                    NextDate.next_date == wanted,
+                    NextDate.source == NextDateSource.MANUAL,
+                    NextDate.order_id.is_(None),
+                )
+                .with_for_update()
+            )
+            if held is None:
+                keep = _insert_manual(
+                    session, actor, member, case, next_date=wanted, note=note, order_id=None
+                )
+            else:
+                keep = held
+                if ReviewStatus(held.review_status) not in OPEN_REVIEW:
+                    _reopen(session, actor, held, {"basis": "entry", "version": version})
+    replaced_by: dict[str, Any] = {
+        "basis": "entry",
+        "version": version,
+        "next_date_id": keep.id if keep is not None else None,
+        "date": wanted,
+    }
+    _close_rows(
+        session,
+        actor,
+        [r for r in open_rows if keep is None or r.id != keep.id],
+        "next_date.superseded_by_entry",
+        replaced_by,
+    )
+    return keep
+
+
+def end_archived_order(session: Session, actor: Actor, order: Order) -> dict[str, int]:
+    """Design manual-case-entry, decision 44: archiving a wrong uploaded court order ends its reading. Its open rows
+    (readings and the manual dates that answer it) → `superseded` (`next_date.ended_with_order` for a person's
+    record); what its arrival closed is opened again - the readings of the orders that are current again (closed
+    since the archived order came in) and the manual dates whose closure names it (`next_date.reopened`); those orders
+    are read again by the 5-minute job, so an order read while the archived one was the latest gets its date; the
+    case's next hearing is refreshed. The caller has archived the document."""
+    session.flush()
+    session.execute(select(Case.id).where(Case.id == order.case_id).with_for_update())
+    rows = list(
+        session.scalars(
+            select(NextDate)
+            .where(NextDate.order_id == order.id, NextDate.review_status.in_(OPEN_REVIEW))
+            .order_by(NextDate.created_at, NextDate.id)
+            .with_for_update()
+        ).all()
+    )
+    out = {"ended": 0, "reopened": 0, "reread": 0}
+    out["ended"] = _close_rows(
+        session,
+        actor,
+        rows,
+        "next_date.ended_with_order",
+        {"basis": "order_archived", "order_id": order.id, "document_id": order.document_id},
+    )
+    reason = {"basis": "order_archived", "order_id": order.id, "document_id": order.document_id}
+    named = select(AuditLog.entity_id).where(
+        AuditLog.action == "next_date.superseded_by_court",
+        AuditLog.entity_type == "next_date",
+        AuditLog.case_id == order.case_id,
+        AuditLog.after["replaced_by"]["order"]["order_id"].astext == str(order.id),
+    )
+    manual = list(
+        session.scalars(
+            select(NextDate)
+            .where(NextDate.id.in_(named), NextDate.review_status == ReviewStatus.SUPERSEDED)
+            .order_by(NextDate.created_at, NextDate.id)
+            .with_for_update()
+        ).all()
+    )
+    for row in manual:
+        _reopen(session, actor, row, reason)
+        out["reopened"] += 1
+    newest = session.scalar(
+        select(func.max(Order.order_date)).where(Order.case_id == order.case_id, live_order())
+    )
+    if newest is not None and newest < order.order_date:
+        current_ids = select(Order.id).where(
+            Order.case_id == order.case_id, Order.order_date == newest, live_order()
+        )
+        for row in session.scalars(
+            select(NextDate)
+            .where(
+                NextDate.order_id.in_(current_ids),
+                NextDate.source.in_(ORDER_SOURCES),
+                NextDate.review_status == ReviewStatus.SUPERSEDED,
+                NextDate.updated_at >= order.created_at,
+            )
+            .order_by(NextDate.created_at, NextDate.id)
+            .with_for_update()
+        ).all():
+            if row.reviewed_at is not None:  # a person's record: audited
+                _reopen(session, actor, row, reason)
+            else:
+                row.review_status = ReviewStatus.NOT_NEEDED
+            out["reopened"] += 1
+        result = session.execute(
+            update(Order)
+            .where(Order.id.in_(current_ids), Order.next_date_status != OrderNextDateStatus.PENDING)
+            .values(
+                next_date_status=OrderNextDateStatus.PENDING,
+                next_date_found=None,
+                next_date_rule=None,
+                next_date_phrase=None,
+                next_date_rules_version=None,
+                next_date_read_at=None,
+            )
+            .execution_options(synchronize_session="fetch")
+        )
+        out["reread"] = int(result.rowcount or 0)
+    session.flush()
+    next_hearing.refresh(session, [order.case_id])
+    return out
 
 
 def _reviewed_event(
@@ -1821,7 +2038,7 @@ def direct_apply(
 
     today = today or today_ist()
     cfg = cfg or NextDateConfig.from_settings()
-    current = current_order_condition()
+    current = and_(current_order_condition(), live_order())
     pending_current = (
         select(NextDate)
         .join(Order, Order.id == NextDate.order_id)

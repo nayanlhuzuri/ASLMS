@@ -196,6 +196,7 @@ KINDS: dict[GeneralRequestKind, type[BaseModel] | None] = {
     GeneralRequestKind.CASE_DATA: None,
     GeneralRequestKind.PORTAL_PROBLEM: None,
     GeneralRequestKind.OTHER: None,
+    GeneralRequestKind.CASE_TYPE: None,  # design manual-case-entry, decision 50 (migration 0046)
 }
 
 

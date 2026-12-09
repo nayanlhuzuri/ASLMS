@@ -99,7 +99,7 @@ export function reviewColumns(
         item.order ? (
           <>
             <div>{T.nd.orderOf(formatDate(item.order.order_date))}</div>
-            <div className="muted">{T.nd.orderNo(item.order.order_no)}</div>
+            {item.order.order_no ? <div className="muted">{T.nd.orderNo(item.order.order_no)}</div> : null}
             {item.order.document_id && canViewOrder ? (
               <a href={fileUrl(item.case.ref_no, item.order.id, "inline")} target="_blank" rel="noopener noreferrer">
                 {T.nd.viewOrder}

@@ -12,7 +12,7 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import String, cast, exists, func, literal, literal_column, or_, select, tuple_
+from sqlalchemy import String, cast, exists, func, literal, literal_column, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
@@ -579,6 +579,39 @@ def snapshot(
         # design similar-and-summaries, decision 27: the AI summaries, counts only, isolated in the same way
         "summaries": summaries_block(session, settings),
         "retention": retention(session, settings, now),
+        # design manual-case-entry, decision 47: cases entered by hand, apart from the provisional rows
+        "manual_entries": manual_entries(session, now),
+    }
+
+
+def manual_entries(session: Session, now: datetime) -> dict[str, Any]:
+    """Decision 47 of `manual-case-entry`: the entries still manual by the court's family (`hc`, `dc`, `none` for a
+    court or forum ASLMS cannot check), how many of them wait for a re-check now, and the entries linked to the court
+    record. Counts only."""
+    rows = session.execute(
+        text(
+            """
+            SELECT ce.state::text, ct.napix_family::text, count(*),
+                   count(*) FILTER (WHERE ce.recheck_next_at IS NOT NULL AND ce.recheck_next_at <= :now)
+            FROM case_entries ce JOIN courts ct ON ct.id = ce.court_id
+            GROUP BY 1, 2
+            """
+        ),
+        {"now": now},
+    ).all()
+    by_family = {"hc": 0, "dc": 0, "none": 0}
+    waiting = linked = 0
+    for state, family, n, due in rows:
+        if state == "court":
+            linked += int(n)
+            continue
+        by_family[family or "none"] += int(n)
+        waiting += int(due)
+    return {
+        "manual": sum(by_family.values()),
+        "by_family": by_family,
+        "waiting_recheck": waiting,
+        "linked": linked,
     }
 
 

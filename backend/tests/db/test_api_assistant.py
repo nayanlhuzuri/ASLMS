@@ -133,6 +133,7 @@ def test_ask_and_read_back_shapes(world, api, case_ids):
         "doc_type_label",
         "doc_date",
         "order_no",
+        "uploaded_by",  # design manual-case-entry, decision 44: null on an order of the court record
         "page",
         "passage",
         "related",

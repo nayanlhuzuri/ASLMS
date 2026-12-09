@@ -111,6 +111,7 @@ function entry(n: number, extra: Partial<CauselistEntry> = {}): CauselistEntry {
       cnr: `ASHC0100000${n}2025`,
       case_no_text: `WP(C)/${n}/2025`,
       is_provisional: false,
+      manual_entry: false,
       petitioner_summary: `PETITIONER ${n}`,
       respondent_summary: "STATE OF ASSAM",
       status: "pending",

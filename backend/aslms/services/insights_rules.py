@@ -25,7 +25,7 @@ from aslms.services.reporting_common import AGE_BANDS, AGE_UNKNOWN, age_band
 
 # "2": the phrase normal form keeps only the characters a cause-title mapping accepts (design
 # state-insights-review-advisories, decision 4)
-READER_VERSION = "2"
+READER_VERSION = "3"  # 3: the entry group of a case entered by hand (design manual-case-entry, decision 47)
 
 # ------------------------------------------------------------------------------------------------ text
 

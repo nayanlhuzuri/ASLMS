@@ -35,6 +35,12 @@
     "case.ref_renumbered",
     "case.reopened",
     "case.search_court",
+    "case_chain.ended",
+    "case_chain.linked",
+    "case_entry.ask_holder",
+    "case_entry.corrected",
+    "case_entry.created",
+    "case_entry.hearing_updated",
     "case_type.created",
     "case_type.deactivated",
     "case_type.reactivated",
@@ -113,11 +119,14 @@
     "napix.token_checked",
     "next_date.confirm",
     "next_date.correct",
+    "next_date.ended_with_order",
     "next_date.enter",
     "next_date.reject",
+    "next_date.reopened",
     "next_date.report_kept",
     "next_date.report_wrong",
     "next_date.superseded_by_court",
+    "next_date.superseded_by_entry",
     "next_dates.direct_apply",
     "next_dates.hearing_refresh",
     "next_dates.reread",
@@ -337,7 +346,9 @@
       "new_note",
       "listed_tomorrow",
       "next_date_reported",
-      "general_request"
+      "general_request",
+      "entry_match",
+      "hearing_update_due"
     ],
     "AlertStatus": [
       "open",
@@ -351,6 +362,35 @@
       "my_cases",
       "my_work"
     ],
+    "CaseEntryLookupOutcome": [
+      "found",
+      "not_found",
+      "unavailable",
+      "not_covered"
+    ],
+    "CaseEntryLookupResult": [
+      "found",
+      "not_found",
+      "unavailable",
+      "not_covered",
+      "held_elsewhere",
+      "already_held"
+    ],
+    "CaseEntryOrigin": [
+      "form",
+      "search",
+      "import"
+    ],
+    "CaseEntryState": [
+      "manual",
+      "court"
+    ],
+    "CaseEntryVersionKind": [
+      "entered",
+      "corrected",
+      "hearing_update",
+      "court_linked"
+    ],
     "CaseStatus": [
       "pending",
       "disposed",
@@ -359,6 +399,19 @@
     "CaseTypeSource": [
       "napix",
       "admin"
+    ],
+    "ChainLinkSource": [
+      "officer",
+      "suggestion"
+    ],
+    "ChainRelation": [
+      "appeal",
+      "revision",
+      "review",
+      "writ",
+      "transfer",
+      "execution",
+      "other"
     ],
     "Channel": [
       "in_app",
@@ -411,13 +464,24 @@
       "instructions_to_counsel",
       "other",
       "government_order",
-      "request_attachment"
+      "request_attachment",
+      "uploaded_order"
     ],
     "DownloadStatus": [
       "pending",
       "stored",
       "failed",
       "not_available"
+    ],
+    "EntryMatchSource": [
+      "recheck",
+      "pipeline"
+    ],
+    "EntryMatchStatus": [
+      "open",
+      "confirmed",
+      "rejected",
+      "superseded"
     ],
     "EntrySource": [
       "napix_details",
@@ -464,7 +528,14 @@
       "listing_changed",
       "next_date_differs",
       "case_closed",
-      "case_reopened"
+      "case_reopened",
+      "case_entered",
+      "entry_corrected",
+      "hearing_recorded",
+      "court_record_found",
+      "court_record_linked",
+      "chain_linked",
+      "chain_ended"
     ],
     "EventVisibility": [
       "tracking_card",
@@ -478,7 +549,8 @@
       "order_pdf",
       "party_search",
       "search_rows",
-      "causelist_recheck"
+      "causelist_recheck",
+      "entry_recheck"
     ],
     "FetchLane": [
       "request",
@@ -498,7 +570,8 @@
       "access_change",
       "case_data",
       "portal_problem",
-      "other"
+      "other",
+      "case_type"
     ],
     "GeneralRequestLevel": [
       "department",
@@ -531,7 +604,8 @@
     "HearingSource": [
       "dossier",
       "show_business",
-      "causelist"
+      "causelist",
+      "manual"
     ],
     "JobStatus": [
       "running",
@@ -688,10 +762,19 @@
       "document_changed",
       "text_gone"
     ],
+    "OrderSource": [
+      "napix",
+      "upload"
+    ],
     "OtpPurpose": [
       "login",
       "password_reset",
       "new_device"
+    ],
+    "OurSide": [
+      "petitioner",
+      "respondent",
+      "proforma"
     ],
     "OwnershipRole": [
       "primary",
@@ -795,7 +878,8 @@
       "admin.insights_groups",
       "requests.handle",
       "admin.requests",
-      "admin.courts"
+      "admin.courts",
+      "cases.enter"
     ],
     "PermissionEffect": [
       "grant",

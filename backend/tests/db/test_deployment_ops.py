@@ -161,6 +161,7 @@ def test_load_report_counts(clean_db, tmp_path):
             "with_cnr": 7,
             "provisional_with_cnr": 0,
             "provisional_without_cnr": 1,
+            "entered_by_hand": 0,
             "pending": 4,
             "disposed": 3,
         }

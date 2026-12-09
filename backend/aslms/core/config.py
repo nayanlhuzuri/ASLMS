@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     # 300), so the High Court's 250 is the default. No application path reads either before round 4.
     napix_dc_state_code: str = "18"
     napix_dc_status_batch: int = Field(250, ge=1, le=300)
+    # manual case entry (design manual-case-entry, decisions 30 and 41): a lookup's answer may be saved for this many
+    # minutes; a manual entry of a NAPIX-covered court is re-checked daily for its first ENTRY_RECHECK_DAILY_DAYS days,
+    # then every ENTRY_RECHECK_WEEKLY_DAYS (the ladder is set at save from round 3; the job is round 4's)
+    entry_lookup_ttl_minutes: int = Field(30, ge=5, le=240)
+    entry_recheck_daily_days: int = Field(30, ge=1, le=365)
+    entry_recheck_weekly_days: int = Field(7, ge=1, le=90)
     napix_search_per_user_hour: int = 30
     napix_search_timeout_seconds: float = 60.0
     # the data-health connectivity check (design audit-screens, decision 10): one Overview call at most this often

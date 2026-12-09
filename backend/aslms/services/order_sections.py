@@ -74,7 +74,7 @@ from aslms.domain.documents import (
 )
 from aslms.domain.ops import JobRun, JobStatus, SourceFailure
 from aslms.domain.org import User
-from aslms.domain.reference import Permission
+from aslms.domain.reference import DocType, Permission
 from aslms.services import access, source_failures, visibility
 from aslms.services import order_parse as parse_mod
 from aslms.services import order_parse_rules as R
@@ -174,11 +174,19 @@ def _now() -> datetime:
 # ------------------------------------------------------------------------------------------------ candidates (18)
 
 
+def order_document(doc=Document) -> ColumnElement[bool]:
+    """A court order's document: the PDF the pipeline fetched (`court_record`), or a court order an officer uploaded
+    to a case entered by hand (`uploaded_order`, design manual-case-entry, decision 44)."""
+    return or_(
+        and_(doc.kind == DocKind.ORDER, doc.doc_group == DocGroup.COURT_RECORD),
+        and_(doc.kind == DocKind.UPLOAD, doc.doc_type == DocType.UPLOADED_ORDER, doc.archived_at.is_(None)),
+    )
+
+
 def _readable(doc=Document, text_row=DocumentText) -> ColumnElement[bool]:
     """Decision 2: a court order's PDF with extracted text."""
     return and_(
-        doc.kind == DocKind.ORDER,
-        doc.doc_group == DocGroup.COURT_RECORD,
+        order_document(doc),
         doc.text_status == TextStatus.EXTRACTED,
         text_row.full_text.is_not(None),
     )
@@ -968,8 +976,7 @@ def _counts_part(session: Session) -> dict[str, Any]:
     dd = aliased(Document)
     set4 = and_(
         s.parser_version < R.PARSER_VERSION,
-        dd.kind == DocKind.ORDER,
-        dd.doc_group == DocGroup.COURT_RECORD,
+        order_document(dd),
         dd.text_status == TextStatus.EXTRACTED,
         ~_open_failure(s.order_id),
     )

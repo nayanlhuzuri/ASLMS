@@ -13,7 +13,7 @@ from aslms.services.access_seed import PERMISSION_GROUPS, PERMISSION_LABELS, per
 
 EXPECTED_SIZES = {
     "People and Access": 11,
-    "Cases and Ownership": 12,
+    "Cases and Ownership": 13,  # manual-case-entry: cases.enter
     "Case Work": 10,  # close-case: cases.close, cases.reopen
     "Documents": 3,
     "Alerts": 4,  # next-date-direct, decision 19
@@ -29,7 +29,7 @@ def test_every_active_function_is_in_exactly_one_group():
     assert set(counts) == set(ACTIVE_FUNCTIONS)
     assert all(n == 1 for n in counts.values()), [p for p, n in counts.items() if n > 1]
     # next-date-direct: + 2; close-case: + cases.close, cases.reopen; state-insights: + 3; general-requests: + 2
-    assert len(ACTIVE_FUNCTIONS) == 61
+    assert len(ACTIVE_FUNCTIONS) == 62
 
 
 def test_no_retired_or_unknown_code_in_a_group():

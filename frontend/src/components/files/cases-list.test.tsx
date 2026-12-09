@@ -18,6 +18,7 @@ function summary(id: string, caseNo: string, ref = `ASLMS/GHC/CASE/2026/${id}`):
     cnr: null,
     case_no_text: caseNo,
     is_provisional: false,
+    manual_entry: false,
     last_listed_on: null,
     last_listing: null,
     next_hearing: courtNext(null),

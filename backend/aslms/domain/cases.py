@@ -255,6 +255,7 @@ class HearingSource(enum.StrEnum):
     DOSSIER = "dossier"
     SHOW_BUSINESS = "show_business"
     CAUSELIST = "causelist"
+    MANUAL = "manual"  # Update After Hearing on a manual case (design manual-case-entry, decision 42; migration 0046)
 
 
 class CaseHearing(TimestampMixin, Base):

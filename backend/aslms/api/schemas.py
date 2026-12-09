@@ -678,7 +678,9 @@ class CaseLastListingOut(BaseModel):
 
 class NextHearingOrderOut(BaseModel):
     id: uuid.UUID
-    order_no: str
+    order_no: str | None = Field(
+        None, description="null for a court order uploaded on a case entered by hand"
+    )
     order_date: date
     document_id: uuid.UUID | None
 
@@ -739,6 +741,14 @@ class CaseSummaryOut(BaseModel):
     closed: bool | None = Field(
         None,
         description="the department closed the case (design close-case); null when the caller cannot open the case",
+    )
+    manual_entry: bool = Field(
+        False,
+        description="the case was entered by hand and is not linked to a court record (design manual-case-entry, "
+        "decision 35): its number is as entered",
+    )
+    court_family: Literal["hc", "dc"] | None = Field(
+        None, description="the court's NAPIX family; null for a court or forum ASLMS cannot check"
     )
 
 
@@ -1108,7 +1118,7 @@ class CaseClassificationOut(BaseModel):
     category_code: int | None
     sub_category: str | None
     # the District Court paths (design manual-case-entry, round 2; addendum §F.2); null for a High Court case
-    ci_cri: int | None = Field(None, description="the District Court's civil (1) or criminal (2) code")
+    ci_cri: int | None = Field(None, description="the District Court's civil (2) or criminal (3) code")
     court_no: str | None = Field(None, description="the District Court's court number")
 
 
@@ -1154,7 +1164,7 @@ class CasePortalOut(BaseModel):
 
 
 class CourtRefOut(BaseModel):
-    est_code: str
+    est_code: str | None = Field(None, description="null for a court or forum without a NAPIX family")
     name: str
 
 
@@ -1353,7 +1363,9 @@ class CaseReopenIn(BaseModel):
 
 class NextDateOrderOut(BaseModel):
     id: uuid.UUID
-    order_no: str
+    order_no: str | None = Field(
+        None, description="null for a court order uploaded on a case entered by hand"
+    )
     order_date: date
     document_id: uuid.UUID | None
     phrase: str | None = None
@@ -1394,7 +1406,9 @@ class CaseNextDateListOut(BaseModel):
 
 class NextDateReviewOrderOut(BaseModel):
     id: uuid.UUID
-    order_no: str
+    order_no: str | None = Field(
+        None, description="null for a court order uploaded on a case entered by hand"
+    )
     order_date: date
     document_id: uuid.UUID | None
 
@@ -1518,6 +1532,14 @@ class CaseDetailOut(BaseModel):
     next_date_from_orders: NextDateOut | None = None
     next_dates_to_review: int = 0
     closure: CaseClosureOut | None = None
+    manual_entry: bool = Field(
+        False,
+        description="the case was entered by hand and is not linked to a court record (design manual-case-entry, "
+        "decision 35); the entry is at `GET /cases/{id}/entry`",
+    )
+    court_family: Literal["hc", "dc"] | None = Field(
+        None, description="the court's NAPIX family; null for a court or forum ASLMS cannot check"
+    )
 
 
 class HearingOut(BaseModel):
@@ -1655,7 +1677,10 @@ class OrderSectionsOut(BaseModel):
 
 class OrderOut(BaseModel):
     id: uuid.UUID
-    order_no: str
+    order_no: str | None = Field(
+        None,
+        description="the court's order number; null for a court order uploaded to a case entered by hand",
+    )
     order_date: date
     kind: str
     order_details: str | None
@@ -1683,6 +1708,15 @@ class OrderOut(BaseModel):
         description="the reading's state as the caller may know it (design order-sections-review-advisories, "
         "decision 15): `withheld` when the caller may not open the order's PDF (decided first); null when the "
         "order has no stored PDF",
+    )
+    source: Literal["napix", "upload"] = Field(
+        "napix",
+        description="`upload` for a court order an officer uploaded to a case entered by hand (design "
+        "manual-case-entry, decision 44)",
+    )
+    uploaded_by_office: OfficeRefOut | None = Field(
+        None,
+        description='the office that uploaded the order (shown as "Uploaded by <office name>"); null otherwise',
     )
 
 
@@ -1865,7 +1899,9 @@ class DocumentUploaderOut(BaseModel):
 
 class DocumentOrderOut(BaseModel):
     id: uuid.UUID
-    order_no: str
+    order_no: str | None = Field(
+        None, description="null for a court order uploaded on a case entered by hand"
+    )
     order_date: date
     kind: str
 
@@ -3539,6 +3575,21 @@ class SummariesHealthOut(BaseModel):
     timed_out: list[Literal["queue", "recent", "size"]] = Field(default_factory=list)
 
 
+class ManualEntriesFamilyOut(BaseModel):
+    hc: int = 0
+    dc: int = 0
+    none: int = Field(0, description="courts and forums ASLMS cannot check (no NAPIX family)")
+
+
+class ManualEntriesHealthOut(BaseModel):
+    """Design manual-case-entry, decision 47: cases entered by hand, counted apart from the provisional rows."""
+
+    manual: int = Field(..., description="entries not yet linked to a court record")
+    by_family: ManualEntriesFamilyOut
+    waiting_recheck: int = Field(..., description="manual entries whose next re-check is due now")
+    linked: int = Field(..., description="entries linked to the court record")
+
+
 class DataHealthOut(BaseModel):
     as_of: datetime
     napix: NapixHealthOut
@@ -3556,6 +3607,7 @@ class DataHealthOut(BaseModel):
     research_index: ResearchIndexStatusOut | None = None
     summaries: SummariesHealthOut | None = None
     retention: RetentionOut | None = None
+    manual_entries: ManualEntriesHealthOut | None = None
 
 
 class QueueRowOut(BaseModel):
@@ -4196,7 +4248,10 @@ class GapOrderCheckOut(BaseModel):
 
     case: DuplicateCaseOut
     order_id: uuid.UUID
-    order_no: str
+    order_no: str | None = Field(
+        None,
+        description="null for a court order uploaded on a case entered by hand (design manual-case-entry, 44)",
+    )
     order_date: date
     kind: str
     form: str
@@ -5476,6 +5531,11 @@ class AssistantCitationOut(BaseModel):
     doc_type_label: str | None
     doc_date: date | None
     order_no: str | None = None
+    uploaded_by: OfficeRefOut | None = Field(
+        None,
+        description='a court order uploaded on a case entered by hand: the office that uploaded it (shown as "Uploaded '
+        'by <office name>"; design manual-case-entry, decision 44); null otherwise',
+    )
     page: int | None = None
     passage: str | None
     related: bool
@@ -5621,10 +5681,17 @@ class AssistantThreadOut(BaseModel):
 
 class AssistantCourtOrderOut(BaseModel):
     id: uuid.UUID
-    order_no: str
+    order_no: str | None = Field(
+        None, description="null for a court order uploaded on a case entered by hand"
+    )
     order_date: date
     kind: str
     judge: str | None
+    uploaded_by: OfficeRefOut | None = Field(
+        None,
+        description='the office that uploaded a court order on a case entered by hand (shown as "Uploaded by <office '
+        'name>"); null for an order of the court record',
+    )
 
 
 class AssistantCourtCaseOut(BaseModel):
@@ -6422,3 +6489,308 @@ class LoadCaseTypesOut(BaseModel):
         description="true when the masters row was queued or revived; the runner makes the call"
     )
     ref: str
+
+
+# ------------------------------------------------------------------------------------------------ cases entered by hand
+# design manual-case-entry, round 3 (decisions 28 to 46): lookup, save and claim, Edit Entry, Update After Hearing,
+# Ask the Holding Department and the case chain
+
+
+class CaseEntryLookupIn(BaseModel):
+    office_code: str | None = Field(
+        None, description="the department the officer acts for; optional with one"
+    )
+    court_id: uuid.UUID
+    cnr: str | None = Field(None, description="for a High Court seat or an Assam district court only")
+    case_type_id: uuid.UUID | None = None
+    number: int | None = None
+    year: int | None = None
+    number_kind: Literal["registration", "filing"] = "registration"
+
+
+class CaseEntryFoundOut(BaseModel):
+    """The found court record (court information), shown only while it is unclaimed."""
+
+    case_id: uuid.UUID
+    ref_no: str
+    cnr: str | None
+    court: str | None
+    case_type: str | None
+    case_no_text: str | None
+    reg_no: int | None
+    reg_year: int | None
+    filing_no: int | None
+    filing_year: int | None
+    petitioner_summary: str | None
+    respondent_summary: str | None
+    status: str
+    filing_date: date | None
+    registration_date: date | None
+    disposal_date: date | None
+    next_hearing_on: date | None
+    has_details: bool = Field(description="the court's full record of the case is held")
+
+
+class CaseEntryCandidateOut(BaseModel):
+    case_id: uuid.UUID
+    ref_no: str
+    cnr: str | None
+    case_no_text: str | None
+    petitioner_summary: str | None
+    respondent_summary: str | None
+
+
+class CaseEntryHolderOut(BaseModel):
+    department: OfficeRefOut | None
+    ref_no: str
+    office: OfficeRefOut | None = Field(description="the office holding the file")
+    case_id: uuid.UUID | None = Field(description="only when the asker's own department holds the case")
+
+
+class CaseEntryLookupOut(BaseModel):
+    lookup_id: uuid.UUID
+    outcome: Literal["found", "not_found", "unavailable", "not_covered", "held_elsewhere", "already_held"]
+    reason: str | None = Field(
+        description="why the court could not be checked: napix_off, napix_budget, napix_busy, search_limit, "
+        "timeout or gateway"
+    )
+    calls: int
+    expires_at: datetime
+    found: CaseEntryFoundOut | None
+    candidates: list[CaseEntryCandidateOut]
+    band: Literal["high", "medium"] | None = Field(description="the acting department's recommendation band")
+    holder: CaseEntryHolderOut | None
+
+
+class CaseEntryPartyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=300)
+
+
+class CaseEntryPartiesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    petitioners: list[CaseEntryPartyIn] = Field(default_factory=list, max_length=50)
+    respondents: list[CaseEntryPartyIn] = Field(default_factory=list, max_length=50)
+
+
+class CaseEntryAdvocateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=300)
+    counsel_code: str | None = Field(None, max_length=60)
+    bar_reg_no: str | None = Field(None, max_length=40)
+
+
+class CaseEntryAdvocatesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ours: list[CaseEntryAdvocateIn] = Field(default_factory=list, max_length=20)
+    other: list[CaseEntryAdvocateIn] = Field(default_factory=list, max_length=20)
+
+
+class CaseEntryValuesIn(BaseModel):
+    """The typed record. The minimum is a CNR, or a case type, number and year; the identity must equal the
+    lookup's."""
+
+    model_config = ConfigDict(extra="forbid")
+    court_id: uuid.UUID
+    case_type_id: uuid.UUID | None = None
+    number_kind: Literal["registration", "filing"] = "registration"
+    number: int | None = None
+    year: int | None = None
+    number_as_printed: str | None = Field(None, max_length=80)
+    cnr: str | None = None
+    parties: CaseEntryPartiesIn = Field(default_factory=CaseEntryPartiesIn)
+    our_side: Literal["petitioner", "respondent", "proforma"] | None = None
+    filing_date: date | None = None
+    status: Literal["pending", "disposed"] = "pending"
+    next_hearing_date: date | None = None
+    next_purpose: str | None = Field(None, max_length=200)
+    decision_date: date | None = None
+    disposal_nature: str | None = Field(None, max_length=200)
+    subject: str | None = Field(None, max_length=500)
+    insight_group_id: uuid.UUID | None = Field(None, description="an active Insights subject group")
+    advocates: CaseEntryAdvocatesIn = Field(default_factory=CaseEntryAdvocatesIn)
+
+
+class CaseEntryCreateIn(BaseModel):
+    lookup_id: uuid.UUID
+    office_code: str | None = None
+    confirm: bool = Field(False, description="true to claim the court record the lookup found")
+    candidate_cnr: str | None = Field(
+        None, description="the court record chosen when the lookup found several"
+    )
+    values: CaseEntryValuesIn
+    unit_code: str | None = Field(None, description="Assign Now: the responsible unit (needs cases.allot)")
+    officer_user_id: uuid.UUID | None = Field(
+        None, description="Assign Now: the dealing officer (needs cases.allot)"
+    )
+
+
+class CaseEntryCreatedOut(BaseModel):
+    case_id: uuid.UUID
+    ref_no: str
+    state: Literal["manual", "court"]
+
+
+class CaseEntryAskHolderIn(BaseModel):
+    lookup_id: uuid.UUID = Field(
+        description="the asker's own unexpired lookup whose outcome is `held_elsewhere`; never a case id"
+    )
+    remark: str = Field(min_length=1, max_length=500)
+    office_code: str | None = None
+
+
+class CaseEntryPatchIn(BaseModel):
+    values: dict[str, Any] = Field(
+        description="only the fields that change, in the shape of the entry's values"
+    )
+    reason: str = Field(min_length=1, max_length=500)
+    office_code: str | None = None
+
+
+class CaseEntryByOut(BaseModel):
+    name: str | None
+    designation: str | None
+    office_code: str | None
+    office_name: str | None
+
+
+class CaseEntryEnteredByOut(CaseEntryByOut):
+    at: datetime
+
+
+class CaseEntryVersionOut(BaseModel):
+    version: int
+    kind: Literal["entered", "corrected", "hearing_update", "court_linked"]
+    changed: list[str]
+    reason: str | None
+    by: CaseEntryByOut
+    at: datetime
+    values: dict[str, Any]
+
+
+class CaseEntryCourtOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    family: Literal["hc", "dc"] | None
+
+
+class CaseEntryRecheckOut(BaseModel):
+    next_at: datetime | None
+    count: int
+    last_at: datetime | None
+    last_outcome: str | None
+
+
+class CaseEntryOut(BaseModel):
+    id: uuid.UUID
+    case_id: uuid.UUID
+    state: Literal["manual", "court"]
+    origin: Literal["form", "search", "import"]
+    lookup_outcome: Literal["found", "not_found", "unavailable", "not_covered"]
+    court: CaseEntryCourtOut | None
+    department: OfficeRefOut | None
+    entered_by: CaseEntryEnteredByOut
+    linked_at: datetime | None
+    typed_cnr: str | None
+    current_version: int
+    current: dict[str, Any]
+    versions: list[CaseEntryVersionOut]
+    matches: list[dict[str, Any]] = Field(description="link candidates, for the holder only (from round 4)")
+    recheck: CaseEntryRecheckOut
+
+
+class HearingUpdateIn(BaseModel):
+    hearing_date: date | None = Field(
+        None, description="defaults to the next hearing date when it has passed"
+    )
+    what_happened: str = Field(min_length=1, max_length=2000)
+    outcome: Literal["adjourned", "heard", "reserved", "disposed", "other"]
+    next_date: date | None = None
+    next_purpose: str | None = Field(None, max_length=200)
+    no_date_reason: str | None = Field(None, max_length=300)
+    decision_date: date | None = None
+    disposal_nature: str | None = Field(None, max_length=200)
+    office_code: str | None = None
+
+
+class ChainLinkIn(BaseModel):
+    other_case: uuid.UUID
+    relation: Literal["appeal", "revision", "review", "writ", "transfer", "execution", "other"]
+    position: Literal["earlier", "later"] = Field(description="where the other case stands in the chain")
+    note: str | None = Field(None, max_length=300)
+    lower_court_row_id: uuid.UUID | None = Field(
+        None, description="the court's lower-court row the link accepts"
+    )
+    office_code: str | None = None
+
+
+class ChainEndIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=300)
+    office_code: str | None = None
+
+
+class ChainCourtOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    level: str | None
+
+
+class ChainCaseOut(BaseModel):
+    case_id: uuid.UUID | None = Field(description="null when the viewer may not open the case")
+    visible: bool
+    ref_no: str
+    case_no_text: str | None
+    court: ChainCourtOut | None
+    petitioner_summary: str | None
+    respondent_summary: str | None
+
+
+class ChainLinkInfoOut(BaseModel):
+    id: uuid.UUID
+    relation: str
+    note: str | None
+    source: Literal["officer", "suggestion"]
+    linked_by: str | None
+    linked_at: datetime
+
+
+class ChainItemOut(ChainCaseOut):
+    link: ChainLinkInfoOut | None
+
+
+class CaseChainOut(BaseModel):
+    case: ChainCaseOut
+    earlier: list[ChainItemOut]
+    later: list[ChainItemOut]
+
+
+class ChainLinkOut(BaseModel):
+    id: uuid.UUID
+    lower_case_id: uuid.UUID
+    higher_case_id: uuid.UUID
+    relation: str
+    note: str | None
+    source: Literal["officer", "suggestion"]
+    ended_at: datetime | None
+    end_reason: str | None
+
+
+class ChainEnterOut(BaseModel):
+    court_id: uuid.UUID
+    court_name: str
+    number_as_printed: str | None
+
+
+class ChainSuggestionOut(BaseModel):
+    lower_court_row_id: uuid.UUID
+    level: str
+    court_name: str | None
+    case_no_text: str | None
+    decision_date: date | None
+    action: Literal["link", "enter", "none"]
+    case: ChainCaseOut | None
+    enter: ChainEnterOut | None
+
+
+class ChainSuggestionsOut(BaseModel):
+    items: list[ChainSuggestionOut]

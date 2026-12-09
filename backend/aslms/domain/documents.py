@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -19,10 +20,13 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    exists,
+    or_,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, aliased, mapped_column
+from sqlalchemy.sql.elements import ColumnElement
 
 from aslms.db.base import (
     ActorSnapshotMixin,
@@ -196,6 +200,13 @@ class OrderKind(enum.StrEnum):
     JUDGMENT = "judgment"
 
 
+class OrderSource(enum.StrEnum):
+    """Where an order row comes from (design manual-case-entry, decision 44; migration 0046)."""
+
+    NAPIX = "napix"  # the dossier's interim / final orders
+    UPLOAD = "upload"  # a court order uploaded by the holder of a manual case
+
+
 class DownloadStatus(enum.StrEnum):
     PENDING = "pending"
     STORED = "stored"
@@ -216,12 +227,25 @@ class OrderNextDateStatus(enum.StrEnum):
 
 class Order(TimestampMixin, Base):
     """interimorder[] / finalorder[] of the dossier; the PDF from Show Order. The `next_date_*` columns hold the
-    reading of the order's stored text (written only by `services/next_dates.py`)."""
+    reading of the order's stored text (written only by `services/next_dates.py`). An uploaded court order of a manual
+    case (`source = upload`, design manual-case-entry, decision 44) has no `order_no`, its document and the uploading
+    office; it is written only by `services/documents.py`."""
 
     __tablename__ = "orders"
     __table_class__ = TableClass.TRANSACTION
     __table_args__ = (
         UniqueConstraint("case_id", "order_no", "order_date"),
+        CheckConstraint(
+            "(source = 'napix') = (order_no IS NOT NULL) AND (source = 'napix') = (uploaded_office_id IS NULL) "
+            "AND (source = 'napix' OR document_id IS NOT NULL)",
+            name="source",
+        ),
+        Index(
+            "ix_orders_upload_document",
+            "document_id",
+            unique=True,
+            postgresql_where=text("source = 'upload'"),
+        ),
         CheckConstraint(
             "(next_date_status IN ('specific', 'period')) = (next_date_found IS NOT NULL)",
             name="next_date_found",
@@ -237,7 +261,7 @@ class Order(TimestampMixin, Base):
     )
     id: Mapped[uuid.UUID] = uuid_pk()
     case_id: Mapped[uuid.UUID] = uuid_fk("cases.id")
-    order_no: Mapped[str] = mapped_column(String(20), nullable=False)
+    order_no: Mapped[str | None] = mapped_column(String(20))  # NULL only for an upload
     order_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     kind: Mapped[OrderKind] = mapped_column(pg_enum(OrderKind, "order_kind"), nullable=False)
     order_details: Mapped[str | None] = mapped_column(String(200))  # "ORDER" / "JUDGEMENT"
@@ -260,6 +284,21 @@ class Order(TimestampMixin, Base):
     next_date_phrase: Mapped[str | None] = mapped_column(String(400))
     next_date_rules_version: Mapped[int | None] = mapped_column(SmallInteger)
     next_date_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source: Mapped[OrderSource] = mapped_column(
+        pg_enum(OrderSource, "order_source"), nullable=False, server_default="napix"
+    )
+    uploaded_office_id: Mapped[uuid.UUID | None] = uuid_fk("offices.id", nullable=True)
+
+
+def live_order(order: type[Order] | Any = Order) -> ColumnElement[bool]:
+    """Over `orders` (design manual-case-entry, decision 44): an order the readers use - every order the court gave
+    (`source = napix`), and an uploaded court order only while its document is not archived. Archiving a wrong upload
+    ends its reading: the next-date reader, the current-order test and the case's next hearing leave it out."""
+    archived = aliased(Document)
+    return or_(
+        order.source == OrderSource.NAPIX,
+        ~exists().where(archived.id == order.document_id, archived.archived_at.is_not(None)),
+    )
 
 
 class OrderLayout(enum.StrEnum):

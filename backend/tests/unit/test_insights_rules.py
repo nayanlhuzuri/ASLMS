@@ -269,5 +269,5 @@ def test_normalise_phrase_idempotent_and_unchanged_on_valid():
         assert R.valid_phrase(valid) and R.normalise_phrase(valid) == valid
 
 
-def test_reader_version_is_2():
-    assert R.READER_VERSION == "2"
+def test_reader_version_is_3():
+    assert R.READER_VERSION == "3"  # design manual-case-entry, decision 47: the entry group

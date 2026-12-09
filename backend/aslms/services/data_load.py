@@ -952,7 +952,8 @@ def _case_totals(session: Session, from_: date, to: date) -> dict[str, int]:
         text(
             f"""
             SELECT count(*), count(*) FILTER (WHERE c.last_full_refresh_at IS NOT NULL),
-                   count(*) FILTER (WHERE c.is_provisional),
+                   count(*) FILTER (WHERE c.is_provisional
+                                    AND NOT (c.first_seen_source = 'manual' AND c.cnr IS NULL)),
                    count(*) FILTER (WHERE c.last_full_refresh_at IS NULL AND {queued}),
                    count(*) FILTER (WHERE c.last_full_refresh_at IS NULL AND NOT {queued} AND {failed})
             FROM cases c
@@ -1183,7 +1184,7 @@ def _all_cases(session: Session) -> dict[str, int]:
         text(
             """
             SELECT count(*), count(*) FILTER (WHERE last_full_refresh_at IS NOT NULL),
-                   count(*) FILTER (WHERE is_provisional)
+                   count(*) FILTER (WHERE is_provisional AND NOT (first_seen_source = 'manual' AND cnr IS NULL))
             FROM cases WHERE merged_into_case_id IS NULL
             """
         )
@@ -2020,7 +2021,8 @@ GAP_KINDS = ("cases", "orders", "order_checks")
 GAP_MAX = 200
 GAP_CASE_STATES = ("being_fetched", "not_found", "failed", "not_queued")
 
-# the case's dossier row by CNR or `<est_code>|<case number>` (`napix_admin.dossier_ref`), a waiting one first
+# the case's dossier row by CNR or `<est_code>|<case number>` (`napix_admin.dossier_ref`), a waiting one first; a case
+# entered by hand with no court CNR is no gap: nothing is queued for it (design manual-case-entry, decision 37)
 _GAP_CASES = """
     SELECT c.id, c.ref_no, c.cnr, c.case_no_text, c.created_at,
            CASE WHEN q.status IN ('pending', 'running') THEN 'being_fetched'
@@ -2037,6 +2039,7 @@ _GAP_CASES = """
         ORDER BY (q.status IN ('pending', 'running')) DESC, q.updated_at DESC
         LIMIT 1) q ON true
     WHERE c.merged_into_case_id IS NULL AND c.last_full_refresh_at IS NULL
+      AND NOT (c.first_seen_source = 'manual' AND c.cnr IS NULL)
 """
 
 _GAP_ORDERS = """

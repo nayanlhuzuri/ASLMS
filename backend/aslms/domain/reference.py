@@ -113,6 +113,7 @@ class DocType(enum.StrEnum):
     REQUEST_ATTACHMENT = (
         "request_attachment"  # a general request's supporting document (design general-requests)
     )
+    UPLOADED_ORDER = "uploaded_order"  # a court order uploaded to a manual case (design manual-case-entry)
 
 
 class AlertKind(enum.StrEnum):
@@ -136,6 +137,9 @@ class AlertKind(enum.StrEnum):
         "next_date_reported"  # a next date read from an order reported as wrong (next-date-direct)
     )
     GENERAL_REQUEST = "general_request"  # case-less: a general request's step (design general-requests)
+    # design manual-case-entry (migration 0046; raised from round 4)
+    ENTRY_MATCH = "entry_match"  # a court record found for a manual entry
+    HEARING_UPDATE_DUE = "hearing_update_due"  # a manual case's hearing date passed with no update entered
 
 
 class EventType(enum.StrEnum):
@@ -186,6 +190,14 @@ class EventType(enum.StrEnum):
     CASE_REOPENED = (
         "case_reopened"  # a closed case reopened, automatically or by hand (close-case, decision 12)
     )
+    # design manual-case-entry (migration 0046)
+    CASE_ENTERED = "case_entered"
+    ENTRY_CORRECTED = "entry_corrected"
+    HEARING_RECORDED = "hearing_recorded"
+    COURT_RECORD_FOUND = "court_record_found"
+    COURT_RECORD_LINKED = "court_record_linked"
+    CHAIN_LINKED = "chain_linked"
+    CHAIN_ENDED = "chain_ended"
 
 
 class Permission(enum.StrEnum):
@@ -273,6 +285,7 @@ class Permission(enum.StrEnum):
     ADMIN_REQUESTS = "admin.requests"  # reserved: the State level, the super admin's alone
     # Courts and forums (design manual-case-entry, decision 50; appended so earlier sort orders stay)
     ADMIN_COURTS = "admin.courts"  # reserved: the court list and forum case types, the super admin's alone
+    CASES_ENTER = "cases.enter"  # enter a case by hand; saving it is the officer's own claim (decision 28)
 
     @property
     def module(self) -> str:
@@ -306,6 +319,7 @@ class GeneralRequestKind(enum.StrEnum):
     CASE_DATA = "case_data"
     PORTAL_PROBLEM = "portal_problem"
     OTHER = "other"
+    CASE_TYPE = "case_type"  # a missing forum case type (design manual-case-entry, decision 50)
 
 
 # ---------------------------------------------------------------------- tables

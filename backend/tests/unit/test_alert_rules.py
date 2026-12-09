@@ -388,6 +388,10 @@ SAMPLES: list[tuple[AlertKind, dict]] = [
         {"hearing_date": "2026-10-08", "entries": [{"court_no": "5", "item_no": "3"}]},
     ),
     (AlertKind.NEXT_DATE_REPORTED, {"hearing_date": "2026-11-20", "order_date": "2026-10-12"}),
+    (AlertKind.OWNERSHIP, {"event": "ask_holder", "from_office_name": "Revenue", "remark": "Our land case"}),
+    (AlertKind.ENTRY_MATCH, {"cnr": "ASKM010024792023"}),
+    (AlertKind.ENTRY_MATCH, {}),
+    (AlertKind.HEARING_UPDATE_DUE, {"hearing_date": "2026-12-01"}),
 ]
 
 

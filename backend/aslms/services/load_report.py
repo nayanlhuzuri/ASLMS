@@ -50,12 +50,23 @@ def report(
     days["entries"] = _scalar(session, "SELECT count(*) FROM causelist_entries")
     cases = dict(
         zip(
-            ("total", "with_cnr", "provisional_with_cnr", "provisional_without_cnr", "pending", "disposed"),
+            (
+                "total",
+                "with_cnr",
+                "provisional_with_cnr",
+                "provisional_without_cnr",
+                "entered_by_hand",
+                "pending",
+                "disposed",
+            ),
             _one(
                 session,
+                # a case entered by hand with no court CNR is counted apart, never as provisional (design
+                # manual-case-entry, decision 37)
                 """SELECT count(*), count(*) FILTER (WHERE cnr IS NOT NULL),
                           count(*) FILTER (WHERE is_provisional AND cnr IS NOT NULL),
-                          count(*) FILTER (WHERE is_provisional AND cnr IS NULL),
+                          count(*) FILTER (WHERE is_provisional AND cnr IS NULL AND first_seen_source <> 'manual'),
+                          count(*) FILTER (WHERE cnr IS NULL AND first_seen_source = 'manual'),
                           count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'disposed')
                    FROM cases WHERE merged_into_case_id IS NULL""",
             ),

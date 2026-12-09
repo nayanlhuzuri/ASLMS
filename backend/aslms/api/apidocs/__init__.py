@@ -66,6 +66,10 @@ COURT_WORDS = (
     "This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when "
     "every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header."
 )
+# an operation whose refusals are answers, not errors (`Op.refusal_is_outcome`; design manual-case-entry, decision 53)
+COURT_WORDS_OUTCOME = (
+    "This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance."
+)
 
 
 @dataclass(frozen=True)
@@ -74,7 +78,8 @@ class Op:
     `rule`: membership, visibility or other checks made inside the operation, in words. `errors`: status to the
     codes it can answer, space-separated, `PLAIN` for an answer that is a plain sentence. `court`: the words about
     court calls beyond the standard line, or `""` for the standard line alone; `None` when it never calls the
-    court. `before_gate`: reachable before the first-sign-in steps are done. Examples are laid over a skeleton
+    court. `refusal_is_outcome`: a court refusal (busy slots included) is part of the answer, never an error
+    (`x-aslms-court-refusal: outcome`). `before_gate`: reachable before the first-sign-in steps are done. Examples are laid over a skeleton
     built from the schema, so they need only the fields worth showing."""
 
     summary: str
@@ -83,6 +88,7 @@ class Op:
     errors: dict[int, str] = field(default_factory=dict)
     rule: str = ""
     court: str | None = None
+    refusal_is_outcome: bool = False
     before_gate: bool = False
     request_example: Any = None
     response_example: Any = None
@@ -121,7 +127,8 @@ def access_words(op: Op) -> str:
 def compose_description(op: Op) -> str:
     parts = [op.description.strip(), f"**Who may call it.** {access_words(op)}"]
     if op.court is not None:
-        parts.append(f"**Court call.** {COURT_WORDS} {op.court}".strip())
+        words = COURT_WORDS_OUTCOME if op.refusal_is_outcome else COURT_WORDS
+        parts.append(f"**Court call.** {words} {op.court}".strip())
     return "\n\n".join(parts)
 
 
@@ -272,6 +279,8 @@ def decorate_operation(operation: dict, op: Op, components: dict | None = None) 
     operation["x-aslms-access"] = list(op.access) if isinstance(op.access, tuple) else op.access
     if op.court is not None:
         operation["x-aslms-court-call"] = True
+        if op.refusal_is_outcome:
+            operation["x-aslms-court-refusal"] = "outcome"
     responses = operation.setdefault("responses", {})
     table = error_table(op)
     for status in [s for s in responses if s.isdigit() and int(s) >= 400 and int(s) not in table]:

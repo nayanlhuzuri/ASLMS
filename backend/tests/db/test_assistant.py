@@ -835,6 +835,7 @@ GONE_FILING = {
     "doc_type_label": None,
     "doc_date": None,
     "order_no": None,
+    "uploaded_by": None,
     "page": None,
     "passage": None,
     "related": False,

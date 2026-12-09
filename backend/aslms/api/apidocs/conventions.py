@@ -123,6 +123,13 @@ TAGS: list[dict] = [
         "(parties, hearings, orders, cause-list entries, links, timeline), and searches of the court.",
     },
     {
+        "name": "case-entries",
+        "x-displayName": "Cases Entered by Hand",
+        "description": "Cases of any court or forum entered by hand after a lookup in ASLMS and at the court, "
+        "claimed by the officer's department; their entries and versions, Update After Hearing and the chain of "
+        "a dispute's stages.",
+    },
+    {
         "name": "inbox",
         "x-displayName": "Case Inbox",
         "description": "The department's recommended, claimed and unclaimed cases and transfers, and the caller's "
@@ -284,6 +291,7 @@ TAG_GROUPS: list[dict] = [
         "name": "Case Work",
         "tags": [
             "cases",
+            "case-entries",
             "inbox",
             "ownership",
             "workflow",

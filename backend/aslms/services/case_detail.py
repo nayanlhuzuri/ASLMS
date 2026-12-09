@@ -26,10 +26,11 @@ from aslms.domain.cases import (
     CaseParty,
     CaseTransfer,
     CaseWritInfo,
+    FirstSeenSource,
 )
 from aslms.domain.causelists import CURRENT_LIST, Causelist, CauselistEntry
 from aslms.domain.courts import Bench, Court
-from aslms.domain.documents import Document, Order
+from aslms.domain.documents import Document, Order, OrderSource
 from aslms.domain.events import Event
 from aslms.domain.org import Office, User
 from aslms.domain.ownership import CaseOwnership, OwnershipRole, OwnershipStatus
@@ -384,6 +385,8 @@ def overview(session: Session, user: User, case: Case) -> dict[str, Any]:
         "access_basis": basis,
         "claimable": _claimable(session, user, case),
         "dossier_status": "fetched" if case.last_full_refresh_at is not None else "not_fetched",
+        "manual_entry": case.first_seen_source == FirstSeenSource.MANUAL and case.cnr is None,
+        "court_family": _value(court.napix_family) if court is not None and court.napix_family else None,
         "merged_into_ref_no": merged_into.ref_no if merged_into else None,
         "counts": _counts(session, user, case),
         "workflow": workflow_actions.available(session, user, case),
@@ -448,9 +451,14 @@ def hearings(session: Session, user: User, case: Case, *, limit=None, offset=Non
 def orders(session: Session, user: User, case: Case, *, limit=None, offset=None) -> Page:
     require_visible(session, user, case)
     stmt = (
-        select(Order, Document)
+        select(Order, Document, Office)
         .outerjoin(Document, Document.id == Order.document_id)
-        .where(Order.case_id == case.id)
+        .outerjoin(Office, Office.id == Order.uploaded_office_id)
+        .where(
+            Order.case_id == case.id,
+            # an archived upload ends its order (design manual-case-entry, decision 44)
+            or_(Order.source == OrderSource.NAPIX, Document.archived_at.is_(None)),
+        )
         .order_by(Order.order_date.desc(), Order.order_no.desc())
     )
     limit, offset = inbox.clamp(limit, offset)
@@ -458,7 +466,7 @@ def orders(session: Session, user: User, case: Case, *, limit=None, offset=None)
     rows = session.execute(stmt.limit(limit).offset(offset)).all()
     # design order-sections, decision 20: each order's reading, only where the caller may open its PDF; and its state
     # (design order-sections-review-advisories, decision 15)
-    readings = order_sections.brief(session, user, [o.id for o, _ in rows])
+    readings = order_sections.brief(session, user, [o.id for o, _, _ in rows])
     return Page(
         [
             {
@@ -481,8 +489,10 @@ def orders(session: Session, user: User, case: Case, *, limit=None, offset=None)
                 "next_date_phrase": o.next_date_phrase,
                 "reading": (readings.get(o.id) or {}).get("reading"),
                 "reading_state": (readings.get(o.id) or {}).get("reading_state"),
+                "source": _value(o.source),
+                "uploaded_by_office": {"code": up.code, "name": up.name} if up is not None else None,
             }
-            for o, d in rows
+            for o, d, up in rows
         ],
         total,
     )

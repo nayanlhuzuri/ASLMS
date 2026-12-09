@@ -288,6 +288,33 @@ def router(gw: Gateway):
             return gw.envelope(sample("advocate_name_2026-10-18-p1.json"))
         if path == "hc-filing-api/Filing":  # the live probe's answer (P5, 18 Oct 2026)
             return gw.envelope(sample("filing_2026-10-18-p5.json"))
+        # the District Court searches and dossier (design manual-case-entry, decision 54): the live check's answers
+        if path == "dc-case-number-api/caseSearch":
+            key = (
+                params.get("est_code"),
+                params.get("case_type"),
+                params.get("reg_no"),
+                params.get("reg_year"),
+            )
+            if key == ("ASKM01", "44", "49", "2023"):
+                return gw.envelope(sample("dc/dc_case_number_ASKM01_44_49_2023_2026-12-06.json"))
+            if key == ("ASKM01", "46", "24", "2019"):
+                return gw.envelope(sample("dc/dc_case_number_ASKM01_46_24_2019_2026-12-06.json"))
+            return gw.encrypted_status(628)
+        if path == "dc-filing-number-api/filingNumber":
+            key = (
+                params.get("est_code"),
+                params.get("case_type"),
+                params.get("fil_no"),
+                params.get("fil_year"),
+            )
+            if key == ("ASKM01", "44", "780", "2023"):
+                return gw.envelope(sample("dc/dc_filing_ASKM01_44_780_2023_2026-12-06.json"))
+            return gw.encrypted_status(628)
+        if path == "dc-cnr-api/cnr":
+            if params.get("cino") in ("ASKM010024792023", "ASKM010028022019"):
+                return gw.envelope(sample(f"dc/dc_cnr_{params['cino']}_2026-11-03.json"))
+            return gw.encrypted_status(628)
         if path == "overview/overview":  # the connectivity check (the window probe is the Bench Master)
             return gw.envelope(sample("overview_2026-09-03.json"))
         if path == "hc-current-status-api/currentStatus":

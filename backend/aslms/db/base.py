@@ -72,6 +72,7 @@ APPEND_ONLY_TABLES = (
     "general_request_steps",  # design general-requests, migration 0043
     "general_request_head_alerts",
     "general_request_documents",
+    "case_entry_versions",  # design manual-case-entry, migration 0046
 )
 # Tables `aslms_app` may DELETE from although they belong to a case: unfinished drafts, not legal records
 # (design custody-workflow, decisions 12-13; the owner's deviation from DB_STANDARD §6 / §9).

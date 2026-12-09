@@ -147,6 +147,10 @@ def test_court_call_marks_match_the_routes_that_reach_napix():
     for key in marked:
         op = dict(operations())[key]
         assert "**Court call.**" in op["description"] and "napix_busy" in op["description"]
+        if op.get("x-aslms-court-refusal") == "outcome":
+            # a refusal is part of the answer (design manual-case-entry, decision 53): no 503 is ever given
+            assert "503" not in op["responses"], key
+            continue
         assert "napix_busy" in op["responses"]["503"]["x-aslms-codes"], key
 
 

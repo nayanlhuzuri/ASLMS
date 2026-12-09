@@ -7,6 +7,7 @@ from aslms.api.apidocs import (
     ops_alerts,
     ops_assistant,
     ops_auth,
+    ops_case_entries,
     ops_cases,
     ops_causelists,
     ops_courts,
@@ -30,6 +31,7 @@ from aslms.api.apidocs import (
 MODULES = (
     ops_auth,
     ops_cases,
+    ops_case_entries,
     ops_inbox,
     ops_ownership,
     ops_workflow,

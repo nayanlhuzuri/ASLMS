@@ -218,6 +218,8 @@ def upload_document(
     description: str = Form(...),
     visibility: str = Form(...),
     doc_group: str | None = Form(None),
+    order_kind: str | None = Form(None),
+    court_order_confirmed: bool = Form(False),
     session: Session = Depends(get_session),
     user: User = Depends(require(Permission.DOCUMENTS_UPLOAD)),
     scanner: Scanner = Depends(get_scanner),
@@ -225,7 +227,9 @@ def upload_document(
     """Upload a court filing or an internal document to a case the caller works on (owner, allotted, custody,
     request or appearing counsel). The bytes decide the type (PDF, Word, JPEG, PNG), the size limit is
     `UPLOAD_MAX_BYTES`, and the file is scanned by ClamAV before anything is stored: `infected` → 422,
-    scanner down → 503, nothing written. Audited; `document_uploaded` joins the timeline."""
+    scanner down → 503, nothing written. Audited; `document_uploaded` joins the timeline. `doc_type` `uploaded_order`
+    (design manual-case-entry, decision 44) is a court order of a case entered by hand, with `order_kind` and
+    `court_order_confirmed`; refused on a case linked to the court record (409 `court_orders_from_court`)."""
     settings = _settings(request)
     max_bytes = settings.upload_max_bytes
     case = _case(session, ref)
@@ -251,6 +255,8 @@ def upload_document(
             scanner=scanner,
             store=_store(request),
             max_bytes=max_bytes,
+            order_kind=order_kind,
+            court_order_confirmed=court_order_confirmed,
         )
     except UploadRefused as exc:
         if exc.audited:

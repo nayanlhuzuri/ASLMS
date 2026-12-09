@@ -158,6 +158,9 @@ code 3 and the message "The database is at X; this build needs Y". Nothing else 
    connected. It writes a `pre-migrate` backup and checks it with `pg_restore --list`, then runs
    `alembic upgrade head` and seed, and writes the audit row `system.migrated`.
 4. `docker compose up -d`.
+5. Check that the backup service is up: `docker compose ps backup` (the container `aslms-backup-1`). It had been stopped
+   from 25 Oct to 7 Dec 2026 without anyone seeing it; a deploy that stops or recreates the stack must end with it
+   running, then `docker compose exec backup aslms ops backup-status` (decision of 7 Dec 2026).
 
 **Two migrations with the same parent are joined by a merge migration, never renumbered.** When two branches each add a migration on the same parent and one is applied first, the other is kept exactly as built and a new no-op migration names both as `down_revision`. 0033 joins 0031 (session timeout) and 0032 (local Case Assistant); `alembic heads` shows one head, and `migrate` applies whichever of the two is missing, then 0033.
 

@@ -292,6 +292,7 @@ DIRTY_SQL = """
         OR EXISTS (SELECT 1 FROM causelist_entries e WHERE e.case_id = c.id AND e.created_at > f.built_at)
         OR EXISTS (SELECT 1 FROM insight_case_type_groups ctg
                    WHERE ctg.case_type_id = c.case_type_id AND ctg.updated_at > f.built_at)
+        OR EXISTS (SELECT 1 FROM case_entries ce WHERE ce.case_id = c.id AND ce.updated_at > f.built_at)
     )
 """
 
@@ -335,14 +336,16 @@ class CaseInput:
     title_order_id: uuid.UUID | None = None
     title_text: str | None = None
     writ_sources: list[str] = field(default_factory=list)
+    entry_group_id: uuid.UUID | None = None  # design manual-case-entry, decision 47
 
 
 CASES_SQL = """
     SELECT c.id, c.court_id, c.category, c.category_code,
-           coalesce(g.code = 'contempt', false) AS contempt
+           coalesce(g.code = 'contempt', false) AS contempt, ce.entry_group_id
     FROM cases c
     LEFT JOIN insight_case_type_groups ctg ON ctg.case_type_id = c.case_type_id
     LEFT JOIN insight_groups g ON g.id = ctg.group_id AND g.is_active
+    LEFT JOIN case_entries ce ON ce.case_id = c.id
     WHERE c.id = ANY(:ids)
 """
 PARTIES_SQL = """
@@ -428,10 +431,12 @@ def _order_texts(session: Session, inputs: dict[uuid.UUID, CaseInput]) -> None:
 def gather(session: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, CaseInput]:
     """Everything the rules read, for a batch of cases, in set-based statements."""
     inputs: dict[uuid.UUID, CaseInput] = {}
-    for cid, court_id, category, category_code, contempt in session.execute(
+    for cid, court_id, category, category_code, contempt, entry_group_id in session.execute(
         text(CASES_SQL), {"ids": case_ids}
     ).all():
-        inputs[cid] = CaseInput(cid, court_id, category, category_code, bool(contempt))
+        inputs[cid] = CaseInput(
+            cid, court_id, category, category_code, bool(contempt), entry_group_id=entry_group_id
+        )
     if not inputs:
         return inputs
     ids = list(inputs)
@@ -506,6 +511,7 @@ def read_case(inp: CaseInput, maps: Maps, *, today) -> dict[str, Any]:
         "latest_order_on": inp.latest_order_on,
         "orders_count": inp.orders_count,
         "title_order_id": inp.title_order_id,
+        "entry_group_id": inp.entry_group_id,
         "reader_version": R.READER_VERSION,
         "_category_label": parsed[1] if parsed else None,
         "_court_id": inp.court_id,

@@ -20,13 +20,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Date, Integer, exists, func, literal, select, type_coerce
+from sqlalchemy import Date, Integer, exists, func, literal, or_, select, type_coerce
 from sqlalchemy import case as sa_case
 from sqlalchemy.orm import Session
 
 from aslms.core.clock import today_ist
 from aslms.domain.alerts import NextDate, NextDateSource, ReviewStatus
-from aslms.domain.cases import Case, CaseStatus
+from aslms.domain.cases import Case, CaseStatus, FirstSeenSource
 from aslms.domain.courts import Court
 from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, FetchStatus
 from aslms.domain.reference import EventType
@@ -68,14 +68,26 @@ def enqueue_status_batches(session: Session, run_date: date | None = None) -> in
     return n
 
 
+def not_manual_entry(case=Case):
+    """Not a case entered by hand still without a court CNR (design manual-case-entry, decision 37), over `cases` or an
+    alias of it."""
+    return or_(case.cnr.is_not(None), case.first_seen_source != FirstSeenSource.MANUAL)
+
+
 def never_fetched_refs(session: Session) -> list[str]:
     """Dossier refs of the non-merged cases never fully fetched (`last_full_refresh_at IS NULL`), whatever their
     status: the CNR when there is one, else `<est_code>|<case number as printed>` (resolved by the runner through
-    Search by Case Number; no identifier is made up); cases with neither are left out (decision 9)."""
+    Search by Case Number; no identifier is made up); cases with neither are left out (decision 9). A case entered by
+    hand with no court CNR yet queues nothing (design manual-case-entry, decision 37): its re-check ladder looks for
+    it."""
     rows = session.execute(
         select(Case.cnr, Court.est_code, Case.case_no_text)
         .join(Court, Court.id == Case.court_id)
-        .where(Case.last_full_refresh_at.is_(None), Case.merged_into_case_id.is_(None))
+        .where(
+            Case.last_full_refresh_at.is_(None),
+            Case.merged_into_case_id.is_(None),
+            not_manual_entry(),
+        )
         .order_by(Case.created_at)
     ).all()
     refs: list[str] = []
