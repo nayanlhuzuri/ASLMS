@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Owner | Government of Assam |
-| Describes | The system as built on `main`, 21 October 2026; the court-call slots, renewals, State-plus-department remarks and the no-local-model guard of row 137, 24 October 2026; court data freshness (section 2, items 10 to 12 of section 6) as changed on 24 October 2026; the Case Assistant in preview mode (sections 4.9 and 5), 24 October 2026; and, as built on `main` on 28 October 2026 (rows 135 to 190): the single Case inbox, the Administration hub and Title Case labels, the Office Picker and Filter Layout B, the sixth scoring weight for partial counsel codes (4.1), case numbers on the court's code (2.3), the head of a department chosen from existing logins and a login with no office (3.1), "Assign" in place of "Allot" throughout, the Data Collection tabs (2.5), the next hearing badge (4.5), search and sort on lists (4.2, 4.4), the session timeout (3.3, 5, 6) and the Case Assistant answered by a local model (1, 4.9, 5); and, on branch `feature/assistant-ollama-work` (row 189), the case tab about its own case and the Assistant page's My Work, My Cases and All Court Orders tabs (4.9); and, as built on `main` on 1 November 2026 (rows 173, 206 and 174): the Case inbox in four tabs (4.3), the Problems and Fixes tab and Collect Now requests carried out at once (2.5); and, on branch `feature/rolling-case-refresh` (row 238), the nightly 22:00 refresh at least every 7 days with claimed cases first, the follow-ups after a hearing and the second worker slot (2.2, 2.4, 2.6); and, on branch `feature/causelist-day-gap-sweep` (row 200), the nightly check for cause-list days not asked for and the catch-up after an outage (2.2, 2.5); and, on branch `feature/order-sections` (row 250), the reading of every court order into its parts by rules and What the Order Says (4.9); and, on branch `feature/order-sections-review-advisories` (row 264), the daily full check, the version 2 rules and the reasons an order has no reading (4.9); and, on branch `feature/cause-title-signal` (row 260), the seventh scoring weight for a department named in the cause title (4.1); and, on branch `feature/cause-title-signal-review-advisories` (row 273), no double counting of a respondent and the lasting rescore mark (4.1); and, on branch `feature/research-index` (row 251), meaning search over court orders and the sentence checks on Assistant answers (4.9) |
+| Describes | The system as built on `main`, 21 October 2026; the court-call slots, renewals, State-plus-department remarks and the no-local-model guard of row 137, 24 October 2026; court data freshness (section 2, items 10 to 12 of section 6) as changed on 24 October 2026; the Case Assistant in preview mode (sections 4.9 and 5), 24 October 2026; and, as built on `main` on 28 October 2026 (rows 135 to 190): the single Case inbox, the Administration hub and Title Case labels, the Office Picker and Filter Layout B, the sixth scoring weight for partial counsel codes (4.1), case numbers on the court's code (2.3), the head of a department chosen from existing logins and a login with no office (3.1), "Assign" in place of "Allot" throughout, the Data Collection tabs (2.5), the next hearing badge (4.5), search and sort on lists (4.2, 4.4), the session timeout (3.3, 5, 6) and the Case Assistant answered by a local model (1, 4.9, 5); and, on branch `feature/assistant-ollama-work` (row 189), the case tab about its own case and the Assistant page's My Work, My Cases and All Court Orders tabs (4.9); and, as built on `main` on 1 November 2026 (rows 173, 206 and 174): the Case inbox in four tabs (4.3), the Problems and Fixes tab and Collect Now requests carried out at once (2.5); and, on branch `feature/rolling-case-refresh` (row 238), the nightly 22:00 refresh at least every 7 days with claimed cases first, the follow-ups after a hearing and the second worker slot (2.2, 2.4, 2.6); and, on branch `feature/causelist-day-gap-sweep` (row 200), the nightly check for cause-list days not asked for and the catch-up after an outage (2.2, 2.5); and, on branch `feature/order-sections` (row 250), the reading of every court order into its parts by rules and What the Order Says (4.9); and, on branch `feature/order-sections-review-advisories` (row 264), the daily full check, the version 2 rules and the reasons an order has no reading (4.9); and, on branch `feature/cause-title-signal` (row 260), the seventh scoring weight for a department named in the cause title (4.1); and, on branch `feature/cause-title-signal-review-advisories` (row 273), no double counting of a respondent and the lasting rescore mark (4.1); and, on branch `feature/research-index` (row 251), meaning search over court orders and the sentence checks on Assistant answers (4.9); and, as deployed on 9 December 2026: the meaning search in service with its filters and passage view (rows 251 and 275, 4.9), general requests (rows 287 and 288, 4.10), one hourly allowance per court family (row 224, 2.1) and cases entered by hand for any court, with their screens still to come (rows 293 to 295, 4.11) |
 | Readers | The product owner, department and State officials, auditors and anyone asked how ASLMS handles data |
 | Status | Living document: updated when a workflow changes |
 
@@ -143,7 +143,10 @@ sequenceDiagram
 - **Answers kept as received.** Every successful answer is stored exactly as received in `napix_responses`. Order and
   cause-list PDFs go to the document store.
 
-**The hourly allowance.** NAPIX allows ASLMS about 1,000 calls per hour. The hour does not start on the clock hour,
+**The hourly allowance.** NAPIX allows ASLMS about 1,000 High Court calls per hour, and separately 1,000 District
+Court calls per hour (row 224, owner 5 November 2026); each family has its own window, worked out the same way, and the
+reserve below is of the High Court allowance. A person's District Court search is refused while fewer than
+`NAPIX_DC_SEARCH_FLOOR` (50) District Court calls are left. The hour does not start on the clock hour,
 so ASLMS works out when it resets from its own call log. It keeps a reserve so that people's searches are not
 blocked by background work:
 
@@ -357,6 +360,12 @@ Duplicates tabs are retired; their old addresses lead to Overview or Problems an
   queues the missed recent days and today's and tomorrow's lists at once, and the 06:30 and 18:30 runs fill any recent
   day still missing. An operator can see the same days with `aslms data-load gaps` and queue them with `--apply`.
 - None of these reads calls NAPIX.
+
+*Status on 9 December 2026.* Automatic collection has finished: all 708 cause-list days of the collection period are
+fetched; 86,626 cases are held, 86,593 with full details and 33 without; 346,392 of 407,346 order PDFs are stored,
+60,943 wait, 11 are not available at the court and none has failed. The worker makes about 280 High Court calls an
+hour for the remaining PDFs beside the daily cycle and the nightly refresh, so every order PDF should be stored around
+18 December 2026.
 
 *Status on 2 November 2026, 00:00 IST.* All 671 cause-list days of the collection period are fetched; 83,203 cases are
 held, 83,135 with full details; 200,734 of 389,663 order PDFs are stored and none has failed. The worker makes about
@@ -996,7 +1005,7 @@ not generated. **Repeated answers.** The model is given the person's earlier que
 earlier answers, because a small model copied them; each answer records how much it repeats the one before, and
 `aslms assistant repeat-check` measures it.
 
-**Meaning search and checked answers (23 November 2026, row 251, backend built; not yet in service).** When the research
+**Meaning search and checked answers (row 251, in service since 24 November 2026; its filters panel and passage view, row 275, since 25 November 2026).** When the research
 index is switched on (`RESEARCH_INDEX_ENABLED`), the Assistant's All Court Orders and My Cases questions, and the related
 orders of a case, are searched in two ways at once: by words (case numbers, citations, section numbers) and by meaning.
 Meaning search needs the court orders cut into passages that follow the order's own parts, and one short sheet per case
@@ -1206,6 +1215,60 @@ holds and the work recorded in ASLMS; nothing is guessed by an AI.
   each row. The whole selection is kept in the page address, so a link can be sent to a colleague, who sees the counts
   of their own view. Export Excel and Export PDF open a dialog with the owner's 33 fields in four groups (the choice is
   remembered in the browser); a PDF holds at most 2,000 cases, the Excel file every case up to 100,000.
+
+### 4.10 General requests
+
+Any signed-in officer can ask for something that is not a case action: a new login for a colleague, a change to their
+own access, a correction of case data, a problem with the portal, or anything else. No function is needed to raise
+one. The request is numbered like any ASLMS record, for example `ASLMS/HOME/GRQ/2026/000012`.
+
+1. **Raising.** The officer opens **My Requests**, presses **New Request**, chooses the kind and writes a subject and a
+   description; a New User request also takes the person's name, e-mail, office and designation, and a Correct Case
+   Data request may link one case the officer may open. Attachments may be added. Nothing is created from these
+   fields.
+2. **Where it goes.** A request raised in a department, or in any office under it, goes to the **Department
+   Administrator** (anyone holding Handle General Requests in that department). A request from a Department
+   Administrator, from a State-level officer, or from a login with No Office Yet goes straight to the **Super
+   Administrator**; so does one from a department that has no active administrator, with a "Routed" step saying why.
+3. **The Department Administrator** sees it under **Administration, General Requests**, with counts and how long each
+   has waited, and a count in the side menu. They add remarks, **Resolve** it (Done, or Not Possible, always with what
+   was done or why not), or **Forward** it to the Super Administrator with a required remark. On a New User request a
+   handler who may create logins gets **Open New User Form**, filled from the request; the login is still created by
+   the usual audited form, and the request is then resolved by hand.
+4. **The Super Administrator** resolves it, or **Sends It Back** to the department with a required remark (for
+   example "you can create users of your department yourself"). A request may go back and forth; every forward needs a
+   remark and the queue shows how many times a request was sent back.
+5. **The track.** The requester sees every step in full, with names, designations, times and remarks: raised, routed,
+   forwarded, sent back, remarks, resolved, reopened, closed or withdrawn. There are no hidden handler notes. Each step
+   alerts the people concerned in the portal and by e-mail, following their preferences.
+6. **After resolution.** The requester may **Close** the request, or **Reopen** it with a remark within 14 days; it
+   goes back to the level that resolved it. A resolved request that is neither closed nor reopened closes itself after
+   14 days. The requester may **Withdraw** an open request at any time. Closed and withdrawn requests are final.
+7. **The 30-day alert.** A request still open 30 days after it was raised (or reopened) sends one alert to the
+   department's Head of Department, who has a read-only view of the department's requests. The request does not move.
+
+A request never changes a case: a linked case is shown to each reader only as far as they may open it ("A Linked Case
+You Cannot Open" otherwise), and corrections of court data stay with the court refresh and the case page's own
+correction actions. The daily job at 05:20 IST does the 14-day closing and the 30-day alerts.
+
+> ⚙️ **You can change this:** the reopen window (`GENERAL_REQUEST_REOPEN_DAYS`, 14 days) and the Head of Department's
+> alert (`GENERAL_REQUEST_HEAD_ALERT_DAYS`, 30 days) are settings; who handles requests in a department follows the
+> function Handle General Requests, which the Super Administrator can grant.
+
+### 4.11 Courts, forums and cases entered by hand (server built; screens to come)
+
+Since 9 December 2026 ASLMS keeps one list of every court and forum: the four seats of the Gauhati High Court, the
+206 District Court establishments in 34 districts of Assam taken from the court's own reference lists (the court's
+state list is read and only Assam, code 18, kept; refreshed every Sunday at 04:45),
+and forums the Super Administrator adds, such as the Supreme Court (`SCI`) and tribunals, each with its own case types.
+An officer holding Enter Cases (Department Administrators and Department Officers by default) can enter a case before
+any of them. ASLMS first looks for the case in its own database and then, for the High Court, at the court; a case
+another department holds stops the entry and names the holder. Saving is the department's claim, audited like any
+claim. A case the court cannot confirm is kept as a Manual Entry with the full workflow, and a typed CNR is never
+stored as the court's. The holder enters the next date and outcome after each hearing and uploads the court's orders,
+which are read like any other order. These functions are in the server only: the screens are backlog row 297, District
+Court lookups and the regular re-check of entered cases row 296, and the full walk-through will follow with the user
+guide (row 299).
 
 ---
 

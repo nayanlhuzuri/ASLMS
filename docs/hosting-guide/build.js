@@ -132,8 +132,8 @@ function cover() {
     ["Title", "ASLMS Hosting Guide"],
     ["Owner", "Government of Assam"],
     ["Audience", "System administrators of the data centre that hosts ASLMS"],
-    ["Version", "1.6"],
-    ["Date", "17 November 2026"],
+    ["Version", "1.8"],
+    ["Date", "9 December 2026"],
     ["Status", "Draft for review with the data centre"],
     ["Classification", "For official use"],
   ], [2600, CW - 2600], { boldFirst: true });
@@ -179,6 +179,7 @@ function documentControl() {
     ["1.5", "16 November 2026", "Order sections (backlog row 250): the `order-sections` job every 5 minutes reads court orders into their parts by rules, with no court call and no model, in the scheduled jobs (9.6); the setting `ORDER_SECTIONS_BATCH` (default 500) in the settings table; after migration 0038 the one-time catch-up `aslms orders parse --backfill` (an estimate of one to two hours for about 260,000 orders, runnable while the system is in use) and the new table, about 0.4 to 0.6 GB per parser version (estimate), in the database size."],
     ["1.6", "17 November 2026", "Order sections review advisories (backlog row 264, no migration): the order-reading job now takes new orders and out-of-date readings every 5 minutes and runs one full check a day, from 01:30 IST, for changed documents, changed texts and texts gone; the rules are at version 2, so the one-time catch-up `aslms orders parse --backfill` reads every order again (or once, when this deploys with row 250); the new setting `ORDER_SECTIONS_STATUS_TIMEOUT_SECONDS` (default 10) in the settings table."],
     ["1.7", "18 November 2026", "State Insights readings (backlog row 258): the `insights-refresh` job every 10 minutes and the `insights-rebuild` job at 04:45 in the scheduled jobs (9.6), both by rules, with no court call and no model; the five settings `INSIGHTS_*` in the settings table; after migration 0039 (five new tables) the one-time `aslms insights refresh --all`, expected to take under two minutes, runnable while the system is in use."],
+    ["1.8", "9 December 2026", "Brought up to date with the system deployed on 9 December 2026. The database server is now the project's own image `aslms/postgres:16.15-pgvector0.8.7` (PostgreSQL 16.15 with the pgvector extension), which a restore also needs (sections 2.1, 5.5, 8.1 and 9.3). The research index for the Case Assistant's meaning search: a second, small model `embeddinggemma:300m` on the same Ollama, the ten `RESEARCH_*` settings, the one-time chunk cut and backfill with the times measured on 24 November 2026 (new section 6.9, sizes in 2.2). The summary writer service `ai-writer`, switched off by `SUMMARIES_ENABLED` until its screens are built, added to the services table and every stop list (new section 6.10). One hourly allowance for each court family: the District Court APIs come through the same gateway with a separate allowance of 1,000 calls an hour, and their reference lists are collected every Sunday at 04:45 (sections 3.3 and 5.10). General requests and their 05:20 job, courts and forums, and cases entered by hand (scheduled jobs in 9.6, settings in Annexure B, commands in Annexure C). After every deployment, check that the backup service is running, with its image built from the deployed code (sections 8.1, 8.5 and 10.3). A release with a database change now stops the portal for about an hour; the backup taken before the upgrade alone took about 27 minutes on 9 December 2026 (sections 8.3 and 8.4). A new section 8.8 lists every database version, 0001 to 0046, with the one-off steps that went with it."],
   ], [1400, 2200, CW - 3600]));
   add(table(["Source in the ASLMS repository (branch main)", "Used for"], [
     ["`docs/operations.md` (the operations runbook)", "Installation, upgrades, backups, restore, certificates, monitoring, PgBouncer, troubleshooting"],
@@ -187,6 +188,10 @@ function documentControl() {
     ["`docs/design/deployment-checklist.md` (Parts A, B and C)", "The closed-network pilot, monitoring and PgBouncer decisions"],
     ["`docs/design/assistant-ollama.md`", "The local AI model (built and in service; backlog row 188)"],
     ["`docs/design/session-timeout.md`", "Session settings (built and in service; backlog row 169)"],
+    ["`docs/design/research-index.md`, `docs/design/similar-and-summaries.md`", "The research index, similar cases and the summary writer (built and in service; summaries switched off)"],
+    ["`docs/design/napix-window-per-family.md`, `docs/design/manual-case-entry.md`", "One allowance per court family; the District Court client, courts and forums and cases entered by hand"],
+    ["`docs/design/general-requests.md`", "General requests (built and in service)"],
+    ["`backend/migrations/versions/`", "The database versions (section 8.8)"],
     ["`docs/backlog.md` rows 192, 193 and 194", "Multi-server layout, releases and the move (192); the one-VM installer (193); the multi-VM installer (194). All planned, not built"],
     ["`docs/napix_integration_notes.md`", "The court-data gateway and its credentials"],
   ], [4600, CW - 4600]));
@@ -237,14 +242,14 @@ function s1() {
   add(H2("1.5 Rules that must never be broken"));
   add(RULE("From the ASLMS runbook and project rules", [
     "**The court-data master switch `NAPIX_ENABLED` is never written into a file.** It defaults to `false`. It is given on the command line of every `docker compose up` that creates or recreates the `api` or `worker`, for example `{ON} docker compose up -d --wait`. A start without it turns court data off (section 9.1).",
-    "**The database is upgraded only through the `migrate` step**, after stopping `api`, `worker`, `worker2`, `scheduler`, `web` and `pgbouncer`. The order is always: build (or load), stop, migrate, start (section 8.5).",
+    "**The database is upgraded only through the `migrate` step**, after stopping `api`, `worker`, `worker2`, `scheduler`, `web`, `ai-writer` and `pgbouncer`. The order is always: build (or load), stop, migrate, start (section 8.5).",
     "**Secrets come only from `.env`.** Never print, paste, e-mail or commit `.env`; never put a secret in a log or a ticket.",
     "**Sign-in needs a working mail relay.** There is no bypass.",
     "**The portal is reached only by its proper host name** (`PORTAL_BASE_URL`). Any other name or a bare IP address is refused.",
-    "**The `scheduler`, the `worker` and the `worker2` each run exactly once.** Never start a second copy of any of them, on this VM or another.",
+    "**The `scheduler`, the `worker`, the `worker2` and the `ai-writer` each run exactly once.** Never start a second copy of any of them, on this VM or another.",
     "**No cloud AI model, ever.** The AI model runs on a Government-controlled machine; never run `ollama signin`.",
     "**Legal records are never deleted.** Never delete the document store, its backup mirror or the database volume.",
-    "**Backups leave the VM.** **SELinux stays enforcing.**",
+    "**Backups leave the VM, and the `backup` service runs at all times:** check it after every deployment (section 8.5). **SELinux stays enforcing.**",
   ]));
 }
 
@@ -270,21 +275,22 @@ function s2() {
     ["`worker`", "The court-data load-and-refresh queue (`aslms queue-worker`, slot `main`: every kind of item)", "none"],
     ["`worker2`", "The second slot of the queue (`aslms queue-worker --slot second`: every kind except Current Status, so order documents keep moving while `worker` waits on a slow status answer)", "none"],
     ["`scheduler`", "Celery beat and its jobs", "none"],
+    ["`ai-writer`", "The summary writer: one process writing one AI summary at a time through Ollama, only while the court work and the Case Assistant are idle. No court call. Idle while `SUMMARIES_ENABLED` is false (the setting today)", "none"],
     ["`init`", "Preflight, document-store check, migration guard, role passwords, seed; then exits", "none"],
     ["`backup`", "Dumps, store mirror, retention, weekly restore check", "none"],
     ["`migrate`", "Profile `ops`: the explicit upgrade and `aslms ops restore`; never started by `up`", "none"],
-    ["`postgres`", "PostgreSQL 16.15, the database", "none"],
-    ["`pgbouncer`", "Connection pooling (transaction mode) for `api`, `worker`, `worker2`, `scheduler`", "none"],
+    ["`postgres`", "The database: the project's own image `aslms/postgres:16.15-pgvector0.8.7`, PostgreSQL 16.15 with the pgvector 0.8.7 extension for the meaning search, built from `infra/postgres`", "none"],
+    ["`pgbouncer`", "Connection pooling (transaction mode) for `api`, `worker`, `worker2`, `scheduler`, `ai-writer`", "none"],
     ["`redis`", "Redis 7.4: the court-data token and Celery messages; password, memory only", "none"],
     ["`clamav`", "ClamAV 1.5.4: virus scan of every upload", "none"],
     ["Monitoring profile", "`prometheus`, `alertmanager`, `grafana`, `flower`, `postgres-exporter`, `redis-exporter`, `pgbouncer-exporter`, `ops-exporter`", "Grafana, Prometheus, Alertmanager and Flower on 127.0.0.1 only"],
     ["Profile `monitoring-host` (optional)", "`node-exporter`, `cadvisor`: host and container metrics on a Linux VM", "none"],
-    ["Ollama (on the host)", "The Case Assistant's local model (section 2.3)", "none"],
+    ["Ollama (on the host)", "The Case Assistant's local models (section 2.3): the chat model, and the small embedding model `embeddinggemma:300m` of the research index", "none"],
   ], [2300, 4700, CW - 7000]));
   add(P("Persistent data: the Docker volume `pgdata_v3` (the database), `clamdb_v3` (virus signatures), `prometheus_v3`, `alertmanager_v3` and `grafana_v3` (monitoring history only), and the bind-mounted folders `./data` (the document store `data/store` and cause-list PDFs), `BACKUP_DIR` and `infra/proxy/certs`."));
 
   add(H2("2.2 Size"));
-  add(P("The runbook's minimum host is 4 cores, at least 8 GB of memory for Docker and 200 GB of free SSD. The figures measured on the development system are: database 3.3 GB now and about 8–15 GB after a year; order PDFs about 35 GB for the full history and 50–60 GB with a year of growth; PostgreSQL about 1.7 GB of memory; ClamAV about 1–1.5 GB, more during a signature reload; about 30 GB for the previous release's images (kept for rollback) and update files."));
+  add(P("The runbook's minimum host is 4 cores, at least 8 GB of memory for Docker and 200 GB of free SSD. The figures measured on the development system are: database about 10 GB on 9 December 2026 (86,626 cases, of which the research index is about 2.7 GB), growing with every year of orders; one database dump about 3.6 GB; the backup before the upgrade of 9 December 2026 (dump and document-store mirror) took about 27 minutes, a scheduled backup up to about 46; order PDFs about 35 GB for the full history and 50–60 GB with a year of growth; PostgreSQL about 1.7 GB of memory; ClamAV about 1–1.5 GB, more during a signature reload; about 30 GB for the previous release's images (kept for rollback) and update files."));
   add(REC([
     "**Pilot VM:** 16 vCPU, 64 GB RAM, 1 TB of fast SSD, and an NVIDIA L4 24 GB (or similar) if the data centre can provide a GPU. Disk layout in section 2.5.",
     "**Users:** about 100–200 active users. This is an estimate until a load test is run (row 192).",
@@ -300,6 +306,7 @@ function s2() {
     ["SourceTrace later", "The intended AI, once its connector is built (row 36).", "Waiting for SourceTrace's API documentation."],
     ["Off", "No Case Assistant.", "The default."],
   ], [2400, 4400, CW - 6800]));
+  add(P("**The research index** (section 6.9) uses a second, small model on the same Ollama, `embeddinggemma:300m`, which turns passages of court orders into vectors for the meaning search. It is held beside the chat model; on a GPU too small for both, `RESEARCH_EMBED_ON_CPU=true` keeps it on the processor. The first build of the index over every stored order is long: on 24 November 2026 it took 5 hours 23 minutes for 446,349 passages on a laptop GPU (NVIDIA RTX 4070 Laptop), about 27 passages a second; on processors alone it takes several times longer. After that, new orders are indexed within minutes. The **summary writer** (section 6.10) uses the chat model only while nobody is waiting for an answer."));
 
   add(H2("2.4 Trade-offs of one VM"));
   add(table(["Trade-off", "What it means", "How the pilot copes"], [
@@ -350,6 +357,7 @@ function s3() {
 
   add(H2("3.3 Outbound"));
   add(P("**Court-data gateway (NAPIX).** The VM calls the gateway over HTTPS at the host in `NAPIX_BASE_URL` (the value in `.env.example`; the owner confirms it). Only the `worker` and the `api` call it, and only while the master switch is on. The credentials are supplied by the owner and entered by name in `.env`: `NAPIX_CLIENT_ID`, `NAPIX_CLIENT_SECRET`, `NAPIX_DEPT_ID`, `NAPIX_AUTH_KEY`. Whether the gateway requires the data centre's outbound (NAT) address to be registered is not recorded in the repository: confirm it with the owner (Annexure D)."));
+  add(P("The **District Court APIs** come through the same gateway, the same host and the same credentials. The gateway gives ASLMS a separate allowance of 1,000 District Court calls an hour, apart from the High Court allowance (owner, 5 November 2026), so no firewall change is needed for them. Today ASLMS uses them for the District Court reference lists every Sunday (section 5.10); looking a District Court case up waits for a later release (backlog row 296)."));
   add(P("**Mail relay.** Every sign-in sends a 6-digit code by e-mail. Use the State's government relay (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `SMTP_FROM`) or a sending service with a verified domain. With `APP_ENV=prod` the preflight refuses the console mail backend, an unconfigured backend and test-only \"sandbox\" services. Alertmanager uses the same relay."));
   add(P("**Virus signatures.** ClamAV downloads signatures over the internet by default. On a closed network use the **mirror** mode (`compose.clamav-mirror.yml` with an internal mirror filled by `cvdupdate`) or the **offline** mode (`compose.clamav-offline.yml`, signatures imported at least weekly with `sh infra/clamav/import-signatures.sh <folder>`); both are added to `COMPOSE_FILE`."));
   add(P("**Packages and images.** Installing Docker and the operating-system packages needs the Rocky Linux and Docker repositories (or the data centre's mirrors). ASLMS images are built once outside the data centre and brought in as files (section 5.5), so the VM needs no registry access. A GPU VM also needs NVIDIA's repository and Ollama's installer and model library during installation."));
@@ -606,10 +614,10 @@ function s5() {
   add(code([
     "# owner, on the build machine, in a checkout of the release, folder named aslms",
     "docker compose build && docker compose --profile ops build migrate && docker compose --profile monitoring build",
-    "docker compose --profile monitoring pull",
+    "docker compose --profile monitoring pull --ignore-buildable",
     "docker save -o aslms-images.tar \\",
-    "  postgres:16.15 redis:7.4.10-alpine nginx:1.28-alpine clamav/clamav:1.5.4 \\",
-    "  aslms-init aslms-api aslms-worker aslms-worker2 aslms-scheduler aslms-web aslms-backup aslms-migrate \\",
+    "  aslms/postgres:16.15-pgvector0.8.7 redis:7.4.10-alpine nginx:1.28-alpine clamav/clamav:1.5.4 \\",
+    "  aslms-init aslms-api aslms-worker aslms-worker2 aslms-scheduler aslms-ai-writer aslms-web aslms-backup aslms-migrate \\",
     "  aslms-pgbouncer aslms-ops-exporter \\",
     "  prom/prometheus:v3.7.2 prom/alertmanager:v0.29.0 grafana/grafana:12.2.1 mher/flower:2.0.1 \\",
     "  quay.io/prometheuscommunity/postgres-exporter:v0.18.1 oliver006/redis_exporter:v1.78.0 \\",
@@ -620,6 +628,7 @@ function s5() {
     "# administrator, on the pilot VM",
     "sha256sum -c aslms-images.tar.sha256 && docker load -i aslms-images.tar",
   ]));
+  add(P("The database image `aslms/postgres:16.15-pgvector0.8.7` is built by `docker compose build` from `infra/postgres` (the official PostgreSQL 16.15 image with the pinned pgvector 0.8.7 package); it is not pulled from a registry. The `backup` service is in no profile, so the plain build makes its image too."));
   add(P("If the VM can reach the registries, the runbook's alternative is to build on the VM: `docker compose build` **and** `docker compose --profile ops build migrate` (a plain build skips the `migrate` image). Either way the code and the images must be the same release: `migrate` refuses (exit 5) an image built from other code (section 8.2)."));
 
   add(H2("5.6 The preflight check"));
@@ -675,14 +684,15 @@ function s5() {
     "docker compose exec api aslms data-load status",
     "docker compose exec api aslms data-load pause --reason \"<why>\"     # and: aslms data-load resume",
   ]));
-  add(P("The gateway allows about 1,000 calls per one-hour quota window and ASLMS keeps a reserve for the daily cycle and people's searches, so a long history takes days to weeks. Pause and resume from the screen or the command; do not stop the worker for that. Before go-live, complete section 10.2."));
+  add(P("The District Court reference lists (states, districts, court complexes, courts and each establishment's case types) are collected every Sunday at 04:45 IST. To have them at once instead of waiting for Sunday, run, with court data on: `docker compose exec api aslms masters sync --dc --dry-run` (prints the cost, about 286 District Court calls, and makes no call), then `docker compose exec api aslms masters sync --dc`. On 9 December 2026 the development system's run took 4 minutes and holds 206 District Court establishments in 34 districts (the court's state list is read and only Assam, code 18, is kept) and 13,171 case types. The case types of the three outlying High Court benches (GAHC02 to GAHC04, 655 types) are also refreshed every Sunday at 04:45, against the High Court allowance; `aslms masters sync --hc-case-types GAHC02,GAHC03,GAHC04` only fills them before the first Sunday."));
+  add(P("The gateway allows about 1,000 High Court calls per one-hour quota window, and separately 1,000 District Court calls; ASLMS keeps a reserve of the High Court allowance for the daily cycle and people's searches, so a long history takes days to weeks. A person's District Court search is refused while fewer than `NAPIX_DC_SEARCH_FLOOR` (default 50) District Court calls are left. System Health shows both allowances. Pause and resume from the screen or the command; do not stop the worker for that. Before go-live, complete section 10.2."));
 }
 
 // ===== 6 =====
 function s6() {
   add(H1("6. The Case Assistant on the pilot VM"));
   add(H2("6.1 What runs, and the rules"));
-  add(P("SourceTrace remains the intended AI (not available yet). Until it is, the Case Assistant may be answered by a local model served by **Ollama**, with `ASSISTANT_MODE=ollama`: on the pilot VM itself (the ASLMS host) or on a server the Government controls, reached by ASLMS over HTTP only at the address in `ASSISTANT_OLLAMA_URL`, so no court text leaves Government infrastructure. ASLMS keeps the search and the citation checks; the model only writes the answer from the numbered sources it is given. No model, model runtime or model library runs inside ASLMS's own processes (the preflight check `no_local_model`): Ollama runs on the host (or, optionally, as its own container, section 6.4) or on that Government server."));
+  add(P("SourceTrace remains the intended AI (not available yet). Until it is, the Case Assistant may be answered by a local model served by **Ollama**, with `ASSISTANT_MODE=ollama`: on the pilot VM itself (the ASLMS host) or on a server the Government controls, reached by ASLMS over HTTP only at the address in `ASSISTANT_OLLAMA_URL`, so no court text leaves Government infrastructure. ASLMS keeps the search and the citation checks; the model only writes the answer from the numbered sources it is given. No model, model runtime or model library runs inside ASLMS's own processes (the preflight check `no_local_model`): Ollama runs on the host (or, optionally, as its own container, section 6.4) or on that Government server. The same Ollama also serves the small embedding model of the research index (section 6.9) and the summary writer (section 6.10); both read court information only, never notes or internal documents."));
   add(P("By default the model reads court information only: court orders, the court filings the officer may open, and case details and hearings. On a case's Assistant tab an officer may press \"Include This Case's Internal Records\"; from then on, in that conversation only, the model also reads that case's saved notes, file movement with remarks, pending actions and department documents that the officer may open on the case page. Drafts and other cases' records are never read, and the switch is recorded in the audit log (`assistant.internal_included`). SourceTrace never receives notes or internal documents."));
   add(RULE("Rules for the local model", [
     "**Never a cloud model.** A model name or tag containing `cloud`, an address on ollama.com, or an address carrying user information or a query is refused by the preflight (`no_cloud_model`, fatal at every `APP_ENV`).",
@@ -731,6 +741,7 @@ function s6() {
   add(code([
     "export OLLAMA_HOST=<VM private address>:11434",
     "ollama pull qwen3.5:4b                                 # or the model named in ASSISTANT_OLLAMA_MODEL",
+    "ollama pull embeddinggemma:300m                        # the research index's embedding model (section 6.9)",
     "ollama list",
     "curl -s http://<VM private address>:11434/api/chat -d '{\"model\":\"qwen3.5:4b\",\"stream\":false,\"think\":false,",
     "  \"keep_alive\":-1,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the single word: ready\"}]}'",
@@ -773,8 +784,50 @@ function s6() {
 
   add(H2("6.8 Changing the model, switching off, SourceTrace later"));
   add(B("**Change the model:** pull it, set `ASSISTANT_OLLAMA_MODEL`, recreate the API carrying the switch, then `aslms assistant warm`."));
-  add(B("**Switch off:** `ASSISTANT_MODE=off` and recreate the API the same way; stored local-model answers stay readable (the migration 0032 downgrade refuses while any exists)."));
+  add(B("**Switch off:** `ASSISTANT_MODE=off` and recreate the API the same way; stored local-model answers stay readable (the migration 0032 downgrade refuses while any exists). To switch off only the meaning search, set `RESEARCH_INDEX_ENABLED=false` and recreate the app services: answers then use the word search alone."));
   add(B("**SourceTrace later** (row 36): `ASSISTANT_MODE=sourcetrace` with the `SOURCETRACE_*` settings. SourceTrace receives court orders and court filings only, never notes or internal documents."));
+
+  add(H2("6.9 The research index (meaning search)"));
+  add(P("The Case Assistant finds passages of court orders by their meaning as well as by their words. ASLMS cuts every court order, as read into its parts, into passages, and writes a short case sheet for each case; the embedding model turns each into a list of numbers (a vector), kept in the database by the pgvector extension of the database image. Every local-model answer is then checked sentence by sentence against the passages it cites. The index is derived data: it can be rebuilt at any time, holds no notes, remarks, internal documents or drafts, and makes no court call (runbook section 28)."));
+  add(table(["Variable (`.env`)", "Default", "Meaning"], [
+    ["`RESEARCH_INDEX_ENABLED`", "`false`", "The meaning search on or off; with it off the Assistant answers by words only"],
+    ["`RESEARCH_EMBED_MODEL`", "`embeddinggemma:300m`", "The embedding model held on the Ollama host; a change starts a new index (below)"],
+    ["`RESEARCH_EMBED_KEEP_ALIVE`", "`-1`", "Keeps the embedding model loaded"],
+    ["`RESEARCH_EMBED_ON_CPU`", "`false`", "`true` keeps the embedding model off a GPU that cannot hold both models"],
+    ["`RESEARCH_EMBED_BATCH`", "`16`", "Passages per call to the model"],
+    ["`RESEARCH_JOB_SECONDS`", "`60`", "Working time of each 5-minute indexing run"],
+    ["`RESEARCH_QUERY_EMBED_SECONDS`", "`5`", "How long a question waits for its vector before it is answered by words only"],
+    ["`RESEARCH_CANDIDATES`", "`100`", "Passages taken from each list (words and meaning) before they are merged"],
+    ["`RESEARCH_EXACT_MAX`", "`20000`", "Up to this many passages in reach are compared exactly; above it the index is used"],
+    ["`RESEARCH_EF_SEARCH`", "`100`", "How widely the index looks; higher is more thorough and slower"],
+  ], [3300, 2200, CW - 5500]));
+  add(P("**First build, on a system that already holds orders** (as on the development system; a new, empty pilot has nothing to build and the 5-minute job keeps up from the first order):"));
+  add(steps([
+    "On the Ollama host: `ollama pull embeddinggemma:300m`. Add the `RESEARCH_*` lines to `.env` and recreate the app services with the switch carried.",
+    "With `RESEARCH_INDEX_ENABLED=false`, cut the passages: `docker compose run -d --rm api aslms research-index run --chunks-only --backfill`. On 24 November 2026 this took 12.5 minutes for 257,141 order readings and 84,398 case sheets.",
+    "Set `RESEARCH_INDEX_ENABLED=true` (with `ASSISTANT_MODE=ollama`), recreate the app services, and start the backfill: `docker compose run -d --rm api aslms research-index run --backfill`. It can be stopped and started again where it stopped, and it pauses while a person's question is being answered. Measured: 5 hours 23 minutes for 446,349 passages on a laptop GPU; coverage 0.9999 (58 very long cause-title passages refused as too long).",
+    "Check: `docker compose exec api aslms research-index status`, the Research Index section of the Data Collection screen and the Research Index Model check on System Health.",
+  ]));
+  add(P("**Size.** The index took about 2.7 GB of the database on 24 November 2026: `research_chunks` 931 MB and `research_embeddings` 1,822 MB, of which the vector index 856 MB. It grows with the orders."));
+  add(P("**Every 5 minutes** (at :04) the `research-index` job indexes new and changed orders, and at **01:45** a daily check finds passages whose text has changed or gone. **Changing the embedding model:** pull the new model, set `RESEARCH_EMBED_MODEL`, recreate the app services; questions use words only until the new vectors are written, then `aslms research-index rebuild --embeddings --yes` removes the old ones."));
+
+  add(H2("6.10 Similar cases and the summary writer"));
+  add(P("**Similar cases** are found from one vector per case, worked out inside the database from vectors already held; no model is called and there is nothing to run. **AI summaries** of a case, and of a judgment or final order, are written by the chat model and checked like an answer. They are written by a separate service, `ai-writer`, one at a time and only while the court work and the Case Assistant are idle, so a person's question never waits for a summary."));
+  add(LATER("Switched off until the screens are built (backlog row 284)", [
+    "`SUMMARIES_ENABLED` is `false`: the owner left it off when the service was deployed on 6 December 2026, until the screens for similar cases and summaries are built. The `ai-writer` service runs and stays idle (it sleeps and checks again every minute). Keep it running like the other services; it is in every stop list.",
+  ]));
+  add(table(["Variable (`.env`)", "Default", "Meaning"], [
+    ["`SUMMARIES_ENABLED`", "`false`", "The summary writer on or off (needs `ASSISTANT_MODE=ollama`)"],
+    ["`SUMMARY_SOURCE_CHARS`", "`36000`", "Most court text given to the model for one summary"],
+    ["`SUMMARY_NUM_PREDICT`", "`700`", "Longest summary the model may write (in tokens)"],
+    ["`SUMMARY_TIMEOUT_SECONDS`", "`90`", "Time limit of one summary's model call"],
+    ["`SUMMARY_IDLE_SECONDS`", "`60`", "How long the Case Assistant must have been quiet before a summary is written"],
+    ["`SUMMARY_WAIT_HOURS`", "`24`", "How long ASLMS waits for a new order's text and reading to be ready for its summary"],
+    ["`SUMMARY_REQUESTS_PER_HOUR`", "`20`", "Summary requests per person per hour"],
+    ["`SUMMARY_ORDER_BACKGROUND`", "`true`", "Summaries of claimed cases' new judgments and final orders written in the background"],
+    ["`SIMILAR_CASES_TOP`", "`10`", "Cases listed as similar"],
+  ], [3300, 2200, CW - 5500]));
+  add(P("System Health shows a Summary Writer check (from the service's heartbeat). Commands: `aslms summaries status`, `aslms summaries write --case <reference> [--dry-run]`, `aslms summaries rewrite --all | --claimed [--yes]` and `aslms similar --case <reference>`. The service stops cleanly within two minutes (`stop_grace_period`), letting a summary under way finish."));
 }
 
 // ===== 7 =====
@@ -832,6 +885,11 @@ function s8() {
     "**VM snapshots** before every update and every operating-system change, and on a regular schedule agreed with the data centre. A snapshot complements the backups; it does not replace them (a snapshot taken while the database writes may need PostgreSQL's recovery on start).",
     "Keep `.env` and `ca.key` in secure custody, separately from the backups. Disaster restore: section 9.3.",
   ]));
+  add(RULE("Check the backup service after every deployment", [
+    "On the development system the `backup` service was found stopped from 25 October to 7 December 2026, and nobody had noticed. After it was restarted, the 12:30 backup of 7 December and a restore check (database version 0044, 0 differences, 50 documents checked) passed. Since then every deployment ends with this check (runbook section 6, step 5): `docker compose ps backup` shows the container `aslms-backup-1` running, and `docker compose exec backup aslms ops backup-status` shows a recent backup.",
+    "The backup image is built from the deployed code like the others: the `backup` service is in no Compose profile, so a plain `docker compose build` builds it. Recreate it with the app services when it changed.",
+    "A dump of this database restores only into the project's database image `aslms/postgres:16.15-pgvector0.8.7` (or another PostgreSQL 16 with pgvector 0.8.7), because the research index uses the extension.",
+  ]));
 
   add(H2("8.2 Releases: patch and feature, and how they are delivered"));
   add(P("The owner develops and tests each change on the development machine first, then the data centre applies it. Today the runbook's procedure is used (section 8.5). Numbered releases and signed update files are planned (row 192)."));
@@ -863,14 +921,14 @@ function s8() {
   ]));
   add(table(["Kind of update", "What the command does", "Downtime (expected)"], [
     ["Portal-only patch", "Replaces the portal (`web`) image; no database step", "Seconds"],
-    ["Backend patch without a migration", "Replaces the backend images, restarts `api` and `worker`", "About a minute"],
-    ["Release with a migration", "Stop `api`, `worker`, `scheduler`, `web`, `pgbouncer`; `migrate`; start", "10–20 minutes, planned window"],
+    ["Backend patch without a migration", "Replaces the backend images, recreates `api`, `worker`, `worker2`, `scheduler`, `ai-writer` (and `backup` when it changed)", "About a minute"],
+    ["Release with a migration", "Stop `api`, `worker`, `worker2`, `scheduler`, `web`, `ai-writer`, `pgbouncer`; `migrate`; start", "About an hour, planned window: the `pre-migrate` backup took about 27 minutes on 9 December 2026 (a 3.6 GB dump of a 10 GB database and the document-store mirror; a scheduled backup up to about 46), and grows with the data"],
   ], [2600, 4600, CW - 7200]));
 
   add(H2("8.4 The maintenance window"));
-  add(P("Keep away from the scheduled runs (IST, from `backend/aslms/jobs/celery_app.py` and the backup service): cause lists **06:30 and 18:30**, status refresh **20:00**, case refresh **22:00**, masters 06:00, digests 08:00, disposed refresh 02:30, dedupe 03:00, call-log purge 03:45, days-not-asked-for sweep 04:15, weekly sweep **Sunday 02:00**, discovery Saturday 02:00, backups 00:30 / 06:30 / 12:30 / 18:30, restore check **Sunday 04:30**."));
+  add(P("Keep away from the scheduled runs (IST, from `backend/aslms/jobs/celery_app.py` and the backup service): cause lists **06:30 and 18:30**, status refresh **20:00**, case refresh **22:00**, masters 06:00, digests 08:00, disposed refresh 02:30, dedupe 03:00, call-log purge 03:45, days-not-asked-for sweep 04:15, weekly sweep **Sunday 02:00**, discovery Saturday 02:00, order-reading check 01:30, research-index check 01:45, Insights rebuild 04:45, District Court reference lists **Sunday 04:45**, general requests 05:20, backups 00:30 / 06:30 / 12:30 / 18:30, restore check **Sunday 04:30**."));
   add(REC([
-    "Releases with a migration, and reboots: about **21:00–23:00 on a weekday** (the 18:30 and 20:00 work is queued in the database and resumes after the start) or a **Sunday morning after 09:00**. Expected downtime 10–20 minutes.",
+    "Releases with a migration, and reboots: about **21:00–23:00 on a weekday** (the 18:30 and 20:00 work is queued in the database and resumes after the start) or a **Sunday morning after 09:00**. Expected downtime about an hour, most of it the `pre-migrate` backup.",
     "Patches without a database change at any quiet time. Notify users in advance; silence alerts in Alertmanager for the window; take a VM snapshot first.",
   ]));
 
@@ -881,10 +939,11 @@ function s8() {
     "Manual backup: `docker compose exec backup aslms ops backup --tag before-<release>`.",
     "New code: unpack the release into `/srv/aslms` (keeping `.env` and `data`); add any new `.env` lines named in the release notes.",
     "Images: `sha256sum -c` and `docker load -i <images file>` (or, building on the VM, `docker compose build` **and** `docker compose --profile ops build migrate`).",
-    "Stop: `docker compose stop api worker worker2 scheduler web pgbouncer`.",
+    "Stop: `docker compose stop api worker worker2 scheduler web ai-writer pgbouncer`.",
     "Migrate: `docker compose --profile ops run --rm migrate` (preflight; refuses while an application session is connected; writes and verifies a `pre-migrate` backup; upgrades; seeds; writes an audit row).",
     "Start with the switch as before: `{ON} docker compose up -d --wait` (or `NAPIX_ENABLED=false` if court data was off).",
-    "Checks: the portal page, System Health, `docker compose exec api aslms data-load status`, section 10.3; any one-off step from the release notes.",
+    "Checks: the portal page, System Health, `docker compose exec api aslms data-load status`, section 10.3; any one-off step from the release notes (section 8.8).",
+    "Backup service: `docker compose ps backup` shows `aslms-backup-1` running, and `docker compose exec backup aslms ops backup-status` a recent backup. If it is not running: `NAPIX_ENABLED=<as now> docker compose up -d backup`.",
   ]));
   add(table(["Exit / message", "Meaning", "Action"], [
     ["`init` exits 3, \"database behind head\"", "An upgrade is needed", "Steps 5 to 7"],
@@ -896,7 +955,7 @@ function s8() {
   add(P("Migrations go forward only, and some refuse a downgrade (a reference-data migration writes append-only audit rows). A rollback is therefore **the `pre-migrate` backup restored plus the previous release's images**, never `alembic downgrade`:"));
   add(steps([
     "Put the previous release's code back in `/srv/aslms` and load its images.",
-    "Stop: `docker compose stop api worker worker2 scheduler web pgbouncer backup`.",
+    "Stop: `docker compose stop api worker worker2 scheduler web ai-writer pgbouncer backup`.",
     "Restore: `docker compose --profile ops run --rm migrate aslms ops restore --dump /backups/db/aslms-<…>-pre-migrate.dump --roles /backups/db/roles-<…>.sql --confirm-overwrite aslms --store-from /backups/store`.",
     "Start with the switch as before; run the checks.",
   ]));
@@ -908,6 +967,53 @@ function s8() {
     "Apply such releases only in a window, with a snapshot and a manual backup, and with the previous release at hand.",
     "Do not run a second ASLMS on the pilot VM as \"staging\": it would share the court-data allowance, the mail relay and the resources. A staging VM comes with Part 2.",
   ]));
+
+  add(H2("8.8 Database versions and one-off steps"));
+  add(P("The database is at version 0046 on 9 December 2026. On a new, empty database `init` applies every version at the first start and the catch-up steps below have nothing to do. They matter when an existing database is upgraded: each is run once, after the `migrate` step and the start, as the release notes say. The `migrate` step also loads the reference data (the seed) itself."));
+  add(table(["Version", "What it adds", "One-off step after it"], [
+    ["0001", "The core tables: reference codes, offices and logins, court masters, cases, cause lists, the court call log and answers", "—"],
+    ["0002", "Acts keyed on the court's own code", "—"],
+    ["0003", "User types, functions and per-person grants", "—"],
+    ["0004", "Recommend-and-claim: mapping, scoring, recommendations, ownership", "—"],
+    ["0005", "Case search and the court-search allowance", "—"],
+    ["0006", "Documents and uploads", "—"],
+    ["0007", "Alerts and notifications", "—"],
+    ["0008", "Memberships: one login in several offices", "—"],
+    ["0009", "File movement, stages and append-only notes", "—"],
+    ["0010", "Sign-in codes, devices and the profile", "—"],
+    ["0011", "SourceTrace ingestion records", "—"],
+    ["0012, 0013", "Indexes for reports and the audit log", "—"],
+    ["0014", "The data-load console", "—"],
+    ["0015", "The court quota window", "—"],
+    ["0016", "Seven more case stages (reference data)", "—"],
+    ["0017", "Department discovery", "—"],
+    ["0018", "Next dates read from orders", "—"],
+    ["0019", "Safety fixes: empty court answers retried, permanent failures recorded", "`aslms queue-retry-failed --kind dossier` and `--kind status_batch`, once"],
+    ["0020", "Deployment monitoring (`pg_monitor` for the read-only role)", "—"],
+    ["0021", "Ownership refinements", "`aslms close-claimed-recommendations` (dry run, then `--apply`), once"],
+    ["0022", "Alert kinds, private records and role defaults", "—"],
+    ["0023", "Court data freshness: corrected cause lists, call-log retention", "Apply before the first 18:30 run"],
+    ["0024", "The Case Assistant", "—"],
+    ["0025, 0026", "Labels and user-type names (reference data)", "—"],
+    ["0027", "Partial counsel-code match", "—"],
+    ["0028", "Case numbers on the court's code", "Renumbers the existing cases once, inside the migration"],
+    ["0029", "The office head picker", "—"],
+    ["0030", "The Assign wording (reference data)", "—"],
+    ["0031, 0033", "Session time-out (0033 joins 0031 and 0032)", "Everyone signs in again"],
+    ["0032", "The Case Assistant's local model", "—"],
+    ["0034", "The next hearing taken directly from the latest order", "`aslms next-dates direct --apply`, once"],
+    ["0035", "Close Case and Reopen Case", "—"],
+    ["0036", "Six new office types under a department (reference data)", "—"],
+    ["0037", "The Case Assistant's My Work tab", "—"],
+    ["0038", "Court orders read into their parts", "`aslms orders parse --backfill`, once (23 minutes for 269,999 orders)"],
+    ["0039", "State Insights readings", "`aslms insights refresh --all`, once (about 2 minutes)"],
+    ["0040, 0041", "The cause-title recommendation signal", "`aslms insights refresh --no-rescore`, then `aslms rescore --all --dry-run`; the rescore only on the owner's go-ahead"],
+    ["0042", "The research index", "Needs the database image with pgvector (recreate `postgres` first); then section 6.9"],
+    ["0043", "General requests", "—"],
+    ["0044", "Similar cases and summaries", "Start the `ai-writer` service with the others (section 6.10)"],
+    ["0045", "Courts and forums, District Court masters", "`aslms masters sync --dc` and `aslms masters sync --hc-case-types GAHC02,GAHC03,GAHC04`, with court data on, only to have the lists before the first Sunday 04:45 run (section 5.10)"],
+    ["0046", "Cases entered by hand", "—"],
+  ], [1300, 4400, CW - 5700]));
 }
 
 // ===== 9 =====
@@ -935,9 +1041,9 @@ function s9() {
   add(P("**Restore check:** Sunday 04:30 IST, the latest dump is restored into a scratch database, revision and row counts compared, 50 random documents checked against the store mirror, the scratch database dropped. By hand: `docker compose exec backup aslms ops restore-check [--dump <file>]`."));
   add(P("**Disaster restore** (a new or wiped VM):"));
   add(steps([
-    "Prepare the VM (chapter 4) and the application folder (sections 5.1 to 5.5) with the **same `.env` secrets** and the same release as the backup. Do not start the stack.",
+    "Prepare the VM (chapter 4) and the application folder (sections 5.1 to 5.5) with the **same `.env` secrets** and the same release as the backup, whose images include the database image `aslms/postgres:16.15-pgvector0.8.7` (a dump holds the research index, which needs pgvector). Do not start the stack.",
     "Start only the database: `docker compose up -d postgres`.",
-    "Make sure nothing else runs: `docker compose stop api worker worker2 scheduler web pgbouncer backup`.",
+    "Make sure nothing else runs: `docker compose stop api worker worker2 scheduler web ai-writer pgbouncer backup`.",
     "Restore: `docker compose --profile ops run --rm migrate aslms ops restore --dump /backups/db/aslms-<…>.dump --roles /backups/db/roles-<…>.sql --confirm-overwrite aslms --store-from /backups/store`",
     "Start with the switch as before: `NAPIX_ENABLED=<as before> docker compose up -d --wait`.",
     "Check: the Super Administrator signs in; `docker compose exec api aslms ops load-report` matches the manifest; the data-health screen loads.",
@@ -970,7 +1076,7 @@ function s9() {
     ["NapixErrorsHigh", "Data-health screen's court-data block; pause the load if the gateway fails. Never change the switch in a file."],
     ["MailFailing", "Sign-in codes may not arrive: `aslms alerts test-mail --to <address>`; check the relay."],
   ], [2800, CW - 2800]));
-  add(P("**PgBouncer and the connection budget.** `api`, `worker`, `worker2` and `scheduler` reach PostgreSQL through PgBouncer (transaction mode, 6432, never published). The preflight checks `NAPIX_REQUEST_SLOTS` + 2 + 1 + `DB_APART_POOL_SIZE` + 4 ≤ `PGBOUNCER_DEFAULT_POOL_SIZE` (defaults 6 + 2 + 1 + 3 + 4 = 16 ≤ 20). Checks: `docker compose exec api psql -h pgbouncer -p 6432 -U aslms_readonly pgbouncer -c \"SHOW POOLS\"` (asks for `ASLMS_READONLY_PASSWORD`) and `docker compose exec api aslms ops pool-check --holders 9 --pages 20 --apart 200 --seconds 30`."));
+  add(P("**PgBouncer and the connection budget.** `api`, `worker`, `worker2` and `scheduler` reach PostgreSQL through PgBouncer (transaction mode, 6432, never published). The preflight checks `NAPIX_REQUEST_SLOTS` + 2 + 1 + `DB_APART_POOL_SIZE` + 4 ≤ `PGBOUNCER_DEFAULT_POOL_SIZE` (defaults 6 + 2 + 1 + 3 + 4 = 16 ≤ 20). Checks: `docker compose exec api psql -h pgbouncer -p 6432 -U aslms_readonly pgbouncer -c \"SHOW POOLS\"` (asks for `ASLMS_READONLY_PASSWORD`) and `docker compose exec api aslms ops pool-check --holders 9 --pages 20 --apart 200 --seconds 30`. The `ai-writer` also goes through PgBouncer; it works on one item at a time, so it adds about one connection, which the preflight's sum does not yet count (17 of 20 with the defaults)."));
 
   add(H2("9.5 Logs"));
   add(code([
@@ -991,7 +1097,11 @@ function s9() {
     ["22:00 daily", "Case refresh: cases heard recently, then every case not disposed last refreshed 7 days ago, claimed cases first (the worker fetches overnight)"],
     ["Sunday 02:00 / Saturday 02:00", "First fetches of cases never fully fetched and missing orders / department discovery"],
     ["Every 2 minutes", "E-mail notifications; storing search results"],
-    ["Every 5 minutes", "Alert event scan; text extraction; next dates from orders; court orders read into their parts by rules (backlog row 250); SourceTrace ingestion (sends nothing until a connector exists)"],
+    ["Every 5 minutes", "Alert event scan; text extraction; next dates from orders; court orders read into their parts by rules (once a day from 01:30 also a full check for changed texts); the research index (at :04, through the embedding model); ending idle sessions; SourceTrace ingestion (sends nothing until a connector exists)"],
+    ["01:45 daily", "Research index check: passages whose text changed or went, and anything still to index"],
+    ["05:20 daily", "General requests: resolved requests closed after 14 days; the Head of Department alerted about a request open for 30 days"],
+    ["Sunday 04:45", "District Court reference lists (counted against the District Court allowance) and the case types of the High Court benches GAHC02 to GAHC04 (against the High Court allowance); the worker fetches"],
+    ["Continuous (`ai-writer`)", "AI summaries, one at a time, only when idle; idle while `SUMMARIES_ENABLED` is false"],
     ["Every 10 minutes at :04; 04:45 daily", "State Insights readings of changed cases; every case's readings rebuilt (backlog row 258)"],
     ["Every 15 minutes / hourly at :10", "Rescoring after rule changes / alert date sweep"],
     ["Every 6 hours at :30; Sunday 04:30", "Backup; restore check (`backup` service)"],
@@ -999,8 +1109,8 @@ function s9() {
 
   add(H2("9.7 Routine checks"));
   add(table(["How often", "Check"], [
-    ["Daily", "Grafana \"ASLMS overview\" and firing alerts; the data-health screen (queue, jobs, mail, last backup); `aslms ops backup-status`"],
-    ["Weekly", "Restore check passed; free disk on the VM and on `BACKUP_DIR`; the off-site copy and the snapshots; no new SELinux denials"],
+    ["Daily", "Grafana \"ASLMS overview\" and firing alerts; the data-health screen (queue, jobs, mail, last backup); `docker compose ps backup` and `aslms ops backup-status`"],
+    ["Weekly", "Restore check passed; free disk on the VM and on `BACKUP_DIR`; the off-site copy and the snapshots; no new SELinux denials; `aslms research-index status` near full coverage; the District Court reference lists refreshed on Sunday (System Health, District Court Allowance)"],
     ["Monthly", "Certificate expiry (`openssl x509 -enddate -noout -in infra/proxy/certs/fullchain.pem`); operating-system updates and an evening reboot if needed; old release images beyond the previous one removed"],
   ], [1600, CW - 1600]));
 
@@ -1031,6 +1141,10 @@ function s9() {
     ["The proxy restarts", "`docker compose logs proxy`: a missing certificate file is named."],
     ["Court data stopped after a restart", "A service was recreated without the switch: `{ON} docker compose up -d --wait` (with the owner's authority)."],
     ["Case Assistant answers 503 or times out", "`aslms assistant status`; `systemctl status ollama`; on a CPU, section 6.7."],
+    ["Answers found by words only; the Research Index Model check is red", "`ollama list` shows `embeddinggemma:300m`; `aslms research-index status`; the model may be loading. The Assistant still answers by words meanwhile (section 6.9)."],
+    ["The Summary Writer check on System Health is red", "`docker compose ps ai-writer`, `docker compose logs ai-writer`; restart it with the switch carried. While summaries are switched off the service only sleeps."],
+    ["No recent backup; BackupMissing", "`docker compose ps backup`: if it is not running, `NAPIX_ENABLED=<as now> docker compose up -d backup`, then `aslms ops backup-status` (section 8.1)."],
+    ["A District Court search is refused with \"try again shortly\"", "Fewer than `NAPIX_DC_SEARCH_FLOOR` District Court calls left in the hour; System Health shows the District Court Allowance."],
   ], [3200, CW - 3200]));
 }
 
@@ -1060,14 +1174,15 @@ function s10() {
     "Load counts and the sample check recorded (`aslms ops load-report --format md`, `aslms ops sample-cnrs --seed <n> --format md`).",
     "The government mail relay checked with a real sign-in. Super Administrator signed in; `ASLMS_SUPERADMIN_PASSWORD` cleared; `ca.key` off the VM.",
     "Court data on with the owner's authority; the backdated collection started if wanted.",
-    "Case Assistant: the Case Assistant Model card green, or the Assistant off.",
+    "Case Assistant: the Case Assistant Model card green, or the Assistant off; with the research index on, the Research Index Model check green and `aslms research-index status` near full coverage.",
+    "`ai-writer` running (idle while `SUMMARIES_ENABLED` is false) and `backup` running.",
     "The mapping data for the pilot department entered (owner).",
   ]));
   add(H2("10.3 After every update"));
   add(box([
     "Release notes read; users notified; snapshot and manual backup taken; previous release at hand.",
     "Code and images from the same release (checksums or signature verified; `migrate` did not exit 5); a `pre-migrate` backup exists.",
-    "Started with the switch as before; `docker compose ps` all healthy; `init` exited 0.",
+    "Started with the switch as before; `docker compose ps` all healthy; `init` exited 0; the `backup` service (`aslms-backup-1`) running and `aslms ops backup-status` recent.",
     "A test sign-in; the portal page, System Health and the data-health screen load; `aslms data-load status` shows the queue moving.",
     "New settings and one-off steps from the release notes done (for example everyone signing in again).",
     "No new SELinux denials; alert silences removed; users told the window is over.",
@@ -1263,11 +1378,15 @@ function annexB() {
     ["Proxy", "`PROXY_BIND`, `PROXY_HTTPS_PORT`, `PROXY_HTTP_PORT`, `PROXY_SESSION_RATE`, `PROXY_SESSION_BURST`, `PROXY_API_RATE`, `PROXY_API_BURST`, `PROXY_CONN_PER_IP`, `PROXY_TRUSTED_UPSTREAM`", "Ports and throttling"],
     ["Sign-in", "`ASLMS_JWT_SECRET` (secret), `ASLMS_ACCESS_TOKEN_MINUTES`, `ASLMS_SUPERADMIN_EMAIL`, `ASLMS_SUPERADMIN_PASSWORD` (secret, temporary), `OTP_TTL_MINUTES`, `OTP_MAX_ATTEMPTS`, `OTP_RESEND_SECONDS`, `OTP_MAX_PER_HOUR`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_MINUTES`", "Tokens, first Super Administrator, codes, lock-out"],
     ["Sessions", "`SESSION_IDLE_MINUTES` (30), `SESSION_WARNING_SECONDS` (120), `SESSION_MAX_HOURS` (12)", "Idle sign-out, warning, hard limit"],
-    ["Court data (NAPIX)", "`NAPIX_ENABLED` (command line only), `NAPIX_CLIENT_ID`, `NAPIX_CLIENT_SECRET`, `NAPIX_DEPT_ID`, `NAPIX_AUTH_KEY` (all secret), `NAPIX_HASH_KEY`, `NAPIX_BASE_URL`, `NAPIX_EST_CODE`, `NAPIX_STATE_CODE`, `NAPIX_VERSION`, and the `NAPIX_*` rate, window, reserve, search, fault and advocate-search tunables", "Gateway, credentials, quota"],
+    ["Court data (NAPIX)", "`NAPIX_ENABLED` (command line only), `NAPIX_CLIENT_ID`, `NAPIX_CLIENT_SECRET`, `NAPIX_DEPT_ID`, `NAPIX_AUTH_KEY` (all secret), `NAPIX_HASH_KEY`, `NAPIX_BASE_URL`, `NAPIX_EST_CODE`, `NAPIX_STATE_CODE`, `NAPIX_VERSION`, and the `NAPIX_*` rate, window, reserve, search, fault and advocate-search tunables; for the District Court APIs `NAPIX_DC_STATE_CODE` (18, Assam), `NAPIX_DC_STATUS_BATCH` (250) and `NAPIX_DC_SEARCH_FLOOR` (50)", "Gateway, credentials, quota per court family"],
     ["System health", "`NAPIX_HEALTH_CHECK_MIN_SECONDS`, `HEALTH_TEST_*`, `HEALTH_POOL_ADDRESS`, `HEALTH_POSTGRES_DIRECT_*`, `NAPIX_DOCS_DIR`, `HEALTH_TOKEN_CHECK_MIN_SECONDS`, `HEALTH_RAW_MAX_BYTES`", "Live-test limits"],
     ["Documents", "`STORAGE_DIR`, `CAUSELIST_DIR`, `UPLOAD_MAX_BYTES`, `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_SECONDS`, `TEXT_EXTRACT_BATCH`, `ATTACHMENTS_MAX_FILES`, `NOTE_MAX_CHARS`, `NOTE_DRAFTS_MAX`", "Store, uploads, scanning"],
     ["SourceTrace", "`SOURCETRACE_ENABLED`, `SOURCETRACE_BASE_URL`, `SOURCETRACE_API_KEY` (secret), `SOURCETRACE_BATCH`, `SOURCETRACE_RUN_SECONDS`, `SOURCETRACE_TIMEOUT_SECONDS`, `SOURCETRACE_MAX_ATTEMPTS`", "Off until the connector exists"],
     ["Case Assistant", "`ASSISTANT_MODE`, `ASSISTANT_TIMEOUT_SECONDS`, `ASSISTANT_*` limits; `ASSISTANT_OLLAMA_URL`, `ASSISTANT_OLLAMA_MODEL`, `ASSISTANT_OLLAMA_NUM_CTX`, `ASSISTANT_OLLAMA_NUM_PREDICT`, `ASSISTANT_OLLAMA_KEEP_ALIVE`, `ASSISTANT_OLLAMA_TIMEOUT_SECONDS`, `ASSISTANT_OLLAMA_SLOTS`, `ASSISTANT_OLLAMA_SLOT_WAIT_SECONDS`, `ASSISTANT_OLLAMA_SOURCES`, `ASSISTANT_OLLAMA_SOURCE_CHARS`, `ASSISTANT_OLLAMA_HISTORY_TURNS`, `ASSISTANT_OLLAMA_INTERNAL_CHARS`, `ASSISTANT_OLLAMA_HEARINGS`", "Engine and limits; no API key for the local model"],
+    ["Research index", "`RESEARCH_INDEX_ENABLED`, `RESEARCH_EMBED_MODEL`, `RESEARCH_EMBED_KEEP_ALIVE`, `RESEARCH_EMBED_ON_CPU`, `RESEARCH_EMBED_BATCH`, `RESEARCH_JOB_SECONDS`, `RESEARCH_QUERY_EMBED_SECONDS`, `RESEARCH_CANDIDATES`, `RESEARCH_EXACT_MAX`, `RESEARCH_EF_SEARCH`", "The meaning search (section 6.9)"],
+    ["Summaries and similar cases", "`SUMMARIES_ENABLED`, `SUMMARY_SOURCE_CHARS`, `SUMMARY_NUM_PREDICT`, `SUMMARY_TIMEOUT_SECONDS`, `SUMMARY_IDLE_SECONDS`, `SUMMARY_WAIT_HOURS`, `SUMMARY_REQUESTS_PER_HOUR`, `SUMMARY_ORDER_BACKGROUND`, `SIMILAR_CASES_TOP`", "The summary writer, off until its screens (section 6.10)"],
+    ["Cases entered by hand", "`ENTRY_LOOKUP_TTL_MINUTES` (30), `ENTRY_RECHECK_DAILY_DAYS` (30), `ENTRY_RECHECK_WEEKLY_DAYS` (7)", "How long a lookup stays valid; the re-check periods of the next release"],
+    ["General requests", "`GENERAL_REQUEST_REOPEN_DAYS` (14), `GENERAL_REQUEST_HEAD_ALERT_DAYS` (30)", "Reopen window; the Head of Department's alert"],
     ["Mail", "`MAIL_BACKEND`, `MAILTRAP_API_TOKEN` (secret), `MAILTRAP_API_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (secret), `SMTP_STARTTLS`, `SMTP_FROM`, `SMTP_FROM_NAME`, `MAIL_TIMEOUT_SECONDS`", "The mail relay (mandatory)"],
     ["Portal", "`PORTAL_BASE_URL`, `COOKIE_SECURE`, `RELAY_TIMEOUT_SECONDS`, `ASLMS_SUBNET`, `WEB_IP`", "Address and private network"],
     ["Alerts, reports, data collection", "`ALERT_*`, `COURT_SITTING_TIME`, `REQUEST_DUE_SOON_DAYS`, `NOTIFY_*`, `REPORT_*`, `DASHBOARD_LIST_SIZE`, `DATA_LOAD_ESTIMATE_WINDOW_DAYS`, `NAPIX_DISCOVERY_SHARE`, `DISCOVERY_FROM_YEAR`, `NEXT_DATE_*`, `ORDER_SECTIONS_BATCH`, `ORDER_SECTIONS_STATUS_TIMEOUT_SECONDS`, `INSIGHTS_*`, `DISPOSED_REFRESH_*`, `CAUSELIST_RECHECK_*`, `CAUSELIST_CATCHUP_DAYS`, `NAPIX_CALL_LOG_*`", "Behaviour limits; defaults normally kept"],
@@ -1280,7 +1399,7 @@ function annexC() {
   add(table(["Command", "What it does"], [
     ["`<switch> docker compose up -d --wait`", "Start or apply `.env` changes (`init`: preflight, migration guard, role passwords, seed)"],
     ["`docker compose ps` / `docker compose logs <service>`", "State and logs"],
-    ["`docker compose stop api worker worker2 scheduler web pgbouncer`", "Stop before `migrate` or a restore"],
+    ["`docker compose stop api worker worker2 scheduler web ai-writer pgbouncer`", "Stop before `migrate` or a restore"],
     ["`sha256sum -c <file>.sha256` / `docker load -i <images file>`", "Verify and load a release's images"],
     ["`docker compose build` and `docker compose --profile ops build migrate`", "Build on the VM (runbook alternative)"],
     ["`docker compose --profile ops run --rm migrate`", "The explicit upgrade: backup, migrate, seed, audit row"],
@@ -1299,6 +1418,12 @@ function annexC() {
     ["`docker compose exec ops-exporter aslms ops metrics --once`", "One reading of the operations exporter"],
     ["`docker compose exec api aslms users sign-out --email <address>`", "Sign a login out everywhere"],
     ["`docker compose exec api aslms assistant warm | status | check`", "Load the local model; show the engine; the Case Assistant's consistency counts (each 0)"],
+    ["`docker compose exec api aslms research-index status | run [--backfill] [--chunks-only] | rebuild --chunks|--embeddings --yes | search \"<question>\"`", "The research index: coverage, the first build, a rebuild, a read-only test search"],
+    ["`docker compose exec api aslms summaries status | write --case <ref> [--dry-run] | rewrite --all|--claimed [--yes]`; `aslms similar --case <ref>`", "AI summaries and similar cases"],
+    ["`docker compose ps ai-writer` / `docker compose logs ai-writer`", "The summary writer service (`aslms ai-writer run` is its command)"],
+    ["`docker compose exec api aslms masters sync --dc [--dry-run]` / `--hc-case-types GAHC02,GAHC03,GAHC04`", "District Court reference lists now; the outlying benches' case types (court data on)"],
+    ["`docker compose exec api aslms courts list`", "The courts and forums held"],
+    ["`docker compose exec api aslms general-requests list --waiting | close-resolved [--dry-run] | head-alerts [--dry-run]`", "General requests waiting; the daily job's two steps by hand"],
     ["`sudo aslms-setup [check | upgrade <file> | rollback]` (row 193)", "The one-VM installer (planned)"],
     ["`sudo aslms-setup move ai|documents|database --to <target>` (row 194)", "Guided moves (planned)"],
     ["`getenforce`, `ausearch -m avc -ts recent`, `restorecon -R`; `firewall-cmd --get-active-zones`; `tuned-adm active`; `chronyc tracking`; `xfs_info`", "Host checks"],

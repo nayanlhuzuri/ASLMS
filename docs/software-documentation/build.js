@@ -167,8 +167,8 @@ function cover() {
   const meta = table(["Document", "Details"], [
     ["Title", "ASLMS Software Documentation"],
     ["Owner", "Government of Assam"],
-    ["Version", "1.10"],
-    ["Date", "17 November 2026"],
+    ["Version", "1.15"],
+    ["Date", "9 December 2026"],
     ["Status", "Submitted for review"],
     ["Classification", "For official use"],
   ], [2600, CW - 2600], { boldFirst: true });
@@ -188,7 +188,7 @@ function brochure() {
     ["Accountable file movement", "The case file moves from officer to officer with a remark, a pending action and a due date. Notes are permanent, and every significant action is written to the audit log."],
   ], 2, [[PALE, NAVY], [PALE_TEAL, TEAL], [PALE_TEAL, TEAL], [PALE, NAVY]]));
   out.push(spacer(280));
-  out.push(statStrip([["17", "court APIs integrated"], ["10", "user types"], ["51", "grantable functions"], ["24", "case stages"], ["6 h", "backup interval"], ["0", "cloud AI services"]]));
+  out.push(statStrip([["17", "High Court APIs integrated"], ["10", "user types"], [String(ref.functions.length), "grantable functions"], ["24", "case stages"], ["6 h", "backup interval"], ["0", "cloud AI services"]]));
   out.push(pageBreak());
 
   out.push(band("How it works", "From the court’s records to the officer who acts on them"));
@@ -222,9 +222,9 @@ function brochure() {
     ["Hearings and alerts", "Bell and e-mail alerts, a personal calendar, department hearings and the next hearing from the latest court order."],
     ["Cause list", "Any date and bench in court order, with each entry’s recommendation or owner, a Claim button and the original list."],
     ["Notes and documents", "Append-only notes with corrections linked to the original; uploads checked by content and scanned for viruses; visibility per item."],
-    ["Case Assistant", "Questions answered from court records with every source cited. Prepared for the in-house SourceTrace service; until it is connected, answers may be written by a local model on Government servers, never a cloud service."],
+    ["Case Assistant", "Questions answered from court records, found by meaning as well as by words, with every source cited and every sentence checked against its source. Prepared for the in-house SourceTrace service; until it is connected, a local model on Government servers writes the answers, never a cloud service."],
     ["Dashboards and reports", "Personal, department and State dashboards; four reports with Excel and PDF export."],
-    ["Administration", "Offices in the government hierarchy, users and memberships, user types and functions, department mapping and scoring."],
+    ["Administration", "Offices in the government hierarchy, users and memberships, user types and functions, department mapping and scoring, and general requests from officers with a track they can follow."],
     ["Data collection", "Live overview with finish estimates, requests carried out at once, automatic collection with load control, and problems and fixes."],
     ["System health", "The state of every court API and ASLMS service, with a limited, audited live test."],
     ["Audit log", "Every significant action, searchable by person, case, office and date, with before-and-after values."],
@@ -243,17 +243,17 @@ function brochure() {
 const C = [];
 function add(...xs) { xs.flat().forEach((x) => C.push(x)); }
 
-const TOC_PAGES = { "1. Introduction": 7, "2. System overview": 8, "3. Users, roles and access": 10, "4. Functional description": 12, "5. Court data integration (NAPIX)": 17, "6. Case Assistant and SourceTrace": 19, "7. System architecture": 21, "8. Data design": 23, "9. Security": 25, "10. Non-functional characteristics": 27, "11. Deployment and operations": 28, "12. Quality assurance": 29, "13. Status, variations from the plan and planned enhancements": 30, "Annexure A. Scheduled jobs": 33, "Annexure B. Functions": 34, "Annexure C. Court APIs": 37, "Annexure D. Glossary": 38, "Annexure E. Worked example: one order from text to answer": 40 };
+const TOC_PAGES = {"1. Introduction": 10, "2. System overview": 11, "3. Users, roles and access": 13, "4. Functional description": 15, "5. Court data integration (NAPIX)": 22, "6. Case Assistant and SourceTrace": 24, "7. System architecture": 30, "8. Data design": 32, "9. Security": 34, "10. Non-functional characteristics": 36, "11. Deployment and operations": 37, "12. Quality assurance": 39, "13. Status, variations from the plan and planned enhancements": 40, "Annexure A. Scheduled jobs": 44, "Annexure B. Functions": 46, "Annexure C. Court APIs": 49, "Annexure D. Glossary": 51, "Annexure E. Worked example: two orders from text to answer": 53};
 function documentControl() {
   add(H1("Document control"));
-  add(table(["Version", "Date", "Description"], [["1.0", "27 October 2026", "First issue for submission: product overview, requirements and design of the system as built, security, operations and planned enhancements."], ["1.1", "27 October 2026", "Data collection console (first part) in service; the local-model Case Assistant approved as a variation from the plan; status figures and planned enhancements brought up to date."], ["1.2", "28 October 2026", "Session time-out, the next-hearing highlight, the Case Assistant’s local model (first part) and search and sort in lists (first round) in service; sign-in session rules corrected; status figures of 28 October 2026; Case Assistant polish and the next hearing shown directly from the latest court order added as planned enhancements."], ["1.3", "28 October 2026", "Case Assistant polish built: Enter sends a question, six quick facts answered from the court record held for the case without the AI, sources opened from their reference, fewer repeated answers; a variation from the plan added for the quick facts."], ["1.4", "28 October 2026", "Next hearing shown directly from the latest court order: one next hearing per case, court-given dates not editable, approximate dates for periods, a flag where the order and the court differ, and functions to report and correct a misread order."], ["1.5", "2 November 2026", "Brought up to date with the portal of 2 November 2026: the case inbox in four tabs (With Me, My Cases, Sent by Me, Department); the data collection console’s Problems and Fixes tab and requests carried out at once from Collect Now; the court calls section of system health; the Case Assistant polish and the next hearing from the latest court order in service; functions annexure refreshed (53 functions); status figures of 2 November 2026; the portal framework upgraded to its latest security release; Close Case and sign-in with an authenticator app added as planned enhancements."], ["1.6", "2 November 2026", "Cause-list days nobody asked for: a nightly check at 04:15 queues every past day of the collection period whose cause list was never asked for, the daily cycle catches up the missed recent days after an outage, and the data collection overview names such days; the setting `CAUSELIST_CATCHUP_DAYS`."], ["1.7", "2 November 2026", "Cause list screen: the original PDF of a list reachable without first choosing a bench (a bench chooser behind View Cause List, a note while all benches are shown, and View PDF and Download PDF on each list heading)."], ["1.8", "14 November 2026", "The Case Assistant split by purpose: the case page’s Assistant tab is about its own case; the Assistant page has the tabs My Work, My Cases and All Court Orders; My Work answers twelve fixed questions about the officer’s own work, including the cases the officer or the department claimed and the cases waiting to be claimed, with the count first and the rows written by ASLMS from the portal’s own lists, the local model only choosing the list; the variation in section 13.2 extended."], ["1.9", "16 November 2026", "Court orders read into their parts by rules (a variation from the plan, owner’s case research plan of 12 November 2026): the new section 6.5 and Annexure E, a worked example on one masked order; the order-reading job in Annexure A; What the Order Says on the case page and Order Reading Checks on the data collection console described; case research added as a planned enhancement."], ["1.10", "17 November 2026", "Order reading review advisories: the order reading at version 2 (a linked case’s block ends where it ends; pages before the first printed marker counted back), a daily check that finds changed texts, the case page’s Orders tab naming why an order has no reading, and Annexure E at version 2."], ["1.11", "18 November 2026", "State Insights, first part (backlog row 258): the readings of every case by fixed rules for the Insights page (which cases are State cases, the departments and posts named in cause titles and respondent names, the original writ of a contempt case), the subject groups and kinds of case, the names in cause titles mapped to departments, and the counts, case list and audited Excel and PDF export behind the page, all limited by the viewer’s visibility on the server; three new functions in Annexure B and two jobs in Annexure A; the page itself added as a planned enhancement."], ["1.12", "19 November 2026", "State Insights, second part (backlog row 259): the Insights page under Oversight described in section 4.12 (headline figures, the charts that narrow one another with View As Table, the accountability section, the case list and the export dialog, every choice kept in the page address); Insights Groups and Names in Cause Titles added to Administration in section 4.13."], ["1.13", "20 November 2026", "State Insights, third part (backlog row 260): a seventh recommendation signal in section 4.2, a department named in the cause title of the latest order or among the respondents (weight 0.60, kept inside the possible band, so alone it is only a possible match and never assigns a case); the reason shown in Case Claim."], ["1.14", "21 November 2026", "Cause-title signal review advisories (backlog row 273): a respondent already matched by a keyword or name pattern of a department adds no cause-title signal for the same department, so the same evidence is never counted twice; a name printed only in the cause title counts only when nothing among the respondents already points to that department; a lasting mark on each changed reading until the case is scored again, so no rescore is lost."]], [1400, 2200, CW - 3600]));
+  add(table(["Version", "Date", "Description"], [["1.0", "27 October 2026", "First issue for submission: product overview, requirements and design of the system as built, security, operations and planned enhancements."], ["1.1", "27 October 2026", "Data collection console (first part) in service; the local-model Case Assistant approved as a variation from the plan; status figures and planned enhancements brought up to date."], ["1.2", "28 October 2026", "Session time-out, the next-hearing highlight, the Case Assistant’s local model (first part) and search and sort in lists (first round) in service; sign-in session rules corrected; status figures of 28 October 2026; Case Assistant polish and the next hearing shown directly from the latest court order added as planned enhancements."], ["1.3", "28 October 2026", "Case Assistant polish built: Enter sends a question, six quick facts answered from the court record held for the case without the AI, sources opened from their reference, fewer repeated answers; a variation from the plan added for the quick facts."], ["1.4", "28 October 2026", "Next hearing shown directly from the latest court order: one next hearing per case, court-given dates not editable, approximate dates for periods, a flag where the order and the court differ, and functions to report and correct a misread order."], ["1.5", "2 November 2026", "Brought up to date with the portal of 2 November 2026: the case inbox in four tabs (With Me, My Cases, Sent by Me, Department); the data collection console’s Problems and Fixes tab and requests carried out at once from Collect Now; the court calls section of system health; the Case Assistant polish and the next hearing from the latest court order in service; functions annexure refreshed (53 functions); status figures of 2 November 2026; the portal framework upgraded to its latest security release; Close Case and sign-in with an authenticator app added as planned enhancements."], ["1.6", "2 November 2026", "Cause-list days nobody asked for: a nightly check at 04:15 queues every past day of the collection period whose cause list was never asked for, the daily cycle catches up the missed recent days after an outage, and the data collection overview names such days; the setting `CAUSELIST_CATCHUP_DAYS`."], ["1.7", "2 November 2026", "Cause list screen: the original PDF of a list reachable without first choosing a bench (a bench chooser behind View Cause List, a note while all benches are shown, and View PDF and Download PDF on each list heading)."], ["1.8", "14 November 2026", "The Case Assistant split by purpose: the case page’s Assistant tab is about its own case; the Assistant page has the tabs My Work, My Cases and All Court Orders; My Work answers twelve fixed questions about the officer’s own work, including the cases the officer or the department claimed and the cases waiting to be claimed, with the count first and the rows written by ASLMS from the portal’s own lists, the local model only choosing the list; the variation in section 13.2 extended."], ["1.9", "16 November 2026", "Court orders read into their parts by rules (a variation from the plan, owner’s case research plan of 12 November 2026): the new section 6.5 and Annexure E, a worked example on one masked order; the order-reading job in Annexure A; What the Order Says on the case page and Order Reading Checks on the data collection console described; case research added as a planned enhancement."], ["1.10", "17 November 2026", "Order reading review advisories: the order reading at version 2 (a linked case’s block ends where it ends; pages before the first printed marker counted back), a daily check that finds changed texts, the case page’s Orders tab naming why an order has no reading, and Annexure E at version 2."], ["1.11", "18 November 2026", "State Insights, first part (backlog row 258): the readings of every case by fixed rules for the Insights page (which cases are State cases, the departments and posts named in cause titles and respondent names, the original writ of a contempt case), the subject groups and kinds of case, the names in cause titles mapped to departments, and the counts, case list and audited Excel and PDF export behind the page, all limited by the viewer’s visibility on the server; three new functions in Annexure B and two jobs in Annexure A; the page itself added as a planned enhancement."], ["1.12", "19 November 2026", "State Insights, second part (backlog row 259): the Insights page under Oversight described in section 4.12 (headline figures, the charts that narrow one another with View As Table, the accountability section, the case list and the export dialog, every choice kept in the page address); Insights Groups and Names in Cause Titles added to Administration in section 4.13."], ["1.13", "20 November 2026", "State Insights, third part (backlog row 260): a seventh recommendation signal in section 4.2, a department named in the cause title of the latest order or among the respondents (weight 0.60, kept inside the possible band, so alone it is only a possible match and never assigns a case); the reason shown in Case Claim."], ["1.14", "21 November 2026", "Cause-title signal review advisories (backlog row 273): a respondent already matched by a keyword or name pattern of a department adds no cause-title signal for the same department, so the same evidence is never counted twice; a name printed only in the cause title counts only when nothing among the respondents already points to that department; a lasting mark on each changed reading until the case is scored again, so no rescore is lost."], ["1.15", "9 December 2026", "Brought up to date with the system deployed on 9 December 2026. The meaning search over court orders and the sentence-by-sentence check of every local-model answer (section 6.5, Annexure E, a new variation in section 13.2); similar cases and AI summaries of cases and of judgments, built and switched off until their screens are ready, with the separate summary writer service (sections 6.5 and 7.3); one hourly allowance for each court family, so District Court calls never use the High Court allowance (section 5.2); the District Court client, the list of every court and forum and the District Court reference lists collected weekly (sections 4.18, 5.1 and 5.6); cases entered by hand for any court, built in the server with their screens to follow (section 4.18); general requests from officers to the Department Administrator and the Super Administrator, with a track the requester sees (section 4.17); the public home page with the sign-in card (section 4.16); the reference of the ASLMS interface (section 12.4); lists that keep their rows in place while new results load (section 4.3); the backup service check after every deployment (section 11.3); Annexure A (scheduled jobs) and Annexure B (functions, read again from the reference data: " + ref.functions.length + " functions, including Close Cases and Reopen Cases, which the earlier list left out) refreshed; status figures of 9 December 2026."]], [1400, 2200, CW - 3600]));
   add(new Paragraph({ heading: HeadingLevel.HEADING_3, pageBreakBefore: true, children: [new TextRun({ text: "Contents", font: FONT })] })); // its own page, so a longer version table never moves the sections
   [
     "1. Introduction", "2. System overview", "3. Users, roles and access", "4. Functional description", "5. Court data integration (NAPIX)",
     "6. Case Assistant and SourceTrace", "7. System architecture", "8. Data design", "9. Security", "10. Non-functional characteristics",
     "11. Deployment and operations", "12. Quality assurance", "13. Status, variations from the plan and planned enhancements",
     "Annexure A. Scheduled jobs", "Annexure B. Functions", "Annexure C. Court APIs", "Annexure D. Glossary",
-    "Annexure E. Worked example: one order from text to answer",
+    "Annexure E. Worked example: two orders from text to answer",
   ].forEach((t) => add(new Paragraph({ spacing: { after: 60 }, tabStops: [{ type: "right", position: CW, leader: "dot" }], children: [new TextRun({ text: t, font: FONT }), new TextRun({ text: "	" + (TOC_PAGES[t] ?? ""), font: FONT })] })));
 }
 
@@ -262,7 +262,7 @@ function s1() {
   add(H2("1.1 Purpose"));
   add(P("This document describes the Assam State Litigation Management System (ASLMS): what it does, who uses it, how it is built, how it protects data, and how it is operated. It is written for submission to the Government of Assam and for the officials, reviewers and technical teams who will approve, host and use the system."));
   add(H2("1.2 Scope"));
-  add(P("The document covers the system as built on 28 October 2026: the web portal, the application server, the background data collection from the Gauhati High Court, the database and document store, notifications, the Case Assistant in its preview form, and the monitoring and backup arrangements. Enhancements that are approved but not yet built are listed in section 13."));
+  add(P("The document covers the system as built and deployed on 9 December 2026: the web portal with its public home page, the application server, the background data collection from the Gauhati High Court and the District Court reference lists, the database and document store, notifications, the Case Assistant with its local model, meaning search and checked answers, and the monitoring and backup arrangements. Parts built in the server whose screens are still to come (similar cases and summaries, the courts and forums list, cases entered by hand) are described as such. Enhancements that are approved but not yet built are listed in section 13."));
   add(H2("1.3 Audience"));
   add(table(["Reader", "Most relevant sections"], [
     ["Approving authorities and department heads", "The brochure pages, 2, 3, 4 and 13"],
@@ -307,10 +307,10 @@ function s2() {
   add(H2("2.4 The system in context"));
   add(P("People use ASLMS through a web browser. ASLMS runs on government servers and connects to the following outside services:"));
   add(table(["Outside service", "Purpose", "Direction"], [
-    ["NAPIX (eCourts, Gauhati High Court)", "Cause lists, case records, status, orders, searches and reference lists", "ASLMS calls out; encrypted"],
+    ["NAPIX (eCourts, Gauhati High Court and the district courts of Assam)", "High Court: cause lists, case records, status, orders, searches and reference lists. District courts: reference lists today; case lookups when manual case entry is complete", "ASLMS calls out; encrypted"],
     ["Government e-mail relay", "Sign-in codes, alerts and the daily digest", "ASLMS sends"],
     ["SourceTrace (in-house AI service)", "Case Assistant answers from court orders and filings", "Prepared; connects when its API documentation is available"],
-    ["Local model (Ollama)", "Case Assistant answers written by a local AI model on the ASLMS host or a Government server, until SourceTrace is connected", "Built; switched on by a setting, never a cloud model"],
+    ["Local model (Ollama)", "Case Assistant answers, the meaning-search vectors of court orders and, when switched on, AI summaries, all by local AI models on the ASLMS host or a Government server, until SourceTrace is connected", "Built; switched on by settings, never a cloud model"],
   ], [3000, 4038, 2600]));
 }
 
@@ -324,7 +324,7 @@ function s3() {
   add(B("The head of a new department is chosen from existing logins. A change of head is proposed by the department administrator and approved by the Super Administrator through an administrative ticket."));
   add(B("When a person leaves an office, every case assigned to them and every file they hold is handed to a named officer first, in one recorded step."));
   add(H2("3.2 User types"));
-  add(P("There are ten user types. Each type has a default set of functions; the Super Administrator can change the defaults of a type and grant or withdraw single functions for a person. The full list of the 51 functions is in Annexure B."));
+  add(P("There are ten user types. Each type has a default set of functions; the Super Administrator can change the defaults of a type and grant or withdraw single functions for a person. The full list of the " + ref.functions.length + " functions is in Annexure B."));
   add(table(["User type", "Default role"], ref.roles.map((r) => [r.label, r.description]), [2800, CW - 2800], { boldFirst: true }));
   add(H2("3.3 Delegation"));
   add(P("A department administrator can create users and grant functions only inside their own department, only for officer, directorate, counsel and reviewer types, and only functions they hold themselves. Every grant is audited."));
@@ -383,7 +383,7 @@ function s4() {
   add(B("**My Cases:** every case the person is connected to (assigned to them or their unit, claimed by them or through an accepted transfer, or with them), active cases first and disposed cases after, with the badges Assigned to Me, Claimed by Me and With Me."));
   add(B("**Sent by Me:** the files the person sent that are still out, overdue first, with the earlier history on request."));
   add(B("**Department:** for heads, administrators, trackers and State-wide readers, the department’s cases, active first, with the quick filters Overdue and With Another Office."));
-  add(P("A disposed case carries a Disposed badge rather than a separate tab. Recommendations, the unclaimed pool and transfers are reached from **Case Claim**. Each list has server-side filters (status, year, case type, bench, dates, stage and more), and **Search Words** narrow a list by the words typed; filtering and searching run on the server and never widen what the person may see."));
+  add(P("A disposed case carries a Disposed badge rather than a separate tab. Recommendations, the unclaimed pool and transfers are reached from **Case Claim**. Each list has server-side filters (status, year, case type, bench, dates, stage and more), and **Search Words** narrow a list by the words typed; filtering and searching run on the server and never widen what the person may see. While new results load, the rows already shown stay in place, dimmed, with a moving bar and a spoken “Updating…” notice; a blank loading frame appears only when a screen first opens."));
 
   add(H2("4.4 Search"));
   add(P("Search has two parts. **Search ASLMS** reads only the ASLMS database: a CNR, an ASLMS reference or a case number is matched exactly, words are matched against parties and advocates, and a separate tab searches the text of orders and documents. **Search the High Court** is used deliberately, by people holding that function, by CNR, case number, filing number, party name or advocate name."));
@@ -435,6 +435,7 @@ function s4() {
 
   add(H2("4.11 Case Assistant"));
   add(P("A person holding the Case Assistant function asks a question in words, within one of three scopes (this case, my cases, all court orders), and gets answers with every source cited by document, date, page and excerpt. An answer can be copied into a case note. Section 6 describes the privacy rules and the SourceTrace connection."));
+  add(P("On All Court Orders and My Cases the orders are found by meaning as well as by words (section 6.5), and a filters panel narrows the search to judgments, final orders or orders, to substantive orders only, to an outcome, to outcomes against the State (read by rule), to orders citing a judgment or an act, or to a range of dates; the filters a question was asked with are shown with it. Each cited order opens in a passage view with the exact passage highlighted and a link that opens the PDF at its page. A citation whose order text has changed since the answer carries a “Text Has Changed” note, and sentences removed by the checks are named under the answer."));
 
   add(H2("4.12 Reports"));
   add(table(["Report", "Content"], [
@@ -444,14 +445,16 @@ function s4() {
     ["Data health", "The daily data cycle, failed court calls and Case Assistant intake"],
   ], [2800, CW - 2800], { boldFirst: true }));
   add(P("Reports run for a department or, with the State function, across all departments, with scope, period and holding department chosen on screen. They can be exported to Excel and PDF; every export is audited."));
-  add(P("**Insights** (under Oversight, before Reports) shows the whole State, with View State Insights and a State-wide membership, or one department, with View Department Insights. On top are the view, the Pending, Disposed or All switch, State Cases Only and Include Interlocutory Applications, the dates (Date Of with From and To and quick choices) and the chosen filters as chips with Clear All. Below come six headline figures, the charts (kind of case by age, next hearing, age, year filed, by department in three bands never added together or by unit, posts named, subject, counsel codes, registrations against disposals and how cases end), the accountability section (action status, compliance with court directions, who is holding cases and the department scorecard) and the case list, 20 a page. A click on a bar or a figure narrows every other count and the list; a second click removes it. Every chart can be shown as a table whose rows carry the same filters. Every choice is kept in the page address, so a link can be shared; another person opening it sees only the counts of their own view. The list can be exported to Excel or PDF with the fields chosen in a dialog (the PDF holds at most 2,000 cases); every export is audited."));
+  add(P("**Insights** (under Oversight, before Reports) shows the whole State, with View State Insights and a State-wide membership, or one department, with View Department Insights. On top are the view, the Pending, Disposed or All switch, State Cases Only and Include Interlocutory Applications, the dates (Date Of with From and To and quick choices) and the chosen filters as chips with Clear All. Below come five headline figures (the first, Cases, is labelled State Cases Only or All Cases by the switch), the charts (kind of case by age, next hearing, age, year filed, by department in three bands never added together or by unit, posts named, subject, counsel codes, registrations against disposals and how cases end), the accountability section (action status, compliance with court directions, who is holding cases and the department scorecard) and the case list, 20 a page. A click on a bar or a figure narrows every other count and the list; a second click removes it. Every chart can be shown as a table whose rows carry the same filters. Every choice is kept in the page address, so a link can be shared; another person opening it sees only the counts of their own view. The list can be exported to Excel or PDF with the fields chosen in a dialog (the PDF holds at most 2,000 cases); every export is audited."));
 
   add(H2("4.13 Administration"));
   add(B("**Offices:** departments, directorates and units in the government hierarchy, with their head; the State-wide list of designations."));
   add(B("**Users:** creation, memberships, designations, user types, single-function grants, sign-in on or off, password reset, and the head-change tickets."));
   add(B("**User types:** the matrix of functions for each type, changed only by the Super Administrator."));
   add(B("**Department mapping:** counsel codes with the unmapped-codes panel, keywords and name patterns, the watchlist, the names in cause titles with the unmapped-names panel, and the scoring weights and bands with their history."));
-  add(B("**Insights Groups:** the court's subject categories and case types placed in the subject groups and kinds of case the Insights page counts by, changed only by the Super Administrator, each change audited."));
+  add(B("**Insights Groups:** the court’s subject categories and case types placed in the subject groups and kinds of case the Insights page counts by, changed only by the Super Administrator, each change audited."));
+  add(B("**General Requests:** the queue of officers' requests for the Department Administrator and the Super Administrator (section 4.17)."));
+  add(B("**Courts and forums:** the list of every court and forum, kept by the Super Administrator (section 4.18); built in the server, its screen comes with the manual case entry screens."));
 
   add(H2("4.14 Data collection and system health"));
   add(P("The data collection console shows what the system holds and what is left to fetch, in tabs:"));
@@ -459,11 +462,31 @@ function s4() {
   add(B("**Collect Now:** requests carried out at once, ahead of all other work, which keep going if the person leaves the page: **One Case** (up to 20 ticked cases, each with its details and every missing order before the result is shown, with live progress); **Several Cases** (up to 200 lines of ASLMS numbers, CNRs or case numbers, checked line by line before fetching); **All Cases Listed on a Day** (only cases never fetched, or every case listed, leaving out cases refreshed in the last six hours); one day’s cause lists; and the court’s reference lists. A request of several cases uses the whole hourly allowance: the screen says beforehand how many court calls it needs, when it should finish and how other people’s court searches are affected; only one such request runs at a time and **Stop Using Everything** returns the rest to the normal turn. The Requests list shows each request of the last seven days with its progress and items. Every request and stop is audited."));
   add(B("**Automatic Collection:** load control (start, pause, resume and the collection order) through confirmation dialogs, the daily schedule in plain words, and the search by department names."));
   add(B("**Problems and Fixes:** what needs a person: the court connection with its check; **Failed Fetches** by kind with Retry and Retry All; **Possible Duplicates** to confirm as the same case; and **Data Gaps** (cases held without details, orders the court could not supply, and documents without searchable text), each with its fix."));
+  add(B("**Research Index** (for readers of data health): how much of the meaning search is built, the model’s state, chunks waiting or failed and the space both tables take, with its own Refresh button."));
   add(P("Reading these screens never calls the court; only the explicit requests and checks do, and they are audited. An Update From the Court button on the case page follows (section 13.3)."));
-  add(P("The system health screen shows the state of each of the 17 court APIs from the call log, ten ASLMS services, a live test of one court API that is limited, guarded and audited, and a Court Calls section with the call log, the recent resets of the hourly allowance and e-mail delivery figures."));
+  add(P("The system health screen shows the state of each of the 17 court APIs from the call log, ten ASLMS services, a live test of one court API that is limited, guarded and audited, and a Court Calls section with the call log, the recent resets of the hourly allowance and e-mail delivery figures. Figures about the hourly allowance are labelled for the High Court, and a separate District Court Allowance card shows the District Court window. When switched on, the Research Index Model and Summary Writer checks show whether the embedding model is loaded and the summary writer is alive."));
 
   add(H2("4.15 Audit log"));
   add(P("The Super Administrator and the Auditor can search every audited action by person, case, office, action and date, newest first, and open each entry to see the values before and after. Links lead to the audit trail from each case, person and office page. Reading the audit log is not itself audited, and audit records cannot be changed."));
+
+  add(H2("4.16 The home page and sign-in"));
+  add(P("The portal’s address opens one public home page, which is also the sign-in page. Its first screen is a navy band with the gold emblem and the sign-in card, the only place to sign in; the one-time code is entered in the same card, without leaving the page. Below it, two sample pictures (the Case Inbox and a cited Case Assistant answer, drawn with the portal’s own parts and plainly labelled Sample Data, with masked case numbers and no real names) and a short strip on what ASLMS does. The page shows no figures and no contact details; it says that a login is given by the department’s administrator. After the code, the Dashboard fades in once. Every movement is instant for a person who has asked their computer to reduce motion."));
+
+  add(H2("4.17 General requests"));
+  add(P("Any signed-in officer can raise a general request from **My Requests**: a new user to be added, a change to their own access, a correction of case data, a problem with the portal, or anything else, with a description, an optional linked case and attachments checked like any upload. Each request has a reference such as ASLMS/HOME/GRQ/2026/000012."));
+  add(B("**Where it goes.** A request goes to the Department Administrator of the office it is raised from. A Department Administrator’s request, a State-level officer’s, a login with no office yet, or a request from a department without an active handler goes straight to the Super Administrator."));
+  add(B("**What happens to it.** The Department Administrator adds remarks, resolves it (done, or not possible, with what was done or why not) or forwards it to the Super Administrator with a required remark. The Super Administrator resolves it or sends it back with a required remark, and may take it to the State level only when the department has nobody to act on it. Nothing moves without a person’s step."));
+  add(B("**The track.** Every step and remark is kept, never changed, and shown to the requester with names, designations, times and files. After a resolution the requester may close the request or reopen it within 14 days; after that it closes itself. The requester may withdraw an open request."));
+  add(B("**Alerts.** Each step alerts the people concerned in the portal and by e-mail, following their preferences. A request open for 30 days alerts the department’s Head of Department once, who can read it but not act; the request does not move."));
+  add(P("Handlers work from **Administration, General Requests**, with tabs for what waits with them, what they forwarded and what is resolved, counts and waiting times; the side menu and the dashboard show the count. A New User request can open the New User form filled from the request. Two functions govern the work: Handle General Requests (Department Administrators by default) and General Requests at the State Level (the Super Administrator). Every step writes an audit record."));
+
+  add(H2("4.18 Courts and forums, and cases entered by hand"));
+  add(P("On 5 December 2026 the owner asked for cases to be entered by hand for every court: the Gauhati High Court and its benches, the district courts of Assam, the Supreme Court of India and tribunals. The server side of the first three rounds is built and deployed; the screens follow (section 13.3)."));
+  add(B("**One list of courts and forums.** Every court ASLMS knows is one list: the four seats of the Gauhati High Court, the district court establishments of Assam taken from the court’s own lists, the Supreme Court, and tribunals and other forums that the Super Administrator adds, each with a case-number code. No establishment code is ever invented. On 9 December 2026 the list held the 4 High Court seats, 206 district court establishments in 34 districts and the Supreme Court."));
+  add(B("**Case types.** High Court and district court case types come from the court’s lists, one list per establishment; on 9 December 2026 ASLMS held 13,171 district court case types and 655 case types of the other three High Court seats. Each forum has its own list, kept by the Super Administrator."));
+  add(B("**Entering a case** (function Enter Cases; Department Administrators and Department Officers by default). The officer gives the court and the case type, number and year, or a CNR. ASLMS looks for the case in its own database first, then at the court. A case already held by another department stops the entry and names who holds it; no second record is made. Saving the entry, or confirming the court’s record, is the officer’s own claim for the department, written and audited like any claim. A case the court cannot confirm is kept as a Manual Entry with the full workflow; a typed CNR is never stored as the court’s CNR."));
+  add(B("**Keeping a manual case current.** The holder corrects typed values with a full history (nothing fetched from the court can be changed by hand), enters the next date and outcome after each hearing, and uploads the court’s orders, which are read like any court order and cited as “Uploaded by” the office. Officers may link the earlier and later stages of a dispute as a case chain."));
+  add(P("District court lookups stay off until the next round (row 296), which also adds the daily, then weekly, re-check of manual cases and the link to a court record found later."));
 }
 
 function s5() {
@@ -475,17 +498,19 @@ function s5() {
   add(B("**Retries.** A busy court server is tried up to three times with short pauses; work that still fails returns to the queue."));
   add(B("**Call log.** Every attempt is recorded: which API, when, how long, the result and error, and the person whose action caused it."));
   add(B("**Answers kept.** Every successful answer is stored exactly as received; order and cause-list documents go to the document store."));
+  add(B("**Two court families.** The same component holds a client for the High Court APIs and, since 6 December 2026, one for the District Court APIs of Assam, checked live with eleven calls on that day. A District Court answer of “no record” arrives as an encrypted error status, which the component reads before deciding whether the call failed."));
   add(H2("5.2 The hourly allowance"));
-  add(P("NAPIX allows ASLMS about 1,000 calls an hour. ASLMS detects when the window resets from its own call log and keeps a reserve so that people’s searches are not blocked by background work:"));
-  add(table(["Calls left in the hour", "What may run"], [
+  add(P("NAPIX allows ASLMS about 1,000 High Court calls an hour and, separately, 1,000 District Court calls an hour, which are ASLMS’s alone (owner, 5 November 2026). ASLMS keeps one window for each court family, told apart by the API called, and detects when each window resets from its own call log, so a District Court call never uses the High Court allowance or moves its figures. The connection check (Overview) counts against the District Court allowance. The worker checks the High Court window with one High Court call (the Bench Master), not with the connection check. Within the High Court window ASLMS keeps a reserve so that people’s searches are not blocked by background work:"));
+  add(table(["High Court calls left in the hour", "What may run"], [
     ["150 or more", "Everything, including the historical load and discovery"],
     ["100 to 149", "Only people’s requests and the daily cycle"],
     ["Fewer than 100", "Nothing from the queue; the worker waits for the reset"],
     ["Fewer than 50", "A person’s court search is refused with “try again shortly”"],
   ], [3000, CW - 3000]));
+  add(P("A person’s search of a District Court is refused in the same way when fewer than 50 District Court calls are left (`NAPIX_DC_SEARCH_FLOOR`). The District Court reference lists are fetched only while the District Court window allows."));
   add(P("At most six court calls run at a time for people’s requests; when all are busy a person waits up to 20 seconds and then sees “the court service is busy, try again shortly”, which is not counted against them."));
   add(H2("5.3 How a case enters the database"));
-  add(P("A case arrives from a cause list, a person’s court search, department discovery (a weekly search by a department’s registered names), a department’s watchlist, or the historical load. Every path ends at one step that finds or creates the case and never creates a second copy. A case known only by its number from a cause list is created as provisional and a court lookup is queued; when the court confirms its CNR the provisional case receives it. The full court record then fills parties, advocates, acts, hearings, orders, applications, objections, transfers, writ details, linked cases and lower-court details, and every distinct version of the record is kept."));
+  add(P("A case arrives from a cause list, a person’s court search, department discovery (a weekly search by a department’s registered names), a department’s watchlist, the historical load, or an officer entering it by hand (section 4.18). Every path ends at one step that finds or creates the case and never creates a second copy. A case known only by its number from a cause list is created as provisional and a court lookup is queued; when the court confirms its CNR the provisional case receives it. The full court record then fills parties, advocates, acts, hearings, orders, applications, objections, transfers, writ details, linked cases and lower-court details, and every distinct version of the record is kept."));
   add(H2("5.4 How a held case stays current"));
   add(B("Cases not disposed: current status **every day** (250 cases per call), a full record **whenever the status changes** and **at least once every 7 days**: each night at 22:00 the cases whose last full record is 7 days old are queued, claimed cases first, oldest first, and a case refreshed for any reason waits a fresh 7 days."));
   add(B("A case just heard is checked again 3, 7, 14 and 30 days after the hearing, until the order for that hearing is stored."));
@@ -500,6 +525,7 @@ function s5() {
   add(H2("5.6 What is not fetched, and retention"));
   add(B("Search rows without a valid CNR are shown but not stored, so no identifier is ever made up."));
   add(B("Show Business is used only for the system health test; Act Details, Neutral Citation and Advocate Bar Registration are not used."));
+  add(B("From the District Court APIs, only the reference lists are fetched today: the state list (of which Assam, code 18, is kept), districts, court complexes, establishments and each establishment’s case types, every Sunday at 04:45 and on request. The first full run, on 9 December 2026, brought 206 District Court establishments in 34 districts (the court’s state list read, Assam (18) kept) and 13,171 case types. District court case records, status and orders are fetched only for cases entered by hand, once the next round of manual case entry is built; the daily cause lists are not collected for district courts."));
   add(B("Nothing is deleted except the call log, which is kept for two years. Cases, orders, documents, notes, the audit log and every answer as received are kept permanently."));
   add(P("The schedule of all jobs is in Annexure A, and the APIs used in Annexure C."));
 }
@@ -517,7 +543,7 @@ function s6() {
   add(P("The local model follows its own, narrower rule. By default, in every scope, it reads court information only: court orders, the court filings the officer may open, and the case details and hearings. On a case’s Assistant tab, and only there, the officer may press “Include This Case’s Internal Records”; from then on, in that conversation only, the model also reads that case’s saved notes, file movement with remarks, pending actions and department documents that the officer may open on the case page. Drafts are never read, another case’s records are never read, the switch is recorded in the audit log, and it cannot be switched off within the conversation."));
   add(H2("6.2 Current status: preview mode and the local model"));
   add(P("The Case Assistant screens, conversations, scopes, citations and privacy rules are built. The SourceTrace API documentation is awaited, so the connector to the real service is not yet built. In development and test, a preview mode answers by full-text search over the stored court text on the ASLMS server and shows the matching passages with the line “Preview: passages found in the court records, not an AI answer.” Nothing leaves the server. Preview mode is refused in production."));
-  add(P("The local-model mode is built and allowed in production as the fallback until SourceTrace is connected. ASLMS finds the passages and records itself and gives them to the model as numbered sources; the model only writes the answer. Every sentence must cite its source; the server removes references to sources that were not given, and an answer with no valid reference is replaced by a fixed line. Each answer shows which sources were court records and which were internal, and the text that was given to the model."));
+  add(P("The local-model mode is built and allowed in production as the fallback until SourceTrace is connected. ASLMS finds the passages and records itself and gives them to the model as numbered sources; the model only writes the answer. Every sentence must cite its source; the server removes references to sources that were not given, then checks the answer sentence by sentence against the sources it cites (section 6.5), and an answer that fails those checks is replaced by a fixed line. Each answer shows which sources were court records and which were internal, and the text that was given to the model."));
   add(P("Pressing Enter sends a question; Shift and Enter start a new line. Sources are not listed under an answer: each reference in the text, such as S1, opens that source in a dialog with its excerpt and a link to open it, and a Sources button opens the full list. The model is given the officer’s earlier questions in the conversation, not its own earlier answers, so that it answers the new question instead of repeating itself; a check command measures how much answers repeat."));
   add(P("On a case’s Assistant tab, six quick facts are answered straight from the court record held for the case, without the AI: the next hearing, the parties, the advocates, the status, the date of the last order and the bench. They are recognised only when the whole question is one of a fixed set of English forms, such as “when is the next date” or “who are the parties”; any other question goes to the AI. A quick fact is marked “From the Case Record”, cites the case details as its source, gives the same values as the case page, and is stored and audited like any answer. This is a variation from the plan (section 13.2)."));
   add(P("The two assistants serve different purposes (owner, 12 November 2026). The Assistant tab on a case page is about that one case, as the plan describes, with other cases’ court orders for comparison; a line under its question box leads to the Assistant page. The Assistant page has three tabs: My Work, My Cases and All Court Orders. My Work answers twelve fixed questions about the officer’s own work: pending actions, files with the officer or sent by the officer, hearings, tomorrow’s cause lists, due dates, unread alerts, new orders, what needs attention today, the cases the officer claimed, the cases the department claimed and the cases recommended to the department and waiting to be claimed. Each is read from the same list the portal shows, with the officer’s own rights. ASLMS writes the answer, the count first (“You claimed 14 cases in the last 30 days.”), then at most 25 rows with links and a link to the full list; the local model only chooses which list to read, and when it is busy or not loaded a fixed keyword table chooses instead. Remarks, note text, documents, alert texts and recommendation reasons are never shown, and the assistant never claims, sends or assigns."));
@@ -529,19 +555,23 @@ function s6() {
   add(B("Every question, answer and court-record opening writes an audit record with lengths, fingerprints and identifiers, never the text."));
   add(B("Each user may ask 30 questions an hour, one at a time."));
   add(H2("6.4 Approved alternative: a local model on Government machines"));
-  add(P("Because SourceTrace is not yet available, the owner approved on 27 October 2026 a local model, served by Ollama on the ASLMS host or another Government server, as the Case Assistant’s answering engine until SourceTrace is connected. It is allowed in production and recorded as a variation from the plan (section 13.2). The first part is in service; the second, questions about the officer’s own work from the Assistant page (My Work), is built and awaiting the owner’s live check."));
+  add(P("Because SourceTrace is not yet available, the owner approved on 27 October 2026 a local model, served by Ollama on the ASLMS host or another Government server, as the Case Assistant’s answering engine until SourceTrace is connected. It is allowed in production and recorded as a variation from the plan (section 13.2). The first part and the second, questions about the officer’s own work from the Assistant page (My Work), are in service; the owner’s live check of My Work is still to be recorded. On the owner’s case research plan (12 November 2026) the same local server also turns court orders into vectors for the meaning search and, when switched on, writes AI summaries (section 6.5)."));
   add(table(["Rule", "How it works"], [
     ["Nothing leaves Government machines", "The model runs locally; a cloud model name or address stops the system from starting, and in production the model must be on a private address."],
     ["Court information by default", "In every scope the model reads only court information: orders, permitted court filings, and case details and hearings."],
     ["Internal records only when switched on", "On a case’s own page, the officer may switch on “Include This Case’s Internal Records”. Only then, and only for that case, the model also reads its notes, file movement and department documents that the officer may see. Drafts are never read. Switching on is audited and marked on the conversation."],
     ["Sources checked", "ASLMS picks the passages; the model writes only from them and must cite them. The server checks every citation and withholds an answer without a valid source. Each source opens from its reference in the answer, and the full list from the answer’s Sources button."],
     ["My Work questions", "From the Assistant page, twelve questions about the officer’s own work (pending actions, due dates, hearings, alerts, new orders, cases claimed and cases waiting to be claimed) are answered from the same lists the portal shows, never from note contents. ASLMS writes the count and the list; the model only chooses which list."],
+    ["Meaning search and checks", "A second, small local model (embeddinggemma:300m) turns court orders and court-public case facts into vectors so that orders are found by meaning; no note or internal record is ever indexed. Every answer is checked sentence by sentence against the sources it cites."],
+    ["Summaries", "When switched on, the chat model writes cited AI summaries of claimed cases and of judgments and final orders, from court information only, one at a time and only while nobody is asking a question."],
     ["SourceTrace unchanged", "SourceTrace keeps the plan’s rule: court orders and court filings only."],
   ], [2800, CW - 2800], { boldFirst: true }));
   add(P("The default model is qwen3.5:4b, which runs on a graphics card with 8 GB of memory and answers in a few seconds; a larger model can be set for the pilot server. The assistant informs and never acts: it cannot send files, change stages or write notes."));
 
   add(H2("6.5 Case research: how orders and case details are used"));
-  add(P("The owner’s case research plan (12 November 2026) has four steps, local first and SourceTrace later: reading every court order into its parts, a meaning search over the orders, similar cases and summaries, and precedent notes. The first step is built. It uses fixed rules, with no AI and no court call, and is a variation from the plan, which gave the reading of orders to SourceTrace (section 13.2). Nothing it produces is sent anywhere. This section explains how it works; Annexure E follows one order through it."));
+  add(P("The owner’s case research plan (12 November 2026) has four steps, local first and SourceTrace later: reading every court order into its parts, a meaning search over the orders, similar cases and summaries, and precedent notes. The first two steps are in service, the third is built in the server and waits for its screens, and the fourth is planned. Each is a variation from the plan, which gave this work to SourceTrace (section 13.2). None of them calls the court, sends anything to SourceTrace or reads a note, a file remark, an internal document or a draft. This section explains how each works; Annexure E follows masked orders through them."));
+  add(H3("Reading orders by rules"));
+  add(P("The reading uses fixed rules, with no AI. Nothing it produces is sent anywhere."));
   add(P("**The order template.** Every order is printed from the court’s template. In order, the text has a page marker on each page (Page No. n/N), the case’s CNR, the court’s header, the case number, the cause title with the parties and their addresses, the advocates for each side with their counsel codes, an optional block of linked cases, the word BEFORE and the judges (or the Deputy Registrar for a registrar’s order), a heading (ORDER, JUDGMENT or JUDGMENT & ORDER), the date, numbered paragraphs, the judge’s sign-off and the line Comparing Assistant. On 3,000 orders from the development database, 98.0% followed this layout; the rest are kept whole as one body with a note. Variations seen in practice are also handled, for example a coram followed directly by the date, a heading spaced out as O R D E R, and an order date broken over two lines."));
   add(P("**The clean-up.** The reader removes the page markers, the stray word “undefined” and the trailer, and rejoins lines broken across pages, so the body is the court’s own words in paragraphs. It never edits the stored text. Every part it finds keeps its page and its start and end positions in that stored text, so any part can be found again exactly."));
   add(P("**The cross-checks.** The CNR, case number and date printed in the order are compared with what ASLMS holds from the court. A difference is shown to the Super Administrator on the data collection console, Problems and Fixes, Data Gaps, as Order Reading Checks. It lists identifiers and printed values only, never the order’s text, and nothing held is ever overwritten. An order printed once for several cases (a common order, shared by up to 64 cases in the development data) is labelled Common Order and is not an error."));
@@ -550,6 +580,31 @@ function s6() {
   add(P("**What the Order Says.** On the case page’s Orders tab, each order opens a reading: the cleaned order without the cause title and addresses, with the next-date sentence marked, the labels Procedural, Registrar Order, Judgment, Final Order and Common Order, and, for judgments and final orders, the outcome, directions, acts and judgments cited, with links that open the order’s PDF at the right page. Only a person who may open the case and its documents sees it."));
   add(P("**The chain of evidence.** Each reading keeps the order it came from, the stored PDF’s SHA-256 fingerprint, the fingerprint of the exact text read and the version of the rules. The order record holds the court’s answer verbatim, the PDF is the verbatim Show Order answer, and the order belongs to a case by its CNR, so any statement can be traced back to the court’s own record. When a PDF or its text changes, or the rules are improved, the order is read again; the old reading is marked replaced and kept, never deleted."));
   add(P("**Running it.** A job every 5 minutes reads new orders in batches, with no call to the court or SourceTrace and no priority over court work; a one-time catch-up reads the roughly 260,000 orders already held. An order that cannot be read is recorded as a failure and tried again after the others. Orders without a text layer (scanned) are not read until text recognition is available. Once a day, from 01:30, a full check looks for orders whose PDF or text changed since they were read, whose text has gone, or whose reading failed, and reads them again; a text extracted again with the same characters is not read again. The case page’s Orders tab says plainly why an order has no reading (not read yet, scanned, text could not be read, not read into parts), and a person who may not open the order’s PDF sees only the court’s next-date sentence."));
+
+  add(H3("The meaning search"));
+  add(P("A word search finds an order only when it uses the words of the question. Officers rarely know those words: “regularisation of contractual teachers” may be written in an order as “services of the petitioners engaged on contract be absorbed”. The meaning search finds such passages. It serves the Case Assistant’s All Court Orders and My Cases tabs and the related orders of other cases on a case’s Assistant tab; a case’s own orders on its tab are searched as before."));
+  add(P("**Chunks that follow the order.** Each order body read by the rules above is cut into chunks along its own structure. An interim order’s body is one chunk. A final order or judgment is cut into runs of whole paragraphs inside one part (facts, submissions, issues, reasoning, conclusion), each run closed once it reaches about 1,000 characters or the part ends; a run never crosses a part. Only a paragraph longer than 5,120 characters is split, at a sentence end. Chunks do not overlap. Orders with exactly the same body, such as “List after four weeks.”, share one set of chunks. The cause title, addresses and advocates are never indexed."));
+  add(P("**The case sheet.** Each case also has one short sheet written from its court-public details: case type, year and court, the court’s category, acts and sections, the petitioners and respondents, the status and disposal, and the short orders of its last five hearings. It never holds the CNR, the ASLMS reference, the next hearing, the owner or anything internal. The sheet carries the subject of a case into the search."));
+  add(P("**From text to vector.** A local embedding model, embeddinggemma:300m, chosen by a test on 200 orders (owner, 23 November 2026), reads each chunk with a short line naming its form, part and paragraphs (for example “Judgment · Reasoning · paragraphs 14 to 16”) and returns a list of 768 numbers, its vector. Passages that mean similar things have vectors close together, whatever their words. The vectors are kept in the ASLMS database (PostgreSQL with the pgvector extension) with an index for fast nearest-neighbour search. Every vector records the model’s name and fingerprint; a different model or a re-downloaded one makes new vectors, and the old ones stop being used at once."));
+  add(P("**Two lists, merged.** For each question ASLMS makes two ranked lists of up to 100 items: a **words list** from the database’s text search, which finds case numbers, citations and section numbers, and a **meaning list**, the chunks whose vectors are nearest to the question’s own vector. They are merged by reciprocal rank fusion: an item scores 1 ÷ (60 + its rank) in each list it appears in, and the scores are added, so an item high in both lists comes first. Procedural orders are then weighted down (× 0.5) and judgments and final orders up (× 1.2), so they still count but substantive orders rank first. At most two passages of one order are kept, so one long judgment cannot take every place. Orders whose text arrived in the last minutes, and are not yet indexed, are still found by the word search, and a matching case sheet brings that case’s court details as a source. If the question cannot be turned into a vector within 5 seconds, the answer is built from the words list alone; the question is never refused for that."));
+  add(P("**What the model is given.** The model receives at most six numbered sources in the merged order. For each passage it gets a full heading built from the held data (order date, case number, the court’s category, the judge, the form, the part, the paragraphs and the pages), then the matched paragraphs and their neighbours from the same part, up to 4,000 characters. The search matches small and the model reads the surrounding part."));
+  add(P("**The sentence checks.** Every local-model answer, in every scope, is checked by the server sentence by sentence before it is shown. A quotation in double quotes must appear in a cited source character for character. A sentence that states a fact must cite a source. Every date, number, case number or citation, name and outcome in a sentence must be found in the sources that sentence cites. A sentence that fails is removed, and one line under the answer says how many were removed and why. The whole answer is withheld, with a fixed line pointing to the sources, when its first sentence fails, when more than half fail, or when no cited sentence remains. Rules cannot catch a wrong reading of words quoted correctly, nor a missing “not”: the answer stays labelled as an AI answer and its sources stay shown beside it."));
+  add(P("**The chain of evidence.** Each chunk keeps its part, paragraphs and exact place in the order’s text, the stored PDF’s fingerprint, the version of the rules and of the chunker, and the model of its vector. A passage is cited only while the order’s text still matches the reading it came from; if the text has changed, the passage is left out of the answer, and an older answer citing it shows “Text Has Changed”."));
+  add(P("**Running it.** A job every 5 minutes cuts chunks for new readings and new case sheets and turns waiting chunks into vectors; a daily check at 01:45 puts right anything it missed. Indexing never calls the court, never uses the court-data queue and pauses while a person’s question is being answered. The first full build ran on 24 November 2026: 446,349 chunks (361,451 order passages and 84,898 case sheets), turned into vectors on the development machine’s graphics card in 5 hours 23 minutes, about 2.7 GB in the database. 58 chunks, the long cause titles of mass petitions, were refused by the model as too long; they are still found by the word search. The meaning search is switched on by the setting `RESEARCH_INDEX_ENABLED`; with it off, the Case Assistant answers from the word search as before."));
+
+  add(H3("Similar cases"));
+  add(P("**The case vector.** Each case has one vector of its own, worked out inside the database from vectors already held: the case sheet’s vector plus the average of the vectors of its substantive orders, scaled to one length. No model is called. It is kept current by the 5-minute job and checked in full every night."));
+  add(P("**Similar Cases for a case.** The ten cases whose vectors are nearest to the case’s own, leaving out the case itself, merged cases and every case already linked to it (the main matter, appeals, contempt, connected cases). An interlocutory application is shown as its main case. Each result gives the case number, type, the court’s category, status and, for a disposed case, the outcome read by rule from its latest final order or judgment, with the passage of its orders nearest in meaning. The passage is court text, never AI text. Another department’s case shows only its court-public facts, and links to its case page only when the reader may open it."));
+  add(P("**Find Cases Like This.** From a description in words on All Court Orders, ASLMS merges the description’s nearest case vectors with the meaning search of the orders, by the same rank fusion, and lists the ten best cases with their passages. The All Court Orders filters apply. Each search counts against the person’s hourly Case Assistant allowance and is audited with a fingerprint of the description, never its text. **Ask About Similar Cases** opens All Court Orders limited to those cases, so a question is answered from their orders only."));
+  add(P("These services are built and deployed in the server (6 December 2026); the Similar Cases panel on the case page and Find Cases Like This on the Assistant page come with their screens (section 13.3)."));
+
+  add(H3("Case summaries"));
+  add(P("**Two kinds.** A case summary covers the whole case; an order summary covers one judgment or final order and sits under What the Order Says. Both are written by the local chat model from court information only: the case’s stable court details (number, type, filing and registration, category, acts, parties, status and disposal; never the next hearing, the bench, the advocates or the CNR) and the bodies of its orders as read by the rules, never notes, filings, remarks or internal documents."));
+  add(P("**What the model reads.** The court details come first, then every order, oldest first, within a budget of 36,000 characters. A judgment is given by its parts in a fixed order of value: the conclusion whole, the issues, the first passages of the facts, the last passages of the reasoning, then each side’s submissions. When everything does not fit, procedural orders are left out first, oldest first; the latest order is never left out, and each order left out is recorded with the reason. Nearly every case fits whole."));
+  add(P("**What it writes.** The model fills fixed parts, each sentence ending with its source: for a case, What the Case Is About, What the Court Has Ordered (one sentence per important order), Where It Stands and Directions to the State; for an order, What the Court Decided, Main Reasons and Directions to the State. The headings are ASLMS’s, never the model’s. The answer passes the same sentence checks as an Assistant answer, and ASLMS stores with each kept sentence the page and paragraph of the order that backs it, so each statement opens at its page. A summary is labelled “AI Summary: Check Against the Orders” and never changes a court record, a date, a stage or an owner."));
+  add(P("**Versions and Out of Date.** Every writing is a new version, kept for good; older versions stay in the history. Each version records the exact orders and fingerprints it was written from. When a new order arrives or a source changes, the summary of a claimed case shows “Out of Date, Refreshing” until the new version is written; any other case’s summary is marked out of date and refreshed when someone next opens it."));
+  add(P("**Which cases, and when.** Every claimed case has a summary, refreshed when a new order arrives; the judgments and final orders of claimed cases get order summaries after that; any other case is written the first time someone opens its summary. A separate service, the summary writer, writes one subject at a time, a person’s request first, and only when the court’s time-critical work is done and nobody is asking the Case Assistant a question; when a question arrives it stops at once and tries again later. Each writing takes about 5 to 15 seconds on a graphics card. Every request and writing is audited, without the text."));
+  add(P("Summaries are built and deployed in the server (6 December 2026) and switched off (`SUMMARIES_ENABLED`) until their screens are ready (section 13.3); the summary writer runs idle meanwhile."));
 }
 
 function s7() {
@@ -558,9 +613,9 @@ function s7() {
   add(table(["Layer", "Components"], [
     ["Delivery", "The web portal with its own server-side layer that keeps sign-in tokens in secure cookies; the reverse proxy for encryption in transit, host-name checks and throttling"],
     ["Application", "The application programming interface: cases and search, ownership and inbox, custody and notes, documents, alerts and calendar, Case Assistant, reports, administration and audit, with visibility applied to every request"],
-    ["Processing", "The cause-list document reader, the matching engine, the case tracker, order text extraction, next-date reading, alert generation and the e-mail dispatcher"],
-    ["Integration", "The NAPIX gateway (encryption, token, retries, allowance, call log), the scheduler and the queue worker, and the SourceTrace connector interface"],
-    ["Data", "The PostgreSQL database with connection pooling, the document store, and full-text search over cases, orders and documents"],
+    ["Processing", "The cause-list document reader, the matching engine, the case tracker, order text extraction, the order reader, next-date reading, the State Insights readings, the research index, the summary writer, alert generation and the e-mail dispatcher"],
+    ["Integration", "The NAPIX gateway for the High Court and District Court APIs (encryption, token, retries, an allowance per court family, call log), the scheduler and the queue workers, the SourceTrace connector interface and the local model connection"],
+    ["Data", "The PostgreSQL database with connection pooling, the document store, full-text search over cases, orders and documents, and the vectors of the meaning search"],
     ["Operations", "Backups with a weekly restore check, the virus scanner, monitoring, alerting and dashboards"],
   ], [2000, CW - 2000], { boldFirst: true }));
   add(H2("7.2 Technology"));
@@ -568,14 +623,14 @@ function s7() {
     ["Web portal", "Next.js (React), server-side layer for sessions"],
     ["Application server", "Python 3.11+, FastAPI"],
     ["Background jobs and scheduling", "Celery with Redis; a dedicated queue worker for court data"],
-    ["Database", "PostgreSQL 16, with PgBouncer for connection pooling in transaction mode"],
+    ["Database", "PostgreSQL 16 with the pgvector 0.8.7 extension for the meaning search, in the project’s own server image; PgBouncer for connection pooling in transaction mode"],
     ["Document store", "Server file storage, each file named by its content fingerprint and linked from the database"],
     ["Schema changes", "Alembic migrations, applied only through an explicit, backed-up upgrade step"],
     ["Virus scanning", "ClamAV"],
     ["Reverse proxy", "nginx, with TLS"],
     ["Monitoring", "Prometheus, Alertmanager, Grafana, Flower and exporters for the database, Redis, PgBouncer and ASLMS operations"],
     ["Deployment", "Docker containers with Docker Compose"],
-    ["AI", "SourceTrace through its API when connected; until then, optionally, a local model (Ollama) on the ASLMS host or a Government server"],
+    ["AI", "SourceTrace through its API when connected; until then, optionally, local models (Ollama) on the ASLMS host or a Government server: a chat model for answers and summaries and a small embedding model for the meaning search"],
   ], [3000, CW - 3000], { boldFirst: true }));
   add(H2("7.3 Services"));
   add(table(["Service", "Role"], [
@@ -585,10 +640,11 @@ function s7() {
     ["worker", "The court data queue, every kind of item"],
     ["worker2", "The second slot of the court data queue: every kind except the daily status check"],
     ["scheduler", "The timed jobs (Annexure A)"],
+    ["ai-writer", "The summary writer: one process writing one AI summary at a time through the local model, only while the court work and the Case Assistant are idle; idle while summaries are switched off"],
     ["init", "Start-up checks, database role passwords and reference data; then exits"],
     ["migrate", "The explicit upgrade step, with a backup first"],
     ["backup", "Database dumps, the document store mirror, retention and the weekly restore check"],
-    ["postgres, pgbouncer, redis", "Database, connection pooling, token and message store"],
+    ["postgres, pgbouncer, redis", "Database (PostgreSQL 16.15 with pgvector), connection pooling, token and message store"],
     ["clamav", "Virus scanning of every upload"],
     ["monitoring services", "Prometheus, Alertmanager, Grafana, Flower and the exporters"],
   ], [2800, CW - 2800], { boldFirst: true }));
@@ -615,13 +671,16 @@ function s8() {
     ["Reference", "Code sets and reference-number sequences"],
     ["Organisation and sign-in", "Offices, designations, logins, memberships, user types, functions, grants, devices, sessions and sign-in codes"],
     ["Court masters", "States, districts, benches, case types and acts from the court"],
+    ["Courts and forums", "One list of every court and forum: the Gauhati High Court and its benches, the District Court establishments of Assam from the court’s reference lists, and the forums the Super Administrator adds (the Supreme Court, tribunals, commissions), with each forum’s case types and the kinds of proceeding"],
     ["Cases", "Cases, parties, advocates, acts, hearings, applications, objections, transfers, writ details, links, lower-court details, status records and record versions"],
     ["Cause lists", "Lists by date, bench and version, and every entry as printed"],
     ["Ownership and matching", "Counsel codes, keywords, name patterns, watchlists, scoring settings and history, scores, recommendations, ownership, transfers and dismissals"],
-    ["Workflow", "File movements, pending actions, stages and administrative tickets"],
+    ["Manual entries", "Cases entered by hand: each entry with its versions, the lookups made before saving, uploaded court orders and the links between a case and its earlier or later proceedings"],
+    ["Workflow", "File movements, pending actions, stages, administrative tickets and general requests with their track"],
     ["Notes and documents", "Append-only notes with attachments, orders, uploaded documents, extracted text and visibility"],
     ["Next dates, alerts and notifications", "Next dates from orders, alerts, notifications and preferences"],
     ["Case Assistant", "Conversations, ingestion records and their status"],
+    ["Order readings and research index", "Order readings by parts, Insights readings, the passages and case sheets of the meaning search with their vectors, case vectors, AI summaries and their versions; all derived from stored court text and rebuilt from it if lost"],
     ["Events and audit", "Case timeline events and the permanent audit log"],
     ["Integration and operations", "The court call log, answers as received, the fetch queue, job runs, failures and the data-load state"],
   ], [3000, CW - 3000], { boldFirst: true }));
@@ -630,12 +689,16 @@ function s8() {
     ["CNR", "GAHC010031562021", "Always from the court; never made up"],
     ["ASLMS case reference", "ASLMS/GHC/CASE/2026/000280", "Given by ASLMS on the court’s code; year and running number"],
     ["Provisional case", "Case type, number and year only", "From a cause-list line until the court confirms the CNR"],
+    ["District Court case reference", "ASLMS/ASKM01/CASE/2026/000001", "On the establishment’s own court code from the court’s reference lists, never made up"],
+    ["Forum case reference", "ASLMS/SCI/CASE/2026/000001", "On the code the Super Administrator gave the forum (SCI for the Supreme Court)"],
+    ["General request", "ASLMS/HOME/GRQ/2026/000012", "Given by ASLMS on the requester’s department code; GOA where there is no department"],
   ], [2600, 3438, 3600], { boldFirst: true }));
 }
 
 function s9() {
   add(H1("9. Security"));
   add(H2("9.1 Sign-in and sessions"));
+  add(B("The sign-in form is on the public home page (section 4.16); the home page shows general words and sample pictures only, never a figure or a record."));
   add(B("Individual accounts only. Every sign-in needs the password and a six-digit code sent by e-mail, valid for 10 minutes, on every device."));
   add(B("Ten wrong passwords or codes lock the login for 15 minutes. Repeated attempts from one address are throttled at the proxy."));
   add(B("Passwords need at least 10 characters with a letter and a digit, and are stored only as a one-way hash (argon2id)."));
@@ -666,6 +729,7 @@ function s9() {
   add(H2("9.7 Data protection"));
   add(B("All data is kept on government infrastructure; no public cloud service is used."));
   add(B("No case data is sent to any cloud AI service; only court orders and court filings may go to the in-house SourceTrace service, and the local model on Government servers reads one case’s internal records only after the officer switches them on (section 6)."));
+  add(B("The meaning search, similar cases and AI summaries run on the same local model service on Government servers; their vectors and summaries are kept in the ASLMS database and are built from court information only, never from notes or internal documents."));
   add(B("E-mails never contain note text or document names."));
   add(H2("9.8 Security review"));
   add(P("Every change is reviewed against these rules before it is accepted, and the source repository is scanned for secrets on every change (section 12). An independent security audit of the whole application, with proof-of-concept tests and a findings report, is scheduled before the pilot."));
@@ -675,11 +739,11 @@ function s10() {
   add(H1("10. Non-functional characteristics"));
   add(table(["Area", "Characteristic"], [
     ["Availability of court data", "Daily cycle before court hours; evening and morning cause-list checks; automatic retries over 72 hours; nothing lost on failure"],
-    ["Capacity", "About 1,000 court calls an hour shared fairly by priority; six simultaneous court searches; 30 court searches and 30 Case Assistant questions per person per hour"],
+    ["Capacity", "About 1,000 High Court calls an hour shared fairly by priority, and a separate allowance of 1,000 District Court calls an hour; six simultaneous court searches; 30 court searches and 30 Case Assistant questions per person per hour"],
     ["Responsiveness", "Case pages, dashboards and lists read only the ASLMS database and never wait for the court"],
     ["Recoverability", "Backups every six hours with a weekly automatic restore test; worst-case loss about six hours of user work"],
     ["Observability", "Metrics, 17 tested alert rules and three dashboards; alerts e-mailed to the operations team"],
-    ["Usability", "Plain-language labels; layouts checked at phone, tablet and desktop widths (375, 768 and 1280 pixels); keyboard access; reduced motion respected"],
+    ["Usability", "Plain-language labels; layouts checked at phone, tablet, small laptop and desktop widths (375, 768, 1024 and 1280 pixels); keyboard access; reduced motion respected"],
     ["Maintainability", "Layered design, reference data in tables, automated tests and continuous integration on every change"],
     ["Portability", "Docker containers; the same files serve a development machine and a State Data Centre virtual machine, including an offline host"],
   ], [2600, CW - 2600], { boldFirst: true }));
@@ -690,7 +754,8 @@ function s11() {
   add(H2("11.1 Host requirements"));
   add(table(["Resource", "Requirement"], [
     ["Processor and memory", "4 cores; at least 8 GB for the containers"],
-    ["Disk", "200 GB free on SSD; backups on a second physical disk"],
+    ["Disk", "200 GB free on SSD; backups on a second physical disk. On 9 December 2026 the database was about 10 GB, of which the research index was about 2.7 GB, and one database dump about 3.6 GB"],
+    ["Graphics card", "Optional but advised for the local model: the meaning-search backfill of 446,349 passages took 5 hours 23 minutes on a laptop graphics card; on processors alone it takes several times longer"],
     ["Inbound", "Ports 443 and 80 to the proxy only, from the office network"],
     ["Outbound", "The NAPIX gateway (HTTPS), the government mail relay, the virus-signature servers (or an offline mirror)"],
   ], [2800, CW - 2800], { boldFirst: true }));
@@ -699,12 +764,15 @@ function s11() {
   add(N("Build or load the container images (an offline host loads saved images).", "inst"));
   add(N("Apply the database schema through the explicit upgrade step, which takes a backup first and refuses an image built from different code.", "inst"));
   add(N("Start the services, with court data collection switched on by the operator for that run.", "inst"));
-  add(N("Check the services, the page checks and the monitoring targets.", "inst"));
+  add(N("Check the services, the page checks and the monitoring targets, and check that the backup service is running.", "inst"));
+  add(P("A release that changes the database stops the portal for about an hour on the present data: the backup taken before the upgrade took about 27 minutes on 9 December 2026 (a scheduled backup up to about 46 minutes), and grows with the data."));
   add(H2("11.3 Backups and restore"));
   add(B("A database dump and a copy of the document store every six hours (00:30, 06:30, 12:30 and 18:30), each with a manifest of counts and checksums."));
   add(B("Retention: everything for 48 hours, daily for 14 days, weekly for 8 weeks, monthly for 12 months, and the last five pre-upgrade backups."));
   add(B("Every Sunday the latest backup is restored into a scratch database and compared."));
   add(B("A weekly encrypted off-machine copy, or the State Data Centre’s backup service."));
+  add(B("After every deployment the operator checks that the backup service is running, with its image built from the deployed code. It was found stopped from 25 October to 7 December 2026; after it was restarted, the 12:30 backup of 7 December and a restore check (0 differences) passed. This check is now a step of every deployment."));
+  add(B("A restore needs the project’s own database server image with the pgvector extension, because the research index uses it."));
   add(H2("11.4 Monitoring"));
   add(P("Prometheus collects metrics every 30 seconds and keeps them for 30 days. Grafana shows the overview, the court data flow and the database. Alertmanager e-mails the operations team when a rule fires, for example the worker stopped, the court failing, the queue backing up, a backup missing, low disk, or the virus scanner down. Flower shows the scheduler’s tasks."));
   add(H2("11.5 Pilot go-live checklist"));
@@ -723,28 +791,37 @@ function s12() {
   add(H2("12.1 How changes are made"));
   add(P("Every change starts as a written design that the owner approves before any building begins. It is then built, tested, reviewed against the project’s rules and the database standard, documented in the decisions log, and merged only when every check passes. A failing test always stops a merge."));
   add(H2("12.2 Automated testing"));
-  add(table(["Suite", "Size (2 November 2026)", "Covers"], [
-    ["Application server", "About 3,000 tests", "Services, interfaces, visibility, audit records, migrations up and down, court gateway behaviour with a scripted court"],
-    ["Portal", "About 1,880 tests", "Screens, dialogs, wording rules, accessibility of controls"],
-    ["Layout check", "Three widths", "Browser checks of key screens at 375, 768 and 1280 pixels"],
+  add(table(["Suite", "Size (9 December 2026)", "Covers"], [
+    ["Application server", "About 5,300 tests", "Services, interfaces, visibility, audit records, migrations up and down, court gateway behaviour with a scripted court"],
+    ["Portal", "About 3,000 tests", "Screens, dialogs, wording rules, accessibility of controls"],
+    ["Layout check", "218 screens and states at four widths", "Browser checks of every screen and its main states at 375, 768, 1024 and 1280 pixels"],
     ["Page check", "Every page", "Each portal page answers after a deployment"],
   ], [2400, 2400, CW - 4800], { boldFirst: true }));
   add(P("Tests never call the court; the court’s behaviour is simulated from recorded, decrypted samples. Each test run uses its own temporary database."));
   add(H2("12.3 Continuous integration"));
   add(P("Every change pushed to the source repository runs the policy checks, the secret scan, the application and portal test suites and a container build. Database upgrades are applied only after these checks pass."));
+  add(H2("12.4 Reference of the ASLMS interface"));
+  add(P("The portal talks to the application server through ASLMS’s own interface of 275 operations. Their reference is written once, beside the code, and published in three forms in the repository: a machine-readable description (docs/api/openapi.json), a page that opens in any browser without a network (docs/api/ASLMS_API_Reference.html) and a Word copy (docs/ASLMS_API_Reference.docx). Each operation states who may use it, whether it calls the court, its errors and an example."));
+  add(B("A new or changed operation must have its entry; the tests refuse a gap."));
+  add(B("The interactive interface page of the server is available in development only, never in production."));
+  add(B("The three copies are regenerated by one command (backend/tools/export_openapi.py), described in docs/api/README.md."));
 }
 
 function s13() {
   add(H1("13. Status, variations from the plan and planned enhancements"));
   add(H2("13.1 Status"));
-  add(P("The core and workflow functions of the plan are built and running in development, with the historical load of court data from 1 January 2025 complete for cause lists, all but 70 cases fetched with their full court records, and continuing for order documents. Deployment arrangements (proxy, backups, monitoring, connection pooling, continuous integration) are built and await the pilot checks."));
-  add(P("On 2 November 2026 the cause lists of all 671 days in the collection period (from 1 January 2025) had been fetched; 83,203 cases had been found, 83,135 of them with their full court records; and 200,734 of 389,663 court orders had been stored, with none failed. Collection runs at about 900 court calls an hour of the 1,000 the court allows; at that pace every order is expected to be stored around 12 November 2026."));
+  add(P("The core and workflow functions of the plan are built and running in development, with the historical load of court data from 1 January 2025 complete for cause lists and case records, and continuing for order documents. Deployment arrangements (proxy, backups, monitoring, connection pooling, continuous integration) are built and await the pilot checks."));
+  add(P("On 9 December 2026 the cause lists of all 708 days in the collection period (from 1 January 2025) had been fetched; 86,626 cases had been found, 86,593 of them with their full court records; and 346,392 of 407,346 court orders (about 85 per cent) had been stored, with none failed and 11 not available at the court. Collection runs at about 280 High Court calls an hour, sharing the allowance with the daily cycle and the nightly refresh; at that pace every order is expected to be stored around 18 December 2026."));
+  add(P("The District Court reference lists were loaded on 9 December 2026: 206 District Court establishments in 34 districts (the court’s state list read, Assam (18) kept) and 13,171 case types; the case types of the three outlying High Court benches added 655 more. Cases entered by hand and the District Court client are built and deployed in the server; the screens follow (row 297), and looking a District Court case up at the court stays off until the next round (row 296, section 4.18)."));
   add(H2("13.2 Variations from the approved plan"));
   add(table(["Plan", "As built", "Reason"], [
     ["Migrate the data collected by the earlier system", "The database starts empty and is filled only from the official court interface, user actions and discovery", "Every record traceable to the official source; no inherited errors"],
     ["Search the database first, then the court automatically", "The person chooses to search the court; held cases are answered locally", "Court calls stay deliberate and within the hourly allowance"],
     ["Next dates read by SourceTrace", "Read by fixed rules and shown directly; a person enters a date only where the court gave none; SourceTrace to assist when connected", "SourceTrace API documentation awaited"],
-    ["Court orders read by SourceTrace", "Read into their parts by fixed rules inside ASLMS, with no AI and no external call (section 6.5); SourceTrace later for the research index", "Owner’s case research plan of 12 Nov 2026: local first; SourceTrace API documentation awaited"],
+    ["Court orders read by SourceTrace", "Read into their parts by fixed rules inside ASLMS, with no AI and no external call (section 6.5)", "Owner’s case research plan of 12 Nov 2026: local first; SourceTrace API documentation awaited"],
+    ["A research index of court orders through SourceTrace", "The meaning search is built inside ASLMS: a small embedding model on the same local model service turns passages into vectors kept in the ASLMS database, searched together with the word search; SourceTrace may take this over when connected", "Owner’s case research plan of 12 Nov 2026 (local first); approved with the design on 23 Nov 2026"],
+    ["Similar cases and summaries through SourceTrace", "Similar cases from case vectors in the ASLMS database, and AI summaries written by the local model, each checked against the record it cites; summaries switched off until their screens are built", "Same plan; design approved 5 Dec 2026"],
+    ["District court cases through the NAPIX District Court API (phase 3)", "Every court and forum is in one list; any case, before any court, can be entered by hand and is looked up first in ASLMS and then, where the court publishes it, through NAPIX; District Court reference lists are loaded weekly", "Owner’s change of plan of 5 Dec 2026: departments also litigate before the Supreme Court and tribunals that NAPIX does not cover"],
     ["Requests between offices", "Sending the file with a pending action and a due date", "One simpler mechanism covering the same need"],
     ["SMS for high-priority alerts", "In-app and e-mail; SMS refused until a gateway is provided", "No SMS gateway available yet"],
     ["One-time password at sign-in", "Six-digit code by e-mail at every sign-in", "Uses the government mail relay"],
@@ -757,7 +834,7 @@ function s13() {
   add(table(["Enhancement", "Description"], [
     ["Session time-out", "Sign-out after 30 minutes without activity, with a two-minute warning, and a 12-hour limit on any session, enforced on the server, with an audit record for every session end (in service)"],
     ["Next hearing highlighted", "One date badge for the next hearing on the case page, case lists and dashboards, coloured by how soon: today and tomorrow, within a week, later, passed, none (in service)"],
-    ["Case Assistant with a local model", "The approved local-model alternative described in section 6.4: first part in service; questions about the officer’s own work from the Assistant page (My Work) built, awaiting the owner’s live check"],
+    ["Case Assistant with a local model", "The approved local-model alternative described in section 6.4, including questions about the officer’s own work from the Assistant page (My Work), in service; the owner’s live check of My Work is pending"],
     ["Data collection console", "Overview, Collect Now with requests carried out at once, Automatic Collection, and Problems and Fixes (in service)"],
     ["Update from the court", "Update a case and fetch its missing orders at once from the case page, the claim window and the inbox, at the top priority with live progress, behind a function held by the Super Administrator by default; stored orders never fetched again; audited"],
     ["Search and sort in lists", "First round in service: search and sort on the Department Mapping lists; Recommended From Cause Lists reading every unmapped counsel code in pages of 100; Search Words on the case lists. Searches and sorts run on the server and never widen what a person may see. Still to come (rounds 2 to 4): search and sort in the remaining lists"],
@@ -765,12 +842,14 @@ function s13() {
     ["Next hearing from the latest court order", "The next hearing shown directly from the latest court order: dates given by the court shown without confirmation and not editable by anyone; a Report Wrong Next Date function and a Correct Misread Next Date function; periods such as “list after three weeks” shown as an approximate date counted from the order (in service)"],
     ["Close Case", "A department closes a claimed case once the court has disposed of it, with a required remark kept as a permanent note and an audit record; closing ends the file’s movement. A case reopens by itself when the court record shows it active again, and the Super Administrator, department head and department administrator can reopen it with a reason; every reopening raises an alert"],
     ["Sign-in with an authenticator app", "An optional second way to sign in, for every login including the Super Administrator: a code from any standard authenticator app on the person’s phone (time-based codes, RFC 6238) in place of the e-mailed code. Once switched on it is always used; one recovery code is shown on screen and replaced after use; a lost phone is reset only by the Super Administrator on a ticket. SMS is provided for only as a later option, switched off, with no charges"],
-    ["State Insights", "An Insights page under Oversight: the State's or a department's cases counted by kind, age, next hearing, subject, department (claimed, recommended and named, never added together) and post named, every chart narrowing the others, an accountability section and the case list with audited Excel and PDF export. The readings, counts and export (backlog row 258) and the page with Insights Groups and Names in Cause Titles (row 259) are in service; the recommendation signal from the cause title (row 260) is built, awaiting deployment"],
-    ["Case research", "Court orders read into their parts by rules (built, awaiting deployment: section 6.5); then a meaning search over the orders, similar cases and summaries, and precedent notes, by the local model first and SourceTrace later"],
+    ["State Insights", "An Insights page under Oversight: the State’s or a department’s cases counted by kind, age, next hearing, subject, department (claimed, recommended and named, never added together) and post named, every chart narrowing the others, an accountability section and the case list with audited Excel and PDF export. The readings, counts and export, the page with Insights Groups and Names in Cause Titles, and the recommendation signal from the cause title are all in service"],
+    ["Case research", "Court orders read into their parts by rules and the meaning search with sentence checks, with its filters and passage view (in service, section 6.5); similar cases and summaries (built and deployed with summaries switched off; their screens are next); then precedent notes, by the local model first and SourceTrace later"],
     ["SourceTrace connector", "The real connection for the Case Assistant and the ingestion of court orders and filings, when the API documentation is received"],
-    ["Portal framework upgrade", "The web framework upgraded to its latest security release, Next.js 16.4.3 (in service); the next security release, Next.js 16.4.6, is built and awaiting deployment"],
+    ["Portal framework upgrade", "The web framework kept at its latest security release, Next.js 16.4.6 (in service)"],
+    ["General requests", "Any officer raises a request to the Department Administrator, who resolves it or forwards it to the Super Administrator, on a track the requester sees (section 4.17, in service)"],
+    ["Home page", "One public home page with the sign-in card on it (section 4.16, in service)"],
     ["Text recognition of scanned orders", "Reading scanned orders through SourceTrace"],
-    ["District courts", "District court cases through the NAPIX District Court API (plan phase 3)"],
+    ["Cases before every court", "The court list, the District Court client and cases entered by hand are built and deployed in the server (section 4.18); the screens follow. Still to come: looking a District Court case up at the court and re-checking entered cases (backlog row 296), the screens for entering a case (row 297), importing a list of cases (row 298) and the full user guide chapter (row 299)"],
     ["SMS", "High-priority alerts by SMS when a gateway is provided"],
   ], [3000, CW - 3000], { boldFirst: true }));
 }
@@ -779,16 +858,24 @@ function annexA() {
   add(H1("Annexure A. Scheduled jobs"));
   add(table(["When (IST)", "Job", "What happens", "Calls the court"], [
     ["06:00 daily", "Court masters", "Refresh states, districts, benches, case types and acts", "Yes"],
+    ["Sunday 04:45", "District Court masters", "Refresh the District Court state list, districts, court complexes, establishments and each establishment’s case types, only while the District Court allowance has room; and the case types of the outlying High Court benches (GAHC02 to GAHC04)", "Yes (District Court allowance; the High Court benches’ case types against the High Court allowance; the worker fetches)"],
     ["06:30 and 18:30 daily", "Cause lists", "Lists for yesterday, today and tomorrow; read each list document", "Yes"],
     ["18:30 (and 06:30 for today)", "Cause list re-check", "Ask again for lists held for today and tomorrow; keep a changed list as a new version", "Yes"],
     ["20:00 daily", "Status refresh", "Current status of every case not disposed, 250 per call", "Yes"],
     ["Every 5 minutes", "Order text", "Read the text of new orders and uploads", "No"],
     ["Every 5 minutes", "Next dates", "Read listing directions in order text", "No"],
-    ["Every 5 minutes", "Order reading", "Read new court orders into their parts (header, body, outcome, directions, acts) by fixed rules", "No"],
+    ["Every 5 minutes", "Order reading", "Read new court orders into their parts (header, body, outcome, directions, acts) by fixed rules; once a day from 01:30, look for changed documents and texts", "No"],
+    ["Every 5 minutes", "Research index", "Cut new and changed order readings and case records into passages and case sheets, and turn them into vectors through the local model", "No (local model only)"],
+    ["01:45 daily", "Research index check", "Find passages whose text has changed or gone, and the passages and case vectors still to be built", "No"],
     ["Every 5 minutes", "Alerts", "Turn new events into alerts", "No"],
     ["Hourly at :10", "Date alerts", "Hearing reminders, due and overdue actions", "No"],
     ["Every 2 minutes", "E-mail", "Send alert e-mails", "No"],
     ["08:00 daily", "Digest", "Each person’s daily summary e-mail", "No"],
+    ["Every 5 minutes", "Sessions", "End sessions idle for 30 minutes or older than 12 hours, with an audit record", "No"],
+    ["05:20 daily", "General requests", "Close resolved requests not reopened within 14 days; alert the Head of Department about a request open for 30 days (moves nothing)", "No"],
+    ["Every 2 minutes", "Search results", "Store the cases of large advocate searches in the background", "No"],
+    ["Every 5 minutes", "SourceTrace ingestion", "Send new court orders and filings to SourceTrace; sends nothing until the real connector exists", "No"],
+    ["Continuous", "Summary writer", "A separate service writing one AI summary at a time when the court work and the Case Assistant are idle; idle while summaries are switched off", "No (local model only)"],
     ["Every 15 minutes", "Rescore", "Recalculate recommendations after mapping or scoring changes", "No"],
     ["Every 10 minutes", "Insights readings", "Read again, by fixed rules, the cases changed since their last reading and follow mapping changes", "No"],
     ["04:45 daily", "Insights rebuild", "Read every case again for the Insights page", "No"],
@@ -807,7 +894,7 @@ function annexA() {
 function annexB() {
   add(H1("Annexure B. Functions"));
   add(P("The " + ref.functions.length + " functions that can be granted to user types and to individual people. The Super Administrator holds all of them."));
-  const area = { access: "Access", admin: "Administration", alerts: "Alerts", assistant: "Case Assistant", audit: "Audit", cases: "Cases", custody: "File movement", dashboard: "Dashboard", documents: "Documents", insights: "Insights", next_dates: "Next dates", notes: "Notes", offices: "Offices", reports: "Reports", stages: "Stages", users: "Users" };
+  const area = { access: "Access", admin: "Administration", alerts: "Alerts", assistant: "Case Assistant", audit: "Audit", cases: "Cases", custody: "File movement", dashboard: "Dashboard", documents: "Documents", insights: "Insights", next_dates: "Next dates", notes: "Notes", offices: "Offices", reports: "Reports", requests: "General requests", stages: "Stages", users: "Users" };
   add(table(["Area", "Function", "What it allows"], ref.functions.map((f) => [area[f.module] || f.module, f.label, f.description]), [1800, 2800, CW - 4600]));
 }
 
@@ -829,7 +916,15 @@ function annexC() {
     ["Search by Party Name", "Finding cases by party name, one year per call", "On a person’s search; weekly discovery"],
     ["Search by Advocate Name", "Finding cases by advocate, one year per call", "On a person’s search"],
   ], [3000, 3838, 2800], { boldFirst: true }));
-  add(P("The access token is obtained from the gateway’s token service. Seventeen APIs in all are monitored on the system health screen."));
+  add(P("The access token is obtained from the gateway’s token service. Seventeen High Court APIs in all are monitored on the system health screen."));
+  add(P("District Court APIs, through the same gateway and token, counted against the separate District Court allowance:"));
+  add(table(["NAPIX District Court API", "Used for", "When"], [
+    ["Overview", "Connectivity check (counted against the District Court allowance)", "System health"],
+    ["State, District, Court Complex and Court List", "Reference lists of the District Court establishments of Assam", "Weekly, Sunday 04:45"],
+    ["Case Type Master", "Each establishment’s case types", "Weekly, Sunday 04:45"],
+    ["Search by CNR, Current Status, Show Business, Show Order", "The case record, status, business and orders of a District Court case", "Built; used once District Court lookups are switched on (backlog row 296)"],
+    ["Search by Case Number, Search by Filing Number", "Finding a District Court case", "Used only in the live check of 6 December 2026; lookups wait for row 296"],
+  ], [3000, 3838, 2800], { boldFirst: true }));
 }
 
 function annexD() {
@@ -853,13 +948,25 @@ function annexD() {
     ["Preview mode", "The Case Assistant’s development stand-in: text search over stored court records, with no AI; refused in production"],
     ["Ollama", "The software that serves the Case Assistant’s local AI model on the ASLMS host or a Government server, used until SourceTrace is connected"],
     ["Order reading", "ASLMS reading a stored court order into its parts and facts by fixed rules, with no AI, keeping the page and place of each part in the order’s text"],
-    ["Hourly allowance", "The number of court calls ASLMS may make per hour (about 1,000)"],
+    ["Hourly allowance", "The number of court calls ASLMS may make per hour: about 1,000 High Court calls, and separately 1,000 District Court calls"],
+    ["Court family", "The High Court APIs or the District Court APIs of NAPIX; each family has its own hourly allowance"],
+    ["Forum", "A court or tribunal that NAPIX does not cover, such as the Supreme Court or a tribunal, kept in ASLMS’s list of courts by the Super Administrator"],
+    ["Manual Entry", "A case entered by hand whose record the court has not confirmed; it has the full workflow, and a typed CNR is never stored as the court’s CNR"],
+    ["General request", "A request from an officer to the Department Administrator or the Super Administrator, such as a new user or a correction, with a track the requester sees"],
+    ["Meaning search", "Finding passages by what they mean rather than by their exact words, used together with the word search"],
+    ["Passage (chunk)", "One part of an order, such as the reasoning, or a few paragraphs of it, cut by the order reading’s structure and searched as a unit"],
+    ["Case sheet", "A short text of a case’s main facts from the court record (type, year, category, acts, parties, status, latest order) searched like a passage"],
+    ["Vector (embedding)", "A list of 768 numbers that a small local model gives a text, so that texts with similar meaning have similar numbers"],
+    ["Rank fusion", "Merging the word-search list and the meaning-search list into one order by the place each passage has in each list"],
+    ["Sentence check", "ASLMS checking each sentence of a local-model answer against the source it cites; a sentence whose quote, date, number, case number, name or outcome is not in that source is removed and the removal noted"],
+    ["Case vector", "One vector for a case, from its case sheet and its substantive orders, used to find similar cases"],
+    ["AI summary", "A summary of a case or of a judgment written by the local model with a reference on every sentence, checked like an answer and kept as versions"],
   ], [2600, CW - 2600], { boldFirst: true }));
 }
 
 function annexE() {
-  add(H1("Annexure E. Worked example: one order from text to answer"));
-  add(P("This annexure follows one order through the order reading of section 6.5. It is a masked copy of a real Gauhati High Court final order of three pages. Every personal name (parties, advocates, judges and officers) and every address is replaced by a letter or by the word MASKED, and the digits of the CNR and the case number are replaced by X. The court, the case type, the year, the dates, the act and the rule are as printed. The reading shown below was produced by the system’s own rules on the masked text, so the page and position numbers are the ones the system keeps. Further steps of the case research plan (the meaning search, similar cases and summaries) will extend this annexure."));
+  add(H1("Annexure E. Worked example: two orders from text to answer"));
+  add(P("This annexure follows one order through the order reading of section 6.5. It is a masked copy of a real Gauhati High Court final order of three pages. Every personal name (parties, advocates, judges and officers) and every address is replaced by a letter or by the word MASKED, and the digits of the CNR and the case number are replaced by X. The court, the case type, the year, the dates, the act and the rule are as printed. The reading shown below was produced by the system’s own rules on the masked text, so the page and position numbers are the ones the system keeps. Sections E.8 to E.13 carry the example on through the meaning search of section 6.5: a second, illustrative order (a made-up judgment from the system’s test material) is read the same way, both orders are cut into passages, a case sheet is written, one question is put through the word list and the meaning list, and an answer is checked sentence by sentence. The passages, the two lists, the merged order and the check result were produced by the system’s own code and the local embedding model; the answer itself is illustrative, written for this example, not a model’s answer."));
   add(H2("E.1 The order as stored"));
   add(P("Text extraction stores the order as one text of 1,628 characters, with a form feed between pages. Its parts, in order, with the position (start to end character) the system keeps for each:"));
   add(table(["Part", "As printed (masked)", "Position"], [
@@ -910,6 +1017,79 @@ function annexE() {
     ["Case", "The case’s CNR, which ties the order to its case and to the full court record held for it"],
   ], [2200, CW - 2200], { boldFirst: true }));
   add(P("If the PDF or its text later changes, the order is read again, the old reading is marked replaced and kept, and nothing built on the old reading is cited as if it were current."));
+  add(H2("E.8 A second order: an illustrative judgment"));
+  add(P("The second order is an illustrative judgment, made up for the system’s tests and not a real order: a writ appeal (WA/XXX/2023) of the State against a single judge’s direction to release arrears of revised pay, pronounced on 25.03.2025 by a bench of two judges, Judge D and Judge E. Its names, the cited reports and the “Assam Services (Pay) Act, 2017” are made up for the example. The same rules read it as a judgment, outcome partly allowed, with nine paragraphs in seven parts:"));
+  add(table(["Paragraphs", "Page", "Part", "Content (illustrative)"], [
+    ["1", "2", "Opening", "Heard the Standing Counsel for the appellants and counsel for the respondent."],
+    ["2", "2", "Facts", "The respondent, appointed in 2009, was denied the revised pay under the Assam Services (Pay) Act, 2017."],
+    ["3", "2", "Petitioner’s submissions", "The appellants say the single judge directed the arrears without weighing the financial implications."],
+    ["4", "2", "Respondent’s submissions", "The respondent says the claim is covered by earlier decisions."],
+    ["5", "3", "Issues", "Whether the respondent is entitled to the revised pay from the date of appointment."],
+    ["6 to 7", "3", "Reasoning", "The single judge rightly appreciated the facts; the benefit cannot be denied on the ground of financial burden alone."],
+    ["8 to 9", "3", "Conclusion", "The appeal is partly allowed; arrears to be released within three months; no order as to costs."],
+  ], [1300, 900, 2200, CW - 4400]));
+  add(H2("E.9 The passages"));
+  add(P("Each order is cut into passages along its parts: a passage is a run of whole paragraphs inside one part, closed once it reaches about 1,000 characters or at the end of the part, so it never runs from one part into the next. Only a single paragraph longer than the embedding model can take (5,120 characters) is split, at a sentence end. Every part of these two short orders is under 1,000 characters, so each part is one passage. A passage keeps the paragraphs and pages it covers and its position in the order’s clean body (from the start to the end character, counted from zero), so the passage view can show and highlight exactly that text. Before it is turned into a vector, each passage is preceded by a context line such as “Final Order · Reasoning · paragraphs 4 to 5”."));
+  add(table(["Passage", "Order", "Part", "Paragraphs", "Page", "Position"], [
+    ["A1", "Final order", "Opening", "1", "1", "0 to 145"],
+    ["A2", "Final order", "Facts", "2 to 3", "1 to 2", "147 to 638"],
+    ["A3", "Final order", "Reasoning", "4 to 5", "2", "640 to 943"],
+    ["A4", "Final order", "Conclusion", "6", "2", "945 to 1011"],
+    ["B1", "Judgment", "Opening", "1", "2", "0 to 124"],
+    ["B2", "Judgment", "Facts", "2", "2", "126 to 347"],
+    ["B3", "Judgment", "Petitioner’s submissions", "3", "2", "349 to 587"],
+    ["B4", "Judgment", "Respondent’s submissions", "4", "2", "589 to 746"],
+    ["B5", "Judgment", "Issues", "5", "3", "748 to 884"],
+    ["B6", "Judgment", "Reasoning", "6 to 7", "3", "886 to 1309"],
+    ["B7", "Judgment", "Conclusion", "8 to 9", "3", "1311 to 1584"],
+  ], [1100, 1500, 2400, 1400, 1100, CW - 7500], { boldFirst: true }));
+  add(H2("E.10 The case sheet"));
+  add(P("Each case also has a case sheet, written by ASLMS from the court record it holds, searched like a passage. The case sheet of the first order’s case, with masked names:"));
+  add(callout("Case sheet (masked)", [
+    "Case details · WP(C) · 2024 · Gauhati High Court",
+    "Category: SERVICE MATTER / SALARY",
+    "Acts: Constitution of India, Article 226",
+    "Petitioners: PETITIONER D",
+    "Respondents: THE STATE OF ASSAM; THE COMMISSIONER AND SECRETARY, SECONDARY EDUCATION DEPARTMENT; RESPONDENT NO. 3",
+    "Status: Disposed (Disposed Of)",
+    "Order: Writ petition disposed of with a direction.",
+    "Hearings: Notice issued. | Disposed of with a direction.",
+  ]));
+  add(H2("E.11 One question through the two lists"));
+  add(P("The question is “reasoned order on the representation”. The word search finds only passages that contain every word of the question, in any form, so it lists only A3. The meaning search compares the question’s vector with the vector of every passage and of the case sheet, and lists all twelve by closeness (1 is identical in meaning). The two lists are merged by rank fusion: each list adds 1 ÷ (60 + the passage’s place in that list), and passages of a final order or judgment count 1.2 times. In the system each list takes up to 100 candidates from every order the person may open."));
+  add(table(["Passage", "Place in the word list", "Closeness in the meaning list (place)", "Merged score", "Weighted score"], [
+    ["A3", "1", "0.492 (1)", "0.03279", "0.03934"],
+    ["B6", "–", "0.308 (2)", "0.01613", "0.01935"],
+    ["B4", "–", "0.302 (3)", "0.01587", "0.01905"],
+    ["A1", "–", "0.300 (4)", "0.01562", "0.01875"],
+    ["A2", "–", "0.298 (5)", "0.01538", "0.01846"],
+    ["A4", "–", "0.286 (6)", "0.01515", "0.01818"],
+    ["B1", "–", "0.286 (7)", "0.01493", "0.01791"],
+    ["B2", "–", "0.272 (8)", "0.01471", "0.01765"],
+    ["B5", "–", "0.269 (9)", "0.01449", "0.01739"],
+    ["B7", "–", "0.266 (10)", "0.01429", "0.01714"],
+    ["B3", "–", "0.233 (11)", "0.01408", "0.01690"],
+    ["Case sheet", "–", "0.217 (12)", "0.01389", "0.01389"],
+  ], [1400, 1800, 2600, 1800, CW - 7600], { boldFirst: true }));
+  add(P("A3, the paragraph with the direction to dispose of the representation by a reasoned order, is first in both lists. The meaning search also brings up the judgment’s reasoning (B6) although it does not contain the words of the question, so the word search alone would have missed it."));
+  add(H2("E.12 The sources given to the model"));
+  add(P("At most two passages are taken from any one order and at most six in all. Each source is given to the model with its label, and the model may cite only these labels:"));
+  add(table(["Source", "Passage", "Label"], [
+    ["S1", "A3", "Order dated 10.03.2025 · WP(C)/XXXX/2024 · SERVICE MATTER: SALARY · Hon’ble Mrs. Justice Judge C · Final Order · Reasoning · paragraphs 4 to 5 · page 2"],
+    ["S2", "B6", "Judgment dated 25.03.2025 · WA/XXX/2023 · SERVICE MATTER: PAY · Hon’ble Judge D · Judgment · Reasoning · paragraphs 6 to 7 · page 3"],
+    ["S3", "B4", "The judgment’s Respondent’s submissions, paragraph 4, page 2"],
+    ["S4", "A1", "The final order’s Opening, paragraph 1, page 1"],
+  ], [1000, 1100, CW - 2100], { boldFirst: true }));
+  add(P("A2 is left out although its score is higher than B1’s, because the final order already has two sources. Each passage given to the model is widened to its whole part, up to 4,000 characters, so the model reads the sentence in its setting."));
+  add(H2("E.13 An answer and its sentence check"));
+  add(P("Suppose the model writes this answer of four sentences (illustrative). ASLMS then checks every sentence against the source it cites, with the system’s own checks:"));
+  add(table(["Sentence (illustrative)", "Cites", "Check"], [
+    ["The respondent No. 2 was directed to consider and dispose of the petitioner’s representation by passing a reasoned order within 30 days.", "S1", "Kept: 30 days and the respondent No. 2 are in S1"],
+    ["The direction is in the order dated 10.03.2025 in WP(C)/XXXX/2024.", "S1", "Kept: the date and the case number are in S1’s label"],
+    ["The respondents were allowed to file an affidavit within 60 days.", "S1", "Removed: the number 60 is not in S1 (the order sets no time for the affidavit)"],
+    ["In another case, the court held that the appellants cannot deny the benefit to the respondent on the ground of financial burden alone.", "S2", "Kept: the words are in S2"],
+  ], [CW - 4800, 900, 3900]));
+  add(P("The check found four sentences, kept three and removed one for a number not found. The person sees the three kept sentences, each with its reference, and at the end the note: “Removed by ASLMS: 1 sentence whose quotes, dates, numbers, case numbers, names or outcomes were not found in the records they cite.” Had the first sentence failed, or more than half, or had no sentence cited a source, the whole answer would have been withheld: the person sees the line that nothing reliable was found, with the sources listed to read. The check’s counts are recorded with the answer, and the passages, their positions and the fingerprints of section E.7 tie every kept sentence back to the stored order and the court’s answer."));
 }
 
 documentControl(); s1(); s2(); s3(); s4(); s5(); s6(); s7(); s8(); s9(); s10(); s11(); s12(); s13();
