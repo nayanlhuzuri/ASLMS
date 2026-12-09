@@ -36,4 +36,6 @@ Recorded in the design note's round 3 sections (`docs/design/manual-case-entry.m
 Row 306 `manual-case-entry-followups` holds the advisories left open (court change and the re-check ladder, a re-entered earlier manual date answering 409, search showing typed parties of a case the viewer cannot open (owner decision), reports' provisional count, `origin` search, chain suggestions cost, typed-CNR collision answer, `aslms case-entries status`, others). No new row added.
 
 ## Load status
-`aslms queue-status` did not return within 2 minutes (host-side database access); load status not recorded.
+`aslms queue-status` (9 Dec 2026): order_pdf done 346,165, pending 61,157, skipped 10; status_batch done 6,235, failed 1, skipped 10; masters done 1 (other lanes cut from the tail of the output).
+
+The feature branch was kept: `git branch -d` refuses a squash-merged branch.
