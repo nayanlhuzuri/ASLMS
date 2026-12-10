@@ -47,11 +47,15 @@ SCHEDULER_JOBS = frozenset(
 )
 # `aslms ops backup-scheduler` (services/backups.py)
 BACKUP_JOBS = frozenset({"backup", "restore_check"})
+# `aslms ai-writer run` (services/ai_writer.py) writes its `job_runs` row only once a run has ended, so nothing of
+# it is ever left running; the set exists so every job name has exactly one owner (design similar-and-summaries)
+AI_WRITER_JOBS = frozenset({"ai_writer"})
 ALL_SETS = {
     "worker": WORKER_JOBS,
     "worker2": WORKER2_JOBS,
     "scheduler": SCHEDULER_JOBS,
     "backup": BACKUP_JOBS,
+    "ai-writer": AI_WRITER_JOBS,
 }
 
 

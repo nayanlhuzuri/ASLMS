@@ -103,7 +103,12 @@ def _job_names() -> set[str]:
 def test_job_repair_sets_cover_every_job_name():
     names = _job_names()
     assert {"queue-run", "extract_text", "rescore", "backup", "restore_check"} <= names
-    sets = [job_repair.WORKER_JOBS, job_repair.SCHEDULER_JOBS, job_repair.BACKUP_JOBS]
+    sets = [
+        job_repair.WORKER_JOBS,
+        job_repair.SCHEDULER_JOBS,
+        job_repair.BACKUP_JOBS,
+        job_repair.AI_WRITER_JOBS,
+    ]
     for name in names:
         owners = [s for s in sets if name in s]
         assert len(owners) == 1, f"{name!r} must belong to exactly one start-up repair set"
