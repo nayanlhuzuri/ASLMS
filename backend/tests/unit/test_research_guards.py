@@ -138,6 +138,11 @@ def test_pgvector_pin_same_in_dockerfile_and_ci():
         [i for i, line in enumerate(docker.splitlines()) if line.startswith("FROM")][0]
     ] == ("FROM postgres:16.15")
     assert "postgres:16.15" in ci
+    # the pinned build is withdrawn from the live PGDG repository (11 Dec 2026): both read PGDG's signed archive too
+    archive = "https://apt-archive.postgresql.org/pub/repos/apt trixie-pgdg-archive main"
+    assert archive in docker and archive in ci
+    assert "signed-by=/usr/local/share/keyrings/postgres.gpg.asc" in docker
+    assert "apt-get purge -y --auto-remove ca-certificates" in docker
 
 
 def test_scheduler_has_host_gateway():

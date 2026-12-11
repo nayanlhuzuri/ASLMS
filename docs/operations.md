@@ -1134,7 +1134,7 @@ is derived data: it can be rebuilt, never holds notes, remarks, internal documen
 no `fetch_queue` row. `RESEARCH_INDEX_ENABLED` is `false` by default; with it false the Assistant answers as before.
 
 **The image.** `postgres` is built from `infra/postgres/Dockerfile` (`postgres:16.15` plus the pinned PGDG pgvector
-0.8.7, build `0.8.7-1.pgdg13+1`) as `aslms/postgres:16.15-pgvector0.8.7`. The data volume and the server version are
+0.8.7, build `0.8.7-1.pgdg13+1`, installed from PGDG's signed archive `apt-archive.postgresql.org` since PGDG withdrew it from the live repository on 11 Dec 2026) as `aslms/postgres:16.15-pgvector0.8.7`. The data volume and the server version are
 unchanged, so the cluster starts on the same volume. CI installs the same pin; a test refuses a difference, and the build
 fails if the pin would change the server package. A dump of this database needs this image to restore elsewhere.
 `docker compose build postgres` after the merge.

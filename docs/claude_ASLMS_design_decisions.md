@@ -5184,3 +5184,17 @@ since (run of 10 Dec, 59 minutes). Splitting the backend suite into parallel par
 `status_batches_dc` block), 298 (Excel import), 299 (guides), 309 (advisories), 310 (CI split); row 253 after them.
 The two Word guides and the Process Workflows document are not changed here: no screen exists yet and the guides
 catch up in row 299 (the runbook, section 30, is written).
+
+## 2026-12-11 — pgvector build from PGDG's archive
+
+CI on main failed at the image build on 11 Dec 2026 (run 48833309946): PGDG withdrew the pinned pgvector build
+`0.8.7-1.pgdg13+1` from its live repository. The live repository now offers only `0.8.7-1.pgdg13+2`,
+`0.8.7-2.pgdg13+1` and `1.0.0-1.pgdg13+1`, and every one of them depends on `postgresql-16 (>> 16.16)`, so taking
+any would replace the 16.15 server (the reason for the `+1` pin, research-index Deviations 14). The pin is kept: the
+Dockerfile and the CI step add PGDG's signed archive (`https://apt-archive.postgresql.org/pub/repos/apt
+trixie-pgdg-archive main`, the same PGDG key the image carries) and install the same build from there. The archive
+answers on https only, so `ca-certificates` is installed for the download and purged after; the image gains no
+package but pgvector, the server stays 16.15, and the `vector.so` built today is byte-identical to the deployed one.
+The guard test `test_pgvector_pin_same_in_dockerfile_and_ci` checks the archive line in both. No redeploy is needed:
+the running `postgres` image already holds this build. A move to PostgreSQL 16.16 (and a newer pgvector) is a
+separate owner decision, with a restart of `postgres`.
