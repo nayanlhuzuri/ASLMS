@@ -47,7 +47,10 @@ None beyond those recorded in the design note's round 4 section.
 Rows 309 (these advisories) and 310 (CI backend split) were added on the branch; no new row was needed.
 
 ## Load status
-`aslms queue-status` did not answer within 120 seconds from this shell (the dev database port is not reachable here; the shared stack was not touched). Not recorded.
+`aslms queue-status` (it finished after the report's first draft): order_pdf done 347,302, pending 60,850, skipped 14; status_batch done 6,541, failed 1, skipped 10; masters done 1.
+
+## Branch
+`git branch -d` refused (a squash merge leaves the branch unmerged in git's eyes); the branch `feature/manual-case-recheck` is kept, the tag marks the merge.
 
 ## Deploy
 Rebuild and restart only; no migration (runbook section 30).
