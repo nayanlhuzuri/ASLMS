@@ -3595,7 +3595,13 @@ class DataHealthOut(BaseModel):
     napix: NapixHealthOut
     queue: QueueDepthsOut
     daily_cycle: list[DailyCycleDayOut]
-    status_batches: StatusBatchesOut | None
+    status_batches: StatusBatchesOut | None = Field(
+        ..., description="the High Court's Current Status batches (refs `<date>:<n>`) of the latest date"
+    )
+    status_batches_dc: StatusBatchesOut | None = Field(
+        None,
+        description="the District Court's Current Status batches (refs `dc:<date>:<n>`) of the latest date",
+    )
     masters: list[MasterSyncOut]
     jobs: list[JobRunOut]
     mail: MailOutboxOut
@@ -6681,6 +6687,33 @@ class CaseEntryRecheckOut(BaseModel):
     last_outcome: str | None
 
 
+class CaseEntryMatchOut(BaseModel):
+    """A court record found later for a case entered by hand (design `manual-case-entry`, decisions 39 and 40)."""
+
+    id: uuid.UUID
+    cnr: str
+    found_by: Literal["recheck", "pipeline"]
+    status: Literal["open", "confirmed", "rejected", "superseded"]
+    result: str | None = Field(description="linked, merged_court_row or held_elsewhere once confirmed")
+    summary: dict[str, Any] = Field(
+        description="the court's type, number, year, parties and status as returned"
+    )
+    court_case_ref_no: str | None = Field(description="the ASLMS number of the court row held for it, if any")
+    created_at: datetime
+    decided_at: datetime | None
+    decision_remark: str | None
+    decided_by: str | None
+
+
+class CaseEntryMatchRejectIn(BaseModel):
+    remark: str = Field(min_length=1, max_length=500)
+    office_code: str | None = None
+
+
+class CaseEntryMatchConfirmIn(BaseModel):
+    office_code: str | None = None
+
+
 class CaseEntryOut(BaseModel):
     id: uuid.UUID
     case_id: uuid.UUID
@@ -6695,7 +6728,9 @@ class CaseEntryOut(BaseModel):
     current_version: int
     current: dict[str, Any]
     versions: list[CaseEntryVersionOut]
-    matches: list[dict[str, Any]] = Field(description="link candidates, for the holder only (from round 4)")
+    matches: list[CaseEntryMatchOut] = Field(
+        description="court records found later (link candidates), for the holder only"
+    )
     recheck: CaseEntryRecheckOut
 
 

@@ -421,6 +421,57 @@ def test_reports_data_health_unchanged(world):
         s.rollback()
 
 
+def test_status_batches_read_per_court_family(world):
+    """Extra fix round of row 296: District Court batches (`dc:<date>:<n>`) never take the High Court's reading (the
+    day `dc` was the max of `split_part(ref, ':', 1)`); they have their own, in the snapshot and in the report."""
+    D, S = FetchKind.STATUS_BATCH, FetchStatus
+    with world.Session() as s:
+        _seed(s, world)
+        _q(s, D, "dc:2026-09-14:0", S.DONE)
+        _q(s, D, "dc:2026-09-14:1", S.FAILED)
+        _q(s, D, "dc:2026-09-15:0", S.DONE)
+        _q(s, D, "dc:2026-09-15:1", S.RUNNING)
+        snap = data_health.snapshot(s, world.user(s, "central_op"), SETTINGS, now=NOW)
+        assert snap["status_batches"] == {"date": TODAY, "done": 1, "failed": 1, "pending": 1, "running": 0}
+        assert snap["status_batches_dc"] == {
+            "date": TODAY,
+            "done": 1,
+            "failed": 0,
+            "pending": 0,
+            "running": 1,
+        }
+        report, _scope = reports.build(
+            s,
+            world.user(s, "central_op"),
+            "data-health",
+            from_=date(2026, 9, 14),
+            to=TODAY,
+            settings=SETTINGS,
+        )
+        rows = {r["date"]: r for r in report.to_dict()["sections"][0]["rows"]}
+        y, t = rows[date(2026, 9, 14)], rows[TODAY]
+        assert (y["status_batches_done"], y["status_batches_failed"]) == (1, 0)
+        assert (t["status_batches_done"], t["status_batches_failed"]) == (1, 1)
+        assert (y["status_batches_dc_done"], y["status_batches_dc_failed"]) == (1, 1)
+        assert (t["status_batches_dc_done"], t["status_batches_dc_failed"]) == (1, 0)
+        s.rollback()
+
+
+def test_status_batches_dc_alone(world):
+    """With District Court batches only, the High Court reading is empty, never the District Court's."""
+    with world.Session() as s:
+        _q(s, FetchKind.STATUS_BATCH, "dc:2026-09-15:0", FetchStatus.PENDING)
+        assert data_health.status_batches(s) is None
+        assert data_health.status_batches(s, family="dc") == {
+            "date": TODAY,
+            "done": 0,
+            "failed": 0,
+            "pending": 1,
+            "running": 0,
+        }
+        s.rollback()
+
+
 def test_cli_data_health_prints_the_snapshot(world, monkeypatch):
     import json
     from contextlib import contextmanager

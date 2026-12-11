@@ -11,7 +11,8 @@
         design `causelist-day-gap-sweep`, decision 5); the scheduler's start catches up to tomorrow
 - 04:15 the gap sweep: every day of the collection period to yesterday that no collection has asked for (decision 4)
 - 02:30 a dossier refresh for each disposed case due its monthly refresh in the year after disposal (decision 1)
-- 20:00 Current Status for every non-disposed case, in blocks of `NAPIX_STATUS_BATCH`
+- 20:00 Current Status for every non-disposed case, in blocks of `NAPIX_STATUS_BATCH` (High Court) and
+        `NAPIX_DC_STATUS_BATCH` (District Court, refs `dc:<date>:<n>`; design `manual-case-entry`, decision 48)
 - 22:00 the nightly refresh (design `rolling-case-refresh`): the hearing follow-ups (50), then every fetched case not
         disposed whose last full record is 7 days old, claimed cases first (56, 57), with a few cases refreshed early
         to level a clump (58, 59); one `job_runs` row `nightly-refresh`
@@ -19,6 +20,8 @@
         `<est_code>|<case number>` without one; design `safety-fixes`, decision 9), and a retry at 60 of order PDFs
         the court had not published (design `rolling-case-refresh`, decision 14); fetched cases are the nightly
         refresh's
+- 05:40 the due re-checks of cases entered by hand (design `manual-case-entry`, decision 41), within the daily caps
+        per court family; each `entry_recheck` row is one search in its family's window
 - Sunday 04:45 the District Court masters (design `manual-case-entry`, decision 27): `dc_states`, which chains the
         district, court-complex and case-type masters (about 286 District Court calls, in the District Court window),
         and the High Court case-type masters of the other seats (`GAHC02`-`GAHC04`, one call each)
@@ -349,6 +352,13 @@ PLAIN_SCHEDULE: tuple[dict[str, Any], ...] = (
         "job": None,
     },
     {
+        "key": "entry-recheck",
+        "beat": "entry-recheck",
+        "when": "05:40",
+        "what": "Check the court again for cases entered by hand that it did not know yet",
+        "job": "entry-recheck",
+    },
+    {
         "key": "discovery",
         "beat": "discovery-weekly",
         "when": "Saturdays 02:00",
@@ -384,6 +394,7 @@ NOT_DATA_COLLECTION: frozenset[str] = frozenset(
         "store-search-rows",
         "sessions-sweep",
         "general-requests-daily",  # design general-requests: the auto-close and the head alerts, no court call
+        "hearing-update-reminders",  # design manual-case-entry: "Enter What Happened" alerts, no court call
     }
 )
 

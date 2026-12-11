@@ -183,10 +183,15 @@ OPS: dict[str, Op] = {
         "Fetches and stores the court record of a case that has none yet; a provisional case (no CNR yet) is "
         "first found at the court by its number, and the CNR always comes from the court. The caller need not be "
         "able to open the case: the call only fills court data. A case that already has its record answers 409 "
-        "`already_fetched` before any guard. Audited." + REF,
+        "`already_fetched` before any guard. A case entered by hand and not yet linked by its holder with This Is "
+        "Our Case answers 409 `manual_entry` before any guard: its typed number is never resolved to a court record "
+        "by this call. A District Court case is fetched by its CNR through the District Court gateway; a court "
+        "with no court gateway (a forum), or a District Court case without a CNR, answers 400 `bad_input` before "
+        "any guard. Audited." + REF,
         fn("cases.search_court"),
-        court="Refused like a court search: 503 `napix_off` or `napix_budget`, 429 `search_limit`.",
-        errors={**COURT_GUARD, 404: f"not_found_at_court {PLAIN}", 409: "already_fetched"},
+        court="Refused like a court search, against the hourly allowance of the case's own court family (High "
+        "Court or District Court): 503 `napix_off` or `napix_budget`, 429 `search_limit`.",
+        errors={**COURT_GUARD, 404: f"not_found_at_court {PLAIN}", 409: "already_fetched manual_entry"},
     ),
 }
 

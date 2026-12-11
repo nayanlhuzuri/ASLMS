@@ -44,7 +44,7 @@ from aslms.services.visibility import (
     claim_departments,
     departments,
     document_visible_condition,
-    never_owned,
+    in_pool,
     require_visible,
     visible_case_condition,
 )
@@ -292,7 +292,9 @@ def _custody(session: Session, user: User, case: Case, basis: list[str]) -> dict
 def _claimable(session: Session, user: User, case: Case) -> bool:
     if not claim_departments(session, user):
         return False
-    return bool(session.scalar(select(never_owned()).select_from(Case).where(Case.id == case.id)))
+    # the pool rule (never owned and not held back by an open link candidate, design manual-case-entry decision 39),
+    # so a held-back court row is not offered for a claim the server refuses with 409 `held_back`
+    return bool(session.scalar(select(in_pool()).select_from(Case).where(Case.id == case.id)))
 
 
 def _counts(session: Session, user: User, case: Case) -> dict[str, int]:

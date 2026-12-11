@@ -231,6 +231,18 @@ def _enum_value(v: Any) -> Any:
     return v.value if hasattr(v, "value") else v
 
 
+def batch_day_of(ref_col: Any, family: str = "hc") -> tuple[Any, Any]:
+    """Over `fetch_queue.ref` of `status_batch` rows: `(day, family condition)` for one court family. High Court refs
+    are `<date>:<n>`, District Court refs `dc:<date>:<n>` (design manual-case-entry, decision 48), so the day is the
+    first part of a High Court ref and the second of a District Court one."""
+    from aslms.services.tracking import DC, DC_BATCH_PREFIX
+
+    is_dc = ref_col.startswith(DC_BATCH_PREFIX, autoescape=True)
+    if family == DC:
+        return func.split_part(ref_col, ":", 2), is_dc
+    return func.split_part(ref_col, ":", 1), ~is_dc
+
+
 def causelist_day_rows(session: Session, days: list[date]) -> dict[date, dict[str, Any]]:
     """The daily cycle's `causelist_day` queue row of each date (shared by the `data-health` report and the live
     data-health screen, design `audit-screens`): status, attempts, finished_at and last_error. Dates without a

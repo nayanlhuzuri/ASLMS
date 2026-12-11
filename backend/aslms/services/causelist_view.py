@@ -5,7 +5,7 @@ cause-list PDF.
 Read-only: nothing here writes a row, audits or calls NAPIX. The published list is court-public (decision 1), so
 every stored row of the chosen date is returned to any reader of cases; what the portal adds on each row is scoped
 on the server and computed in SQL for the page — `visible` (`visibility.visible_case_condition`), `in_pool`
-(`visibility.never_owned`), `held_by_you` (one of the caller's departments holds an active row), the
+(`visibility.in_pool`: never owned and not held back), `held_by_you` (one of the caller's departments holds an active row), the
 recommendations the caller is shown (`ownership.shown_recommendations_condition`, decision 6) and `claimable`
 (`ownership.claimable_condition`, decision 7). Nothing is filtered in Python."""
 
@@ -53,7 +53,7 @@ from aslms.services.documents import ServedFile, serve_stored
 from aslms.services.ownership import claimable_condition, shown_recommendations_condition
 from aslms.services.reporting_common import today_ist
 from aslms.services.storage import LocalStore
-from aslms.services.visibility import never_owned, visible_case_condition
+from aslms.services.visibility import in_pool, visible_case_condition
 
 ORDER_OF_LIST_TYPE: tuple[str, ...] = (
     ListType.DAILY.value,
@@ -480,12 +480,12 @@ def _row_conditions(session: Session, user: User | Member) -> dict[str, ColumnEl
     )
     return {
         "visible": and_(has_case, visible_case_condition(session, user)),
-        "in_pool": and_(has_case, never_owned()),
+        "in_pool": and_(has_case, in_pool()),
         "recommended": and_(has_case, recommended),
         "mine": and_(has_case, mine),
         "claimable": and_(has_case, claimable_condition(session, user)),
         "claimed": and_(has_case, claimed),
-        "unclaimed": and_(has_case, never_owned()),
+        "unclaimed": and_(has_case, in_pool()),
     }
 
 

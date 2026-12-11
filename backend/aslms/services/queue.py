@@ -11,6 +11,8 @@ older than the stale limit is re-queued). Kinds and the meaning of `ref`:
 - `party_search`   ref `<est_code>|P|<reg_year>|<term>` (department discovery)
 - `causelist_recheck` ref `YYYY-MM-DD`: Show Cause List again for the held NAPIX lists of the date, to catch a
                    corrected list re-issued under the same number (design `court-data-freshness`, decisions 7-8)
+- `entry_recheck`  ref `<case_entries.id>`: the re-check of a case entered by hand (design `manual-case-entry`,
+                   decision 41); a `status_batch` ref `dc:<YYYY-MM-DD>:<n>` is a District Court batch (decision 48)
 - `search_rows`    ref `<napix_responses.id>`: the background storing of a capped advocate search's rows; no NAPIX
                    call, claimed only by the Celery task `aslms.store_search_rows` (`LOCAL_KINDS`; design
                    `safety-fixes`, decision 13)
@@ -42,7 +44,7 @@ follow-up and the Sunday first fetches 50; the monthly dossiers of cases dispose
 unclaimed one), 58 and 59 (the same refreshed a few days early to level the night; design `rolling-case-refresh`,
 decisions 3, 4 and 10); live-case order PDFs of the daily, load and discovery lanes and the Sunday retry of missing
 orders 60, after every detail kind (owner, 24 Oct 2026 and 12 Nov 2026: case details first, order PDFs later);
-disposed-case order PDFs 80."""
+disposed-case order PDFs 80; the re-checks of cases entered by hand 90 (design `manual-case-entry`, decision 41)."""
 
 from __future__ import annotations
 
@@ -80,6 +82,8 @@ PRIORITY = {
     "dossier_early_claimed": 58,
     "dossier_early": 59,
     "order_pdf": 80,
+    # design manual-case-entry, decision 41: the re-check of a case entered by hand, the lowest daily priority
+    "entry_recheck": 90,
 }
 ROUTINE_PRIORITIES = range(56, 60)
 # design safety-fixes, decision 6: after the n-th failed attempt the row waits RETRY_LADDER[n-1]; failed after the 6th
@@ -212,9 +216,18 @@ PAUSE_CLAUSE = (
 )
 
 
-# the District Court rows of the queue (design manual-case-entry, round 2): the `masters` refs starting `dc_`; the
-# runner leaves them out while the District Court window is below its reserve
-DC_ROW_SQL = "(kind = 'masters' AND left(ref, 3) = 'dc_')"
+# the District Court rows of the queue (design manual-case-entry, rounds 2 and 4): the `masters` refs starting `dc_`;
+# a `dossier` or `order_pdf` ref whose first six characters (the CNR's or the `<est_code>|...` prefix) are a District
+# Court establishment's code; the District Court status batches (`dc:<date>:<n>`); and the re-check of an entry whose
+# court is a District Court. The runner leaves them out while the District Court window is below its reserve.
+DC_ROW_SQL = (
+    "((kind = 'masters' AND left(ref, 3) = 'dc_')"
+    " OR (kind = 'status_batch' AND left(ref, 3) = 'dc:')"
+    " OR (kind IN ('dossier', 'order_pdf') AND EXISTS (SELECT 1 FROM courts dcq"
+    " WHERE dcq.napix_family = 'dc' AND dcq.est_code = upper(left(fetch_queue.ref, 6))))"
+    " OR (kind = 'entry_recheck' AND EXISTS (SELECT 1 FROM case_entries dce JOIN courts dcc ON dcc.id = dce.court_id"
+    " WHERE dcc.napix_family = 'dc' AND dce.id::text = fetch_queue.ref)))"
+)
 
 
 def _filters(

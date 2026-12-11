@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 from aslms.domain.alerts import NextDate, NextDateSource
 from aslms.domain.assistant import AssistantConversation
 from aslms.domain.cases import Case, CaseLink, FirstSeenSource, LinkKind, LinkSource
-from aslms.domain.documents import Document
+from aslms.domain.documents import DocGroup, Document
 from aslms.domain.ownership import (
     CaseOfficeScore,
     CaseOwnership,
@@ -235,8 +235,13 @@ class NeedsReview:
         return "portal records on the provisional case: " + ", ".join(self.records)
 
 
-def portal_records(session: Session, case: Case) -> list[str]:
-    """The kinds of portal record the case holds (decision 14); empty when it may be merged."""
+def portal_records(session: Session, case: Case, *, court_documents_ok: bool = False) -> list[str]:
+    """The kinds of portal record the case holds (decision 14); empty when it may be merged. `court_documents_ok`
+    (a court row merged into a case entered by hand, design manual-case-entry, decision 40): the court's own
+    documents (`court_record`, the order PDFs the pipeline stored) are not portal records; they move with the merge."""
+    docs = select(Document.id).where(Document.case_id == case.id)
+    if court_documents_ok:
+        docs = docs.where(Document.doc_group != DocGroup.COURT_RECORD)
     checks = (
         ("case_ownership", select(CaseOwnership.id).where(CaseOwnership.case_id == case.id)),
         ("custody", select(Custody.case_id).where(Custody.case_id == case.id)),
@@ -246,7 +251,7 @@ def portal_records(session: Session, case: Case) -> list[str]:
         # design close-case: a closure is a portal record (a closed case also holds ownership, custody and a note)
         ("case_closures", select(CaseClosure.id).where(CaseClosure.case_id == case.id)),
         ("case_note_drafts", select(CaseNoteDraft.id).where(CaseNoteDraft.case_id == case.id)),
-        ("documents", select(Document.id).where(Document.case_id == case.id)),
+        ("documents", docs),
         (
             "next_dates",
             # design next-date-extraction, decision 19: a manual date or a person's review
@@ -380,6 +385,132 @@ def merge_provisional(
         case_id=c.id,
     )
     _resolve_review(session, p, c)
+    session.flush()
+    return result
+
+
+def merge_court_row(
+    session: Session, court_row: Case, manual: Case, actor: Actor | None = None
+) -> MergeResult | NeedsReview:
+    """Design manual-case-entry, decision 40 (This Is Our Case): the steps of `merge_provisional` in reverse
+    direction. `court_row` holds the court's CNR and was found for `manual`, a case entered by hand with no CNR. When
+    the court row has never been owned and holds no portal record (its court documents aside), in the caller's
+    transaction: its cause-list entries are re-pointed, its links moved, its open recommendations expired, its scores
+    removed, its watchlist rows and court documents (the stored order PDFs, content-addressed) moved to the manual
+    case, its CNR cleared and `merged_into_case_id` set; then the manual case takes the CNR. Otherwise nothing moves:
+    the pair is listed for review (`case_duplicate`) and `NeedsReview` names the records. The caller holds both case
+    locks and queues the dossier."""
+    from aslms.services import matching
+    from aslms.services.cases import emit_event, refresh_search_vector
+
+    if court_row.id == manual.id or court_row.cnr is None or court_row.merged_into_case_id is not None:
+        raise ValueError("only an unmerged court row holding a CNR is merged into a case entered by hand")
+    if manual.cnr is not None or manual.merged_into_case_id is not None:
+        raise ValueError("the case entered by hand already holds a CNR or was merged")
+    actor = actor or SYSTEM
+    session.flush()
+    session.execute(select(Case.id).where(Case.id == court_row.id).with_for_update())
+    session.refresh(court_row)
+    if court_row.cnr is None or court_row.merged_into_case_id is not None:
+        raise MergeStale(f"case {court_row.ref_no} changed while it was being merged")
+    records = portal_records(session, court_row, court_documents_ok=True)
+    if records:
+        review = NeedsReview(manual.id, court_row.id, court_row.ref_no, records)
+        record_review(session, manual, court_row, review.reason)
+        return review
+    cnr = court_row.cnr
+    result = MergeResult(court_row.id, manual.id, manual.ref_no)
+    params = {"m": manual.id, "c": court_row.id}
+    result.entries = int(
+        session.execute(text("UPDATE causelist_entries SET case_id = :m WHERE case_id = :c"), params).rowcount
+        or 0
+    )
+    result.links_moved = int(
+        session.execute(
+            text(
+                """
+                UPDATE case_links l SET from_case_id = :m, updated_at = now()
+                WHERE l.from_case_id = :c AND NOT EXISTS (
+                    SELECT 1 FROM case_links x
+                    WHERE x.from_case_id = :m AND x.to_case_no_text = l.to_case_no_text AND x.kind = l.kind)
+                """
+            ),
+            params,
+        ).rowcount
+        or 0
+    )
+    session.execute(
+        update(CaseLink).where(CaseLink.to_case_id == court_row.id).values(to_case_id=manual.id),
+        execution_options={"synchronize_session": False},
+    )
+    result.recommendations_expired = int(
+        session.execute(
+            update(Recommendation)
+            .where(
+                Recommendation.case_id == court_row.id,
+                Recommendation.status == RecommendationStatus.RECOMMENDED,
+            )
+            .values(status=RecommendationStatus.EXPIRED, acted_at=func.now(), reason="case merged"),
+            execution_options={"synchronize_session": False},
+        ).rowcount
+        or 0
+    )
+    session.execute(CaseOfficeScore.__table__.delete().where(CaseOfficeScore.case_id == court_row.id))
+    session.execute(
+        update(OfficeWatchlist)
+        .where(
+            or_(
+                and_(OfficeWatchlist.cnr == cnr, OfficeWatchlist.case_id.is_(None)),
+                OfficeWatchlist.case_id == court_row.id,
+            )
+        )
+        .values(case_id=manual.id),
+        execution_options={"synchronize_session": False},
+    )
+    session.execute(
+        update(Document)
+        .where(Document.case_id == court_row.id, Document.doc_group == DocGroup.COURT_RECORD)
+        .values(case_id=manual.id),
+        execution_options={"synchronize_session": False},
+    )
+    court_row.cnr = None
+    court_row.merged_into_case_id = manual.id
+    session.flush()
+    manual.cnr = cnr
+    manual.is_provisional = True
+    session.flush()
+    session.expire_all()
+    court_row = session.get(Case, result.provisional_id)
+    manual = session.get(Case, result.holder_id)
+    refresh_search_vector(session, [court_row.id, manual.id])
+    matching.score_cases(session, [manual.id], origin=RecommendationOrigin.RESCORE)
+    from aslms.services import next_hearing
+
+    next_hearing.refresh_after_court_change(session, [manual.id, court_row.id])
+    payload = {
+        "merged_ref_no": court_row.ref_no,
+        "merged_case_no": court_row.case_no_text,
+        "into_ref_no": manual.ref_no,
+        "cnr": cnr,
+        "entries": result.entries,
+        "links_moved": result.links_moved,
+        "recommendations_expired": result.recommendations_expired,
+        "direction": "court_row_into_entry",
+    }
+    emit_event(
+        session, EventType.CASE_MERGED, manual, payload, dedupe=f"case_merged:{court_row.id}", scoped=True
+    )
+    write_audit(
+        session,
+        actor,
+        "case.merged",
+        "case",
+        manual.id,
+        before={"case_id": str(court_row.id), "ref_no": court_row.ref_no, "cnr": cnr},
+        after=payload,
+        case_id=manual.id,
+    )
+    _resolve_review(session, manual, court_row)
     session.flush()
     return result
 
@@ -535,6 +666,7 @@ class DedupeReport:
     needs_review: int = 0
     court_linked: int = 0
     pairs: list[dict[str, Any]] = field(default_factory=list)
+    candidates: int = 0  # link candidates raised for cases entered by hand (design manual-case-entry, 39)
 
     def counts(self) -> dict[str, int]:
         return {"merged": self.merged, "needs_review": self.needs_review, "court_linked": self.court_linked}
@@ -543,6 +675,7 @@ class DedupeReport:
         self.merged += other.merged
         self.needs_review += other.needs_review
         self.court_linked += other.court_linked
+        self.candidates += other.candidates
         self.pairs.extend(other.pairs)
 
 
@@ -597,6 +730,11 @@ def check_case(
     report = DedupeReport()
     if case.merged_into_case_id is not None or is_manual(case):
         return report
+    if case.cnr is not None and not dry_run:
+        # design manual-case-entry, decision 39: a court row an open entry may be raises a link candidate
+        from aslms.services import entry_recheck
+
+        report.candidates += entry_recheck.candidates_for_court_row(session, case)
     key = case_key(case)
     if case.cnr is None:
         holders = find_holders(session, key)

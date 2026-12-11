@@ -874,6 +874,13 @@ Removed by `custody-workflow` (migration 0009, after checking they are empty): `
 `ref_request_kind`, the `request_status` enum and the `request_id` columns of `custody` and `custody_history`
 (sending the file replaces requests, owner's rule of 7 Oct 2026).
 
+> (design `manual-case-entry`, round 4, row 296 `manual-case-recheck`, no migration) No table or column is added. Round 4
+> is the first writer of the 0046 columns `case_entries.recheck_next_at`, `recheck_count`, `last_recheck_at` and
+> `last_recheck_outcome` (`found`, `found_held`, `not_found`, `input_error`) and of the link-candidate table's decision
+> fields; a superseded candidate is reopened in place (status `open`, decision fields cleared) because
+> `(entry_id, cnr)` is unique. `fetch_kind` `entry_recheck` (0046) is queued in the daily lane at priority 90. A
+> District Court status batch's queue ref is `dc:<date>:<n>`.
+
 ## Not carried over from the prototype's 56 tables
 AI and knowledge-base tables (ai_jobs, research_*, document_chunks, chunk_embeddings, order_analyses,
 order_directions, order_citations, issues, case_briefs, judgments_external, legal_instruments and

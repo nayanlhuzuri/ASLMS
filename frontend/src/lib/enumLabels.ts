@@ -149,6 +149,8 @@ export const NOT_SHOWN: Record<string, string> = {
   "CaseEntryLookupIn.number_kind": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",
   "CaseEntryLookupOut.band": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",
   "CaseEntryLookupOut.outcome": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",
+  "CaseEntryMatchOut.found_by": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",
+  "CaseEntryMatchOut.status": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",
   "CaseEntryOut.lookup_outcome": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",
   "CaseEntryOut.origin": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",
   "CaseEntryOut.state": "Shown by the screens of cases entered by hand (design manual-case-entry, round 5); no screen yet",

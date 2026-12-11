@@ -1,4 +1,4 @@
-"""Cases entered by hand and the case chain (design `manual-case-entry`, round 3, "API").
+"""Cases entered by hand and the case chain (design `manual-case-entry`, rounds 3 and 4, "API").
 
 `{ref}` is a case id, CNR or dash-form `ref_no`. Every case-scoped route applies the case visibility rule first (404
 "no such case"); writes also check the named function in the acting membership and, on a case's entry, the holder
@@ -20,7 +20,7 @@ from aslms.api.routers.cases import _with_napix
 from aslms.domain.cases import Case
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
-from aslms.services import access, case_chain, case_entry, court_search, inbox
+from aslms.services import access, case_chain, case_entry, court_search, entry_recheck, inbox
 from aslms.services import ownership as own
 from aslms.services.cases import CaseNotFound, resolve_case_ref
 from aslms.services.visibility import NotVisibleCase
@@ -227,6 +227,61 @@ def hearing_update(
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.CaseSummaryOut(**inbox.summaries(session, [case])[case.id])
+
+
+@router.post(
+    "/cases/{ref}/entry/matches/{match_id}/confirm",
+    response_model=schemas.CaseEntryMatchOut,
+    responses=ERRORS,
+)
+def confirm_match(
+    ref: str,
+    match_id: uuid.UUID,
+    request: Request,
+    body: schemas.CaseEntryMatchConfirmIn | None = None,
+    session: Session = Depends(get_session),
+    user: User = Depends(enter),
+) -> schemas.CaseEntryMatchOut:
+    """Decision 40, This Is Our Case: the case entered by hand takes the court's CNR (absorbing a court row never
+    owned), or the result is `held_elsewhere`; the court record is fetched through the queue."""
+    actor = actor_of(request, user, session)
+    case = _case(session, ref)
+    try:
+        match = entry_recheck.confirm(
+            session, actor, user, case, match_id, office_code=body.office_code if body else None
+        )
+        return _match_out(session, case, match.id)
+    except HANDLED as exc:
+        raise _http(exc) from exc
+
+
+@router.post(
+    "/cases/{ref}/entry/matches/{match_id}/reject", response_model=schemas.CaseEntryMatchOut, responses=ERRORS
+)
+def reject_match(
+    ref: str,
+    match_id: uuid.UUID,
+    body: schemas.CaseEntryMatchRejectIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(enter),
+) -> schemas.CaseEntryMatchOut:
+    """Decision 40, Not Our Case: with a remark; the CNR is never proposed again for this entry."""
+    actor = actor_of(request, user, session)
+    case = _case(session, ref)
+    try:
+        match = entry_recheck.reject(
+            session, actor, user, case, match_id, remark=body.remark, office_code=body.office_code
+        )
+        return _match_out(session, case, match.id)
+    except HANDLED as exc:
+        raise _http(exc) from exc
+
+
+def _match_out(session: Session, case: Case, match_id: uuid.UUID) -> schemas.CaseEntryMatchOut:
+    entry = case_entry.entry_of(session, case)
+    item = next(m for m in entry_recheck.matches_for(session, case, entry) if m["id"] == match_id)
+    return schemas.CaseEntryMatchOut(**item)
 
 
 # ------------------------------------------------------------------------------------------------ the chain

@@ -1206,6 +1206,38 @@ sends the 30-day head alerts, and writes a `job_runs` row with both counts.
 **Roll-back.** Downgrade 0043 only while no request exists. Until the portal round (row 288) the screens are not built;
 the API serves requests under `/requests` and `/admin/requests`.
 
+## 30. Cases entered by hand: re-checks and District Court refresh (row 296)
+
+A case entered by hand for a High Court seat or an Assam district court that the court did not know (or could not be
+checked) is checked again: daily for its first 30 days, then weekly. When the court's record turns up, by the re-check
+or in the court data ASLMS collects, the case holder is alerted ("Court Record Found") and decides: This Is Our Case
+links it (same ASLMS number, notes, movement trail and documents), Not Our Case rejects it. Nothing is linked or
+assigned automatically. Found District Court cases are kept up to date like High Court cases, in the District Court
+allowance.
+
+**Deploy.** No migration. Rebuild, then recreate `api worker worker2 scheduler` with `--no-deps --force-recreate` and
+the court-data switch on. Then `docker compose exec api aslms case-entries recheck --dry-run` lists what the next
+05:40 run would queue per court family.
+
+**Settings** (defaults, so `.env` needs no change): `ENTRY_RECHECK_DAILY_DAYS` (30) and `ENTRY_RECHECK_WEEKLY_DAYS` (7),
+the daily caps `ENTRY_RECHECK_DAILY_MAX_HC` (200) and `ENTRY_RECHECK_DAILY_MAX_DC` (500), and
+`ROLLING_REFRESH_DAILY_MAX_DC` (300; 0 switches the District Court branch of the 22:00 refresh off).
+`NAPIX_DC_STATUS_BATCH` (250) sets the CNRs per District Court Current Status call.
+
+**The jobs.** `entry-recheck` (05:40 IST) queues the due re-checks, the oldest first, within the caps; each is one court
+search made by the worker in its family's allowance. `hearing-update-reminders` (07:30 IST) raises "Enter What
+Happened" for a case entered by hand whose hearing date passed with nothing entered; no court call. Both write a
+`job_runs` row. The 20:00 status check and the 22:00 refresh now also take found District Court cases, through the
+District Court client; District Court work waits while the District Court allowance is below its reserve, and never
+uses the High Court's.
+
+**Commands.** `aslms case-entries status` (entries by state and court family, re-checks due, court records waiting
+for their holder), `aslms case-entries recheck [--dry-run]` (the 05:40 run by hand) and `aslms case-entries recheck
+--entry REF` (one case now).
+
+**Roll-back.** Redeploy the previous image. It has no 05:40 job, and re-check rows already on the queue fail there as a
+kind it does not handle (cancel them from the queue). District Court lookups are held again in that image.
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.

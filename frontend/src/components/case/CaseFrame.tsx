@@ -442,7 +442,8 @@ function Workspace({ caseRef, c, children }: { caseRef: string; c: CaseDetail; c
       {c.dossier_status !== "fetched" ? (
         <div className={s.banner} role="status">
           <span>{T.case.notFetched}</span>
-          {can(me.data, "cases.search_court") ? <FetchFromCourt caseRef={caseRef} /> : null}
+          {/* a case entered by hand joins its court record only through This Is Our Case (409 manual_entry) */}
+          {can(me.data, "cases.search_court") && !c.manual_entry ? <FetchFromCourt caseRef={caseRef} /> : null}
         </div>
       ) : null}
       <div ref={workspace} className={s.workspace} data-layout={wide ? "rail" : "stacked"}>

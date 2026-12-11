@@ -499,7 +499,7 @@ export interface paths {
         };
         /**
          * Read the Data Health Snapshot
-         * @description The data health screen in one snapshot: the court connection (the High Court and District Court allowance windows apart), queue depths, the daily court-data cycle, status batches, court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order readings, document text, the research index and open failures. Counts only.
+         * @description The data health screen in one snapshot: the court connection (the High Court and District Court allowance windows apart), queue depths, the daily court-data cycle, status batches (the High Court's in `status_batches`, the District Court's in `status_batches_dc`), court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order readings, document text, the research index and open failures. Counts only.
          *
          *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
@@ -4129,7 +4129,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a Case
-         * @description Claims the case for the caller's department: as owner when no department owns it, otherwise as a watcher. A case belongs to a department only after it claims it, and once claimed it never returns to the unclaimed pool. An owning claim closes the other departments' recommendations as claimed elsewhere and queues a refresh of the court record. `unit_code` and `officer_user_id` assign the case in the same step (needs Assign Cases, `cases.allot`). Audited; joins the timeline. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.
+         * @description Claims the case for the caller's department: as owner when no department owns it, otherwise as a watcher. A case belongs to a department only after it claims it, and once claimed it never returns to the unclaimed pool. An owning claim closes the other departments' recommendations as claimed elsewhere and queues a refresh of the court record. A court record found for a case that a department entered by hand is not claimable while that department decides whether it is their case (`held_back`). `unit_code` and `officer_user_id` assign the case in the same step (needs Assign Cases, `cases.allot`). Audited; joins the timeline. `office_code` names which of the caller's departments acts; a caller working in more than one must name one (400 `office_required`, with the `candidates`). `{ref}` is the case's ASLMS reference number, id or CNR.
          *
          *     **Who may call it.** Requires the function Claim Cases (`cases.claim`). The Super Administrator names `office_code` for any department. A case the caller's department may not act on answers 404, never 403.
          */
@@ -4306,6 +4306,50 @@ export interface paths {
         patch: operations["patch_entry_cases__ref__entry_patch"];
         trace?: never;
     };
+    "/cases/{ref}/entry/matches/{match_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * This Is Our Case
+         * @description Confirms that a court record found later (by the daily re-check or by the court data ASLMS collects) is this case entered by hand. With no court case held for that CNR the case takes the CNR; with one held that no department has ever claimed and that holds no portal record, that court case is merged into this one (`result` `merged_court_row`); in both the ASLMS number, notes, the movement trail and documents stay, and the court's record is fetched through the queue, after which the case is linked and the court's fields replace the typed ones (the typed values stay in the entry's versions). When another department holds the court case, or it holds portal records, nothing moves: `result` `held_elsewhere`, and the pair is listed in Possible Duplicates. Ownership never changes. No court call here: the queue fetches the record in the court family's allowance. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`). The holder rule: the officer the case is with, or an officer of the department that holds the case (primary ownership), with the function in that membership.
+         */
+        post: operations["confirm_match_cases__ref__entry_matches__match_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/entry/matches/{match_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Not Our Case
+         * @description Marks a court record found later as not this case, with a remark of 3 to 500 characters. That CNR is never proposed again for this case, the court case it names returns to the pool (if no department holds it) and the daily re-check goes on. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`). The holder rule: the officer the case is with, or an officer of the department that holds the case (primary ownership), with the function in that membership.
+         */
+        post: operations["reject_match_cases__ref__entry_matches__match_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cases/{ref}/fetch-court": {
         parameters: {
             query?: never;
@@ -4317,11 +4361,11 @@ export interface paths {
         put?: never;
         /**
          * Fetch a Case's Record From the Court
-         * @description Fetches and stores the court record of a case that has none yet; a provisional case (no CNR yet) is first found at the court by its number, and the CNR always comes from the court. The caller need not be able to open the case: the call only fills court data. A case that already has its record answers 409 `already_fetched` before any guard. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         * @description Fetches and stores the court record of a case that has none yet; a provisional case (no CNR yet) is first found at the court by its number, and the CNR always comes from the court. The caller need not be able to open the case: the call only fills court data. A case that already has its record answers 409 `already_fetched` before any guard. A case entered by hand and not yet linked by its holder with This Is Our Case answers 409 `manual_entry` before any guard: its typed number is never resolved to a court record by this call. A District Court case is fetched by its CNR through the District Court gateway; a court with no court gateway (a forum), or a District Court case without a CNR, answers 400 `bad_input` before any guard. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
          *
          *     **Who may call it.** Requires the function Search the High Court (`cases.search_court`).
          *
-         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused like a court search: 503 `napix_off` or `napix_budget`, 429 `search_limit`.
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused like a court search, against the hourly allowance of the case's own court family (High Court or District Court): 503 `napix_off` or `napix_budget`, 429 `search_limit`.
          */
         post: operations["fetch_court_cases__ref__fetch_court_post"];
         delete?: never;
@@ -6273,7 +6317,7 @@ export interface paths {
         };
         /**
          * Report: Data Health
-         * @description The daily court-data cycle per date, court calls by API, open source failures and the SourceTrace state, by default for the last seven days. State scope only: a `department` is refused (400 `department_not_allowed`). `format` is `json` (default), `xlsx` or `pdf`, each with the same content; a file is downloaded with `Content-Disposition: attachment` and is audited, a JSON report writes nothing. `department` names the department (400 `department_required`, with the candidates, when the caller may read several and names none). A report that runs too long answers 503 `report_timeout`.
+         * @description The daily court-data cycle per date (High Court and District Court status batches apart), court calls by API, open source failures and the SourceTrace state, by default for the last seven days. State scope only: a `department` is refused (400 `department_not_allowed`). `format` is `json` (default), `xlsx` or `pdf`, each with the same content; a file is downloaded with `Content-Disposition: attachment` and is audited, a JSON report writes nothing. `department` names the department (400 `department_required`, with the candidates, when the caller may read several and names none). A report that runs too long answers 503 `report_timeout`.
          *
          *     **Who may call it.** Requires one of the functions Department Reports (`reports.department`) or State Reports (`reports.state`). State Reports (`reports.state`).
          */
@@ -8862,6 +8906,69 @@ export interface components {
              */
             reason: string | null;
         };
+        /** CaseEntryMatchConfirmIn */
+        CaseEntryMatchConfirmIn: {
+            /** Office Code */
+            office_code?: string | null;
+        };
+        /**
+         * CaseEntryMatchOut
+         * @description A court record found later for a case entered by hand (design `manual-case-entry`, decisions 39 and 40).
+         */
+        CaseEntryMatchOut: {
+            /** Cnr */
+            cnr: string;
+            /**
+             * Court Case Ref No
+             * @description the ASLMS number of the court row held for it, if any
+             */
+            court_case_ref_no: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decision Remark */
+            decision_remark: string | null;
+            /**
+             * Found By
+             * @enum {string}
+             */
+            found_by: "recheck" | "pipeline";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Result
+             * @description linked, merged_court_row or held_elsewhere once confirmed
+             */
+            result: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "confirmed" | "rejected" | "superseded";
+            /**
+             * Summary
+             * @description the court's type, number, year, parties and status as returned
+             */
+            summary: {
+                [key: string]: unknown;
+            };
+        };
+        /** CaseEntryMatchRejectIn */
+        CaseEntryMatchRejectIn: {
+            /** Office Code */
+            office_code?: string | null;
+            /** Remark */
+            remark: string;
+        };
         /** CaseEntryOut */
         CaseEntryOut: {
             /**
@@ -8892,11 +8999,9 @@ export interface components {
             lookup_outcome: "found" | "not_found" | "unavailable" | "not_covered";
             /**
              * Matches
-             * @description link candidates, for the holder only (from round 4)
+             * @description court records found later (link candidates), for the holder only
              */
-            matches: {
-                [key: string]: unknown;
-            }[];
+            matches: components["schemas"]["CaseEntryMatchOut"][];
             /**
              * Origin
              * @enum {string}
@@ -11598,7 +11703,10 @@ export interface components {
             research_index?: components["schemas"]["ResearchIndexStatusOut"] | null;
             retention?: components["schemas"]["RetentionOut"] | null;
             sourcetrace: components["schemas"]["SourcetraceStatusOut"];
+            /** @description the High Court's Current Status batches (refs `<date>:<n>`) of the latest date */
             status_batches: components["schemas"]["StatusBatchesOut"] | null;
+            /** @description the District Court's Current Status batches (refs `dc:<date>:<n>`) of the latest date */
+            status_batches_dc?: components["schemas"]["StatusBatchesOut"] | null;
             summaries?: components["schemas"]["SummariesHealthOut"] | null;
         };
         /** DataLoadCasesOut */
@@ -32468,7 +32576,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the current state does not allow it. Codes: `already_claimed`, `claimed_elsewhere`, `concurrent_change`. */
+            /** @description Refused: the current state does not allow it. Codes: `already_claimed`, `claimed_elsewhere`, `concurrent_change`, `held_back`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -33239,6 +33347,173 @@ export interface operations {
             };
         };
     };
+    confirm_match_cases__ref__entry_matches__match_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CaseEntryMatchConfirmIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseEntryMatchOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `decided`, `not_manual`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_match_cases__ref__entry_matches__match_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "remark": "A different land case of the same number in another year."
+                 *     }
+                 */
+                "application/json": components["schemas"]["CaseEntryMatchRejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseEntryMatchOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `not_holder`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `decided`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     fetch_court_cases__ref__fetch_court_post: {
         parameters: {
             query?: never;
@@ -33295,7 +33570,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the current state does not allow it. Codes: `already_fetched`. */
+            /** @description Refused: the current state does not allow it. Codes: `already_fetched`, `manual_entry`. */
             409: {
                 headers: {
                     [name: string]: unknown;

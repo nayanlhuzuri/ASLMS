@@ -932,6 +932,15 @@ def _rec_event(session: Session, case: Case, rec: Recommendation, office_code: s
     )
 
 
+HELD_BACK_REASON = "held back: the court record may be a case entered by hand"
+
+
+def _held_back(session: Session, case: Case) -> bool:
+    from aslms.services.visibility import held_back
+
+    return bool(session.scalar(select(held_back()).select_from(Case).where(Case.id == case.id)))
+
+
 def _expire(rec: Recommendation, report: ScoreReport) -> None:
     rec.status = RecommendationStatus.EXPIRED
     rec.acted_at = _now()
@@ -1007,6 +1016,19 @@ def apply_scores(
             )
         )
     )
+    # design manual-case-entry, decision 39: the court row of an open link candidate is held back: no new engine
+    # recommendation, and its open engine recommendations expire (they come back on a rescore once it is decided)
+    held = _held_back(session, case)
+    if held and not claimed:
+        for rec in recs:
+            if (
+                rec.status == RecommendationStatus.RECOMMENDED
+                and rec.origin != RecommendationOrigin.SUGGESTION
+            ):
+                _expire(rec, report)
+                rec.reason = HELD_BACK_REASON
+        session.flush()
+        return report
 
     for office_id, so in scores.items():
         if claimed:
@@ -1402,6 +1424,8 @@ def dry_run_case(session: Session, case: Case, rules: RuleSet, report: DryRunRep
     )
     if claimed:
         report.claimed_cases += 1
+    if not claimed and _held_back(session, case):
+        claimed = True  # design manual-case-entry, decision 39: held back, no new row and no band change
     blocked = {r.office_id for r in recs if r.status in NEVER_AGAIN} | ever_owners
     active = {r.office_id: r for r in recs if r.status == RecommendationStatus.RECOMMENDED}
     for office_id, so in scores.items():

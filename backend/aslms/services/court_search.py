@@ -140,6 +140,12 @@ class NotFoundAtCourt(Exception):
     """The provisional case's number is unknown to the court (404 `not_found_at_court`)."""
 
 
+class ManualEntryCase(Exception):
+    """A case entered by hand and not yet linked to a court record (409 `manual_entry`; design manual-case-entry,
+    decisions 37 and 40): its typed number is never resolved to a CNR by Fetch From Court; the court record joins it
+    only through a link candidate its holder confirms with This Is Our Case."""
+
+
 # ------------------------------------------------------------------------------------------------ results
 
 
@@ -272,6 +278,10 @@ async def fetch_dossier(
     if case is None:
         case, _ = get_or_create_case(session, court, cnr=cnr, case_no=None, source=source)
     report = apply_dossier(session, case, data)
+    # design manual-case-entry, decision 40: a case entered by hand whose holder confirmed this court record is linked
+    from aslms.services import entry_recheck
+
+    entry_recheck.on_dossier_applied(session, case)
     queued = enqueue_order_pdfs(session, case, origin)
     case_dedupe.check_cases(session, [case.id])
     case = session.get(Case, report.case_id)
@@ -965,6 +975,40 @@ async def _search_filing(
 # ------------------------------------------------------------------------------------------------ fetch a found case
 
 
+MANUAL_ENTRY_MESSAGE = "the case was entered by hand and is not linked to a court record; its holder links it with This Is Our Case"
+
+
+def refuses_fetch(session: Session, case: Case) -> bool:
+    """A case entered by hand and not linked by its holder (decisions 37 and 40): Fetch From Court never resolves its
+    typed number to a CNR nor fetches a dossier into it. Allowed only once This Is Our Case gave the case a CNR (a
+    confirmed match for that very CNR), when the fetch merely completes the link the queued dossier would complete."""
+    from aslms.domain.entries import CaseEntryState
+    from aslms.services import case_entry, entry_recheck
+
+    entry = case_entry.entry_of(session, case)
+    if entry is None:
+        return case_dedupe.is_manual(case)
+    if CaseEntryState(entry.state) != CaseEntryState.MANUAL:
+        return False
+    return not case.cnr or entry_recheck.confirmed_match(session, entry, case.cnr) is None
+
+
+def fetch_family(session: Session, case: Case) -> str:
+    """The court family whose guard, window and client Fetch From Court uses for this case (design manual-case-entry,
+    decision 48): `dc` for a District Court case, `hc` for a High Court case (and a case with no court, as before).
+    A court with no NAPIX family (a forum) cannot be fetched, nor a District Court case without a CNR (a District
+    Court dossier is fetched by its CNR only, like the queued one): `CourtSearchError` (400), before any guard."""
+    court = session.get(Court, case.court_id) if case.court_id is not None else None
+    if court is None:
+        return "hc"
+    if court.napix_family is None:
+        raise CourtSearchError("this court's records are not held by the court gateway")
+    family = str(getattr(court.napix_family, "value", court.napix_family))
+    if family == "dc" and not case.cnr:
+        raise CourtSearchError("a District Court case is fetched by its CNR only")
+    return check_family(family)
+
+
 async def fetch_court(
     session: Session,
     actor: Actor,
@@ -974,13 +1018,30 @@ async def fetch_court(
     hc: NapixHighCourt,
     recorder: NapixRecorder,
     settings: Settings,
+    dc: Any = None,
 ) -> Case:
-    """Decision 10: the dossier of a case without one; a provisional case is resolved by number first."""
+    """Decision 10: the dossier of a case without one; a provisional case is resolved by number first. A District
+    Court case (it always holds its CNR here, `fetch_family`) is fetched through `dc`, the District Court client, as the
+    queued District Court dossier is (design manual-case-entry, decision 48); never through the High Court client."""
     if case.last_full_refresh_at is not None:
         raise AlreadyFetched("the case already has a dossier")
-    court = session.get(Court, case.court_id) or court_for(session, hc.est_code)
+    if refuses_fetch(session, case):
+        raise ManualEntryCase(MANUAL_ENTRY_MESSAGE)
+    family = fetch_family(session, case)
+    if family == "dc":
+        if dc is None:
+            raise CourtSearchUnavailable(
+                "napix_off", "District Court records cannot be fetched on this server"
+            )
+        source: Any = dc
+        court = session.get(Court, case.court_id)
+    else:
+        source = hc
+        court = session.get(Court, case.court_id) or court_for(session, hc.est_code)
     calls_before = recorder.calls
     audit: dict[str, Any] = {"cnr": case.cnr, "case_no": case.case_no_text}
+    if family == "dc":
+        audit["family"] = "dc"
 
     def finish(outcome: str) -> None:
         audit.update(calls=recorder.calls - calls_before, outcome=outcome)
@@ -999,7 +1060,7 @@ async def fetch_court(
         cnr = case.cnr
         if not cnr:
             cnr = await asyncio.wait_for(
-                resolve_cnr(session, hc, court, case.case_no_text or ""),
+                resolve_cnr(session, source, court, case.case_no_text or ""),
                 settings.napix_search_timeout_seconds,
             )
             if cnr is None:
@@ -1028,7 +1089,7 @@ async def fetch_court(
             audit["cnr"] = cnr
         fetched = await asyncio.wait_for(
             fetch_dossier(
-                session, hc, court, cnr, source=FirstSeenSource.SEARCH, origin=request_origin(user)
+                session, source, court, cnr, source=FirstSeenSource.SEARCH, origin=request_origin(user)
             ),
             settings.napix_search_timeout_seconds,
         )

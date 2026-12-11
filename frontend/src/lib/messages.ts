@@ -3085,6 +3085,10 @@ export const T = {
       "case_entry.corrected": "Case Entry Edited",
       "case_entry.created": "Case Entered by Hand",
       "case_entry.hearing_updated": "Hearing Update Entered",
+      // design manual-case-entry, round 4 (a court record found later)
+      "case_entry.linked": "Case Linked to the Court Record",
+      "case_entry.match_confirmed": "Court Record Confirmed: This Is Our Case",
+      "case_entry.match_rejected": "Court Record Marked Not Our Case",
       // design manual-case-entry, round 2 (Courts and Forums)
       "case_type.created": "Forum Case Type Added",
       "case_type.deactivated": "Forum Case Type Deactivated",

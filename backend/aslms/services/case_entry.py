@@ -98,13 +98,15 @@ MIN_REMARK, MAX_REMARK = 10, 500
 MIN_HAPPENED, MAX_HAPPENED = 3, 2000
 # decision 53: the reasons of an `unavailable` lookup
 UNAVAILABLE_REASONS = ("napix_off", "napix_budget", "napix_busy", "search_limit", "timeout", "gateway")
-# Round 3 (review finding 4): a District Court lookup is held - the `unavailable` outcome with reason `napix_off`, no
-# court call - until round 4 (`manual-case-recheck`) routes District Court dossier, order and status work through the
-# District Court client. Until then the queue runner would fetch a found case's order PDFs, its nightly refresh and its
-# status batches through the High Court client. Round 4 sets this to True (and the tests of the search set it).
-DC_LOOKUPS_LIVE = False
+# Round 3 (review finding 4) held District Court lookups (`unavailable`, reason `napix_off`, no court call) until the
+# queue runner routed District Court dossier, order and status work through the District Court client. Round 4
+# (`manual-case-recheck`, decision 48) does, so District Court lookups are live. False holds them again.
+DC_LOOKUPS_LIVE = True
 ENTRY_ONLY = ("our_side", "subject", "insight_group_id")
 IDENTITY = ("court_id", "case_type_id", "number_kind", "number", "year", "number_as_printed", "cnr")
+# the identity fields the re-check searches by (decision 41): a correction of one of them restarts the ladder and
+# supersedes an open link candidate; `number_as_printed` is how the number reads on paper and changes neither
+SEARCH_KEY = ("court_id", "case_type_id", "number_kind", "number", "year", "cnr")
 HEARING_OUTCOMES = ("adjourned", "heard", "reserved", "disposed", "other")
 FIRST_RECHECK_AFTER_UNAVAILABLE = timedelta(hours=1)  # owner decision 21
 
@@ -345,8 +347,14 @@ RANK = {"already_held": 0, "held_elsewhere": 1, "found": 2}
 
 
 def _strongest(session: Session, cases: list[Case], dept: Office) -> tuple[str, Case, Office | None] | None:
+    """The strongest outcome among the cases (decision 32). A court row held back for an open link candidate counts
+    as the case entered by hand that holds it (round 4, decision 39), so no second department claims the dispute
+    while the holder decides."""
+    from aslms.services import entry_recheck
+
     best: tuple[str, Case, Office | None] | None = None
     for c in cases:
+        c = entry_recheck.holding_case(session, c) or c
         outcome, holder = classify(session, c, dept)
         if best is None or RANK[outcome] < RANK[best[0]]:
             best = (outcome, c, holder)
@@ -454,11 +462,13 @@ def _search_request(plan: LookupPlan) -> dict[str, Any]:
     return {"case_type": code, "reg_no": plan.number, "reg_year": plan.year, "est_code": est}
 
 
-def _same_search(plan: LookupPlan, after: dict[str, Any]) -> bool:
+def _same_search(plan: LookupPlan, after: dict[str, Any], default_est: str) -> bool:
+    """`default_est` is the configured High Court seat (`NAPIX_EST_CODE`): a Search row written before searches named
+    their court searched that seat (row 306, round 3 advisory: no `GAHC01` literal)."""
     if after.get("kind") != plan.kind:
         return False
     req = after.get("request") or {}
-    if (req.get("est_code") or "GAHC01") != plan.court.est_code:
+    if (req.get("est_code") or default_est) != plan.court.est_code:
         return False
     if plan.kind == "cnr":
         return str(req.get("cnr") or "").strip().upper() == plan.cnr
@@ -487,7 +497,7 @@ def _recent_not_found(session: Session, user: User, plan: LookupPlan, settings: 
             AuditLog.after["kind"].astext == plan.kind,
         )
     ).all()
-    return any(_same_search(plan, after or {}) for after in rows)
+    return any(_same_search(plan, after or {}, settings.napix_est_code) for after in rows)
 
 
 def plan_lookup(
@@ -731,8 +741,8 @@ async def _court_search(
         fetched = await court_search.fetch_dossier(
             session, source, court, plan.cnr, source=FirstSeenSource.SEARCH, origin=origin
         )
-        outcome, holder = classify(session, fetched.case, plan.dept)
-        return outcome, fetched.case, holder, []
+        outcome, case, holder = _strongest(session, [fetched.case], plan.dept)
+        return outcome, case, holder, []
     code = plan.case_type.case_type_code
     if plan.kind == "filing":
         if plan.family == NapixFamily.DC.value:
@@ -764,7 +774,7 @@ async def _court_search(
             case = fetched.case
         except NapixNotFound:
             pass  # the row the court listed stays a found court record without its details
-    outcome, holder = classify(session, case, plan.dept)
+    outcome, case, holder = _strongest(session, [case], plan.dept)
     return outcome, case, holder, []
 
 
@@ -1072,8 +1082,7 @@ def save(
             raise bad("there is no court record to confirm: save as a manual entry", "bad_values")
         target = _confirm_target(session, lookup, candidate_cnr)
         _refuse_duplicate(best, confirming=target)
-        state_outcome, holder = classify(session, target, dept)
-        _refuse_duplicate((state_outcome, target, holder), confirming=target)
+        _refuse_duplicate(_strongest(session, [target], dept), confirming=target)
         case = target
         ownership.claim(
             session,
@@ -1131,6 +1140,11 @@ def save(
         raise conflict("already_held", "this case was entered at the same time by someone else") from exc
     _version(session, act, member, entry, CaseEntryVersionKind.ENTERED, v, changed=[], reason=None)
     lookup.used_at = now
+    if recheck_next is not None and entry_outcome == CaseEntryLookupOutcome.UNAVAILABLE:
+        # owner decision 21: the court could not be checked now; the first re-check is queued for an hour later
+        from aslms.services import entry_recheck
+
+        entry_recheck.queue_one(session, entry, not_before=recheck_next)
     if state == CaseEntryState.MANUAL:
         project(session, act, member, case, v)
         ownership.claim(
@@ -1500,7 +1514,8 @@ def correct(
         if group is None or group.kind != "subject" or not group.is_active:
             raise bad("insight_group_id is not an active subject group", "bad_values")
     dept = session.get(Office, entry.department_id)
-    if state == CaseEntryState.MANUAL and set(changed) & set(IDENTITY):
+    identity_changed = state == CaseEntryState.MANUAL and bool(set(changed) & set(IDENTITY))
+    if identity_changed:
         _lock_identity(session, court, merged, ct)
         _refuse_duplicate(_duplicates(session, court, merged, ct, dept, exclude=case.id))
         if merged.cnr and court.napix_family:
@@ -1508,6 +1523,16 @@ def correct(
         elif not merged.cnr:
             entry.typed_cnr = None
         entry.court_id = court.id
+    if state == CaseEntryState.MANUAL and set(changed) & set(SEARCH_KEY):
+        # row 306 (round 3 advisory) with round 4's ladder: a corrected court or searched number starts the re-check
+        # ladder afresh for a court with a NAPIX family (cleared for one without), and an open link candidate found
+        # for the old identity is superseded (the same CNR may be proposed again; a superseded candidate is no
+        # decision); a change of `number_as_printed` alone keeps both
+        from aslms.core.config import get_settings
+        from aslms.services import entry_recheck
+
+        entry_recheck.reset_ladder(entry, court, get_settings())
+        entry_recheck.supersede_open(session, entry, "the entry's court or number was corrected")
     act = access.actor_as(actor, member)
     entry.current_version += 1
     entry.our_side, entry.subject, entry.entry_group_id = (
@@ -1705,6 +1730,9 @@ def hearing_update(
             dedupe=f"status_changed:{case.id}:{values.status}:{entry.current_version}",
             actor_user_id=user.id,
         )
+    from aslms.services import hearing_reminders
+
+    hearing_reminders.close_for_update(session, case, hearing_date, user.id)
     write_audit(
         session,
         act,
@@ -1849,9 +1877,23 @@ def _by(row: Any, session: Session) -> dict[str, Any]:
     }
 
 
+def _matches_if_holder(
+    session: Session, viewer: User | Member, case: Case, entry: CaseEntry
+) -> list[dict[str, Any]]:
+    """Link candidates are shown to the custody holder and the owning department's `cases.enter` holders (decision
+    51); anyone else gets an empty list."""
+    from aslms.services import entry_recheck
+
+    try:
+        holder_member(session, viewer, case, Permission.CASES_ENTER)
+    except (WorkflowError, NotVisibleCase, access.Forbidden):
+        return []
+    return entry_recheck.matches_for(session, case, entry)
+
+
 def entry_for_case(session: Session, viewer: User | Member, case: Case) -> dict[str, Any]:
     """The entry and its versions, read with the case by anyone who may see it (decision 51; case details, not
-    private records). Link candidates (round 4) are for the holder only."""
+    private records). Link candidates are for the holder only (round 4)."""
     require_visible(session, viewer, case)
     entry = entry_of(session, case)
     if entry is None:
@@ -1891,7 +1933,7 @@ def entry_for_case(session: Session, viewer: User | Member, case: Case) -> dict[
             }
             for v in versions
         ],
-        "matches": [],
+        "matches": _matches_if_holder(session, viewer, case, entry),
         "recheck": {
             "next_at": entry.recheck_next_at,
             "count": entry.recheck_count,

@@ -37,7 +37,10 @@ The runner reads the High Court window for its bands (`FAMILY`; design `napix-wi
 or Overview answer never moves its budget. Its District Court branch (design `manual-case-entry`, round 2, the first
 District Court queue work: the `masters` refs `dc_*`): each pass also seeds the District Court count, and the District
 Court rows are claimed only while that count is unknown or at least `NAPIX_LIVE_RESERVE` (an unknown count lets the
-first call tell; no District Court probe). The High Court bands still apply to every row."""
+first call tell; no District Court probe). The High Court bands still apply to every row. Round 4 routes by family
+(decision 48): a `dossier` or `order_pdf` ref of a District Court CNR, a `dc:` status batch and the re-check of a
+District Court entry go to the District Court client (`queue.DC_ROW_SQL` names those rows); `entry_recheck` rows run
+`services/entry_recheck.recheck` (decision 41)."""
 
 from __future__ import annotations
 
@@ -62,7 +65,16 @@ from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, JobRun, JobSt
 from aslms.integration.napix.client import NapixClient
 from aslms.integration.napix.dc import NapixDistrictCourt
 from aslms.integration.napix.hc import NapixHighCourt
-from aslms.services import case_dedupe, court_search, discovery, masters, napix_window, queue
+from aslms.services import (
+    case_dedupe,
+    court_search,
+    discovery,
+    entry_recheck,
+    masters,
+    napix_window,
+    queue,
+    tracking,
+)
 from aslms.services.cases import find_case, get_or_create_case
 from aslms.services.causelists import load_causelist_day, recheck_day
 from aslms.services.job_repair import SLOT_JOBS
@@ -490,17 +502,44 @@ class QueueRunner:
         if kind == FetchKind.STATUS_BATCH:
             if self.hc is None:
                 raise RuntimeError("NAPIX is off: status batches cannot run")
-            rep = await run_status_batch(s, self.hc, ref)
+            # design manual-case-entry, decision 48: a `dc:` batch goes to the District Court client and window
+            source = self.dc if tracking.batch_family(ref) == DC_FAMILY else self.hc
+            rep = await run_status_batch(s, source, ref)
             return rep.as_dict(), rep.requested == 0
         if kind == FetchKind.ORDER_PDF:
             if self.hc is None:
                 raise RuntimeError("NAPIX is off: order PDFs cannot be fetched")
-            return await fetch_order_pdf(s, self.hc, self.store, ref)
+            cnr = ref.split("|", 1)[0]
+            return await fetch_order_pdf(s, self._source_for(s, cnr), self.store, ref)
+        if kind == FetchKind.ENTRY_RECHECK:
+            if self.hc is None:
+                raise RuntimeError("NAPIX is off: entries cannot be re-checked")
+            # design manual-case-entry, decision 41: one search through the entry's court family
+            return await entry_recheck.recheck(s, self.hc, self.dc, ref, self.settings)
         if kind == FetchKind.PARTY_SEARCH:
             if self.hc is None:
                 raise RuntimeError("NAPIX is off: party-name searches cannot run")
             return await discovery.run_party_search(s, self.hc, self._court(s), ref, origin)
         raise NotImplementedError(f"queue kind {kind.value} is not handled yet")
+
+    @staticmethod
+    def family_of(s: Session, ref: str) -> str:
+        """The court family of a dossier or order ref: the family of the court whose `est_code` is the ref's first six
+        characters (a CNR's or `<est_code>|<case number>`'s); a High Court seat, or no such court, is `hc`."""
+        est = ref.split("|", 1)[0][:6].upper()
+        family = s.scalar(select(Court.napix_family).where(Court.est_code == est))
+        return (
+            DC_FAMILY if family is not None and str(getattr(family, "value", family)) == DC_FAMILY else FAMILY
+        )
+
+    def _source_for(self, s: Session, ref: str) -> Any:
+        """The client of the ref's family (design manual-case-entry, decision 48): the District Court client for a
+        District Court CNR, else the High Court's."""
+        if self.family_of(s, ref) == DC_FAMILY:
+            if self.dc is None:
+                raise RuntimeError("NAPIX is off: District Court records cannot be fetched")
+            return self.dc
+        return self.hc
 
     def _court(self, s: Session) -> Court:
         est = self.hc.est_code if self.hc else self.settings.napix_est_code
@@ -625,6 +664,8 @@ class QueueRunner:
         fresh = self._fresh_since_queued(s, ref, origin)
         if fresh is not None:
             return fresh, False
+        if self.family_of(s, ref) == DC_FAMILY:
+            return await self._dc_dossier(s, ref, origin)
         court = self._court(s)
         merged: dict[str, Any] | None = None
         if "|" in ref:
@@ -679,6 +720,30 @@ class QueueRunner:
         if merged:
             result.update(merged)
         return result, False
+
+    async def _dc_dossier(self, s: Session, ref: str, origin: QueueOrigin) -> tuple[dict[str, Any], bool]:
+        """A District Court dossier (design manual-case-entry, decision 48): by CNR only, through the District Court
+        client, into the establishment's court; the same `fetch_dossier` as the High Court's. A `<est>|<number>` ref is
+        never resolved for a District Court (its number is resolved by an entry's lookup or re-check)."""
+        if self.dc is None:
+            raise RuntimeError("NAPIX is off: District Court records cannot be fetched")
+        if "|" in ref:
+            return {"error": "a District Court case is fetched by its CNR only"}, True
+        cnr = ref.upper()
+        court = s.scalar(select(Court).where(Court.est_code == cnr[:6]))
+        if court is None:
+            return {"error": f"no court {cnr[:6]}"}, True
+        fetched = await court_search.fetch_dossier(
+            s, self.dc, court, cnr, source=FirstSeenSource.SEARCH, origin=origin
+        )
+        return {
+            "cnr": cnr,
+            "family": DC_FAMILY,
+            "changed": fetched.report.changed,
+            "snapshot_new": fetched.report.snapshot_new,
+            "counts": fetched.report.counts,
+            "order_pdfs_queued": fetched.order_pdfs_queued,
+        }, False
 
     def _fresh_since_queued(self, s: Session, ref: str, origin: QueueOrigin) -> dict[str, Any] | None:
         """Design `rolling-case-refresh`, decision 6: a claimed `dossier` row at a routine priority (56 to 59) whose

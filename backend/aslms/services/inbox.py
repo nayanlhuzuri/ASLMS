@@ -55,6 +55,7 @@ from aslms.services.visibility import (
     is_department,
     whole_department,
 )
+from aslms.services.visibility import held_back as visibility_held_back
 from aslms.services.visibility import never_owned as visibility_never_owned
 
 MAX_LIMIT = 200
@@ -566,7 +567,12 @@ def pool_stmt(
     that department, and with `min_score` the same row must reach it (design `portal-filters`, decision 5);
     `min_score` alone: any department's row. `found_for` keeps cases found by that department's court search
     (design `department-discovery`, decision 10)."""
-    stmt = _filtered(select(Case).where(Case.merged_into_case_id.is_(None), never_owned()), session, filters)
+    # design manual-case-entry, decision 39: a court row held back for a case entered by hand is not in the pool
+    stmt = _filtered(
+        select(Case).where(Case.merged_into_case_id.is_(None), never_owned(), ~visibility_held_back()),
+        session,
+        filters,
+    )
     if min_score is not None and not (0 <= float(min_score) <= 1):
         raise InboxError("min_score is between 0 and 1")
     if scored_for is not None or min_score is not None:

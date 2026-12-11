@@ -5129,3 +5129,58 @@ entry group.
 306 (advisories), 307 (guides catch-up); row 253 after them. The two Word guides and the Process Workflows document
 are not changed here: nothing is deployed and no screen exists yet, and row 307 brings the guides up to date after
 the deploy.
+
+## Manual case re-check (2026-12-09)
+
+Row 296 `manual-case-recheck` (round 4 of 6 of manual case entry; branch `feature/manual-case-recheck`, built 8 to 9 Dec
+2026, tests and review passed, an extra fix round on 11 Dec 2026, in review; no migration). Design:
+`docs/design/manual-case-entry.md` ("Round 4" deviations); runbook `docs/operations.md` section 30.
+
+**Built.** `services/entry_recheck.py` (the re-check ladder, link candidates, This Is Our Case adopt or reverse
+merge, `on_dossier_applied`), `services/hearing_reminders.py` (the 07:30 IST Enter What Happened reminder), the
+`entry-recheck` job (05:40 IST) and `hearing-update-reminders` (07:30 IST), the hold-back of a court row that may be a
+manual case (`visibility.held_back`, `in_pool`), `case_dedupe.merge_court_row`, District Court routing of dossier,
+order and status work and a District Court branch of the 22:00 refresh, `aslms case-entries status|recheck`.
+`DC_LOOKUPS_LIVE` is now `True`. New settings `ENTRY_RECHECK_DAILY_MAX_HC` (200), `ENTRY_RECHECK_DAILY_MAX_DC` (500)
+and `ROLLING_REFRESH_DAILY_MAX_DC` (300). New enum-code and audit-action names; the API reference regenerated.
+
+**Decisions and deviations** (the full list is in the design note, Round 4).
+- The ladder also pauses while a link candidate is open; a Closed case's re-check makes no call.
+- A re-check looks in the database first (candidate `found_by` `pipeline`, outcome `found_held`, no court call); only
+  otherwise is the one court search made. Outcomes `found`, `found_held`, `not_found`, `input_error`.
+- No link without This Is Our Case (review fix): `on_dossier_applied` links only the CNR the holder confirmed; a
+  manual case's Fetch From Court answers 409 `manual_entry` unless that confirmation gave it a CNR.
+- A superseded candidate is no decision and may be proposed again (the unique `(entry_id, cnr)` of 0046 keeps one
+  row, reopened); Not Our Case bars a CNR for good. A confirmation ending `held_elsewhere` is status `confirmed`.
+- Fetch From Court runs by the case's court family (`court_search.fetch_family`); a forum or a District Court case
+  with no CNR answers 400 `bad_input`; a missing District Court client is 503 `napix_off`, never sent to the High Court.
+- A claim of a held-back court row answers 409 `held_back`; the engine expires its open engine recommendations and
+  writes none until the decision.
+- Row 306 points folded in where this round touches the same code (Edit Entry restarts the ladder only for a field
+  the re-check searches by; `_same_search` reads the configured `NAPIX_EST_CODE`).
+- **Extra fix round (11 Dec 2026), at the owner's standing choice of one.** Review round 3 left two blocking findings
+  and a re-review found a third point; all were fixed outside the loop and an independent re-review confirmed each
+  with no regression; the full suite passed (5355 passed, 3 skipped).
+  1. 4d9e861 The ladder by IST day: a rung keeps the exact time but the 05:40 job queues every entry due before
+     00:00 IST tomorrow (`entry_recheck.due_before`); a strict `rung <= now` had made the daily ladder run every other
+     day and the weekly one every 8 days.
+  2. 89b9246 Status batches per court family: District Court refs `dc:<date>:<n>` no longer break data-health's High
+     Court `status_batches`; an additive `status_batches_dc` block and two report columns (District Court Status
+     Batches Done and Failed); one helper `reporting_common.batch_day_of`. The portal does not show the block yet.
+  3. d5851a2 Claim offered only from the pool: the case page, Search, the cause list and the State dashboard read
+     `visibility.in_pool`, so a held-back court row is not offered a Claim that answers 409 `held_back`.
+- The ten remaining advisories (six from review rounds 1 to 3, four from the re-review) are one follow-up row, 309.
+
+**CI time limit (owner, 10 Dec 2026).** The owner approved raising the CI backend job's time limit from 45 to 90
+minutes (commit 5252f21): the suite of about 5,300 tests no longer fit in 45 minutes and was cut off on 7 Dec and
+twice on 9 to 10 Dec. The first complete run then found one real failure, the summary writer's job name `ai_writer`
+in no start-up repair set (left by row 252), fixed on main by 3bc7e0e (`AI_WRITER_JOBS`). CI on main has been green
+since (run of 10 Dec, 59 minutes). Splitting the backend suite into parallel parts is a later step (row 310).
+
+**Deploy.** A rebuild and restart only, no migration: recreate `api worker worker2 scheduler` with `--no-deps
+--force-recreate` and the court-data switch on; check that `aslms-backup-1` is up.
+
+**Left for later.** Row 297 (the portal for manual case entry, including the re-check screens and the
+`status_batches_dc` block), 298 (Excel import), 299 (guides), 309 (advisories), 310 (CI split); row 253 after them.
+The two Word guides and the Process Workflows document are not changed here: no screen exists yet and the guides
+catch up in row 299 (the runbook, section 30, is written).

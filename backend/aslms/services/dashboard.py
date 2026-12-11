@@ -940,7 +940,8 @@ def state_block(
         .where(*open_compliance_conditions(), primary_owned_condition(None, Alert.case_id))
     ).one()
 
-    never = and_(Case.merged_into_case_id.is_(None), ACTIVE_STATES, visibility.never_owned())
+    # the pool rule: a court row held back by an open link candidate (manual-case-entry decision 39) is not offered
+    never = and_(Case.merged_into_case_id.is_(None), ACTIVE_STATES, visibility.in_pool())
     rec = exists().where(
         Recommendation.case_id == Case.id, Recommendation.status == RecommendationStatus.RECOMMENDED
     )

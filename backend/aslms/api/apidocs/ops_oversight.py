@@ -94,7 +94,7 @@ REPORTS: dict[str, Op] = {
     ),
     "GET /reports/data-health": Op(
         "Report: Data Health",
-        "The daily court-data cycle per date, court calls by API, open source failures and the SourceTrace "
+        "The daily court-data cycle per date (High Court and District Court status batches apart), court calls by API, open source failures and the SourceTrace "
         "state, by default for the last seven days. State scope only: a `department` is refused (400 "
         "`department_not_allowed`)." + FORMATS,
         REPORTER,

@@ -63,6 +63,7 @@ from sqlalchemy.orm import Session
 from aslms.domain.alerts import Alert, Notification
 from aslms.domain.cases import Case, CaseStatus
 from aslms.domain.documents import DocGroup, Document, Order, Visibility
+from aslms.domain.entries import CaseEntryMatch, EntryMatchStatus
 from aslms.domain.org import Office, User
 from aslms.domain.ownership import (
     CaseOwnership,
@@ -192,6 +193,19 @@ def never_owned() -> Any:
     return ~exists().where(CaseOwnership.case_id == Case.id, CaseOwnership.role == OwnershipRole.PRIMARY)
 
 
+def held_back(case: Any = Case) -> Any:
+    """Over `cases` (or an alias): the court row of an open link candidate of a case entered by hand (design
+    `manual-case-entry`, decision 39); it is held back from the pool while the holder decides."""
+    return exists().where(
+        CaseEntryMatch.court_case_id == case.id, CaseEntryMatch.status == EntryMatchStatus.OPEN
+    )
+
+
+def in_pool() -> Any:
+    """The `pool` basis and the claim lists: never owned and not held back (decisions 10 and 39)."""
+    return and_(never_owned(), ~held_back())
+
+
 def codes_condition(codes: list[str]) -> ColumnElement[bool]:
     """One of `codes` (already normalised) appears, after the SQL normalisation, in a cause-list entry's
     `counsel_codes` or in a current advocate row's `counsel_code` of the case."""
@@ -302,7 +316,7 @@ def member_bases(session: Session, member: Member) -> list[Basis]:
             )
         )
     if member.holds(Permission.CASES_CLAIM):
-        bases.append(("pool", never_owned()))
+        bases.append(("pool", in_pool()))
     if not whole:
         bases.append(
             (

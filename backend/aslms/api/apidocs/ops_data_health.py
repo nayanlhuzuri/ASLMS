@@ -16,7 +16,7 @@ OPS: dict[str, Op] = {
         "Read the Data Health Snapshot",
         "The data health screen in one snapshot: the court connection (the High Court and District Court allowance "
         "windows apart), queue depths, the daily court-data cycle, "
-        "status batches, court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order "
+        "status batches (the High Court's in `status_batches`, the District Court's in `status_batches_dc`), court reference lists, scheduled jobs, the mail outbox, SourceTrace sending, order "
         "readings, document text, the research index and open failures. Counts only.",
         READERS,
     ),

@@ -27,25 +27,52 @@ from sqlalchemy.orm import Session
 from aslms.core.clock import today_ist
 from aslms.domain.alerts import NextDate, NextDateSource, ReviewStatus
 from aslms.domain.cases import Case, CaseStatus, FirstSeenSource
-from aslms.domain.courts import Court
+from aslms.domain.courts import Court, NapixFamily
 from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, FetchStatus
 from aslms.domain.reference import EventType
-from aslms.integration.napix.hc import NapixHighCourt
 from aslms.services import queue
 from aslms.services.cases import apply_status, emit_event
 from aslms.services.napix_values import as_text
 
+HC, DC = "hc", "dc"
+DC_BATCH_PREFIX = (
+    "dc:"  # a District Court status batch ref: `dc:<YYYY-MM-DD>:<n>` (design manual-case-entry, 48)
+)
 
-def batch_size() -> int:
+
+def batch_size(family: str = HC) -> int:
     from aslms.core.config import get_settings
 
-    return get_settings().napix_status_batch
+    cfg = get_settings()
+    return cfg.napix_dc_status_batch if family == DC else cfg.napix_status_batch
 
 
-def non_disposed_cnrs(session: Session, offset: int = 0, limit: int | None = None) -> list[str]:
+def family_condition(family: str | None, case=Case):
+    """Over `cases` (or an alias): the cases of one court family (design manual-case-entry, decision 48). `dc`: the
+    case's court has the District Court family; `hc`: every other case (the High Court seats, as before District
+    Courts existed); None: every case."""
+    if family is None:
+        return literal(True)
+    dc = exists().where(Court.id == case.court_id, Court.napix_family == NapixFamily.DC)
+    return dc if family == DC else ~dc
+
+
+def batch_family(ref: str) -> str:
+    return DC if ref.startswith(DC_BATCH_PREFIX) else HC
+
+
+def non_disposed_cnrs(
+    session: Session, offset: int = 0, limit: int | None = None, family: str | None = HC
+) -> list[str]:
+    """The non-disposed CNRs of one court family in CNR order (the High Court's by default)."""
     stmt = (
         select(Case.cnr)
-        .where(Case.cnr.is_not(None), Case.status != CaseStatus.DISPOSED, Case.merged_into_case_id.is_(None))
+        .where(
+            Case.cnr.is_not(None),
+            Case.status != CaseStatus.DISPOSED,
+            Case.merged_into_case_id.is_(None),
+            family_condition(family),
+        )
         .order_by(Case.cnr)
         .offset(offset)
     )
@@ -55,16 +82,22 @@ def non_disposed_cnrs(session: Session, offset: int = 0, limit: int | None = Non
 
 
 def enqueue_status_batches(session: Session, run_date: date | None = None) -> int:
-    """One `status_batch` row per block of `NAPIX_STATUS_BATCH` non-disposed CNRs."""
+    """One `status_batch` row per block of `NAPIX_STATUS_BATCH` non-disposed High Court CNRs (`<date>:<n>`), and one
+    per block of `NAPIX_DC_STATUS_BATCH` non-disposed District Court CNRs (`dc:<date>:<n>`, decision 48); each batch
+    goes to its own family's client and window."""
     run_date = run_date or today_ist()
-    total = len(non_disposed_cnrs(session))
     n = 0
-    size = batch_size()
-    for i in range((total + size - 1) // size):
-        if queue.enqueue(
-            session, FetchKind.STATUS_BATCH, f"{run_date.isoformat()}:{i}", queue.PRIORITY["status"]
-        ):
-            n += 1
+    for family, prefix in ((HC, ""), (DC, DC_BATCH_PREFIX)):
+        total = len(non_disposed_cnrs(session, family=family))
+        size = batch_size(family)
+        for i in range((total + size - 1) // size):
+            if queue.enqueue(
+                session,
+                FetchKind.STATUS_BATCH,
+                f"{prefix}{run_date.isoformat()}:{i}",
+                queue.PRIORITY["status"],
+            ):
+                n += 1
     return n
 
 
@@ -81,7 +114,7 @@ def never_fetched_refs(session: Session) -> list[str]:
     hand with no court CNR yet queues nothing (design manual-case-entry, decision 37): its re-check ladder looks for
     it."""
     rows = session.execute(
-        select(Case.cnr, Court.est_code, Case.case_no_text)
+        select(Case.cnr, Court.est_code, Case.case_no_text, Court.napix_family)
         .join(Court, Court.id == Case.court_id)
         .where(
             Case.last_full_refresh_at.is_(None),
@@ -91,10 +124,12 @@ def never_fetched_refs(session: Session) -> list[str]:
         .order_by(Case.created_at)
     ).all()
     refs: list[str] = []
-    for cnr, est, case_no in rows:
+    for cnr, est, case_no, family in rows:
         if cnr:
             refs.append(cnr)
-        elif case_no and case_no.strip():
+        elif case_no and case_no.strip() and est and family != NapixFamily.DC:
+            # a case number is resolved through the High Court's Search by Case Number only (never a District
+            # Court or a forum's typed number)
             refs.append(f"{est}|{case_no.strip()}")
     return refs
 
@@ -140,15 +175,19 @@ def refresh_age(d: date):
     return type_coerce(literal(d, Date) - refreshed_on(), Integer)
 
 
-def eligible_conditions() -> list:
+def eligible_conditions(family: str | None = None) -> list:
     """Decision 1: every fetched case not disposed (the status check's own set, `unknown` included), CNR held, not
-    merged, fully fetched at least once."""
-    return [
+    merged, fully fetched at least once; with `family`, only that court family's cases (design manual-case-entry,
+    decision 48: the District Court branch has its own cap)."""
+    out = [
         Case.status != CaseStatus.DISPOSED,
         Case.cnr.is_not(None),
         Case.merged_into_case_id.is_(None),
         Case.last_full_refresh_at.is_not(None),
     ]
+    if family is not None:
+        out.append(family_condition(family))
+    return out
 
 
 def recently_failed(now: datetime | None = None):
@@ -193,11 +232,13 @@ def rolling_quota(counts_by_age: dict[int, int], cap: int) -> RollingPlan:
     return RollingPlan(due=due, quota=min(level, cap), cap=cap, over_cap=due > cap)
 
 
-def counts_by_age(session: Session, d: date, now: datetime | None = None) -> dict[int, int]:
+def counts_by_age(
+    session: Session, d: date, now: datetime | None = None, family: str | None = None
+) -> dict[int, int]:
     """The selectable cases (eligible, not recently failed) by age on `d`; a case refreshed after `d` counts as 0."""
     day = refreshed_on()
     rows = session.execute(
-        select(day, func.count()).where(*eligible_conditions(), ~recently_failed(now)).group_by(day)
+        select(day, func.count()).where(*eligible_conditions(family), ~recently_failed(now)).group_by(day)
     ).all()
     out: dict[int, int] = {}
     for on, n in rows:
@@ -207,7 +248,7 @@ def counts_by_age(session: Session, d: date, now: datetime | None = None) -> dic
 
 
 def rolling_refresh_refs(
-    session: Session, d: date, plan: RollingPlan, now: datetime | None = None
+    session: Session, d: date, plan: RollingPlan, now: datetime | None = None, family: str | None = None
 ) -> list[tuple[str, int]]:
     """Decisions 3 and 4: due claimed (56), due unclaimed (57), then early (age 4 to 6) claimed (58) and early
     unclaimed (59), each oldest `last_full_refresh_at` first (then CNR), up to the quota. `(cnr, priority)` pairs."""
@@ -228,7 +269,7 @@ def rolling_refresh_refs(
         claim = _claimed()
         stmt = (
             select(Case.cnr)
-            .where(*eligible_conditions(), ~recently_failed(now), when, claim if claimed else ~claim)
+            .where(*eligible_conditions(family), ~recently_failed(now), when, claim if claimed else ~claim)
             .order_by(Case.last_full_refresh_at, Case.cnr)
             .limit(left)
         )
@@ -252,7 +293,7 @@ def followup_step(d: date, heard: date | None, refreshed: date | None) -> int | 
     return step
 
 
-def followup_condition(d: date, now: datetime | None = None) -> list:
+def followup_condition(d: date, now: datetime | None = None, family: str | None = None) -> list:
     """Decision 9 as SQL over `cases` (one function, so row 221 can reuse the trigger): eligible (decision 1), not
     recently failed (decision 7), the court's own last hearing `H` 3 to 37 days before `d`, no `orders` row of the
     case dated on or after `H`, and the last full record dated before `H + step`."""
@@ -265,7 +306,7 @@ def followup_condition(d: date, now: datetime | None = None) -> list:
         else_=FOLLOWUP_STEPS[0],
     )
     return [
-        *eligible_conditions(),
+        *eligible_conditions(family),
         ~recently_failed(now),
         *_heard_waiting(d),
         refreshed_on() < heard + step,
@@ -285,41 +326,34 @@ def _heard_waiting(d: date) -> list:
     ]
 
 
-def followup_refs(session: Session, d: date, now: datetime | None = None) -> list[str]:
+def followup_refs(
+    session: Session, d: date, now: datetime | None = None, family: str | None = None
+) -> list[str]:
     """The CNRs of the cases in follow-up on `d`, oldest hearing first."""
     return list(
         session.scalars(
-            select(Case.cnr).where(*followup_condition(d, now)).order_by(Case.last_hearing_date, Case.cnr)
+            select(Case.cnr)
+            .where(*followup_condition(d, now, family))
+            .order_by(Case.last_hearing_date, Case.cnr)
         ).all()
     )
 
 
-def enqueue_nightly_refresh(
-    session: Session,
-    d: date | None = None,
-    settings=None,
-    *,
-    now: datetime | None = None,
-    dry_run: bool = False,
-) -> dict[str, Any]:
-    """The 22:00 IST job (decision 8): the hearing follow-ups at 50, then the routine pairs of `rolling_refresh_refs`,
-    each `queue.enqueue(DOSSIER, cnr, p, requeue=True, lane=DAILY, as_new=True)` (a finished row comes back at its
-    refresh priority with a fresh `created_at`; a pending or running row keeps the better priority); a CNR already
-    queued as a follow-up is skipped. `ROLLING_REFRESH_DAILY_MAX` of 0 switches the job off (nothing is queued). With
-    `dry_run` nothing is written and `queued` is what would be queued. Returns `{eligible, due, due_claimed,
-    due_unclaimed, early_claimed, early_unclaimed, quota, cap, over_cap, followups, queued}`."""
-    from aslms.core.config import get_settings
-
-    cfg = settings or get_settings()
-    now = now or datetime.now(UTC)
-    d = d or today_ist(now)
-    eligible = int(session.scalar(select(func.count()).select_from(Case).where(*eligible_conditions())) or 0)
-    plan = rolling_quota(counts_by_age(session, d, now), int(cfg.rolling_refresh_daily_max))
+def _nightly_family(
+    session: Session, d: date, cap: int, family: str, now: datetime
+) -> tuple[dict[str, Any], list[str], list[tuple[str, int]]]:
+    """One court family's half of the nightly refresh: its counters, follow-ups and routine pairs."""
+    eligible = int(
+        session.scalar(select(func.count()).select_from(Case).where(*eligible_conditions(family))) or 0
+    )
+    plan = rolling_quota(counts_by_age(session, d, now, family), int(cap))
     on = plan.cap > 0
-    followups = followup_refs(session, d, now) if on else []
+    followups = followup_refs(session, d, now, family) if on else []
     in_followup = set(followups)
     pairs = (
-        [(c, p) for c, p in rolling_refresh_refs(session, d, plan, now) if c not in in_followup] if on else []
+        [(c, p) for c, p in rolling_refresh_refs(session, d, plan, now, family) if c not in in_followup]
+        if on
+        else []
     )
     by_priority = dict.fromkeys(queue.ROUTINE_PRIORITIES, 0)
     for _, p in pairs:
@@ -336,18 +370,52 @@ def enqueue_nightly_refresh(
         "over_cap": plan.over_cap,
         "followups": len(followups),
     }
+    return out, followups, pairs
+
+
+def enqueue_nightly_refresh(
+    session: Session,
+    d: date | None = None,
+    settings=None,
+    *,
+    now: datetime | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """The 22:00 IST job (decision 8): the hearing follow-ups at 50, then the routine pairs of `rolling_refresh_refs`,
+    each `queue.enqueue(DOSSIER, cnr, p, requeue=True, lane=DAILY, as_new=True)` (a finished row comes back at its
+    refresh priority with a fresh `created_at`; a pending or running row keeps the better priority); a CNR already
+    queued as a follow-up is skipped. `ROLLING_REFRESH_DAILY_MAX` of 0 switches the job off (nothing is queued). With
+    `dry_run` nothing is written and `queued` is what would be queued. Returns `{eligible, due, due_claimed,
+    due_unclaimed, early_claimed, early_unclaimed, quota, cap, over_cap, followups, queued}` for the High Court cases.
+
+    The District Court branch (design manual-case-entry, decision 48): the found District Court cases are planned the
+    same way under their own cap, `ROLLING_REFRESH_DAILY_MAX_DC`, and reported under `dc` with the same keys; their
+    dossier rows go to the District Court client and window when the runner claims them."""
+    from aslms.core.config import get_settings
+
+    cfg = settings or get_settings()
+    now = now or datetime.now(UTC)
+    d = d or today_ist(now)
+    out, followups, pairs = _nightly_family(session, d, int(cfg.rolling_refresh_daily_max), HC, now)
+    dc_out, dc_followups, dc_pairs = _nightly_family(
+        session, d, int(getattr(cfg, "rolling_refresh_daily_max_dc", 0)), DC, now
+    )
     if dry_run:
         out["queued"] = len(followups) + len(pairs)
+        dc_out["queued"] = len(dc_followups) + len(dc_pairs)
+        out["dc"] = dc_out
         out["dry_run"] = True
         return out
-    queued = 0
-    work = [(cnr, queue.PRIORITY["dossier_refetch"]) for cnr in followups] + pairs
-    for cnr, priority in work:
-        if queue.enqueue(
-            session, FetchKind.DOSSIER, cnr, priority, requeue=True, lane=FetchLane.DAILY, as_new=True
-        ):
-            queued += 1
-    out["queued"] = queued
+    for counters, follow, routine in ((out, followups, pairs), (dc_out, dc_followups, dc_pairs)):
+        queued = 0
+        work = [(cnr, queue.PRIORITY["dossier_refetch"]) for cnr in follow] + routine
+        for cnr, priority in work:
+            if queue.enqueue(
+                session, FetchKind.DOSSIER, cnr, priority, requeue=True, lane=FetchLane.DAILY, as_new=True
+            ):
+                queued += 1
+        counters["queued"] = queued
+    out["dc"] = dc_out
     return out
 
 
@@ -514,11 +582,14 @@ class BatchReport:
         return {**self.__dict__, "unknown": self.unknown[:20]}
 
 
-async def run_status_batch(session: Session, hc: NapixHighCourt, ref: str) -> BatchReport:
-    _day, _, n = ref.partition(":")
-    size = batch_size()
+async def run_status_batch(session: Session, hc: Any, ref: str) -> BatchReport:
+    """One batch: `hc` is the client of the ref's family (the High Court's, or the District Court's for a `dc:` ref;
+    the runner picks it, decision 48)."""
+    family = batch_family(ref)
+    _day, _, n = ref.removeprefix(DC_BATCH_PREFIX).partition(":")
+    size = batch_size(family)
     offset = int(n or 0) * size
-    cnrs = non_disposed_cnrs(session, offset=offset, limit=size)
+    cnrs = non_disposed_cnrs(session, offset=offset, limit=size, family=family)
     report = BatchReport(ref=ref, requested=len(cnrs))
     if not cnrs:
         return report

@@ -1618,3 +1618,118 @@ owner confirms them by approving this note:
     lookup (`used_at` stays for saves), and the alert stays deduplicated per case, department and day. The audit row
     `case_entry.ask_holder` also records `lookup_id`. The API reference and `docs/api` are regenerated, along with the
     portal's `openapi.json` and `schema.d.ts` (no screen calls the route yet; the portal is row 297).
+
+### Round 4 (`manual-case-recheck`, backlog row 296, no migration)
+
+- **Services as named, with these signatures.** `entry_recheck.recheck(session, hc, dc, ref, settings)` takes the
+  runner's two clients and the queue ref (the entry id) in place of `(session, clients, entry)`; `confirm` and
+  `reject` take the case and the match id (the API's `{ref}` and `{mid}`). `hearing_reminders.raise_due(session,
+  today)` as written, with `close_for_update` called by Update After Hearing and `run_job` for the 07:30 job.
+- **The ladder also pauses while a link candidate is open** (decision 41 names only Closed): the entry is not due and
+  a queued re-check is skipped, so no second call is made while the holder decides. The rung is kept, so the entry is
+  due again once the candidate is decided or the case reopened. A Closed case's re-check makes no call and leaves the
+  rung as it was.
+- **A re-check looks in the database first.** A held court row with the typed CNR, or with the entry's number key or
+  filing key in its court (not merged, not a CNR the entry already had as a candidate), raises the candidate with no
+  court call (`found_by` `pipeline`, outcome `found_held`). Only otherwise is the one court search made.
+- **Re-check outcomes** kept in `last_recheck_outcome`: `found`, `found_held`, `not_found`, `input_error`. The court
+  refusing the parameters (`NapixInputError`) and an entry whose case type has no court code (no master loaded) are
+  `input_error` and move to the next rung; a gateway failure or time-out raises, so the queue row takes the queue's
+  retry ladder and the entry's rung is unchanged. The system `case.search_court` audit row records `outcome` `ok`,
+  `not_found` or `failed:input`, `created` 0 and the `entry_id`.
+- **The first re-check after an `unavailable` save** is also queued as an `entry_recheck` row with `not_before` one
+  hour later (owner decision 21), so it does not wait for the next 05:40 run.
+- **Queue.** `entry_recheck` rows take priority 90 in the daily lane (the lowest daily priority), `requeue` and
+  `as_new` like the nightly refresh. `aslms case-entries recheck --entry REF` queues one case's re-check at the
+  request priority (it refuses a linked, Closed or not-covered entry and one with a candidate open).
+- **The hold-back** (`visibility.held_back`, `in_pool`) covers the pool basis, the Pool list (`pool_stmt`), the claim
+  lists (`claimable_condition`) and the engine. Beyond the design's two points:
+  - a claim of a held-back court row that no department holds answers 409 `held_back` (`ownership._claim_state`), so
+    no department claims it from a stale screen or a suggestion while the holder decides; the claim's API reference
+    names the code;
+  - the engine expires the row's open engine recommendations with the reason "held back: the court record may be a
+    case entered by hand" and writes none (a department's suggestion stays); they come back on the rescore that
+    follows the decision (confirm as `held_elsewhere`, reject, or supersede rescore the court row);
+  - the lookup and the save treat a held-back court row as held by the manual case's department
+    (`case_entry._strongest`): `held_elsewhere` for another department, `already_held` for the holder's own.
+- **The reverse merge** is `case_dedupe.merge_court_row`. The court row's own documents (group `court_record`, the
+  order PDFs the pipeline stored, content-addressed) are not portal records for it (`portal_records(...,
+  court_documents_ok=True)`): they move to the manual case with the merge, as do its watchlist rows. Any other record
+  (ownership, custody, notes, closures, drafts, department documents, a person's next date, conversations) makes the
+  result `held_elsewhere` and lists the pair in Possible Duplicates. The audit row is `case.merged` with `direction:
+  "court_row_into_entry"` and the event `case_merged`.
+- **A confirmation that ends `held_elsewhere`** is written as status `confirmed` with result `held_elsewhere`: the
+  candidate is decided, its CNR is never proposed again for the entry, the hold-back ends and the court row is
+  rescored, and the ladder goes on.
+- **The link completes** in `court_search.fetch_dossier` (`entry_recheck.on_dossier_applied`), which every dossier
+  route uses (the lookup, the queue runner's High Court and District Court paths). An entry links only when its case
+  holds the court's CNR and a full record, so a dossier that fails leaves the entry manual with the CNR adopted and
+  the dossier on the queue's retry ladder.
+- **Alerts.** `entry_match` goes to the owning department's office (dedupe key `entry_match:<match id>`), to the
+  custody holders and the department's `cases.enter` holders; it is closed `done` on confirm or reject and `expired`
+  when the candidate is superseded. `hearing_update_due` goes to the custody holder's office and holders; with no file
+  holder (or none reachable), to the owning department's `next_dates.review` holders. The 07:30 job also closes as
+  `expired` an open reminder that is no longer due (the case linked, disposed, Closed or given a later date). The
+  passed date is the latest open manual `next_dates` row before today, and a `case_hearings` row of source `manual`
+  on or after it counts as the update.
+- **Row 306 folded in where round 4 touches the same code:** Edit Entry that changes the court, type, number or year
+  of a manual case starts the ladder afresh from the next day (cleared for a court without a family) and supersedes
+  an open candidate found for the old identity; `_same_search` reads a Search audit row without a court as the
+  configured `NAPIX_EST_CODE` in place of the `GAHC01` literal. The other advisories stay in row 306.
+- **District Court routing.** A `dossier` or `order_pdf` ref is the District Court's when its first six characters
+  are the `est_code` of a court with the `dc` family (`QueueRunner.family_of`). A District Court dossier is fetched by
+  CNR only; a `<est>|<number>` ref is never queued for a District Court (the Sunday first-fetch sweep leaves out typed
+  District Court numbers) and is refused if found. District Court status batches are refs `dc:<date>:<n>` in blocks of
+  `NAPIX_DC_STATUS_BATCH` (250, from round 1), and the High Court batches leave District Court cases out.
+  `queue.DC_ROW_SQL` names these rows and the re-checks of District Court entries, so they wait while the District
+  Court window is below its reserve. The High Court bands still apply to every row (round 2's deviation stands): a
+  low High Court window also holds District Court work back, but a District Court call never moves the High Court
+  window.
+- **The nightly refresh's District Court branch** reports its counters under `dc` in the `nightly-refresh` run (the
+  same keys as the High Court's), with its own cap `ROLLING_REFRESH_DAILY_MAX_DC` (300; 0 switches the branch off)
+  and the same follow-up and early-refresh rules.
+- **`DC_LOOKUPS_LIVE` is `True`.** District Court lookups search the court through the District Court client in the
+  District Court window; setting it to `False` holds them again (the test of the held form is kept).
+- **Schedules.** `entry-recheck` (05:40 IST) is listed in the plain schedule of Data Collection; `hearing-update-
+  reminders` (07:30 IST) is not data collection. Both are in `SCHEDULER_JOBS` for the job repair.
+- **Audit action names in the portal** (`AUDIT_ACTIONS`): "Case Linked to the Court Record", "Court Record
+  Confirmed: This Is Our Case" and "Court Record Marked Not Our Case". The two new enum fields of `CaseEntryMatchOut`
+  are listed as not shown until round 5.
+- **No link without This Is Our Case (review fix).** `on_dossier_applied` links an entry only when its holder
+  confirmed that very CNR (`entry_recheck.confirmed_match`); a manual case holding a CNR and a full record without
+  one stays `manual`, with a warning logged and no version, audit row or event. `POST /cases/{ref}/fetch-court`
+  answers 409 `manual_entry` before any guard (no court call, no audit row) for a case entered by hand whose entry is
+  still `manual`, unless This Is Our Case already gave it a CNR, in which case it fetches that dossier as the queued
+  one would (`court_search.refuses_fetch`); the service refuses the same way. The case page hides Fetch From Court
+  when `manual_entry` is true. The API reference names the code.
+- **A superseded candidate may be proposed again (second review fix).** Only a correction of a field the re-check
+  searches by (`case_entry.SEARCH_KEY`: court, case type, number kind, number, year, CNR) restarts the ladder and
+  supersedes the open candidate; a change of `number_as_printed` alone keeps both. A superseded candidate is no
+  decision: decision 41's "not rejected" reads as every CNR the holder decided (rejected, or confirmed), so the
+  re-check and the database step may find a superseded CNR again, and `raise_candidate` reopens that same row (the
+  unique `(entry_id, cnr)` of the applied migration 0046 keeps one row per CNR): status `open`, the decision fields
+  cleared, `found_by`, summary and court row of the new finding, a fresh `entry_match` alert and `court_record_found`
+  event keyed by the superseded row's decision time (the old alert stays `expired`). The earlier supersede stays on
+  record in the entry's `corrected` version and its audit row. Not Our Case still bars a CNR for good.
+- **Fetch From Court by court family (second review fix, decision 48).** `court_search.fetch_family` names the
+  family of the case's court: `POST /cases/{ref}/fetch-court` runs the guard and window of that family, and a District
+  Court case is fetched by its CNR through the District Court client (`fetch_court(..., dc=...)`), as the queued
+  District Court dossier is; the audit row carries `family: "dc"`. A court with no NAPIX family (a forum) or a
+  District Court case without a CNR answers 400 `bad_input` before any guard; a District Court fetch without a District
+  Court client is refused 503 `napix_off`, never sent to the High Court. The High Court path is unchanged.
+- **The ladder by IST day (extra fix round).** A rung keeps the exact time of the last re-check plus a day (or
+  `ENTRY_RECHECK_WEEKLY_DAYS`), but the 05:40 IST job queues every entry whose rung falls before 00:00 IST tomorrow
+  (`entry_recheck.due_before`), not only those whose rung has passed: a re-check always runs after 05:40, so a strict
+  `rung <= now` made the daily ladder run every other day and the weekly one every 8 days. The same rule covers the
+  ladder after the +1 h re-check of an `unavailable` save (still queued at save with its own `not_before`, which the
+  job never moves) and after an Edit Entry reset. `waiting_recheck` on data-health still counts rungs already passed.
+- **Status batches read per court family (extra fix round).** The data-health snapshot's `status_batches` reads High
+  Court refs (`<date>:<n>`) only, as before District Courts; the District Court's `dc:<date>:<n>` batches have their
+  own block `status_batches_dc` (additive, optional in `DataHealthOut`, in the API reference). The data-health report
+  keeps Status Batches Done and Failed for the High Court and adds District Court Status Batches Done and Failed.
+  One helper reads the day after a `dc:` prefix (`reporting_common.batch_day_of`). The portal does not show the new
+  block yet.
+- **Claim offered only from the pool (extra fix round).** The case page's `claimable`, Search's `in_pool` and
+  `claimable`, the cause list's `in_pool` and `unclaimed` facts and counts, and the State dashboard's not-claimed
+  counts and hearings read `visibility.in_pool` (never owned and not held back) in place of `never_owned`, so a
+  held-back court row is not offered for a Claim that answers 409 `held_back`.

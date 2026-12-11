@@ -35,7 +35,11 @@ fully fetched and the order PDFs the court had not published; neither calls NAPI
 rebuilds the readings of dirty cases and the department attribution, one run at a time; `insights-rebuild` (04:45 IST)
 rebuilds every row; both write `job_runs` and never call NAPIX, SourceTrace or a model. Design general-requests:
 `general-requests-daily` (05:20 IST) closes resolved requests past the reopen window, then sends the 30-day alerts to
-the Head of Department (`job_runs` `general-requests-daily`); no NAPIX call.
+the Head of Department (`job_runs` `general-requests-daily`); no NAPIX call. Design manual-case-entry, round 4:
+`entry-recheck` (05:40 IST) queues the due re-checks of cases entered by hand within the daily caps per court family
+(`job_runs` `entry-recheck`; the worker makes the searches); `hearing-update-reminders` (07:30 IST) raises "Enter What
+Happened" for a case entered by hand whose hearing date passed with nothing entered (`job_runs`
+`hearing-update-reminders`); neither calls NAPIX.
 Run: `celery -A aslms.jobs.celery_app worker -B --concurrency 1` (the Compose `scheduler` service)."""
 
 from __future__ import annotations
@@ -136,6 +140,13 @@ app.conf.update(
         "general-requests-daily": {
             "task": "aslms.general_requests_daily",
             "schedule": crontab(hour=5, minute=20),
+        },
+        # cases entered by hand (design manual-case-entry, decisions 41 and 43): the due re-checks queued (the worker
+        # searches), then the reminder to enter what happened at a passed hearing; neither calls NAPIX itself
+        "entry-recheck": {"task": "aslms.entry_recheck", "schedule": crontab(hour=5, minute=40)},
+        "hearing-update-reminders": {
+            "task": "aslms.hearing_update_reminders",
+            "schedule": crontab(hour=7, minute=30),
         },
     },
 )
@@ -449,6 +460,28 @@ def general_requests_daily() -> dict:
     with session_scope() as s:
         counters = general_requests.run_daily(s, settings=settings, commit=s.commit)
     _dispatch_sender({"notifications": counters["head_alerts"].get("alerted", 0)})
+    return counters
+
+
+@app.task(name="aslms.entry_recheck")
+def entry_recheck_job() -> dict:
+    """05:40 IST (design manual-case-entry, decision 41): the due re-checks queued, the oldest first, at most
+    ENTRY_RECHECK_DAILY_MAX_HC / _DC per family; one `job_runs` row `entry-recheck`. No NAPIX call here."""
+    from aslms.services import entry_recheck
+
+    with session_scope() as s:
+        return entry_recheck.run_job(s, settings)
+
+
+@app.task(name="aslms.hearing_update_reminders")
+def hearing_update_reminders() -> dict:
+    """07:30 IST (design manual-case-entry, decision 43): "Enter What Happened" for a case entered by hand whose
+    hearing date passed with no update; one `job_runs` row `hearing-update-reminders`. No NAPIX call."""
+    from aslms.services import hearing_reminders
+
+    with session_scope() as s:
+        counters = hearing_reminders.run_job(s)
+    _dispatch_sender(counters)
     return counters
 
 

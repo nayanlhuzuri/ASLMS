@@ -315,6 +315,13 @@ def router(gw: Gateway):
             if params.get("cino") in ("ASKM010024792023", "ASKM010028022019"):
                 return gw.envelope(sample(f"dc/dc_cnr_{params['cino']}_2026-11-03.json"))
             return gw.encrypted_status(628)
+        if path == "dc-current-status-api/currentStatus":  # the batch sample, re-labelled with each asked CNR
+            blocks = list(sample("dc/dc_current_status_batch_2026-12-06.json").values())
+            known = {b["cino"]: b for b in blocks}
+            out = {}
+            for i, cino in enumerate(params["cino"].split(","), start=1):
+                out[f"cases{i}"] = {**known.get(cino, blocks[0]), "cino": cino}
+            return gw.envelope(out)
         if path == "overview/overview":  # the connectivity check (the window probe is the Bench Master)
             return gw.envelope(sample("overview_2026-09-03.json"))
         if path == "hc-current-status-api/currentStatus":

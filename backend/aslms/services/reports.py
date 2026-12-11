@@ -57,6 +57,7 @@ from aslms.services.reporting_common import (
     ReportConfig,
     ReportError,
     age_band_expr,
+    batch_day_of,
     causelist_counts,
     causelist_day_rows,
     department_rows,
@@ -954,6 +955,8 @@ HEALTH_COLUMNS = [
     Column("lists_parse_failed", "Lists Failed to Parse", "int"),
     Column("status_batches_done", "Status Batches Done", "int"),
     Column("status_batches_failed", "Status Batches Failed", "int"),
+    Column("status_batches_dc_done", "District Court Status Batches Done", "int"),
+    Column("status_batches_dc_failed", "District Court Status Batches Failed", "int"),
     Column("napix_calls", "NAPIX Calls", "int"),
     Column("napix_failed", "NAPIX Calls Failed", "int"),
     Column("napix_error_families", "Failures by Family"),
@@ -1012,17 +1015,19 @@ def data_health(
         rows[d]["causelist_day_attempts"] = day["attempts"]
     for d, counts in causelist_counts(session, from_, to).items():
         rows[d].update(counts)
-    batch_day = func.split_part(FetchQueueItem.ref, ":", 1)
-    for ref, done, failed in session.execute(
-        select(
-            batch_day,
-            func.count().filter(FetchQueueItem.status == FetchStatus.DONE),
-            func.count().filter(FetchQueueItem.status == FetchStatus.FAILED),
-        )
-        .where(FetchQueueItem.kind == FetchKind.STATUS_BATCH, batch_day.in_(list(refs)))
-        .group_by(batch_day)
-    ).all():
-        rows[refs[ref]].update(status_batches_done=done, status_batches_failed=failed)
+    # High Court batches `<date>:<n>`, District Court batches `dc:<date>:<n>` (design manual-case-entry, decision 48)
+    for family, prefix in (("hc", "status_batches"), ("dc", "status_batches_dc")):
+        batch_day, of_family = batch_day_of(FetchQueueItem.ref, family)
+        for ref, done, failed in session.execute(
+            select(
+                batch_day,
+                func.count().filter(FetchQueueItem.status == FetchStatus.DONE),
+                func.count().filter(FetchQueueItem.status == FetchStatus.FAILED),
+            )
+            .where(FetchQueueItem.kind == FetchKind.STATUS_BATCH, of_family, batch_day.in_(list(refs)))
+            .group_by(batch_day)
+        ).all():
+            rows[refs[ref]].update({f"{prefix}_done": done, f"{prefix}_failed": failed})
     call_day = _ist_day(NapixCallLog.called_at)
     in_range = and_(NapixCallLog.called_at >= start, NapixCallLog.called_at < end)
     for d, n, failed in session.execute(

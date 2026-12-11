@@ -31,11 +31,13 @@ OPS: dict[str, Op] = {
         "Claims the case for the caller's department: as owner when no department owns it, otherwise as a "
         "watcher. A case belongs to a department only after it claims it, and once claimed it never returns to "
         "the unclaimed pool. An owning claim closes the other departments' recommendations as claimed elsewhere "
-        "and queues a refresh of the court record. `unit_code` and `officer_user_id` assign the case in the same "
-        "step (needs Assign Cases, `cases.allot`). Audited; joins the timeline." + ACT_FOR + REF,
+        "and queues a refresh of the court record. A court record found for a case that a department entered by "
+        "hand is not claimable while that department decides whether it is their case (`held_back`). `unit_code` "
+        "and `officer_user_id` assign the case in the same step (needs Assign Cases, `cases.allot`). Audited; "
+        "joins the timeline." + ACT_FOR + REF,
         fn("cases.claim"),
         rule="The Super Administrator names `office_code` for any department. " + NOT_VISIBLE,
-        errors={**COMMON, 409: "already_claimed claimed_elsewhere concurrent_change"},
+        errors={**COMMON, 409: "already_claimed claimed_elsewhere concurrent_change held_back"},
         request_example={"office_code": "DEPT-X", "unit_code": None, "officer_user_id": None, "note": None},
         response_example={
             "id": "0190f7a2-0000-7000-8000-0000000000e1",

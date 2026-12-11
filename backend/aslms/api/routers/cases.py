@@ -22,6 +22,7 @@ from aslms.api.filters import case_filter_query, search_filter_query, with_legac
 from aslms.domain.cases import Case
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
+from aslms.integration.napix.dc import NapixDistrictCourt
 from aslms.services import case_detail, case_search, court_search, order_sections
 from aslms.services.case_filters import CaseFilters
 from aslms.services.case_search import SearchError
@@ -280,6 +281,8 @@ def _court_http(exc: Exception) -> HTTPException:
         )
     if isinstance(exc, AlreadyFetched):
         return HTTPException(status.HTTP_409_CONFLICT, {"code": "already_fetched", "message": str(exc)})
+    if isinstance(exc, court_search.ManualEntryCase):
+        return HTTPException(status.HTTP_409_CONFLICT, {"code": "manual_entry", "message": str(exc)})
     if isinstance(exc, NotFoundAtCourt):
         return HTTPException(status.HTTP_404_NOT_FOUND, {"code": "not_found_at_court", "message": str(exc)})
     if isinstance(exc, CourtSearchError | ValueError):
@@ -287,7 +290,14 @@ def _court_http(exc: Exception) -> HTTPException:
     raise exc
 
 
-COURT_HANDLED = (CourtSearchFailure, AlreadyFetched, NotFoundAtCourt, CourtSearchError, ValueError)
+COURT_HANDLED = (
+    CourtSearchFailure,
+    AlreadyFetched,
+    court_search.ManualEntryCase,
+    NotFoundAtCourt,
+    CourtSearchError,
+    ValueError,
+)
 
 
 async def _with_napix(request: Request, client, hc, user_id: uuid.UUID, fn):
@@ -405,18 +415,26 @@ def fetch_court(
 ) -> schemas.CaseSearchItemOut:
     """Fetch the dossier of a case that has none (a provisional case is resolved by its number first; the CNR
     always comes from the court). The case need not be visible: the call only fills court data. A case that already
-    has its dossier answers 409 `already_fetched` before the guard (design `ownership-refinements`, decision 7)."""
+    has its dossier answers 409 `already_fetched` before the guard (design `ownership-refinements`, decision 7); a
+    case entered by hand and not linked by its holder answers 409 `manual_entry` (design `manual-case-entry`)."""
     settings = request.app.state.settings
     case = _case(session, ref)
     actor = actor_of(request, user, session)
     if case.last_full_refresh_at is not None:
         raise _court_http(court_search.AlreadyFetched("the case already has a dossier"))
+    if court_search.refuses_fetch(session, case):
+        # design manual-case-entry, decisions 37 and 40: a case entered by hand joins its court record only through
+        # This Is Our Case; refused before any guard, so it spends nothing and writes nothing
+        raise _court_http(court_search.ManualEntryCase(court_search.MANUAL_ENTRY_MESSAGE))
     try:
-        court_search.guard(session, user, settings, family="hc")
+        # design manual-case-entry, decision 48: the case's court family names the guard, the window and the client
+        family = court_search.fetch_family(session, case)
+        court_search.guard(session, user, settings, family=family)
         with napix_request(request, session) as (client, hc):
             court_search.guard(
-                session, user, settings, family="hc"
+                session, user, settings, family=family
             )  # again: the wait may have changed the quota or the count
+            dc = NapixDistrictCourt(client, settings.napix_dc_state_code) if family == "dc" else None
             case = asyncio.run(
                 _with_napix(
                     request,
@@ -424,7 +442,7 @@ def fetch_court(
                     hc,
                     user.id,
                     lambda hc, recorder: court_search.fetch_court(
-                        session, actor, user, case, hc=hc, recorder=recorder, settings=settings
+                        session, actor, user, case, hc=hc, dc=dc, recorder=recorder, settings=settings
                     ),
                 )
             )

@@ -1104,10 +1104,15 @@ def test_clearing_the_next_hearing_or_a_disposal_ends_the_manual_date(world, set
         s.rollback()
 
 
-def test_dc_lookup_is_held_until_district_court_routing(world, settings, napix, monkeypatch):
-    """Review finding 4: until round 4 routes District Court order, refresh and status work, a District Court lookup
-    makes no court call; it is `unavailable` (`napix_off`), and the save starts the re-check ladder."""
+def test_dc_lookup_is_held_while_the_switch_is_off(world, settings, napix, monkeypatch):
+    """Review finding 4 of round 3: with `DC_LOOKUPS_LIVE` off (round 4 turns it on) a District Court lookup makes no
+    court call; it is `unavailable` (`napix_off`), and the save starts the re-check ladder with its first re-check
+    queued an hour later (owner decision 21)."""
+    from aslms.domain.ops import FetchKind, FetchQueueItem
+
+    assert case_entry.DC_LOOKUPS_LIVE is True  # round 4: District Court lookups are live
     monkeypatch.setattr(Settings, "napix_configured", property(lambda self: True))
+    monkeypatch.setattr(case_entry, "DC_LOOKUPS_LIVE", False)
     gw = napix[0]
     with world.Session() as s:
         court, ct = _dc(s)
@@ -1118,4 +1123,10 @@ def test_dc_lookup_is_held_until_district_court_routing(world, settings, napix, 
         result = _save(s, world, "edu_off1", row, _values(court, ct, 49, 2023), settings, confirm=False)
         entry = s.scalar(sa.select(CaseEntry).where(CaseEntry.case_id == result.case.id))
         assert entry.recheck_next_at is not None
+        item = s.scalar(
+            sa.select(FetchQueueItem).where(
+                FetchQueueItem.kind == FetchKind.ENTRY_RECHECK, FetchQueueItem.ref == str(entry.id)
+            )
+        )
+        assert item is not None and item.not_before == entry.recheck_next_at and item.priority == 90
         s.rollback()

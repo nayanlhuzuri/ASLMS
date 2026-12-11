@@ -59,7 +59,13 @@ from aslms.services.cases import emit_event
 from aslms.services.custody import move_custody
 from aslms.services.offices import find_office
 from aslms.services.refno import allocate_ref_no
-from aslms.services.visibility import in_subtree, is_department, never_owned, whole_department
+from aslms.services.visibility import (
+    held_back,
+    in_pool,
+    in_subtree,
+    is_department,
+    whole_department,
+)
 
 
 class OwnershipError(ValueError):
@@ -447,6 +453,12 @@ def _claim_state(
     rows = _active_rows(session, case)
     if any(r.office_id == dept.id for r in rows):
         raise OwnershipConflict("already_claimed", f"{dept.code} already holds this case")
+    if not rows and session.scalar(select(held_back()).select_from(Case).where(Case.id == case.id)):
+        # design manual-case-entry, decision 39: a court record found for a case entered by hand waits for its holder
+        raise OwnershipConflict(
+            "held_back",
+            "this court record may be a case another department entered by hand; its holder decides first",
+        )
     if ever_owned(session, case) and rec is None:
         _refuse_if_closed(session, case, dept)
         raise NotVisible("no such case")
@@ -1587,7 +1599,7 @@ def claimable_condition(session: Session, user: User | Member) -> ColumnElement[
                 ~_active_row_of(Recommendation.office_id, Recommendation.case_id),
             )
         )
-        return and_(not_merged, or_(never_owned(), recommended_free))
+        return and_(not_merged, or_(in_pool(), recommended_free))
     depts: list[Office] = []
     for m in access.members(session, user):
         d = m.department
@@ -1602,7 +1614,7 @@ def claimable_condition(session: Session, user: User | Member) -> ColumnElement[
         and_(
             ~_active_row_of(d.id),
             or_(
-                never_owned(),
+                in_pool(),
                 exists().where(
                     Recommendation.case_id == Case.id,
                     Recommendation.office_id == d.id,

@@ -41,6 +41,7 @@ from aslms.services.filetypes import DOC_MIME, JPEG_MIME, PDF_MIME, PNG_MIME
 from aslms.services.queue import STALE_RUNNING
 from aslms.services.reporting_common import (
     IST_ZONE,
+    batch_day_of,
     causelist_counts,
     causelist_day_rows,
     today_ist,
@@ -408,11 +409,12 @@ def retention(session: Session, settings: Settings, now: datetime | None = None)
     }
 
 
-def status_batches(session: Session) -> dict[str, Any] | None:
-    """The latest date with Current Status batches and its done / failed / pending / running counts."""
+def status_batches(session: Session, family: str = "hc") -> dict[str, Any] | None:
+    """The latest date with Current Status batches of one court family (`hc` by default, `dc` for the District
+    Court's `dc:<date>:<n>` batches) and its done / failed / pending / running counts."""
     q = FetchQueueItem
-    day = func.split_part(q.ref, ":", 1)
-    latest = session.scalar(select(func.max(day)).where(q.kind == FetchKind.STATUS_BATCH))
+    day, of_family = batch_day_of(q.ref, family)
+    latest = session.scalar(select(func.max(day)).where(q.kind == FetchKind.STATUS_BATCH, of_family))
     if latest is None:
         return None
     done, failed, pending, running = session.execute(
@@ -421,7 +423,7 @@ def status_batches(session: Session) -> dict[str, Any] | None:
             func.count().filter(q.status == FetchStatus.FAILED),
             func.count().filter(q.status == FetchStatus.PENDING),
             func.count().filter(q.status == FetchStatus.RUNNING),
-        ).where(q.kind == FetchKind.STATUS_BATCH, day == latest)
+        ).where(q.kind == FetchKind.STATUS_BATCH, of_family, day == latest)
     ).one()
     try:
         latest_date: date | str = date.fromisoformat(latest)
@@ -559,6 +561,7 @@ def snapshot(
         "queue": queue_depths(session, now),
         "daily_cycle": daily_cycle(session, now),
         "status_batches": status_batches(session),
+        "status_batches_dc": status_batches(session, family="dc"),
         "masters": masters(session),
         "jobs": jobs(session, now),
         "mail": mail(session),

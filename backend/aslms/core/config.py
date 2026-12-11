@@ -77,15 +77,19 @@ class Settings(BaseSettings):
     # (18, notes §10.3; the High Court master's 18 is the Gauhati High Court), and CNRs per District Court Current
     # Status call. The round 1 live check (6 Dec 2026) answered a batch of 3 CNRs in one call, one `cases{n}` row each
     # in the order sent; the ceiling is the same gateway's query-string limit as the High Court's (HTTP 414 above about
-    # 300), so the High Court's 250 is the default. No application path reads either before round 4.
+    # 300), so the High Court's 250 is the default. Round 4 reads both (District Court lookups, dossiers and
+    # status batches).
     napix_dc_state_code: str = "18"
     napix_dc_status_batch: int = Field(250, ge=1, le=300)
     # manual case entry (design manual-case-entry, decisions 30 and 41): a lookup's answer may be saved for this many
     # minutes; a manual entry of a NAPIX-covered court is re-checked daily for its first ENTRY_RECHECK_DAILY_DAYS days,
-    # then every ENTRY_RECHECK_WEEKLY_DAYS (the ladder is set at save from round 3; the job is round 4's)
+    # then every ENTRY_RECHECK_WEEKLY_DAYS (the ladder is set at save; the 05:40 IST job queues the due re-checks)
     entry_lookup_ttl_minutes: int = Field(30, ge=5, le=240)
     entry_recheck_daily_days: int = Field(30, ge=1, le=365)
     entry_recheck_weekly_days: int = Field(7, ge=1, le=90)
+    # the re-checks queued a day per court family by the 05:40 IST job, the oldest due first (decision 41, round 4)
+    entry_recheck_daily_max_hc: int = Field(200, ge=0, le=5000)
+    entry_recheck_daily_max_dc: int = Field(500, ge=0, le=5000)
     napix_search_per_user_hour: int = 30
     napix_search_timeout_seconds: float = 60.0
     # the data-health connectivity check (design audit-screens, decision 10): one Overview call at most this often
@@ -302,6 +306,9 @@ class Settings(BaseSettings):
     # design rolling-case-refresh, decision 5: the nightly refresh of cases not disposed (22:00 IST); a safety cap on
     # its night's quota, not a target (0 = off)
     rolling_refresh_daily_max: int = Field(12000, ge=0, le=50000)
+    # design manual-case-entry, decision 48: the same refresh's District Court branch, its own cap in the District
+    # Court window (0 = off)
+    rolling_refresh_daily_max_dc: int = Field(300, ge=0, le=5000)
     # the evening recheck of held lists skips a list fetched or checked within this many minutes; the 06:30 run
     # also rechecks today's lists while CAUSELIST_RECHECK_MORNING is on (owner's answer (a), 21 Oct 2026)
     causelist_recheck_fresh_minutes: int = Field(180, ge=30, le=720)

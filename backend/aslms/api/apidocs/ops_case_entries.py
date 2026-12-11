@@ -1,5 +1,6 @@
 """Cases Entered by Hand (`case-entries`): the lookup, save and claim, Edit Entry, Update After Hearing, Ask the
-Holding Department and the case chain (design `manual-case-entry`, round 3)."""
+Holding Department, the case chain (design `manual-case-entry`, round 3) and This Is Our Case / Not Our Case for a
+court record found later (round 4)."""
 
 from __future__ import annotations
 
@@ -115,6 +116,41 @@ OPS: dict[str, Op] = {
             404: "not_found",
             409: "not_manual already_recorded already_entered",
         },
+    ),
+    "POST /cases/{ref}/entry/matches/{match_id}/confirm": Op(
+        "This Is Our Case",
+        "Confirms that a court record found later (by the daily re-check or by the court data ASLMS collects) is "
+        "this case entered by hand. With no court case held for that CNR the case takes the CNR; with one held "
+        "that no department has ever claimed and that holds no portal record, that court case is merged into this "
+        "one (`result` `merged_court_row`); in both the ASLMS number, notes, the movement trail and documents stay, and "
+        "the court's record is fetched through the queue, after which the case is linked and the court's fields "
+        "replace the typed ones (the typed values stay in the entry's versions). When another department holds the "
+        "court case, or it holds portal records, nothing moves: `result` `held_elsewhere`, and the pair is listed "
+        "in Possible Duplicates. Ownership never changes. No court call here: the queue fetches the record in the "
+        "court family's allowance. Audited." + REF,
+        ENTER,
+        rule=HOLDER,
+        errors={
+            400: "bad_field office_required",
+            403: "not_holder forbidden",
+            404: "not_found",
+            409: "decided not_manual",
+        },
+    ),
+    "POST /cases/{ref}/entry/matches/{match_id}/reject": Op(
+        "Not Our Case",
+        "Marks a court record found later as not this case, with a remark of 3 to 500 characters. That CNR is never "
+        "proposed again for this case, the court case it names returns to the pool (if no department holds it) and "
+        "the daily re-check goes on. Audited." + REF,
+        ENTER,
+        rule=HOLDER,
+        errors={
+            400: "bad_field office_required",
+            403: "not_holder forbidden",
+            404: "not_found",
+            409: "decided",
+        },
+        request_example={"remark": "A different land case of the same number in another year."},
     ),
     "GET /cases/{ref}/chain": Op(
         "Read a Case's Chain",

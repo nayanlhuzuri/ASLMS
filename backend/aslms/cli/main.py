@@ -14,6 +14,7 @@ from aslms.cli.ai_writer import ai_writer_app
 from aslms.cli.alerts import alerts_app
 from aslms.cli.assistant import assistant_app
 from aslms.cli.audit import audit_app, data_health_cmd
+from aslms.cli.case_entries import case_entries_app
 from aslms.cli.cases import cases_app
 from aslms.cli.courts import courts_app, masters_app
 from aslms.cli.data_load import data_load_app
@@ -79,6 +80,7 @@ app.add_typer(masters_app, name="masters")
 app.add_typer(courts_app, name="courts")
 app.add_typer(codes_app, name="codes")
 app.add_typer(cases_app, name="cases")
+app.add_typer(case_entries_app, name="case-entries")
 app.add_typer(documents_app, name="documents")
 app.add_typer(alerts_app, name="alerts")
 app.add_typer(sourcetrace_app, name="sourcetrace")

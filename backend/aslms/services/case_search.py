@@ -25,9 +25,9 @@ from aslms.services.visibility import (
     CaseState,
     case_state_condition,
     claim_departments,
-    never_owned,
     visible_case_condition,
 )
+from aslms.services.visibility import in_pool as pool_condition
 
 MAX_LIMIT = inbox.MAX_LIMIT
 DEFAULT_LIMIT = inbox.DEFAULT_LIMIT
@@ -134,7 +134,7 @@ def _items(
 def item_for(session: Session, user: User, case: Case, *, match: str | None = None) -> dict[str, Any]:
     """One `CaseSearchItemOut` for a case already in hand (court-search results)."""
     visible, in_pool = session.execute(
-        select(visible_case_condition(session, user).label("v"), never_owned().label("p"))
+        select(visible_case_condition(session, user).label("v"), pool_condition().label("p"))
         .select_from(Case)
         .where(Case.id == case.id)
     ).one()
@@ -153,9 +153,9 @@ def items_for(
     flags = {
         cid: (v, p)
         for cid, v, p in session.execute(
-            select(Case.id, visible_case_condition(session, user).label("v"), never_owned().label("p")).where(
-                Case.id.in_(ids)
-            )
+            select(
+                Case.id, visible_case_condition(session, user).label("v"), pool_condition().label("p")
+            ).where(Case.id.in_(ids))
         ).all()
     }
     rows = [(c, *flags[c.id]) for c in cases if c.id in flags]
@@ -184,7 +184,7 @@ def search(
     f = replace(filters_of(filters, values), q=p.raw, parsed=p if auto else None)
     limit, offset = inbox.clamp(limit, offset)
     visible = visible_case_condition(session, user)
-    stmt = select(Case, visible.label("visible"), never_owned().label("in_pool")).where(
+    stmt = select(Case, visible.label("visible"), pool_condition().label("in_pool")).where(
         Case.merged_into_case_id.is_(None)
     )
     stmt, rank, match = _apply(stmt, session, f, field_)
@@ -214,7 +214,7 @@ def list_visible(
     limit, offset = inbox.clamp(limit, offset)
     visible = visible_case_condition(session, user)
     stmt = (
-        select(Case, visible.label("visible"), never_owned().label("in_pool"))
+        select(Case, visible.label("visible"), pool_condition().label("in_pool"))
         .where(Case.merged_into_case_id.is_(None))
         .where(visible)
     )
