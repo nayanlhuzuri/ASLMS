@@ -7,6 +7,8 @@ import { apiCasePath, refPath } from "../refs";
 import { api, ApiError } from "./client";
 import type {
   AlertCounts,
+  CaseImportDetail,
+  CaseImportList,
   AuditActions,
   Benches,
   CaseChain,
@@ -452,6 +454,46 @@ export function useCaseChain(ref: string) {
   return useQuery({
     queryKey: [...caseKey(ref), "chain"],
     queryFn: () => api<CaseChain>(apiCasePath(ref, "chain")),
+  });
+}
+
+/** The query key of every case sheet read (design manual-case-entry, round 6). */
+export const CASE_IMPORTS_KEY = ["case-entries", "imports"] as const;
+
+/** One sheet's address with its row states as repeated `state` parameters (the API's list filter) and its page. */
+export function caseImportPath(id: string, states: readonly string[] = [], page?: { offset: number; limit: number }): string {
+  const qs = new URLSearchParams();
+  for (const st of states) qs.append("state", st);
+  if (page) {
+    qs.set("offset", String(page.offset));
+    qs.set("limit", String(page.limit));
+  }
+  const tail = qs.toString();
+  return `/case-entries/imports/${encodeURIComponent(id)}${tail ? `?${tail}` : ""}`;
+}
+
+/** The sheets of the reader's departments (`GET /case-entries/imports`, behind `cases.enter_bulk`), newest first. */
+export function useCaseImports(offset: number, limit: number, enabled = true) {
+  return useQuery({
+    queryKey: [...CASE_IMPORTS_KEY, "list", offset, limit],
+    queryFn: () => api<CaseImportList>("/case-entries/imports", { query: { offset, limit } }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/**
+ * One sheet with its rows (`GET /case-entries/imports/{id}`), filtered by row state. While its court lookups wait the
+ * page reads it again every 15 seconds, so the progress moves without a reload; the server refreshes the rows on read.
+ */
+export function useCaseImport(id: string, states: readonly string[], offset: number, limit: number, enabled = true) {
+  return useQuery({
+    queryKey: [...CASE_IMPORTS_KEY, "one", id, [...states], offset, limit],
+    queryFn: () => api<CaseImportDetail>(caseImportPath(id, states, { offset, limit })),
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (q.state.data?.status === "looking_up" ? 15_000 : false),
+    enabled,
+    retry: (count, error) => !(error instanceof ApiError && (error.status === 404 || error.status === 403)) && count < 2,
   });
 }
 

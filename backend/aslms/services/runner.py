@@ -40,7 +40,8 @@ Court rows are claimed only while that count is unknown or at least `NAPIX_LIVE_
 first call tell; no District Court probe). The High Court bands still apply to every row. Round 4 routes by family
 (decision 48): a `dossier` or `order_pdf` ref of a District Court CNR, a `dc:` status batch and the re-check of a
 District Court entry go to the District Court client (`queue.DC_ROW_SQL` names those rows); `entry_recheck` rows run
-`services/entry_recheck.recheck` (decision 41)."""
+`services/entry_recheck.recheck` (decision 41); `entry_lookup` rows (a sheet's court lookups, decision 49) run
+`services/case_import.run_lookup`, a District Court row's in the District Court window."""
 
 from __future__ import annotations
 
@@ -67,6 +68,7 @@ from aslms.integration.napix.dc import NapixDistrictCourt
 from aslms.integration.napix.hc import NapixHighCourt
 from aslms.services import (
     case_dedupe,
+    case_import,
     court_search,
     discovery,
     entry_recheck,
@@ -516,6 +518,13 @@ class QueueRunner:
                 raise RuntimeError("NAPIX is off: entries cannot be re-checked")
             # design manual-case-entry, decision 41: one search through the entry's court family
             return await entry_recheck.recheck(s, self.hc, self.dc, ref, self.settings)
+        if kind == FetchKind.ENTRY_LOOKUP:
+            if self.hc is None:
+                raise RuntimeError("NAPIX is off: a sheet's court lookups cannot run")
+            # design manual-case-entry, decision 49: one lookup of a sheet's row, as the import's membership
+            return await case_import.run_lookup(
+                s, self.hc, ref, self.settings, recorder=self.recorder, origin=origin
+            )
         if kind == FetchKind.PARTY_SEARCH:
             if self.hc is None:
                 raise RuntimeError("NAPIX is off: party-name searches cannot run")

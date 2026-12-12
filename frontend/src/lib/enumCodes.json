@@ -44,6 +44,11 @@
     "case_entry.linked",
     "case_entry.match_confirmed",
     "case_entry.match_rejected",
+    "case_import.abandoned",
+    "case_import.applied",
+    "case_import.checked",
+    "case_import.lookups_started",
+    "case_import.refused",
     "case_type.created",
     "case_type.deactivated",
     "case_type.reactivated",
@@ -394,6 +399,27 @@
       "hearing_update",
       "court_linked"
     ],
+    "CaseImportRowState": [
+      "error",
+      "ready",
+      "looking_up",
+      "found",
+      "not_found",
+      "unavailable",
+      "not_covered",
+      "held_elsewhere",
+      "already_held",
+      "repeat_in_sheet",
+      "applied",
+      "skipped"
+    ],
+    "CaseImportStatus": [
+      "checked",
+      "looking_up",
+      "ready",
+      "applied",
+      "abandoned"
+    ],
     "CaseStatus": [
       "pending",
       "disposed",
@@ -553,7 +579,8 @@
       "party_search",
       "search_rows",
       "causelist_recheck",
-      "entry_recheck"
+      "entry_recheck",
+      "entry_lookup"
     ],
     "FetchLane": [
       "request",
@@ -882,7 +909,8 @@
       "requests.handle",
       "admin.requests",
       "admin.courts",
-      "cases.enter"
+      "cases.enter",
+      "cases.enter_bulk"
     ],
     "PermissionEffect": [
       "grant",

@@ -881,6 +881,53 @@ Removed by `custody-workflow` (migration 0009, after checking they are empty): `
 > `(entry_id, cnr)` is unique. `fetch_kind` `entry_recheck` (0046) is queued in the daily lane at priority 90. A
 > District Court status batch's queue ref is `dc:<date>:<n>`.
 
+### Bulk entry from a sheet (design `manual-case-entry`, round 6, row 298 `case-entry-import`, migration 0047)
+
+A department's case register entered from an Excel sheet (decision 49): Check, Check the Court Records, Apply. The
+workbook is scanned and read in memory and **never stored**: only its SHA-256, name and size and the parsed rows are
+kept. Written only by `services/case_import.py` (and `case_entry.save` for `case_entries.import_row_id`). Neither
+table is on the §6 cascade list; `aslms_app` has SELECT, INSERT and UPDATE, no DELETE.
+
+> **`case_entry_imports`** (transaction, new). One row per sheet checked. Columns:
+> - id (uuid v7 PK);
+> - department_id (→ offices RESTRICT; the claiming department) and membership_id (→ user_memberships RESTRICT; the
+>   membership that checked the sheet, whose user the court lookups run as);
+> - file_sha256 (varchar 64 NOT NULL), file_name (varchar 200 NOT NULL) and file_bytes (integer NOT NULL);
+> - row_count (integer NOT NULL; the data rows read);
+> - status (`case_import_status`: `checked` / `looking_up` / `ready` / `applied` / `abandoned`);
+> - plan_fingerprint (varchar 12 NULL; the fingerprint of the row states last written);
+> - counts (jsonb NOT NULL; rows by state, and the apply's counts);
+> - lookups_started_at (timestamptz NULL), applied_at (timestamptz NULL), abandoned_at (timestamptz NULL);
+> - the actor snapshot (who checked the sheet);
+> - created_at, updated_at.
+>
+> Checks and indexes: CHECK `ck_case_entry_imports_applied` (`(status = 'applied') = (applied_at IS NOT NULL)`);
+> CHECK `ck_case_entry_imports_abandoned` (`(status = 'abandoned') = (abandoned_at IS NOT NULL)`); index
+> `ix_case_entry_imports_department_created` (department_id, created_at). An import not applied within 7 days becomes
+> `abandoned` (the 03:50 IST job `case-imports-abandon`). Trigger `set_updated_at`. Never deleted.
+
+> **`case_entry_import_rows`** (transaction, new). One row per data row of the sheet. Columns:
+> - id (uuid v7 PK);
+> - import_id (→ case_entry_imports RESTRICT);
+> - row_no (integer NOT NULL; the sheet row);
+> - values (jsonb NOT NULL; parsed into the `case_entry_versions.values` shape, partial when the row has errors);
+> - problems (jsonb NOT NULL DEFAULT '[]'; `{column, code, message}` items);
+> - state (`case_import_row_state`: `error` / `ready` / `looking_up` / `found` / `not_found` / `unavailable` /
+>   `not_covered` / `held_elsewhere` / `already_held` / `repeat_in_sheet` / `applied` / `skipped`);
+> - lookup_id (→ case_entry_lookups RESTRICT, NULL) and found_case_id (→ cases RESTRICT, NULL);
+> - confirm (boolean NOT NULL DEFAULT false; the row's court record ticked at apply);
+> - entry_id (→ case_entries RESTRICT, NULL; the entry the apply saved);
+> - created_at, updated_at.
+>
+> Checks and indexes: unique (import_id, row_no); CHECK `ck_case_entry_import_rows_applied` (`(state = 'applied') =
+> (entry_id IS NOT NULL)`). Trigger `set_updated_at`. Never deleted.
+
+0047 also adds the foreign key `case_entries.import_row_id → case_entry_import_rows` RESTRICT (with its index), the
+`fetch_kind` value `entry_lookup` (queue ref `<import id>:<row no>`, request lane, priority 40) and two enum types,
+`case_import_status` and `case_import_row_state`. `ref_permission`: `cases.enter_bulk` ("Enter Cases From a Sheet",
+seed only, on for Department Administrators). Downgrade of 0047: refuses while any `case_entry_imports` row exists;
+otherwise it drops the foreign key, the tables and the types; the `fetch_kind` value stays.
+
 ## Not carried over from the prototype's 56 tables
 AI and knowledge-base tables (ai_jobs, research_*, document_chunks, chunk_embeddings, order_analyses,
 order_directions, order_citations, issues, case_briefs, judgments_external, legal_instruments and

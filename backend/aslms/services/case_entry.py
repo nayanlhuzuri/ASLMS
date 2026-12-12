@@ -361,6 +361,19 @@ def _strongest(session: Session, cases: list[Case], dept: Office) -> tuple[str, 
     return best
 
 
+def unclaimed_records(session: Session, cases: list[Case], dept: Office) -> list[Case]:
+    """The distinct unclaimed court records among the cases (each read as `_strongest` reads it): more than one is
+    several court records, never decided for the asker (design: several rows are candidates the officer picks from)."""
+    from aslms.services import entry_recheck
+
+    out: list[Case] = []
+    for c in cases:
+        c = entry_recheck.holding_case(session, c) or c
+        if classify(session, c, dept)[0] == "found" and all(o.id != c.id for o in out):
+            out.append(c)
+    return out
+
+
 def _live(stmt):
     return stmt.where(Case.merged_into_case_id.is_(None))
 
@@ -548,6 +561,12 @@ def plan_lookup(
     best = _strongest(session, held, dept)
     if best is not None:
         plan.outcome, plan.case, plan.holder = best
+        if best[0] == CaseEntryLookupResult.FOUND.value:
+            several = unclaimed_records(session, held, dept)
+            if (
+                len(several) > 1
+            ):  # several unclaimed court records: the officer picks one, as after a court search
+                plan.case, plan.candidates = None, [_summary_row(c) for c in several]
         return plan
     if family is None:
         plan.outcome = CaseEntryLookupResult.NOT_COVERED.value
@@ -594,16 +613,31 @@ def _write_lookup(
 
 
 def record(
-    session: Session, actor: Actor, user: User | Member, plan: LookupPlan, settings: Settings
+    session: Session,
+    actor: Actor,
+    user: User | Member,
+    plan: LookupPlan,
+    settings: Settings,
+    *,
+    via: str = "entry",
+    audit_extra: dict[str, Any] | None = None,
 ) -> CaseEntryLookup:
     """A lookup the local checks decided (no call): the lookup row, and for an answer from the database or a reused
-    search one `case.search_court` audit row with `calls: 0` (not counted against the hourly searches)."""
+    search one `case.search_court` audit row with `calls: 0` (not counted against the hourly searches). `via` is
+    `entry`, or `import` for a row of a department's sheet (round 6, with `audit_extra` naming the import and row)."""
     if plan.outcome is None:
         raise ValueError("record() needs a decided plan")
     if plan.outcome == CaseEntryLookupResult.UNAVAILABLE.value:
         return record_unavailable(session, actor, user, plan, plan.reason or "gateway", settings)
     row = _write_lookup(
-        session, user, plan, settings, outcome=plan.outcome, case=plan.case, holder=plan.holder
+        session,
+        user,
+        plan,
+        settings,
+        outcome=plan.outcome,
+        case=plan.case,
+        holder=plan.holder,
+        candidates=plan.candidates,
     )
     if plan.outcome != CaseEntryLookupResult.NOT_COVERED.value:
         write_audit(
@@ -615,13 +649,14 @@ def record(
             after={
                 "kind": plan.kind,
                 "request": _search_request(plan),
-                "via": "entry",
+                "via": via,
                 "calls": 0,
-                "results": 1 if plan.case is not None else 0,
+                "results": len(plan.candidates) or (1 if plan.case is not None else 0),
                 "created": 0,
                 "outcome": "not_found" if plan.outcome == "not_found" else "ok",
                 "source": "reused" if plan.reused else "local",
                 "lookup_id": str(row.id),
+                **(audit_extra or {}),
             },
             case_id=plan.case.id if plan.case is not None else None,
         )
@@ -670,10 +705,15 @@ async def search(
     hc: Any,
     recorder: NapixRecorder,
     settings: Settings,
+    via: str = "entry",
+    audit_extra: dict[str, Any] | None = None,
+    origin: Any = None,
 ) -> CaseEntryLookup:
     """The court half of a lookup (the caller holds a NAPIX slot and has passed the guard): one Search by CNR, by
     Case Number or by Filing Number through the court's family client, stored as any court search; the found case's
-    dossier fetched; the outcome classified (decision 32); one `case.search_court` audit row with `via: "entry"`."""
+    dossier fetched; the outcome classified (decision 32); one `case.search_court` audit row with `via: "entry"`.
+    A sheet's queued lookup (round 6) passes `via="import"`, its import and row in `audit_extra`, and the queue row's
+    origin (what the search spawns inherits the queue row's lane and person)."""
     from aslms.integration.napix.dc import NapixDistrictCourt
 
     court = plan.court
@@ -681,7 +721,7 @@ async def search(
         source = NapixDistrictCourt(client, settings.napix_dc_state_code)
     else:
         source = hc.for_codes(court.est_code) if court.est_code and court.est_code != hc.est_code else hc
-    origin = court_search.request_origin(user)
+    origin = origin or court_search.request_origin(user)
     calls_before = recorder.calls
     outcome, case, holder, candidates, error = "not_found", None, None, [], None
     try:
@@ -708,7 +748,7 @@ async def search(
     after: dict[str, Any] = {
         "kind": plan.kind,
         "request": _search_request(plan),
-        "via": "entry",
+        "via": via,
         "calls": calls,
         "results": len(candidates) or (1 if case is not None else 0),
         "created": 0,
@@ -717,6 +757,7 @@ async def search(
         else ("not_found" if outcome == "not_found" else "ok"),
         "source": "court",
         "lookup_id": str(row.id),
+        **(audit_extra or {}),
     }
     if error is not None:
         after["error"] = str(error)[:300]
@@ -1066,10 +1107,20 @@ def save(
     unit_code: str | None = None,
     officer_user_id: uuid.UUID | None = None,
     origin: CaseEntryOrigin = CaseEntryOrigin.FORM,
+    lookup_row: CaseEntryLookup | None = None,
+    import_row_id: uuid.UUID | None = None,
 ) -> SaveResult:
+    """`lookup_row` and `import_row_id` (round 6, `services/case_import.apply` only): the sheet row's own lookup,
+    already checked by the apply (its department, unused, under the import's lock), so neither its asker nor its age
+    is checked here; the duplicate check under the case number lock runs as for every save."""
     access.require(session, user, Permission.CASES_ENTER)
     member, dept = ownership.acting_member(session, user, office_code, Permission.CASES_ENTER)
-    lookup = _lookup_row(session, user, lookup_id)
+    if lookup_row is not None:
+        if lookup_row.used_at is not None:
+            raise conflict("lookup_used", "this lookup was already used to save a case")
+        lookup = lookup_row
+    else:
+        lookup = _lookup_row(session, user, lookup_id)
     v = parse_values(values)
     _check_identity(lookup, v)
     court = session.get(Court, lookup.court_id)
@@ -1118,6 +1169,7 @@ def save(
         department_id=dept.id,
         membership_id=member.membership_id,
         origin=origin,
+        import_row_id=import_row_id,
         lookup_id=lookup.id,
         lookup_outcome=entry_outcome,
         state=state,
@@ -1180,6 +1232,7 @@ def save(
             "lookup_id": str(lookup.id),
             "court_id": str(court.id),
             "office_code": dept.code,
+            **({"import_row_id": str(import_row_id)} if import_row_id is not None else {}),
             "values": values_json(v),
         },
     )

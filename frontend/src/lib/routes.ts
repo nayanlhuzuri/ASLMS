@@ -609,6 +609,8 @@ export function crumbLabel(path: string): string {
   if (/^\/requests\/[^/]+$/.test(path)) return T.requests.crumbOne;
   // design manual-case-entry, decision 55: one court's case types (the court is the page's own heading)
   if (/^\/admin\/courts\/[^/]+$/.test(path)) return T.courtsAdmin.typesCrumb;
+  // design manual-case-entry, round 6: one case sheet (its file name is the page's own subtitle)
+  if (/^\/case-entries\/imports\/[^/]+$/.test(path)) return T.caseImport.crumbOne;
   const part = path.split("/").filter(Boolean).pop() ?? "";
   return CRUMB_PATHS[path] ?? CRUMBS[part] ?? decodeURIComponent(part);
 }

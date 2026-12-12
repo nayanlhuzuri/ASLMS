@@ -5249,3 +5249,47 @@ and the sheet screens); row 299 (guides: the Word guides and Process Workflows a
 the chapter on entering cases); rows 306 and 309 (advisories); the owner's browser check per the design note's
 Verification; the deploy is a rebuild of `api` and `web` with the court-data switch on. Rows 268 and 271 follow row 299,
 then row 253.
+
+## Case entry import, round 6 of manual case entry (2026-12-12)
+
+**What was built (row 298 `case-entry-import`, migration 0047).** A department's case register entered from an Excel
+sheet, in three audited steps. Check (the sheet is scanned by ClamAV, read in memory and never stored; only its SHA-256,
+name, size and parsed rows are kept; no court call), Check the Court Records (one queued `entry_lookup` per row, lane
+`request`, priority 40, spread over the hours at the caps) and Apply with a 12-character fingerprint (each saved row is
+the applying officer's own claim; a row held by another department is never claimed). Tables `case_entry_imports` and
+`case_entry_import_rows`, the foreign key `case_entries.import_row_id`, `fetch_kind` `entry_lookup`, function
+`cases.enter_bulk` (Department Administrators by default); `services/case_import.py`, `GET/POST /case-entries/imports*`
+and the template download; the 03:50 IST job `case-imports-abandon` (7-day close); `aslms case-entries import`; settings
+`CASE_IMPORT_MAX_ROWS` 500, `CASE_IMPORT_MAX_BYTES` 5,242,880, `CASE_IMPORT_LOOKUPS_PER_HOUR_HC` 150 and `_DC` 400;
+the screens Enter From a Sheet (`/case-entries/imports`) and the sheet page (`/case-entries/imports/[id]`); six new
+screen-check states (run `20261212-1541`, 1,156 tests, 0 findings). Runbook section 31; schema.md section "Bulk entry
+from a sheet"; design note "Round 6".
+
+**Decisions and reasons.**
+- Hourly caps are kept by `not_before` on the queued lookups, so the queue's lanes, priorities and the family windows of
+  row 224 apply as to any work and a sheet never starves the daily cycle.
+- With the court-data switch off nothing is queued: rows become `unavailable` (`napix_off`), are saved as manual entries
+  and are re-checked by round 4's ladder, so a sheet is never stuck.
+- Bulk lookups are not a person's searches: the audit row says `via: "import"` and they are left out of the officer's
+  hourly search limit.
+- Apply uses the row's own lookup (`case_entry.save(lookup_row=...)`), since a sheet's lookup may be days old; a row
+  decided from ASLMS's records gets a fresh local lookup, no call. Every save is `origin = import`.
+- Found-and-ticked rows are claimed with the court's record; found-not-ticked and found-with-several-records are
+  `skipped` (not an exact match, never tickable in bulk); not found, unavailable and not covered are entered by hand and
+  claimed; held, already yours and repeats keep their state. A failing row is skipped inside its own savepoint.
+- Several unclaimed ASLMS records with the same court, type, number and year are never named by the lookup: it is
+  `found` with `candidates` (also on Enter a Case). A row's own single-record lookup decides the row at every refresh,
+  so Apply no longer answers `lookups_pending` forever.
+- Check the Court Records may run again on a `ready` sheet while a row waits again, re-queuing with `requeue` and
+  `as_new`; Apply's `lookups_pending` and `fingerprint_changed` commit the refreshed rows.
+- No Assign Now in bulk; the department assigns afterwards as for any claim.
+- Two CHECKs beyond the design (`ck_case_entry_imports_abandoned`, `ck_case_entry_import_rows_applied`) and two audit
+  actions beyond it (`case_import.refused`, `case_import.abandoned`).
+
+**Deviations from the design note.** The two extra CHECKs and audit actions above; the 7-day close as its own job; the
+review fixes of 12 Dec 2026 (reused searches, several court records, re-queue) are recorded in the design note.
+
+**Left for later.** Row 299 (guides: the Word guides and Process Workflows catch up with the chapter on entering
+cases, so they are not changed here); the owner's browser check per the design note's Verification. Deploy: the
+`pre-migrate` backup, the `migrate` step (0047), `init` (the seed gives `cases.enter_bulk`), rebuild and recreate
+`api worker worker2 scheduler web` with the court-data switch on.

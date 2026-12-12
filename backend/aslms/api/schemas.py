@@ -6754,6 +6754,121 @@ class CaseEntryOut(BaseModel):
     recheck: CaseEntryRecheckOut
 
 
+CaseImportRowStateLiteral = Literal[
+    "error",
+    "ready",
+    "looking_up",
+    "found",
+    "not_found",
+    "unavailable",
+    "not_covered",
+    "held_elsewhere",
+    "already_held",
+    "repeat_in_sheet",
+    "applied",
+    "skipped",
+]
+CaseImportStatusLiteral = Literal["checked", "looking_up", "ready", "applied", "abandoned"]
+
+
+class CaseImportOut(BaseModel):
+    """One sheet of cases (design manual-case-entry, decision 49). The workbook itself is never stored."""
+
+    id: uuid.UUID
+    department: OfficeRefOut | None
+    file_name: str
+    file_bytes: int
+    file_sha256: str
+    row_count: int
+    status: CaseImportStatusLiteral
+    fingerprint: str | None = Field(description="the plan's 12-character fingerprint, sent back to apply it")
+    counts: dict[str, int] = Field(description="the rows by state")
+    applied: dict[str, int] | None = Field(description="what the apply did, once applied")
+    checked_by: str | None
+    created_at: datetime
+    lookups_started_at: datetime | None
+    applied_at: datetime | None
+    abandoned_at: datetime | None
+
+
+class CaseImportListOut(BaseModel):
+    items: list[CaseImportOut]
+    total: int
+
+
+class CaseImportProblemOut(BaseModel):
+    column: str = Field(description="the sheet column, empty for the row as a whole")
+    code: str
+    message: str
+
+
+class CaseImportTypedOut(BaseModel):
+    court: str | None
+    case_type: str | None
+    number: int | None
+    year: int | None
+    number_kind: Literal["registration", "filing"]
+    cnr: str | None
+    petitioners: list[str]
+    respondents: list[str]
+    our_side: str | None
+    next_hearing_date: date | None
+    status: Literal["pending", "disposed"]
+
+
+class CaseImportHolderOut(BaseModel):
+    department: OfficeRefOut | None
+    ref_no: str
+    case_id: uuid.UUID | None = Field(description="only when the importing department holds the case")
+
+
+class CaseImportCaseOut(BaseModel):
+    case_id: uuid.UUID
+    ref_no: str
+
+
+class CaseImportRowOut(BaseModel):
+    row_no: int = Field(description="the row of the sheet")
+    state: CaseImportRowStateLiteral
+    typed: CaseImportTypedOut
+    problems: list[CaseImportProblemOut]
+    exact: bool = Field(description="one unclaimed court record found: ticked by Tick All Exact Matches")
+    confirm: bool = Field(description="the court record was confirmed and claimed at apply")
+    court_record: CaseEntryFoundOut | None = Field(description="the found court record, only while unclaimed")
+    candidates: list[CaseEntryCandidateOut] = Field(
+        description="several court records found: entered one by one"
+    )
+    holder: CaseImportHolderOut | None = Field(description="who holds the case, for a held row")
+    case: CaseImportCaseOut | None = Field(description="the case the row became, once applied")
+
+
+class CaseImportDetailOut(CaseImportOut):
+    waiting: int = Field(description="rows whose court lookup is still queued")
+    exact_matches: int
+    total: int = Field(description="the rows matching the state filter")
+    rows: list[CaseImportRowOut]
+
+
+class CaseImportLookupsOut(BaseModel):
+    queued: int
+    by_family: dict[str, int] = Field(description="queued lookups by court family: hc and dc")
+    unavailable: int = Field(description="rows answered unavailable at once (court collection switched off)")
+    hours: int = Field(description="the hours the queued lookups take at the hourly limits")
+
+
+class CaseImportApplyIn(BaseModel):
+    expect: str = Field(min_length=12, max_length=12, description="the fingerprint of the plan reviewed")
+    confirm: Literal["all_exact"] | list[int] = Field(
+        description='"all_exact", or the sheet row numbers whose court record is confirmed and claimed'
+    )
+
+
+class CaseImportAppliedOut(BaseModel):
+    import_id: uuid.UUID
+    status: CaseImportStatusLiteral
+    counts: dict[str, int]
+
+
 class HearingUpdateIn(BaseModel):
     hearing_date: date | None = Field(
         None, description="defaults to the next hearing date when it has passed"

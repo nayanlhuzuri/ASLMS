@@ -1238,6 +1238,37 @@ for their holder), `aslms case-entries recheck [--dry-run]` (the 05:40 run by ha
 **Roll-back.** Redeploy the previous image. It has no 05:40 job, and re-check rows already on the queue fail there as a
 kind it does not handle (cancel them from the queue). District Court lookups are held again in that image.
 
+## 31. Cases entered from a sheet (row 298)
+
+A Department Administrator (function `cases.enter_bulk`, "Enter Cases From a Sheet", with `cases.enter` in the same
+department) enters a department's case register from an Excel sheet at Case Inbox, Enter From a Sheet
+(`/case-entries/imports`). Three steps, each audited: **Check** (the sheet is scanned by ClamAV, read in memory and
+never stored; no court call), **Check the Court Records** (one queued lookup per row, kind `entry_lookup`, lane
+`request`, priority 40, within the hourly caps and the court family's allowance) and **Apply** with the plan's
+12-character fingerprint (each row saved is the applying officer's own claim; a row held by another department is
+never claimed; one `case_import.applied` audit row).
+
+**Deploy.** Migration 0047: the `pre-migrate` backup, the `migrate` step, then `init` (the seed gives
+`cases.enter_bulk` to Department Administrators), then rebuild and recreate `api worker worker2 scheduler web` with
+`--no-deps --force-recreate` and the court-data switch on.
+
+**Settings** (defaults, so `.env` needs no change): `CASE_IMPORT_MAX_ROWS` (500), `CASE_IMPORT_MAX_BYTES` (5,242,880),
+`CASE_IMPORT_LOOKUPS_PER_HOUR_HC` (150) and `CASE_IMPORT_LOOKUPS_PER_HOUR_DC` (400): a sheet's lookups are spread over
+the hours at these caps when they are queued (`not_before`). With the court-data switch off, Check the Court Records
+marks the rows Court Not Reachable at once and queues nothing; they are saved as manual entries and re-checked later
+(section 30).
+
+**The job.** `case-imports-abandon` (03:50 IST) closes a sheet not applied within 7 days (status `abandoned`, audit
+`case_import.abandoned`); nothing it entered is touched, because it entered nothing. No court call.
+
+**Command.** `aslms case-entries import FILE --as EMAIL [--office CODE]` checks a sheet (a re-run with the same file
+for the same department reads the open sheet again); `--lookups` queues Check the Court Records; `--apply --expect FP
+[--confirm all_exact|none|3,7,12]` applies it. Exit codes: 1 the sheet was refused (virus, size, unreadable), 2 bad
+input, 3 the fingerprint changed (review again), 4 the login may not.
+
+**Roll-back.** Downgrading 0047 refuses while any sheet exists; restore the `pre-migrate` backup instead (section 6).
+An older image has no `entry_lookup` handler: cancel such rows from the queue.
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.

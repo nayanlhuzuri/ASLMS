@@ -39,7 +39,8 @@ the Head of Department (`job_runs` `general-requests-daily`); no NAPIX call. Des
 `entry-recheck` (05:40 IST) queues the due re-checks of cases entered by hand within the daily caps per court family
 (`job_runs` `entry-recheck`; the worker makes the searches); `hearing-update-reminders` (07:30 IST) raises "Enter What
 Happened" for a case entered by hand whose hearing date passed with nothing entered (`job_runs`
-`hearing-update-reminders`); neither calls NAPIX.
+`hearing-update-reminders`); neither calls NAPIX. Round 6: `case-imports-abandon` (03:50 IST) closes as abandoned
+a sheet of cases not applied within 7 days (`job_runs` `case-imports-abandon`); no NAPIX call.
 Run: `celery -A aslms.jobs.celery_app worker -B --concurrency 1` (the Compose `scheduler` service)."""
 
 from __future__ import annotations
@@ -147,6 +148,11 @@ app.conf.update(
         "hearing-update-reminders": {
             "task": "aslms.hearing_update_reminders",
             "schedule": crontab(hour=7, minute=30),
+        },
+        # bulk entry from a sheet (design manual-case-entry, decision 49): a sheet not applied in 7 days is abandoned
+        "case-imports-abandon": {
+            "task": "aslms.case_imports_abandon",
+            "schedule": crontab(hour=3, minute=50),
         },
     },
 )
@@ -483,6 +489,16 @@ def hearing_update_reminders() -> dict:
         counters = hearing_reminders.run_job(s)
     _dispatch_sender(counters)
     return counters
+
+
+@app.task(name="aslms.case_imports_abandon")
+def case_imports_abandon() -> dict:
+    """03:50 IST (design manual-case-entry, decision 49): a sheet of cases not applied within 7 days becomes
+    abandoned; one `job_runs` row `case-imports-abandon`. No NAPIX call."""
+    from aslms.services import case_import
+
+    with session_scope() as s:
+        return case_import.run_job(s)
 
 
 @app.task(name="aslms.alerts_scan_events")

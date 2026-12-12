@@ -3888,6 +3888,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/case-entries/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Sheets of Cases
+         * @description The sheets of cases checked for the caller's departments, newest first, each with its file name, size and SHA-256 (the workbook itself is never kept), its status (`checked`, `looking_up`, `ready`, `applied` or `abandoned` after 7 days without an apply), the rows by state and the plan's fingerprint. Paged by `limit` (1 to 200) and `offset`.
+         *
+         *     **Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). Every department's sheets for the Super Administrator; otherwise those of the departments where the caller holds the function.
+         */
+        get: operations["list_imports_case_entries_imports_get"];
+        put?: never;
+        /**
+         * Check a Sheet of Cases
+         * @description Step 1 of entering cases from a sheet (multipart, the `.xlsx` in `file`, optional `office_code`). The sheet must be `CASE_IMPORT_MAX_BYTES` or less (413 `too_large`) and is scanned by the virus scanner before it is read (422 `infected`, audited; 503 `scanner_unavailable`); it is read in memory and never stored. A file that is not a workbook, has no header row naming Court and Case Type, or holds more than `CASE_IMPORT_MAX_ROWS` rows is refused with 400 `bad_file`. Every row is checked with no court call: the minimum (a CNR, or the case type, number and year), the court and case type, repeats inside the sheet, and the cases ASLMS already holds (held by another department, by your own, or an unclaimed court record). Answers the import with its rows by state and fingerprint. Audited.
+         *
+         *     **Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). The acting membership is in the import's department and holds both Enter Cases From a Sheet and Enter Cases (`cases.enter`): each row applied is a claim made as Enter a Case makes it.
+         */
+        post: operations["check_case_entries_imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/case-entries/imports/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the Case Sheet Template
+         * @description The Excel template for entering cases from a sheet: the Cases sheet with the header row (Court, Case Type, Number, Year, Filing Number?, Number as Printed, CNR, the parties and our side, the dates, the subject and Insights group, and the advocates), How to Fill with what each column takes, and the active courts with their codes. It holds no case.
+         *
+         *     **Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`).
+         */
+        get: operations["template_case_entries_imports_template_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/case-entries/imports/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review a Sheet of Cases
+         * @description The sheet's status, counts and fingerprint, how many court lookups still wait, how many rows have one court record found (`exact_matches`), and its rows, paged (`limit` 1 to 500, `offset`) and filtered by `state` (repeat the parameter). Each row shows what was typed and its problems; a found row shows the court record beside it only while no department holds it, or the court records found when there are several (enter those one by one); a held row shows only the holding department and its ASLMS number (and the case id when your own department holds it); an applied row names the case it became.
+         *
+         *     **Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). An import is read only by the holders of Enter Cases From a Sheet in its department and by the Super Administrator (404 otherwise).
+         */
+        get: operations["detail_case_entries_imports__import_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/case-entries/imports/{import_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a Sheet of Cases
+         * @description Step 3: the rows are read again against ASLMS's records and the plan's fingerprint must equal `expect` (409 `fingerprint_changed` with the new `fingerprint`, nothing saved; review the sheet again). Rows still waiting for their court lookup refuse the apply (409 `lookups_pending`, with the refreshed rows kept so Check the Court Records can queue them). Then, in one transaction, each row is entered as Enter a Case enters it: a found court record named in `confirm` (or every row with one court record for `all_exact`) is confirmed and claimed; a row not found, not checked or of a court ASLMS cannot check is entered by hand and claimed; a found record not ticked is skipped; a case held by another department is never claimed. Every claim is the caller's own for the department (an `ownership.claim` and a `case_entry.created` audit row per row); one `case_import.applied` row records the counts. A row refused at its save (held meanwhile) is skipped with its reason.
+         *
+         *     **Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). An import is read only by the holders of Enter Cases From a Sheet in its department and by the Super Administrator (404 otherwise). The acting membership is in the import's department and holds both Enter Cases From a Sheet and Enter Cases (`cases.enter`): each row applied is a claim made as Enter a Case makes it.
+         */
+        post: operations["apply_case_entries_imports__import_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/case-entries/imports/{import_id}/lookups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the Court Records of a Sheet
+         * @description Step 2: queues one court lookup for every row that passed the check and needs one, as the person who checked the sheet, at most `CASE_IMPORT_LOOKUPS_PER_HOUR_HC` High Court and `CASE_IMPORT_LOOKUPS_PER_HOUR_DC` District Court lookups an hour (`hours` says how many hours they take); the worker runs them in each court family's own allowance, and they do not count against the person's hourly searches. With court collection switched off nothing is queued: those rows answer `unavailable` at once and are entered by hand at apply. Once per sheet, and again only while the sheet is ready with rows that wait again for a lookup (409 `not_checked` otherwise). No court call is made by this request. Audited.
+         *
+         *     **Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). An import is read only by the holders of Enter Cases From a Sheet in its department and by the Super Administrator (404 otherwise). The acting membership is in the import's department and holds both Enter Cases From a Sheet and Enter Cases (`cases.enter`): each row applied is a claim made as Enter a Case makes it.
+         */
+        post: operations["lookups_case_entries_imports__import_id__lookups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/case-entries/lookup": {
         parameters: {
             query?: never;
@@ -8273,6 +8389,13 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_check_case_entries_imports_post */
+        Body_check_case_entries_imports_post: {
+            /** File */
+            file: string;
+            /** Office Code */
+            office_code?: string | null;
+        };
         /** Body_forward_requests__ref__forward_post */
         Body_forward_requests__ref__forward_post: {
             /** Expected Seq */
@@ -9206,6 +9329,291 @@ export interface components {
             reg_year: number | null;
             /** Registration Date */
             registration_date: string | null;
+        };
+        /** CaseImportAppliedOut */
+        CaseImportAppliedOut: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Import Id
+             * Format: uuid
+             */
+            import_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "checked" | "looking_up" | "ready" | "applied" | "abandoned";
+        };
+        /** CaseImportApplyIn */
+        CaseImportApplyIn: {
+            /**
+             * Confirm
+             * @description "all_exact", or the sheet row numbers whose court record is confirmed and claimed
+             */
+            confirm: "all_exact" | number[];
+            /**
+             * Expect
+             * @description the fingerprint of the plan reviewed
+             */
+            expect: string;
+        };
+        /** CaseImportCaseOut */
+        CaseImportCaseOut: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Ref No */
+            ref_no: string;
+        };
+        /** CaseImportDetailOut */
+        CaseImportDetailOut: {
+            /** Abandoned At */
+            abandoned_at: string | null;
+            /**
+             * Applied
+             * @description what the apply did, once applied
+             */
+            applied: {
+                [key: string]: number;
+            } | null;
+            /** Applied At */
+            applied_at: string | null;
+            /** Checked By */
+            checked_by: string | null;
+            /**
+             * Counts
+             * @description the rows by state
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            department: components["schemas"]["OfficeRefOut"] | null;
+            /** Exact Matches */
+            exact_matches: number;
+            /** File Bytes */
+            file_bytes: number;
+            /** File Name */
+            file_name: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /**
+             * Fingerprint
+             * @description the plan's 12-character fingerprint, sent back to apply it
+             */
+            fingerprint: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lookups Started At */
+            lookups_started_at: string | null;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["CaseImportRowOut"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "checked" | "looking_up" | "ready" | "applied" | "abandoned";
+            /**
+             * Total
+             * @description the rows matching the state filter
+             */
+            total: number;
+            /**
+             * Waiting
+             * @description rows whose court lookup is still queued
+             */
+            waiting: number;
+        };
+        /** CaseImportHolderOut */
+        CaseImportHolderOut: {
+            /**
+             * Case Id
+             * @description only when the importing department holds the case
+             */
+            case_id: string | null;
+            department: components["schemas"]["OfficeRefOut"] | null;
+            /** Ref No */
+            ref_no: string;
+        };
+        /** CaseImportListOut */
+        CaseImportListOut: {
+            /** Items */
+            items: components["schemas"]["CaseImportOut"][];
+            /** Total */
+            total: number;
+        };
+        /** CaseImportLookupsOut */
+        CaseImportLookupsOut: {
+            /**
+             * By Family
+             * @description queued lookups by court family: hc and dc
+             */
+            by_family: {
+                [key: string]: number;
+            };
+            /**
+             * Hours
+             * @description the hours the queued lookups take at the hourly limits
+             */
+            hours: number;
+            /** Queued */
+            queued: number;
+            /**
+             * Unavailable
+             * @description rows answered unavailable at once (court collection switched off)
+             */
+            unavailable: number;
+        };
+        /**
+         * CaseImportOut
+         * @description One sheet of cases (design manual-case-entry, decision 49). The workbook itself is never stored.
+         */
+        CaseImportOut: {
+            /** Abandoned At */
+            abandoned_at: string | null;
+            /**
+             * Applied
+             * @description what the apply did, once applied
+             */
+            applied: {
+                [key: string]: number;
+            } | null;
+            /** Applied At */
+            applied_at: string | null;
+            /** Checked By */
+            checked_by: string | null;
+            /**
+             * Counts
+             * @description the rows by state
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            department: components["schemas"]["OfficeRefOut"] | null;
+            /** File Bytes */
+            file_bytes: number;
+            /** File Name */
+            file_name: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /**
+             * Fingerprint
+             * @description the plan's 12-character fingerprint, sent back to apply it
+             */
+            fingerprint: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lookups Started At */
+            lookups_started_at: string | null;
+            /** Row Count */
+            row_count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "checked" | "looking_up" | "ready" | "applied" | "abandoned";
+        };
+        /** CaseImportProblemOut */
+        CaseImportProblemOut: {
+            /** Code */
+            code: string;
+            /**
+             * Column
+             * @description the sheet column, empty for the row as a whole
+             */
+            column: string;
+            /** Message */
+            message: string;
+        };
+        /** CaseImportRowOut */
+        CaseImportRowOut: {
+            /**
+             * Candidates
+             * @description several court records found: entered one by one
+             */
+            candidates: components["schemas"]["CaseEntryCandidateOut"][];
+            /** @description the case the row became, once applied */
+            case: components["schemas"]["CaseImportCaseOut"] | null;
+            /**
+             * Confirm
+             * @description the court record was confirmed and claimed at apply
+             */
+            confirm: boolean;
+            /** @description the found court record, only while unclaimed */
+            court_record: components["schemas"]["CaseEntryFoundOut"] | null;
+            /**
+             * Exact
+             * @description one unclaimed court record found: ticked by Tick All Exact Matches
+             */
+            exact: boolean;
+            /** @description who holds the case, for a held row */
+            holder: components["schemas"]["CaseImportHolderOut"] | null;
+            /** Problems */
+            problems: components["schemas"]["CaseImportProblemOut"][];
+            /**
+             * Row No
+             * @description the row of the sheet
+             */
+            row_no: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "error" | "ready" | "looking_up" | "found" | "not_found" | "unavailable" | "not_covered" | "held_elsewhere" | "already_held" | "repeat_in_sheet" | "applied" | "skipped";
+            typed: components["schemas"]["CaseImportTypedOut"];
+        };
+        /** CaseImportTypedOut */
+        CaseImportTypedOut: {
+            /** Case Type */
+            case_type: string | null;
+            /** Cnr */
+            cnr: string | null;
+            /** Court */
+            court: string | null;
+            /** Next Hearing Date */
+            next_hearing_date: string | null;
+            /** Number */
+            number: number | null;
+            /**
+             * Number Kind
+             * @enum {string}
+             */
+            number_kind: "registration" | "filing";
+            /** Our Side */
+            our_side: string | null;
+            /** Petitioners */
+            petitioners: string[];
+            /** Respondents */
+            respondents: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "disposed";
+            /** Year */
+            year: number | null;
         };
         /**
          * CaseLastListingOut
@@ -13000,7 +13408,7 @@ export interface components {
          * FetchKind
          * @enum {string}
          */
-        FetchKind: "masters" | "causelist_day" | "dossier" | "status_batch" | "order_pdf" | "party_search" | "search_rows" | "causelist_recheck" | "entry_recheck";
+        FetchKind: "masters" | "causelist_day" | "dossier" | "status_batch" | "order_pdf" | "party_search" | "search_rows" | "causelist_recheck" | "entry_recheck" | "entry_lookup";
         /**
          * FetchLane
          * @description Who asked for a queue row (design `data-load-console`, decision 1), in order of precedence: a person's
@@ -16825,7 +17233,7 @@ export interface components {
          *     (`user_permissions`). The part before the dot is the module.
          * @enum {string}
          */
-        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts" | "cases.enter";
+        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts" | "cases.enter" | "cases.enter_bulk";
         /** PermissionOut */
         PermissionOut: {
             code: components["schemas"]["Permission"];
@@ -31360,6 +31768,406 @@ export interface operations {
                 };
             };
             /** @description Refused: the current state does not allow it. Codes: `lookup_expired`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_imports_case_entries_imports_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseImportListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_case_entries_imports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_check_case_entries_imports_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseImportOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_file`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the file or answer is too large. Codes: `too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `infected`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `scanner_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    template_case_entries_imports_template_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    detail_case_entries_imports__import_id__get: {
+        parameters: {
+            query?: {
+                /** @description row states to list (repeat the parameter) */
+                state?: string[] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseImportDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_filter`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_case_entries_imports__import_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "confirm": "all_exact",
+                 *       "expect": "3f9a1c0b7d2e"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CaseImportApplyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseImportAppliedOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_rows`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `abandoned`, `already_applied`, `fingerprint_changed`, `lookups_pending`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookups_case_entries_imports__import_id__lookups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseImportLookupsOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_checked`. */
             409: {
                 headers: {
                     [name: string]: unknown;

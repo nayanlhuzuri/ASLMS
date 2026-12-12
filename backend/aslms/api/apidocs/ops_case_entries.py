@@ -1,12 +1,21 @@
 """Cases Entered by Hand (`case-entries`): the lookup, save and claim, Edit Entry, Update After Hearing, Ask the
 Holding Department, the case chain (design `manual-case-entry`, round 3) and This Is Our Case / Not Our Case for a
-court record found later (round 4)."""
+court record found later (round 4), and bulk entry from an Excel sheet (round 6)."""
 
 from __future__ import annotations
 
 from aslms.api.apidocs import Op, fn
 
 ENTER = fn("cases.enter")
+BULK = fn("cases.enter_bulk")
+IMPORT_SIGHT = (
+    "An import is read only by the holders of Enter Cases From a Sheet in its department and by the Super "
+    "Administrator (404 otherwise)."
+)
+IMPORT_WRITE = (
+    "The acting membership is in the import's department and holds both Enter Cases From a Sheet and Enter Cases "
+    "(`cases.enter`): each row applied is a claim made as Enter a Case makes it."
+)
 READ = fn("cases.view_scope", "cases.view_all")
 REF = " `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR."
 HOLDER = (
@@ -206,5 +215,92 @@ OPS: dict[str, Op] = {
             404: "not_found",
             409: "already_ended",
         },
+    ),
+    "GET /case-entries/imports": Op(
+        "List the Sheets of Cases",
+        "The sheets of cases checked for the caller's departments, newest first, each with its file name, size and "
+        "SHA-256 (the workbook itself is never kept), its status (`checked`, `looking_up`, `ready`, `applied` or "
+        "`abandoned` after 7 days without an apply), the rows by state and the plan's fingerprint. Paged by `limit` "
+        "(1 to 200) and `offset`.",
+        BULK,
+        rule="Every department's sheets for the Super Administrator; otherwise those of the departments where the "
+        "caller holds the function.",
+        errors={403: "forbidden"},
+    ),
+    "GET /case-entries/imports/template": Op(
+        "Download the Case Sheet Template",
+        "The Excel template for entering cases from a sheet: the Cases sheet with the header row (Court, Case Type, "
+        "Number, Year, Filing Number?, Number as Printed, CNR, the parties and our side, the dates, the subject and "
+        "Insights group, and the advocates), How to Fill with what each column takes, and the active courts with "
+        "their codes. It holds no case.",
+        BULK,
+        errors={403: "forbidden"},
+    ),
+    "POST /case-entries/imports": Op(
+        "Check a Sheet of Cases",
+        "Step 1 of entering cases from a sheet (multipart, the `.xlsx` in `file`, optional `office_code`). The "
+        "sheet must be `CASE_IMPORT_MAX_BYTES` or less (413 `too_large`) and is scanned by the virus scanner before "
+        "it is read (422 `infected`, audited; 503 `scanner_unavailable`); it is read in memory and never stored. A "
+        "file that is not a workbook, has no header row naming Court and Case Type, or holds more than "
+        "`CASE_IMPORT_MAX_ROWS` rows is refused with 400 `bad_file`. Every row is checked with no court call: the "
+        "minimum (a CNR, or the case type, number and year), the court and case type, repeats inside the sheet, "
+        "and the cases ASLMS already holds (held by another department, by your own, or an unclaimed court "
+        "record). Answers the import with its rows by state and fingerprint. Audited.",
+        BULK,
+        rule=IMPORT_WRITE,
+        errors={
+            400: "bad_file office_required bad_field",
+            403: "forbidden",
+            413: "too_large",
+            422: "infected",
+            503: "scanner_unavailable",
+        },
+    ),
+    "GET /case-entries/imports/{import_id}": Op(
+        "Review a Sheet of Cases",
+        "The sheet's status, counts and fingerprint, how many court lookups still wait, how many rows have one "
+        "court record found (`exact_matches`), and its rows, paged (`limit` 1 to 500, `offset`) and filtered by "
+        "`state` (repeat the parameter). Each row shows what was typed and its problems; a found row shows the "
+        "court record beside it only while no department holds it, or the court records found when there are "
+        "several (enter those one by one); a held row shows only the holding department and its ASLMS number "
+        "(and the case id when your own department holds it); an applied row names the case it became.",
+        BULK,
+        rule=IMPORT_SIGHT,
+        errors={400: "bad_filter", 403: "forbidden", 404: "not_found"},
+    ),
+    "POST /case-entries/imports/{import_id}/lookups": Op(
+        "Check the Court Records of a Sheet",
+        "Step 2: queues one court lookup for every row that passed the check and needs one, as the person who "
+        "checked the sheet, at most `CASE_IMPORT_LOOKUPS_PER_HOUR_HC` High Court and "
+        "`CASE_IMPORT_LOOKUPS_PER_HOUR_DC` District Court lookups an hour (`hours` says how many hours they take); "
+        "the worker runs them in each court family's own allowance, and they do not count against the person's "
+        "hourly searches. With court collection switched off nothing is queued: those rows answer `unavailable` at "
+        "once and are entered by hand at apply. Once per sheet, and again only while the sheet is ready with rows "
+        "that wait again for a lookup (409 `not_checked` otherwise). No court call is made by this request. Audited.",
+        BULK,
+        rule=IMPORT_SIGHT + " " + IMPORT_WRITE,
+        errors={400: "office_required bad_field", 403: "forbidden", 404: "not_found", 409: "not_checked"},
+    ),
+    "POST /case-entries/imports/{import_id}/apply": Op(
+        "Apply a Sheet of Cases",
+        "Step 3: the rows are read again against ASLMS's records and the plan's fingerprint must equal `expect` "
+        "(409 `fingerprint_changed` with the new `fingerprint`, nothing saved; review the sheet again). Rows still "
+        "waiting for their court lookup refuse the apply (409 `lookups_pending`, with the refreshed rows kept so "
+        "Check the Court Records can queue them). Then, in one transaction, each "
+        "row is entered as Enter a Case enters it: a found court record named in `confirm` (or every row with one "
+        "court record for `all_exact`) is confirmed and claimed; a row not found, not checked or of a court ASLMS "
+        "cannot check is entered by hand and claimed; a found record not ticked is skipped; a case held by another "
+        "department is never claimed. Every claim is the caller's own for the department (an `ownership.claim` and "
+        "a `case_entry.created` audit row per row); one `case_import.applied` row records the counts. A row refused "
+        "at its save (held meanwhile) is skipped with its reason.",
+        BULK,
+        rule=IMPORT_SIGHT + " " + IMPORT_WRITE,
+        errors={
+            400: "bad_rows office_required bad_field",
+            403: "forbidden",
+            404: "not_found",
+            409: "fingerprint_changed lookups_pending already_applied abandoned",
+        },
+        request_example={"expect": "3f9a1c0b7d2e", "confirm": "all_exact"},
     ),
 }

@@ -4345,6 +4345,31 @@
         "title": "Body_attach_document_admin_tickets__ref__documents_post",
         "type": "object"
       },
+      "Body_check_case_entries_imports_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "office_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Code"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_check_case_entries_imports_post",
+        "type": "object"
+      },
       "Body_forward_requests__ref__forward_post": {
         "properties": {
           "expected_seq": {
@@ -7519,6 +7544,768 @@
           "date_first_list"
         ],
         "title": "CaseIdentityOut",
+        "type": "object"
+      },
+      "CaseImportAppliedOut": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "import_id": {
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "checked",
+              "looking_up",
+              "ready",
+              "applied",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "import_id",
+          "status",
+          "counts"
+        ],
+        "title": "CaseImportAppliedOut",
+        "type": "object"
+      },
+      "CaseImportApplyIn": {
+        "properties": {
+          "confirm": {
+            "anyOf": [
+              {
+                "const": "all_exact",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "\"all_exact\", or the sheet row numbers whose court record is confirmed and claimed",
+            "title": "Confirm"
+          },
+          "expect": {
+            "description": "the fingerprint of the plan reviewed",
+            "maxLength": 12,
+            "minLength": 12,
+            "title": "Expect",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expect",
+          "confirm"
+        ],
+        "title": "CaseImportApplyIn",
+        "type": "object"
+      },
+      "CaseImportCaseOut": {
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "ref_no"
+        ],
+        "title": "CaseImportCaseOut",
+        "type": "object"
+      },
+      "CaseImportDetailOut": {
+        "properties": {
+          "abandoned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abandoned At"
+          },
+          "applied": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the apply did, once applied",
+            "title": "Applied"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "checked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "the rows by state",
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exact_matches": {
+            "title": "Exact Matches",
+            "type": "integer"
+          },
+          "file_bytes": {
+            "title": "File Bytes",
+            "type": "integer"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the plan's 12-character fingerprint, sent back to apply it",
+            "title": "Fingerprint"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lookups_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookups Started At"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CaseImportRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "checked",
+              "looking_up",
+              "ready",
+              "applied",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "description": "the rows matching the state filter",
+            "title": "Total",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "rows whose court lookup is still queued",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "department",
+          "file_name",
+          "file_bytes",
+          "file_sha256",
+          "row_count",
+          "status",
+          "fingerprint",
+          "counts",
+          "applied",
+          "checked_by",
+          "created_at",
+          "lookups_started_at",
+          "applied_at",
+          "abandoned_at",
+          "waiting",
+          "exact_matches",
+          "total",
+          "rows"
+        ],
+        "title": "CaseImportDetailOut",
+        "type": "object"
+      },
+      "CaseImportHolderOut": {
+        "properties": {
+          "case_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "only when the importing department holds the case",
+            "title": "Case Id"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "department",
+          "ref_no",
+          "case_id"
+        ],
+        "title": "CaseImportHolderOut",
+        "type": "object"
+      },
+      "CaseImportListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaseImportOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CaseImportListOut",
+        "type": "object"
+      },
+      "CaseImportLookupsOut": {
+        "properties": {
+          "by_family": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "queued lookups by court family: hc and dc",
+            "title": "By Family",
+            "type": "object"
+          },
+          "hours": {
+            "description": "the hours the queued lookups take at the hourly limits",
+            "title": "Hours",
+            "type": "integer"
+          },
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          },
+          "unavailable": {
+            "description": "rows answered unavailable at once (court collection switched off)",
+            "title": "Unavailable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued",
+          "by_family",
+          "unavailable",
+          "hours"
+        ],
+        "title": "CaseImportLookupsOut",
+        "type": "object"
+      },
+      "CaseImportOut": {
+        "description": "One sheet of cases (design manual-case-entry, decision 49). The workbook itself is never stored.",
+        "properties": {
+          "abandoned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abandoned At"
+          },
+          "applied": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the apply did, once applied",
+            "title": "Applied"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "checked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "the rows by state",
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "file_bytes": {
+            "title": "File Bytes",
+            "type": "integer"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the plan's 12-character fingerprint, sent back to apply it",
+            "title": "Fingerprint"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lookups_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookups Started At"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "checked",
+              "looking_up",
+              "ready",
+              "applied",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "department",
+          "file_name",
+          "file_bytes",
+          "file_sha256",
+          "row_count",
+          "status",
+          "fingerprint",
+          "counts",
+          "applied",
+          "checked_by",
+          "created_at",
+          "lookups_started_at",
+          "applied_at",
+          "abandoned_at"
+        ],
+        "title": "CaseImportOut",
+        "type": "object"
+      },
+      "CaseImportProblemOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "description": "the sheet column, empty for the row as a whole",
+            "title": "Column",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "code",
+          "message"
+        ],
+        "title": "CaseImportProblemOut",
+        "type": "object"
+      },
+      "CaseImportRowOut": {
+        "properties": {
+          "candidates": {
+            "description": "several court records found: entered one by one",
+            "items": {
+              "$ref": "#/components/schemas/CaseEntryCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "case": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseImportCaseOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the case the row became, once applied"
+          },
+          "confirm": {
+            "description": "the court record was confirmed and claimed at apply",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "court_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseEntryFoundOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the found court record, only while unclaimed"
+          },
+          "exact": {
+            "description": "one unclaimed court record found: ticked by Tick All Exact Matches",
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseImportHolderOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "who holds the case, for a held row"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/CaseImportProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "row_no": {
+            "description": "the row of the sheet",
+            "title": "Row No",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "error",
+              "ready",
+              "looking_up",
+              "found",
+              "not_found",
+              "unavailable",
+              "not_covered",
+              "held_elsewhere",
+              "already_held",
+              "repeat_in_sheet",
+              "applied",
+              "skipped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "typed": {
+            "$ref": "#/components/schemas/CaseImportTypedOut"
+          }
+        },
+        "required": [
+          "row_no",
+          "state",
+          "typed",
+          "problems",
+          "exact",
+          "confirm",
+          "court_record",
+          "candidates",
+          "holder",
+          "case"
+        ],
+        "title": "CaseImportRowOut",
+        "type": "object"
+      },
+      "CaseImportTypedOut": {
+        "properties": {
+          "case_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Type"
+          },
+          "cnr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnr"
+          },
+          "court": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Court"
+          },
+          "next_hearing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Hearing Date"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "number_kind": {
+            "enum": [
+              "registration",
+              "filing"
+            ],
+            "title": "Number Kind",
+            "type": "string"
+          },
+          "our_side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Our Side"
+          },
+          "petitioners": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Petitioners",
+            "type": "array"
+          },
+          "respondents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Respondents",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "disposed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "court",
+          "case_type",
+          "number",
+          "year",
+          "number_kind",
+          "cnr",
+          "petitioners",
+          "respondents",
+          "our_side",
+          "next_hearing_date",
+          "status"
+        ],
+        "title": "CaseImportTypedOut",
         "type": "object"
       },
       "CaseLastListingOut": {
@@ -19021,7 +19808,8 @@
           "party_search",
           "search_rows",
           "causelist_recheck",
-          "entry_recheck"
+          "entry_recheck",
+          "entry_lookup"
         ],
         "title": "FetchKind",
         "type": "string"
@@ -30500,7 +31288,8 @@
           "requests.handle",
           "admin.requests",
           "admin.courts",
-          "cases.enter"
+          "cases.enter",
+          "cases.enter_bulk"
         ],
         "title": "Permission",
         "type": "string"
@@ -59641,6 +60430,699 @@
         ],
         "x-aslms-access": [
           "cases.enter"
+        ]
+      }
+    },
+    "/case-entries/imports": {
+      "get": {
+        "description": "The sheets of cases checked for the caller's departments, newest first, each with its file name, size and SHA-256 (the workbook itself is never kept), its status (`checked`, `looking_up`, `ready`, `applied` or `abandoned` after 7 days without an apply), the rows by state and the plan's fingerprint. Paged by `limit` (1 to 200) and `offset`.\n\n**Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). Every department's sheets for the Super Administrator; otherwise those of the departments where the caller holds the function.",
+        "operationId": "list_imports_case_entries_imports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseImportListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the Sheets of Cases",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter_bulk"
+        ]
+      },
+      "post": {
+        "description": "Step 1 of entering cases from a sheet (multipart, the `.xlsx` in `file`, optional `office_code`). The sheet must be `CASE_IMPORT_MAX_BYTES` or less (413 `too_large`) and is scanned by the virus scanner before it is read (422 `infected`, audited; 503 `scanner_unavailable`); it is read in memory and never stored. A file that is not a workbook, has no header row naming Court and Case Type, or holds more than `CASE_IMPORT_MAX_ROWS` rows is refused with 400 `bad_file`. Every row is checked with no court call: the minimum (a CNR, or the case type, number and year), the court and case type, repeats inside the sheet, and the cases ASLMS already holds (held by another department, by your own, or an unclaimed court record). Answers the import with its rows by state and fingerprint. Audited.\n\n**Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). The acting membership is in the import's department and holds both Enter Cases From a Sheet and Enter Cases (`cases.enter`): each row applied is a claim made as Enter a Case makes it.",
+        "operationId": "check_case_entries_imports_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_check_case_entries_imports_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_file`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "bad_file",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the file or answer is too large. Codes: `too_large`.",
+            "x-aslms-codes": [
+              "too_large"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `infected`.",
+            "x-aslms-codes": [
+              "infected"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `scanner_unavailable`.",
+            "x-aslms-codes": [
+              "scanner_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check a Sheet of Cases",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter_bulk"
+        ]
+      }
+    },
+    "/case-entries/imports/template": {
+      "get": {
+        "description": "The Excel template for entering cases from a sheet: the Cases sheet with the header row (Court, Case Type, Number, Year, Filing Number?, Number as Printed, CNR, the parties and our side, the dates, the subject and Insights group, and the advocates), How to Fill with what each column takes, and the active courts with their codes. It holds no case.\n\n**Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`).",
+        "operationId": "template_case_entries_imports_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download the Case Sheet Template",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter_bulk"
+        ]
+      }
+    },
+    "/case-entries/imports/{import_id}": {
+      "get": {
+        "description": "The sheet's status, counts and fingerprint, how many court lookups still wait, how many rows have one court record found (`exact_matches`), and its rows, paged (`limit` 1 to 500, `offset`) and filtered by `state` (repeat the parameter). Each row shows what was typed and its problems; a found row shows the court record beside it only while no department holds it, or the court records found when there are several (enter those one by one); a held row shows only the holding department and its ASLMS number (and the case id when your own department holds it); an applied row names the case it became.\n\n**Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). An import is read only by the holders of Enter Cases From a Sheet in its department and by the Super Administrator (404 otherwise).",
+        "operationId": "detail_case_entries_imports__import_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "row states to list (repeat the parameter)",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "row states to list (repeat the parameter)",
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseImportDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_filter`.",
+            "x-aslms-codes": [
+              "bad_filter"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review a Sheet of Cases",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter_bulk"
+        ]
+      }
+    },
+    "/case-entries/imports/{import_id}/apply": {
+      "post": {
+        "description": "Step 3: the rows are read again against ASLMS's records and the plan's fingerprint must equal `expect` (409 `fingerprint_changed` with the new `fingerprint`, nothing saved; review the sheet again). Rows still waiting for their court lookup refuse the apply (409 `lookups_pending`, with the refreshed rows kept so Check the Court Records can queue them). Then, in one transaction, each row is entered as Enter a Case enters it: a found court record named in `confirm` (or every row with one court record for `all_exact`) is confirmed and claimed; a row not found, not checked or of a court ASLMS cannot check is entered by hand and claimed; a found record not ticked is skipped; a case held by another department is never claimed. Every claim is the caller's own for the department (an `ownership.claim` and a `case_entry.created` audit row per row); one `case_import.applied` row records the counts. A row refused at its save (held meanwhile) is skipped with its reason.\n\n**Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). An import is read only by the holders of Enter Cases From a Sheet in its department and by the Super Administrator (404 otherwise). The acting membership is in the import's department and holds both Enter Cases From a Sheet and Enter Cases (`cases.enter`): each row applied is a claim made as Enter a Case makes it.",
+        "operationId": "apply_case_entries_imports__import_id__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "confirm": "all_exact",
+                "expect": "3f9a1c0b7d2e"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CaseImportApplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseImportAppliedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_rows`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "bad_rows",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `abandoned`, `already_applied`, `fingerprint_changed`, `lookups_pending`.",
+            "x-aslms-codes": [
+              "abandoned",
+              "already_applied",
+              "fingerprint_changed",
+              "lookups_pending"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply a Sheet of Cases",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter_bulk"
+        ]
+      }
+    },
+    "/case-entries/imports/{import_id}/lookups": {
+      "post": {
+        "description": "Step 2: queues one court lookup for every row that passed the check and needs one, as the person who checked the sheet, at most `CASE_IMPORT_LOOKUPS_PER_HOUR_HC` High Court and `CASE_IMPORT_LOOKUPS_PER_HOUR_DC` District Court lookups an hour (`hours` says how many hours they take); the worker runs them in each court family's own allowance, and they do not count against the person's hourly searches. With court collection switched off nothing is queued: those rows answer `unavailable` at once and are entered by hand at apply. Once per sheet, and again only while the sheet is ready with rows that wait again for a lookup (409 `not_checked` otherwise). No court call is made by this request. Audited.\n\n**Who may call it.** Requires the function Enter Cases From a Sheet (`cases.enter_bulk`). An import is read only by the holders of Enter Cases From a Sheet in its department and by the Super Administrator (404 otherwise). The acting membership is in the import's department and holds both Enter Cases From a Sheet and Enter Cases (`cases.enter`): each row applied is a claim made as Enter a Case makes it.",
+        "operationId": "lookups_case_entries_imports__import_id__lookups_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseImportLookupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `office_required`.",
+            "x-aslms-codes": [
+              "bad_field",
+              "office_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `not_checked`.",
+            "x-aslms-codes": [
+              "not_checked"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check the Court Records of a Sheet",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter_bulk"
         ]
       }
     },

@@ -40,6 +40,7 @@ import type {
 } from "@/lib/api/types";
 
 import { entriesAnswer } from "./entries";
+import { importsAnswer } from "./imports";
 import { requestAlert, requestsAnswer } from "./requests";
 import { researchAnswer } from "./research";
 import { SAMPLE, STRESS, synth, synthFor } from "./synth";
@@ -2059,6 +2060,9 @@ export function answer(
   // the chain; the sample case made one entered by hand for the manual variants
   const entries = entriesAnswer(method, apiPath, url, variant, () => tidy(apiPath, synthFor(apiPath)!.body) as S["CaseDetailOut"]);
   if (entries !== undefined) return entries;
+  // design manual-case-entry, round 6: Enter From a Sheet (reads only; the check never sends a sheet or applies one)
+  const imports = importsAnswer(method, apiPath, url, variant);
+  if (imports !== undefined) return imports;
   if (method !== "GET") return { status: 405, body: { detail: "the browser check never acts" }, problem: `${method} ${apiPath}` };
   // design office-head-picker: New User's e-mail check for a new person answers 404, as the API does
   if (apiPath === "/admin/users/lookup" && (url.searchParams.get("email") ?? "").startsWith("new.")) {

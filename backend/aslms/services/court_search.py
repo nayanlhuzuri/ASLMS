@@ -188,7 +188,8 @@ def _now() -> datetime:
 def user_searches_last_hour(session: Session, user: User) -> tuple[int, datetime | None]:
     """The caller's court searches and fetches of the last hour and the oldest one's time. A row whose `after.calls`
     is the number 0 is left out: zero calls are free (design `ownership-refinements`, decision 6); a row without
-    `calls` still counts."""
+    `calls` still counts. A row `via: "import"` (a sheet's queued lookup, design `manual-case-entry` round 6) is left
+    out too."""
     since = _now() - timedelta(hours=1)
     n, oldest = session.execute(
         select(func.count(), func.min(AuditLog.created_at)).where(
@@ -196,6 +197,9 @@ def user_searches_last_hour(session: Session, user: User) -> tuple[int, datetime
             AuditLog.action.in_(SEARCH_ACTIONS),
             AuditLog.created_at >= since,
             func.coalesce(AuditLog.after["calls"].astext, "") != "0",
+            # a sheet's queued lookups are queue work in the family's window, not the person's searches
+            # (design manual-case-entry, decisions 49 and 53)
+            func.coalesce(AuditLog.after["via"].astext, "") != "import",
         )
     ).one()
     return int(n or 0), oldest

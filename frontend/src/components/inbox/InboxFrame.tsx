@@ -8,7 +8,8 @@
  * a department, for the folded Tracking Summary in Department. The one-time notice of a case just sent away sits above
  * the tabs. Recommended, the Unclaimed pool and Transfers live in Case claim (`/claim/*`); the old URLs redirect
  * (`Redirects.tsx`). Enter a Case (design manual-case-entry, decision 55) is the header's primary for a holder of
- * `cases.enter` in a department; the filters' Search and Apply draw as secondary under it (`PagePrimaryTaken`).
+ * `cases.enter` in a department; the filters' Search and Apply draw as secondary under it (`PagePrimaryTaken`). Enter
+ * From a Sheet (round 6) is a secondary beside it for a holder of `cases.enter_bulk` and `cases.enter` there.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,6 +23,7 @@ import { useMe, useMyCounts } from "@/lib/api/hooks";
 import type { CustodySummary } from "@/lib/api/types";
 import { can, tracksDepartment } from "@/lib/can";
 import { enterDepartments } from "@/lib/caseEntry";
+import { bulkDepartments } from "@/lib/caseImport";
 import { T } from "@/lib/messages";
 import { queryString, type Params } from "@/lib/params";
 import { INBOX_TABS, inboxTabsFor, type InboxTab } from "@/lib/routes";
@@ -63,12 +65,20 @@ export function InboxFrame({ tab, params, children }: { tab: InboxTab; params: P
   const allowed = tabs.some((t) => t.key === tab);
   const count = (key: InboxTab): number | null => (key === "with-me" ? (counts.data?.files ?? null) : null);
   const enters = enterDepartments(me.data).length > 0;
+  const sheets = bulkDepartments(me.data).length > 0;
   return (
     <PagePrimaryTaken.Provider value={enters}>
       <div className="stack">
         <PageHeader
           title={T.inbox.myTitle}
           subtitle={T.inbox.mySubtitle}
+          actions={
+            sheets ? (
+              <Link href="/case-entries/imports" className={buttonClass("secondary")}>
+                {T.caseImport.enterButton}
+              </Link>
+            ) : undefined
+          }
           primary={
             enters ? (
               <Link href="/case-entries/new" className={buttonClass("primary")}>

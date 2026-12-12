@@ -45,6 +45,7 @@ SCHEDULER_JOBS = frozenset(
         "general-requests-daily",  # design general-requests, decision 23
         "entry-recheck",  # design manual-case-entry, decision 41
         "hearing-update-reminders",  # design manual-case-entry, decision 43
+        "case-imports-abandon",  # design manual-case-entry, decision 49 (round 6)
     }
 )
 # `aslms ops backup-scheduler` (services/backups.py)

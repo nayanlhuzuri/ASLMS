@@ -29,8 +29,9 @@ def test_single_head_is_the_merge(db_url):
     # 0034 (next-date-direct), 0035 (close-case), 0036 (offices-import), 0037 (assistant-ollama-work), 0038
     # (order-sections), 0039 (state-insights), 0040 (cause-title-signal), 0041
     # (cause-title-signal-review-advisories), 0042 (research-index), 0043 (general-requests), 0044
-    # (similar-and-summaries), 0045 (courts-and-forums) and 0046 (manual-case-entry) follow the merge: still one head
-    assert script.get_heads() == ["0046"] and script.get_revision("0034").down_revision == "0033"
+    # (similar-and-summaries), 0045 (courts-and-forums), 0046 (manual-case-entry) and 0047 (case-entry-import) follow
+    # the merge: still one head
+    assert script.get_heads() == ["0047"] and script.get_revision("0034").down_revision == "0033"
     assert script.get_revision("0035").down_revision == "0034"
     assert script.get_revision("0036").down_revision == "0035"
     assert script.get_revision("0037").down_revision == "0036"
@@ -42,6 +43,7 @@ def test_single_head_is_the_merge(db_url):
     assert script.get_revision("0044").down_revision == "0043"
     assert script.get_revision("0045").down_revision == "0044"
     assert script.get_revision("0046").down_revision == "0045"
+    assert script.get_revision("0047").down_revision == "0046"
     assert set(script.get_revision("0033").down_revision) == {"0031", "0032"}
 
 

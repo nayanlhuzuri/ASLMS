@@ -286,6 +286,9 @@ class Permission(enum.StrEnum):
     # Courts and forums (design manual-case-entry, decision 50; appended so earlier sort orders stay)
     ADMIN_COURTS = "admin.courts"  # reserved: the court list and forum case types, the super admin's alone
     CASES_ENTER = "cases.enter"  # enter a case by hand; saving it is the officer's own claim (decision 28)
+    CASES_ENTER_BULK = (
+        "cases.enter_bulk"  # enter cases from a sheet; each row applied is its own claim (decision 49)
+    )
 
     @property
     def module(self) -> str:

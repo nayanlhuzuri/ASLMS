@@ -90,6 +90,12 @@ class Settings(BaseSettings):
     # the re-checks queued a day per court family by the 05:40 IST job, the oldest due first (decision 41, round 4)
     entry_recheck_daily_max_hc: int = Field(200, ge=0, le=5000)
     entry_recheck_daily_max_dc: int = Field(500, ge=0, le=5000)
+    # bulk entry from a sheet (design manual-case-entry, decision 49, round 6): the sheet's size and rows; the court
+    # lookups of one sheet queued at most this many an hour per court family (queue work in the family's window)
+    case_import_max_rows: int = Field(500, ge=1, le=5000)
+    case_import_max_bytes: int = Field(5_242_880, ge=10_000, le=20_971_520)
+    case_import_lookups_per_hour_hc: int = Field(150, ge=1, le=5000)
+    case_import_lookups_per_hour_dc: int = Field(400, ge=1, le=5000)
     napix_search_per_user_hour: int = 30
     napix_search_timeout_seconds: float = 60.0
     # the data-health connectivity check (design audit-screens, decision 10): one Overview call at most this often

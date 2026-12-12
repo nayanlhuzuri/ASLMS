@@ -54,6 +54,10 @@ def _body_limit(request: Request) -> int | None:
     path = request.url.path.rstrip("/")
     if path.endswith("/documents"):
         return settings.upload_max_bytes
+    if (
+        path == "/case-entries/imports"
+    ):  # a department's sheet of cases (design manual-case-entry, decision 49)
+        return settings.case_import_max_bytes
     if path.startswith("/cases/") and path.endswith("/notes"):
         return settings.attachments_max_files * settings.upload_max_bytes
     return None

@@ -395,6 +395,7 @@ NOT_DATA_COLLECTION: frozenset[str] = frozenset(
         "sessions-sweep",
         "general-requests-daily",  # design general-requests: the auto-close and the head alerts, no court call
         "hearing-update-reminders",  # design manual-case-entry: "Enter What Happened" alerts, no court call
+        "case-imports-abandon",  # design manual-case-entry round 6: unapplied sheets closed, no court call
     }
 )
 

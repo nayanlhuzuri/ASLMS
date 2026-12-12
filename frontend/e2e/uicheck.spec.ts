@@ -16,6 +16,7 @@ import { pinClock, writeBoxes } from "./boxes";
 import { pageChecks, type PageFinding } from "./checks";
 import { answer, CLOSE_CASES, SAMPLE, type ACTIVITY_DEFAULT } from "./fixtures";
 import { ENTRY_SAMPLE } from "./fixtures/entries";
+import { IMPORT_SAMPLE } from "./fixtures/imports";
 import { OLD_CASE_REF_PATH } from "./fixtures/legacy";
 import { kept, runDir, slug, writeResult, type Finding } from "./results";
 
@@ -47,6 +48,8 @@ function routes(dir = APP): string[] {
         if (parent === "access") return SAMPLE.userType;
         // design manual-case-entry, decision 55: a forum's Case Types page
         if (parent === "courts") return ENTRY_SAMPLE.courtId;
+        // design manual-case-entry, round 6: one case sheet
+        if (parent === "imports") return IMPORT_SAMPLE.id;
         return SAMPLE.caseRefPath;
       });
       out.push("/" + filled.join("/"));
@@ -291,6 +294,61 @@ async function checked(page: Page, heading: string): Promise<void> {
 const ENTRY_CNR = "/case-entries/new?cnr=GAHC010012342026";
 const ENTRY_FORUM = `/case-entries/new?court=${ENTRY_SAMPLE.courtId}&type=0192a3b4-0000-7000-8000-0000000000t1&number=451&year=2026`;
 const CASE = `/cases/${SAMPLE.caseRefPath}`;
+
+const SHEET = `/case-entries/imports/${IMPORT_SAMPLE.id}`;
+
+/** Enter From a Sheet (design manual-case-entry, round 6, decision 55): the dialogs open, nothing sent. */
+const IMPORT_STATES: State[] = [
+  {
+    name: "/case-entries/imports (Check a Sheet)",
+    path: "/case-entries/imports",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Check a Sheet" }).click();
+      await page.getByRole("dialog", { name: "Check a Sheet" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/imports/[id] (checked)",
+    path: SHEET,
+    variant: "import-checked",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Check the Court Records" }).click();
+      await page.getByRole("dialog", { name: "Check the Court Records" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/imports/[id] (looking up)",
+    path: SHEET,
+    variant: "import-looking-up",
+    open: async (page) => {
+      await page.getByRole("progressbar", { name: "Court Lookups" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/imports/[id] (ticked, Apply)",
+    path: SHEET,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Tick All Exact Matches" }).click();
+      await page.getByRole("button", { name: "Apply Sheet" }).click();
+      await page.getByRole("dialog", { name: "Apply This Sheet" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/imports/[id] (held rows)",
+    path: `${SHEET}?state=held_elsewhere`,
+    open: async (page) => {
+      await page.getByRole("table", { name: /rows with what ASLMS found/ }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/imports/[id] (applied)",
+    path: SHEET,
+    variant: "import-applied",
+    open: async (page) => {
+      await page.getByRole("heading", { name: "What the Apply Did" }).waitFor();
+    },
+  },
+];
 
 const ENTRY_STATES: State[] = [
   {
@@ -1771,6 +1829,7 @@ const STATES: State[] = [
   // design manual-case-entry, decision 55 (round 5): Enter a Case at each step and outcome, a manual case page with its
   // rail, Entry Record, dialogs and a court record found later, the Case Chain, and Courts and Forums
   ...ENTRY_STATES,
+  ...IMPORT_STATES,
 ];
 
 test.describe("interaction states", () => {

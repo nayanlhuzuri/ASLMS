@@ -338,6 +338,15 @@ export type HearingUpdateBody = S["HearingUpdateIn"];
 export type CaseChain = S["CaseChainOut"];
 export type ChainCase = S["ChainCaseOut"];
 export type ChainItem = S["ChainItemOut"];
+// bulk entry from a sheet (design manual-case-entry, round 6 `case-entry-import`, decisions 49 and 55)
+export type CaseImport = S["CaseImportOut"];
+export type CaseImportList = S["CaseImportListOut"];
+export type CaseImportDetail = S["CaseImportDetailOut"];
+export type CaseImportRow = S["CaseImportRowOut"];
+export type CaseImportRowState = S["CaseImportRowOut"]["state"];
+export type CaseImportLookups = S["CaseImportLookupsOut"];
+export type CaseImportApplyBody = S["CaseImportApplyIn"];
+export type CaseImportApplied = S["CaseImportAppliedOut"];
 export type ChainSuggestion = S["ChainSuggestionOut"];
 export type ChainSuggestions = S["ChainSuggestionsOut"];
 export type ChainRelation = S["ChainLinkIn"]["relation"];

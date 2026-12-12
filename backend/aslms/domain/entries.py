@@ -8,7 +8,10 @@ entry"): cases entered by hand for any court, looked up in ASLMS and NAPIX first
   update, court linked), with the changed keys and the reason.
 - `case_entry_lookups` (transaction): one row per lookup a person asked for; a save names an unexpired, unused one.
 - `case_entry_matches` (transaction): link candidates found later (written from round 4).
-- `case_chain_links` (transaction): the earlier and later stages of one dispute, ended once, never deleted."""
+- `case_chain_links` (transaction): the earlier and later stages of one dispute, ended once, never deleted.
+- `case_entry_imports` and `case_entry_import_rows` (transaction; round 6, row 298, migration 0047): a department's
+  sheet of cases, checked, looked up in the court records and applied; the workbook itself is never stored.
+  Written only by `services/case_import.py`."""
 
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -153,8 +157,11 @@ class CaseEntry(TimestampMixin, ActorSnapshotMixin, Base):
     origin: Mapped[CaseEntryOrigin] = mapped_column(
         pg_enum(CaseEntryOrigin, "case_entry_origin"), nullable=False
     )
-    # its foreign key to case_entry_import_rows is added by migration 0047 (round 6)
-    import_row_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # the sheet row it came from (round 6; the foreign key is added by migration 0047, `use_alter` because the rows
+    # point back at their entry)
+    import_row_id: Mapped[uuid.UUID | None] = uuid_fk(
+        "case_entry_import_rows.id", nullable=True, use_alter=True
+    )
     lookup_id: Mapped[uuid.UUID | None] = uuid_fk("case_entry_lookups.id", nullable=True)
     lookup_outcome: Mapped[CaseEntryLookupOutcome] = mapped_column(
         pg_enum(CaseEntryLookupOutcome, "case_entry_lookup_outcome"), nullable=False
@@ -304,3 +311,76 @@ class CaseChainLink(TimestampMixin, ActorSnapshotMixin, Base):
     ended_by_name: Mapped[str | None] = mapped_column(String(200))
     ended_by_designation: Mapped[str | None] = mapped_column(String(200))
     ended_by_office_code: Mapped[str | None] = mapped_column(String(40))
+
+
+class CaseImportStatus(enum.StrEnum):
+    CHECKED = "checked"  # the sheet read and every row checked, with no court call
+    LOOKING_UP = "looking_up"  # Check the Court Records queued: rows wait for their court lookup
+    READY = "ready"  # every queued lookup has answered
+    APPLIED = "applied"  # the one audited apply ran
+    ABANDONED = "abandoned"  # not applied within 7 days (the 03:50 IST job)
+
+
+class CaseImportRowState(enum.StrEnum):
+    ERROR = "error"  # a problem in the row: it is never applied
+    READY = "ready"  # checked, nothing held: waits for its court lookup
+    LOOKING_UP = "looking_up"  # its court lookup is queued
+    FOUND = "found"  # an unclaimed court record: applied only when ticked
+    NOT_FOUND = "not_found"
+    UNAVAILABLE = "unavailable"  # the court could not be checked: saved as a manual entry, re-checked later
+    NOT_COVERED = "not_covered"  # a forum ASLMS cannot check: saved as a manual entry
+    HELD_ELSEWHERE = "held_elsewhere"  # another department holds it: never claimed from the sheet
+    ALREADY_HELD = "already_held"  # the department already holds it
+    REPEAT_IN_SHEET = "repeat_in_sheet"  # the same case on an earlier row of the sheet
+    APPLIED = "applied"
+    SKIPPED = "skipped"  # left out at apply (not ticked, or held by then)
+
+
+class CaseEntryImport(TimestampMixin, ActorSnapshotMixin, Base):
+    """One sheet checked for a department (decision 49). The actor snapshot is who checked it. Never deleted."""
+
+    __tablename__ = "case_entry_imports"
+    __table_class__ = TableClass.TRANSACTION
+    __table_args__ = (
+        CheckConstraint("(status = 'applied') = (applied_at IS NOT NULL)", name="applied"),
+        CheckConstraint("(status = 'abandoned') = (abandoned_at IS NOT NULL)", name="abandoned"),
+        Index("ix_case_entry_imports_department_created", "department_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = uuid_pk()
+    department_id: Mapped[uuid.UUID] = uuid_fk("offices.id", index=False)
+    membership_id: Mapped[uuid.UUID] = uuid_fk("user_memberships.id")
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    file_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[CaseImportStatus] = mapped_column(
+        pg_enum(CaseImportStatus, "case_import_status"), nullable=False
+    )
+    plan_fingerprint: Mapped[str | None] = mapped_column(String(12))
+    counts: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    lookups_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    abandoned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CaseEntryImportRow(TimestampMixin, Base):
+    """One data row of a sheet, parsed into the entry `values` shape, with its problems and state. Never deleted."""
+
+    __tablename__ = "case_entry_import_rows"
+    __table_class__ = TableClass.TRANSACTION
+    __table_args__ = (
+        UniqueConstraint("import_id", "row_no"),
+        CheckConstraint("(state = 'applied') = (entry_id IS NOT NULL)", name="applied"),
+    )
+    id: Mapped[uuid.UUID] = uuid_pk()
+    import_id: Mapped[uuid.UUID] = uuid_fk("case_entry_imports.id", index=False)
+    row_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    values: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    problems: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    state: Mapped[CaseImportRowState] = mapped_column(
+        pg_enum(CaseImportRowState, "case_import_row_state"), nullable=False
+    )
+    lookup_id: Mapped[uuid.UUID | None] = uuid_fk("case_entry_lookups.id", nullable=True)
+    found_case_id: Mapped[uuid.UUID | None] = uuid_fk("cases.id", nullable=True)
+    confirm: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    entry_id: Mapped[uuid.UUID | None] = uuid_fk("case_entries.id", nullable=True)

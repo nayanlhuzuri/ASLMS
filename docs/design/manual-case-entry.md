@@ -1821,3 +1821,86 @@ owner confirms them by approving this note:
   2026"), which also covers the existing kinds' "Was due <date>" and "By <date>" texts. Run `20261212-0834` on a private
   network against temporary images: 1,124 tests at 375, 768, 1024 and 1280 px (16 skipped, as before), 832
   screenshots, 0 findings.
+
+### Round 6 (`case-entry-import`, backlog row 298, migration 0047)
+
+- **The court lookups' hourly caps** (`CASE_IMPORT_LOOKUPS_PER_HOUR_HC` 150, `_DC` 400) are kept by spreading a
+  sheet's lookups over the hours when they are queued: the n-th lookup of a family waits `n // cap` hours
+  (`not_before`). The queue's lanes, priorities and the family windows of row 224 then apply as to any work
+  (`DC_ROW_SQL` treats a District Court row's `entry_lookup` as District Court work). Check the Court Records answers
+  `{queued, by_family, unavailable, hours}`.
+- **With the court-data switch off,** Check the Court Records queues nothing: the rows are recorded at once as
+  `unavailable` (reason `napix_off`), as the form does, so a sheet is never stuck; they are saved as manual entries and
+  re-checked by round 4's ladder.
+- **The bulk lookups are not a person's searches.** The lookup's audit row says `via: "import"` with the sheet and row,
+  and `court_search.user_searches_last_hour` leaves them out, so a sheet never spends the applying officer's own
+  hourly search limit.
+- **The row's own lookup at Apply.** A form lookup expires after 30 minutes; a sheet's may be days old. Apply saves a
+  looked-up row with the row's own lookup (`case_entry.save(lookup_row=…)`: unused required, the asker and age checks
+  left out); a row decided from ASLMS's records (not covered, already held) is given a fresh local lookup (no call)
+  for the officer applying. Every save is `origin = import` with `import_row_id`, and `case_entry.created` names the row.
+- **What Apply does with each row.** Found and ticked: confirmed and claimed with the court's record. Found and not
+  ticked, or found with several court records (not an exact match, never tickable in bulk; entered one by one on Enter
+  a Case): `skipped`. Not found, unavailable, not covered: saved as manual entries and claimed. Errors, held elsewhere,
+  already yours and repeats keep their state and are counted `left_<state>`. A row whose save fails (for example a
+  case claimed meanwhile) is `skipped` with the reason, inside its own savepoint, and the rest apply. The counts are
+  `claimed_court_record`, `entered_by_hand`, `skipped` and `left_*`.
+- **Apply refuses** while a row still waits for its lookup (409 `lookups_pending`), a second time (409
+  `already_applied`) and on a closed sheet (409 `abandoned`); a confirmed row that is not an exact match is 400
+  `bad_rows`. On 409 `fingerprint_changed` the refreshed row states and fingerprint are committed, so the review shows
+  the new plan. The fingerprint is 12 hex characters of SHA-256 over the file's SHA-256 and each row's number, state,
+  found case and lookup.
+- **Who.** Every route needs `cases.enter_bulk`; Check, Check the Court Records and Apply also need `cases.enter` in
+  the same department's membership (each row is a claim made as the form makes it). A sheet is read by its
+  department's `cases.enter_bulk` holders and the Super Administrator; anyone else gets 404.
+- **Two more audit actions** beside the design's three: `case_import.refused` (a sheet the virus scanner refused; its
+  row is committed with the 422) and `case_import.abandoned` (the 7-day close). Portal names: "Case Sheet Refused by
+  the Virus Scanner" and "Case Sheet Closed Unapplied".
+- **The 7-day close** is a job of its own, `case-imports-abandon` at 03:50 IST (`job_runs`, audited per sheet as the
+  system).
+- **Two CHECKs beyond the design:** `ck_case_entry_imports_abandoned` (`(status = 'abandoned') = (abandoned_at IS NOT
+  NULL)`) and `ck_case_entry_import_rows_applied` (`(state = 'applied') = (entry_id IS NOT NULL)`).
+- **No Assign Now in bulk.** The sheet has no Responsible Unit or Dealing Officer columns and Apply takes none; the
+  department assigns the claimed cases afterwards as for any claim.
+- **The sheet.** Sheet "Cases" (else the first), the header row found by its "Court" and "Case Type" columns within the
+  first 10 rows, columns matched by their header text in any order; empty rows skipped. The template
+  (`GET /case-entries/imports/template`) has the Cases header, How to Fill and the Courts list (a court is named by its
+  establishment code or ASLMS code). More than `CASE_IMPORT_MAX_ROWS` rows is 400 `bad_file` with the reason; over the
+  byte limit is 413 `too_large` (also kept by the request body limit).
+- **The CLI** `aslms case-entries import FILE --as EMAIL [--office CODE] [--lookups] [--apply --expect FP] [--confirm
+  all_exact|none|3,7,12]`: a re-run with the same file for the same department reads the open sheet again instead of
+  checking a new one; exit codes 1 refused, 2 bad input, 3 fingerprint changed, 4 not allowed. Runbook section 31.
+- **The sheet screens.** Enter From a Sheet (`/case-entries/imports`): Download Template (secondary), Check a Sheet (the
+  one primary, a dialog with the file and, for a login of several departments, the department), a notice of the rules,
+  and Sheets Checked. The sheet's page (`/case-entries/imports/[id]`): Summary, Court Lookups progress (read again
+  every 15 seconds while lookups wait), What the Apply Did, row filter chips with counts (`?state=`), Tick All Exact
+  Matches and Clear Ticks, and the review table (Row, What You Typed, Result, Court Record with Differs on a different
+  CNR, Confirm). The page's one primary is the next step: Check the Court Records, then Apply Sheet; the Apply dialog
+  counts what it will do. The ticks cover every found row of the sheet (the found rows are read in one call of up to
+  500), whatever the page or filter. The Case Inbox shows Enter From a Sheet as a secondary beside Enter a Case for a
+  holder of both functions. Row states, sheet statuses and the typed fields are labelled through `enumLabels.ts`.
+- **Screen check:** six new states (`frontend/e2e/fixtures/imports.ts`: Check a Sheet, a checked sheet with Check the
+  Court Records open, looking up, ticked with Apply open, the held rows, applied) and the two new routes; run
+  `20261212-1541` on a private network against temporary images, 1,156 tests at 375, 768, 1024 and 1280 px (16
+  skipped, as before), 864 screenshots, 0 findings. No new CSS rule: the sheet screens use the kit and
+  `entry.module.css`'s existing classes, so the layout signature is unchanged.
+- **Review fixes (12 Dec 2026).** A recent identical search of the importer's that found nothing (`plan.reused`) is
+  not a row's own lookup: the row stays `ready` until Check the Court Records queues it, and its queued lookup then
+  records the reuse (`source: reused`, no call) or, after 30 minutes, makes the search; a row is never `not_found`
+  without a lookup. Apply's 409 `lookups_pending` (now `case_import.LookupsPending`) commits the refreshed rows as
+  `fingerprint_changed` does, and Check the Court Records may run again on a `ready` sheet while some row waits again
+  (409 `not_checked` otherwise; the portal's `canLookUp` follows), so no sheet is stuck until the 7-day close; the
+  CLI prints `lookups_pending` with exit 1 and keeps the refreshed rows. When several unclaimed court records in
+  ASLMS share the court, type, number and year, `case_entry.plan_lookup` names none of them: the lookup is `found`
+  with the records as `candidates` (new helper `case_entry.unclaimed_records`), as after a court search with several
+  rows. This applies to Enter a Case's own lookup too (the officer picks one by its CNR) and to a sheet's row, which
+  is then `found` with no court record, never an exact match, skipped at Apply and shown with its candidates (read
+  from ASLMS's records when the row has no lookup of its own).
+- **Second review fix (12 Dec 2026).** Check the Court Records on a `ready` sheet re-queues a waiting row's
+  `entry_lookup` with `requeue=True` and `as_new=True`: its earlier queue row is `done`, and without them it stayed
+  done while the row and the sheet were marked `looking_up`, so the sheet waited for the 7-day close. A row's own
+  court lookup that named one court record (`found` with no candidates, `held_elsewhere` or `already_held`) now
+  decides the row at every refresh when ASLMS's records cannot find that record again by the typed number (a row the
+  court listed whose dossier answered not found has no case type): the record is read as it stands now
+  (`case_entry._strongest`), so it stays `found` and tickable, or becomes held when another department has claimed it
+  since; before, the row went back to `ready` and Apply answered `lookups_pending` every time.

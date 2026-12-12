@@ -188,6 +188,9 @@ class FetchKind(enum.StrEnum):
     # the re-check of a manual entry against NAPIX (design manual-case-entry, decision 41; the value is added by
     # migration 0046, the handler by round 4)
     ENTRY_RECHECK = "entry_recheck"
+    # the court lookup of one row of a department's sheet (design manual-case-entry, decision 49; migration 0047):
+    # ref `<case_entry_imports.id>:<row no>`, request lane
+    ENTRY_LOOKUP = "entry_lookup"
 
 
 class FetchStatus(enum.StrEnum):

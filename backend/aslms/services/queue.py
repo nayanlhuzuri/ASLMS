@@ -13,6 +13,8 @@ older than the stale limit is re-queued). Kinds and the meaning of `ref`:
                    corrected list re-issued under the same number (design `court-data-freshness`, decisions 7-8)
 - `entry_recheck`  ref `<case_entries.id>`: the re-check of a case entered by hand (design `manual-case-entry`,
                    decision 41); a `status_batch` ref `dc:<YYYY-MM-DD>:<n>` is a District Court batch (decision 48)
+- `entry_lookup`   ref `<case_entry_imports.id>:<row no>`: the court lookup of one row of a department's sheet, in
+                   the request lane at priority 40 (design `manual-case-entry`, decision 49)
 - `search_rows`    ref `<napix_responses.id>`: the background storing of a capped advocate search's rows; no NAPIX
                    call, claimed only by the Celery task `aslms.store_search_rows` (`LOCAL_KINDS`; design
                    `safety-fixes`, decision 13)
@@ -84,6 +86,8 @@ PRIORITY = {
     "order_pdf": 80,
     # design manual-case-entry, decision 41: the re-check of a case entered by hand, the lowest daily priority
     "entry_recheck": 90,
+    # design manual-case-entry, decision 49: a sheet's court lookups, in the request lane below a person's search
+    "entry_lookup": 40,
 }
 ROUTINE_PRIORITIES = range(56, 60)
 # design safety-fixes, decision 6: after the n-th failed attempt the row waits RETRY_LADDER[n-1]; failed after the 6th
@@ -226,7 +230,10 @@ DC_ROW_SQL = (
     " OR (kind IN ('dossier', 'order_pdf') AND EXISTS (SELECT 1 FROM courts dcq"
     " WHERE dcq.napix_family = 'dc' AND dcq.est_code = upper(left(fetch_queue.ref, 6))))"
     " OR (kind = 'entry_recheck' AND EXISTS (SELECT 1 FROM case_entries dce JOIN courts dcc ON dcc.id = dce.court_id"
-    " WHERE dcc.napix_family = 'dc' AND dce.id::text = fetch_queue.ref)))"
+    " WHERE dcc.napix_family = 'dc' AND dce.id::text = fetch_queue.ref))"
+    " OR (kind = 'entry_lookup' AND EXISTS (SELECT 1 FROM case_entry_import_rows dir"
+    " JOIN courts dic ON dic.id::text = dir.values ->> 'court_id'"
+    " WHERE dic.napix_family = 'dc' AND dir.import_id::text || ':' || dir.row_no::text = fetch_queue.ref)))"
 )
 
 
