@@ -19,7 +19,7 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from aslms.core.clock import today_ist
@@ -43,11 +43,30 @@ def key_of(case_id: uuid.UUID, hearing_date: date) -> str:
     return f"{AlertKind.HEARING_UPDATE_DUE.value}:{case_id}:{hearing_date.isoformat()}"
 
 
-def due_rows(session: Session, today: date) -> list[tuple[Case, date]]:
-    """The cases entered by hand whose entered hearing date passed with nothing entered since (decision 43), with that
-    date: `(case, hearing_date)`, oldest date first."""
+def _open_manual_case(today: date) -> list[ColumnElement[bool]]:
+    """Over `cases` joined to `case_entries`: still a Manual Entry, Open, not merged, not disposed, and no next hearing
+    held on or after today (neither the case's nor an open manual date)."""
     from aslms.services.case_closure import closed_condition
 
+    later = aliased(NextDate)
+    return [
+        CaseEntry.state == CaseEntryState.MANUAL,
+        Case.merged_into_case_id.is_(None),
+        Case.status != CaseStatus.DISPOSED,
+        ~closed_condition(Case.id),
+        or_(Case.next_hearing_on.is_(None), Case.next_hearing_on < today),
+        ~exists().where(
+            later.case_id == Case.id,
+            later.source == NextDateSource.MANUAL,
+            later.review_status.in_(OPEN_REVIEW),
+            later.next_date >= today,
+        ),
+    ]
+
+
+def due_stmt(today: date) -> Select:
+    """`select(Case, hearing_date)` of the cases entered by hand whose entered hearing date passed with nothing
+    entered since (decision 43), oldest date first. The dashboard narrows it to the caller's own work."""
     nd = aliased(NextDate)
     passed = (
         select(nd.case_id.label("case_id"), func.max(nd.next_date).label("heard"))
@@ -59,23 +78,12 @@ def due_rows(session: Session, today: date) -> list[tuple[Case, date]]:
         .group_by(nd.case_id)
         .subquery()
     )
-    later = aliased(NextDate)
-    rows = session.execute(
+    return (
         select(Case, passed.c.heard)
         .join(passed, passed.c.case_id == Case.id)
         .join(CaseEntry, CaseEntry.case_id == Case.id)
         .where(
-            CaseEntry.state == CaseEntryState.MANUAL,
-            Case.merged_into_case_id.is_(None),
-            Case.status != CaseStatus.DISPOSED,
-            ~closed_condition(Case.id),
-            or_(Case.next_hearing_on.is_(None), Case.next_hearing_on < today),
-            ~exists().where(
-                later.case_id == Case.id,
-                later.source == NextDateSource.MANUAL,
-                later.review_status.in_(OPEN_REVIEW),
-                later.next_date >= today,
-            ),
+            *_open_manual_case(today),
             ~exists().where(
                 and_(
                     CaseHearing.case_id == Case.id,
@@ -85,8 +93,25 @@ def due_rows(session: Session, today: date) -> list[tuple[Case, date]]:
             ),
         )
         .order_by(passed.c.heard, Case.id)
-    ).all()
-    return [(c, d) for c, d in rows]
+    )
+
+
+def due_rows(session: Session, today: date) -> list[tuple[Case, date]]:
+    """The cases entered by hand whose entered hearing date passed with nothing entered since (decision 43), with that
+    date: `(case, hearing_date)`, oldest date first."""
+    return [(c, d) for c, d in session.execute(due_stmt(today)).all()]
+
+
+def without_date_stmt(today: date) -> Select:
+    """`select(Case, entered_at)` of the cases entered by hand with no next hearing date to come (decision 55, the
+    dashboard's "Manual Cases Without a Next Date"), the oldest entry first. A case due for "Enter What Happened" is
+    in it too; the dashboard lists such a case once, under that kind."""
+    return (
+        select(Case, CaseEntry.created_at)
+        .join(CaseEntry, CaseEntry.case_id == Case.id)
+        .where(*_open_manual_case(today))
+        .order_by(CaseEntry.created_at, Case.id)
+    )
 
 
 def _office_and_recipients(session: Session, case: Case, resolver: Any) -> tuple[Office | None, list]:

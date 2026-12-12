@@ -2,10 +2,12 @@
 
 /**
  * The Linked cases tab (design portal-cases, decisions 2 and 11): the list (direction, kind, number, CNR, link source;
- * visible ones linked, others plain text) and the relationship graph (`/links/graph`, depth 2).
+ * visible ones linked, others plain text) and the relationship graph (`/links/graph`, depth 2). The Case Chain panel
+ * (design manual-case-entry, decision 55) leads the tab.
  */
 import { useQuery } from "@tanstack/react-query";
 
+import { CaseChain } from "@/components/entry/Chain";
 import { CaseLink, DataTable, EmptyState, ErrorBanner, Loading } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { caseKey, useCase } from "@/lib/api/hooks";
@@ -29,6 +31,8 @@ export function Links({ caseRef }: { caseRef: string }) {
   });
   return (
     <div className="stack">
+      {/* design manual-case-entry, decision 55: the stages of the same dispute come first */}
+      <CaseChain caseRef={caseRef} />
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (

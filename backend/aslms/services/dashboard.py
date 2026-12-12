@@ -37,7 +37,7 @@ from aslms.domain.ownership import (
 )
 from aslms.domain.reference import AlertKind, Permission, Role
 from aslms.domain.workflow import PENDING_ACTION_LABELS, CaseNoteDraft, Custody, CustodyHistory, PendingAction
-from aslms.services import access, alerts, calendar, custody, inbox, next_dates, visibility
+from aslms.services import access, alerts, calendar, custody, hearing_reminders, inbox, next_dates, visibility
 from aslms.services.access import Forbidden, Member
 from aslms.services.offices import find_office
 from aslms.services.reporting_common import (
@@ -378,7 +378,15 @@ def me_block(
 # design `portal-ui-redesign`, decision 23 and API A7: the personal headline, upcoming hearings and the items
 # that need the caller's attention. Every list is ANDed with the caller's case visibility; nothing is written.
 
-ATTENTION_KINDS = ("overdue_action", "confirm_next_date", "due_soon", "ready_to_close", "file_received")
+ATTENTION_KINDS = (
+    "overdue_action",
+    "confirm_next_date",
+    "hearing_update_due",
+    "manual_no_next_date",
+    "due_soon",
+    "ready_to_close",
+    "file_received",
+)
 RECEIVED_DAYS = 7
 # design portal-names-and-labels, decision 24 (D1): one statement of state per row. The portal's badge names the
 # kind (Overdue, Next Date to Enter, Due Soon, Ready to Close, Case Received); the title is the thing to act on and
@@ -390,6 +398,10 @@ ENTER_TITLE = {
     "marked_wrong": "Date read was marked wrong",
 }
 READY_TITLE = "Close this case"
+# design manual-case-entry, decision 55 (round 5): the two items of cases entered by hand. The badges read "Enter What
+# Happened" and "No Next Date"; these titles never repeat them.
+HEARING_UPDATE_TITLE = "Hearing passed, nothing recorded"
+NO_NEXT_DATE_TITLE = "Give the next hearing date"
 
 
 def _day(d: date) -> str:
@@ -433,7 +445,8 @@ def _claim_counts(session: Session, user: User) -> dict[str, int] | None:
 
 def personal_headline(session: Session, user: User, *, now: datetime, cfg: ReportConfig) -> dict[str, Any]:
     """A7: `headline` (five figures, a null one when its gate fails), `upcoming` (my hearings in the next 7 days)
-    and `attention` (overdue files, next dates to confirm, files due soon, files received lately), each list at
+    and `attention` (overdue files, next dates to confirm, cases entered by hand to update after a hearing or
+    without a next date, files due soon, cases ready to close, files received lately), each list at
     most `list_size` long. A case shows once as `file_received`: that row leaves out any case already listed as
     overdue, as a next date to confirm or as due soon (design portal-ui-polish, decision 13); the other kinds
     may share a case, being different things to do."""
@@ -573,6 +586,49 @@ def personal_headline(session: Session, user: User, *, now: datetime, cfg: Repor
             )
             listed.add(c.id)
         room = cfg.list_size - len(attention)
+
+    # design manual-case-entry, decision 55 (round 5): cases entered by hand on which the caller enters next dates
+    # (the confirm item's scope: `next_dates.review` with a working basis, visible, not merged). "Enter What
+    # Happened" is a hearing date entered by hand that passed with nothing recorded (the 07:30 reminder's rule);
+    # "Manual Cases Without a Next Date" is one with no hearing date to come, a case listed once, under the first.
+    if can_review and room > 0:
+        mine = (next_dates.review_condition(session, user), visible, live)
+        hearing_due: set[uuid.UUID] = set()
+        for c, heard in session.execute(hearing_reminders.due_stmt(today).where(*mine).limit(room)).all():
+            attention.append(
+                {
+                    "kind": "hearing_update_due",
+                    "case": calendar.case_ref(c),
+                    "title": HEARING_UPDATE_TITLE,
+                    "date": heard,
+                    "detail": f"Hearing of {_day(heard)}, {_days_word((today - heard).days)} ago",
+                    "pending_action": None,
+                    "overdue_days": 0,
+                    "next_date_id": None,
+                }
+            )
+            listed.add(c.id)
+            hearing_due.add(c.id)
+        room = cfg.list_size - len(attention)
+        if room > 0:
+            stmt = hearing_reminders.without_date_stmt(today).where(*mine)
+            if hearing_due:
+                stmt = stmt.where(Case.id.not_in(list(hearing_due)))
+            for c, entered_at in session.execute(stmt.limit(room)).all():
+                attention.append(
+                    {
+                        "kind": "manual_no_next_date",
+                        "case": calendar.case_ref(c),
+                        "title": NO_NEXT_DATE_TITLE,
+                        "date": None,
+                        "detail": f"Entered by hand on {_day(ist_date(entered_at))}",
+                        "pending_action": None,
+                        "overdue_days": 0,
+                        "next_date_id": None,
+                    }
+                )
+                listed.add(c.id)
+            room = cfg.list_size - len(attention)
 
     for h, c, *_ in file_rows(
         action,

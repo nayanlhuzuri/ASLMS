@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dayMonth, formatDate, formatDateTime, formatDateTimeSeconds, formatMonthYear, formatNumber, formatTime, isCalendarDay, NBSP } from "./format";
+import { dayMonth, formatDate, formatDateTime, formatDateTimeSeconds, formatMonthYear, formatNumber, formatTime, isCalendarDay, keepDatesWhole, NBSP } from "./format";
 import { nb } from "@/test/dates";
 
 describe("IST dates", () => {
@@ -79,5 +79,14 @@ describe("a date never breaks inside itself (design portal-ui-kit-fixes, decisio
   it("leaves the time, the chip's day and month, and the weekday alone", () => {
     expect(formatTime("2026-10-23T05:30:00Z")).toBe("11:00");
     expect(dayMonth("2026-10-23")).toEqual({ day: "23", month: "Oct" });
+  });
+});
+
+describe("keepDatesWhole (a server text's dates never break)", () => {
+  it("joins each date's parts with no-break spaces and leaves the other spaces", () => {
+    const N = NBSP;
+    expect(keepDatesWhole("OA/1187/2026 · Entered by hand on 3 Dec 2026")).toBe(`OA/1187/2026 · Entered by hand on 3${N}Dec${N}2026`);
+    expect(keepDatesWhole("Was due 12 Nov 2026, 5 days ago; by 2 Dec 2026")).toBe(`Was due 12${N}Nov${N}2026, 5 days ago; by 2${N}Dec${N}2026`);
+    expect(keepDatesWhole("WP(C)/12/2026 · From Education")).toBe("WP(C)/12/2026 · From Education");
   });
 });

@@ -1733,3 +1733,91 @@ owner confirms them by approving this note:
   `claimable`, the cause list's `in_pool` and `unclaimed` facts and counts, and the State dashboard's not-claimed
   counts and hearings read `visibility.in_pool` (never owned and not held back) in place of `never_owned`, so a
   held-back court row is not offered for a Claim that answers 409 `held_back`.
+
+### Round 5 (`manual-case-entry-portal`, backlog row 297, no migration)
+
+- **Enter a Case is a page with the stepper card** (`/case-entries/new`): the Action dialog template's head (Stepper),
+  body and footer (Back on the left, one primary on the right) laid on a page, so the address can carry what Search or
+  a chain suggestion knows (`court`, `est`, `cnr`, `type`, `type_name`, `number`, `year`, `kind`, `printed`). On phones
+  the card fills the page. `/case-entries` alone has no page (`CRUMBS_WITHOUT_PAGE`).
+- **The department is chosen in step 1** when the login enters for several departments, because the lookup is made
+  for one department (its band and the holder rule depend on it); step 3 shows it as "For: <department>". A login
+  with `cases.enter` in no department's membership sees one line saying so.
+- **Case Inbox's primary.** Enter a Case is the header's one primary; under it the filters' Search and Apply draw as
+  secondary through a kit context (`PagePrimaryTaken` in `layout.tsx`, read by `FilterCard` and the filter bar).
+- **Holder actions by the page's sight.** Edit Entry, Update After Hearing, This Is Our Case / Not Our Case, Link
+  Another Stage and End Link show by function (`cases.enter`, `next_dates.review` for the hearing) and the holder rule
+  as the page can see it (the case is with the reader, or the owning department is one of the reader's); the API
+  checks the exact rule and its 403 `not_holder` is put in words. The writes send the owning department as
+  `office_code` when it is one of the reader's.
+- **The Entry Record** reads `GET /cases/{ref}/entry` on every Details tab and shows nothing on 404, so a case entered
+  by hand and later linked to its court record keeps its record. The Insights group is not printed there (the group
+  names are readable only with `admin.insights_groups`).
+- **Edit Entry** sends only the changed fields: empty lists and blocks of empty lists read as absent, so untouched
+  parties and advocates are never sent. On a manual case the court, type, number and year can be corrected too.
+- **Update After Hearing** uploads the order of the hearing after the update is saved, dated the hearing date; when the
+  upload fails the update stands and the toast says to upload the order from the Orders tab.
+- **The order's tick in Update After Hearing** (review fix, 12 Dec 2026). Decision 44's tick "This is the court's
+  order as issued" is part of the shared order fields, so Update After Hearing asks for it as Upload a Court Order
+  does: it shows once a file is chosen, nothing is saved (neither the update nor the order) until it is ticked, and
+  choosing another file clears it. `orderForm` sends `court_order_confirmed` as the person ticked it, never filled in
+  by the portal. The first build sent `true` with no tick; no deviation from decision 44 remains.
+- **The manual case page** shows "This case was entered by hand…" in place of the provisional and not-fetched banners
+  (Fetch From Court is never offered for it), and the rail card "Entered by Hand" (open at every width) with the
+  Manual Entry badge as its collapsed fact.
+- **The Case Chain panel leads the Linked Cases tab** for every case (an empty chain says so). Link Another Stage
+  finds the other case with the local search limited to cases the reader can open; a suggestion's Link presets the
+  case and the earlier position.
+- **Courts and Forums.** A court with no NAPIX family is a forum (the API answers `family` null). The Case Types page
+  (`/admin/courts/{id}`) reads the court's name from the courts reference list (active, then all), as there is no
+  single-court read. Load Case Types also shows on a NAPIX court's Case Types page, as a secondary button.
+- **Missing Case Type? Ask for It** opens the General Request dialog with the kind `case_type`, the subject and the
+  start of the description filled in, and keeps the officer on the form (`RaiseDialog`'s `initial`, `stay` and
+  `onRaised`).
+- **Confirm and Claim** is the button's whole label, with "For: <department>" printed above the comparison: a
+  department's full name ("Directorate of Secondary Education, Kahilipara, Guwahati-19") made the button wider than
+  a phone and the screen check wants one-line buttons. The band badge reads "Strong Match for Your Department" /
+  "Possible Match for Your Department" so it fits a phone. The list fields' Add buttons are of the normal size (a
+  small button outside a row is too small to tap on a phone).
+- **The screen check's District Court Allowance states** (row 224) found two sections (the card sits inside Court
+  Connections) and failed in strict mode at every width (this branch changes nothing on System Health, so `main` is
+  the same); their locator now takes the innermost one. No screen changed.
+- **Screen check:** 21 new states (`frontend/e2e/fixtures/entries.ts`) and the three new routes; run
+  `20261211-2345` on a private network against temporary images, 1,124 tests at 375, 768, 1024 and 1280 px, 0
+  findings.
+- **The layout signature** (`layout-signature.json`) is regenerated for the new rules of `entry.module.css`,
+  `admin.module.css` and `case.module.css`.
+- **Stopped on three server-dependent items (11 Dec 2026), settled by the owner on 12 Dec 2026:** add the Dashboard's
+  two attention items and the Insights group choice for officers in this round as small read-only server additions;
+  move the reports' Court and Forum filter (decision 47's last point, deferred from round 3) to the follow-up row 311
+  `reports-court-forum-filter`. "Enter From a Sheet" waits for `cases.enter_bulk` and the sheet screens (row 298).
+- **The Dashboard's attention items** (owner, 12 Dec 2026). `GET /dashboard/me` gains two additive `attention` kinds,
+  read-only and not audited:
+  - `hearing_update_due` (badge "Enter What Happened"): the 07:30 reminder's rule (decision 43,
+    `hearing_reminders.due_stmt`, shared with the job): a case still a Manual Entry, Open, not merged, not disposed,
+    whose latest hearing date entered by hand passed with no hearing update since and no date to come. Title "Hearing
+    passed, nothing recorded", detail "Hearing of <date>, <n> days ago", `date` the hearing date.
+  - `manual_no_next_date` (badge "No Next Date", the design's "Manual cases without a next date"): a case still a
+    Manual Entry, Open, not merged, not disposed, with no next hearing on or after today
+    (`hearing_reminders.without_date_stmt`). A case due for "Enter What Happened" is listed once, under that kind.
+    Title "Give the next hearing date", detail "Entered by hand on <date>", `date` null.
+
+  Both are scoped as the existing "Next Date to Enter" item: the caller holds `next_dates.review` and has a working
+  basis on the case through a membership holding it (`next_dates.review_condition`), the case is visible to the
+  caller and not merged. They come after "Next Date to Enter" and before "Due Soon", within the same `list_size`, and
+  their cases give way in "Case Received". Both link to the case page, where Update After Hearing and Edit Entry are.
+  The Case Assistant's My Work names them alike (`assistant_work.ATTENTION_LABELS`).
+- **The Insights group for officers** (owner, 12 Dec 2026). `GET /case-entries/subject-groups` behind `cases.enter`
+  answers `{items: [{id, label}]}`: the active subject groups in their own order, nothing else (no code, description,
+  counts or inactive group). Enter a Case and Edit Entry read it for every officer who may enter a case, in place of
+  `GET /admin/insights/groups`. A group turned off since the entry named it stays chosen in Edit Entry as "A Group No
+  Longer in Use" and is not sent unless changed (the server checks the group only when the correction names it). The
+  Entry Record still does not print the group.
+- **Screen check for the additions:** the default dashboard fixture (`/`) lists both new kinds, and the steps that
+  show Subject and Grouping open (`/case-entries/new (found, details)`, Edit Entry) now carry the group field from
+  the synthetic `GET /case-entries/subject-groups`. The first run found the date of "Entered by hand on <date>"
+  breaking over two lines in the narrow attention panel at 1280 px (`date-wrap`, eight states of `/`): the panel now
+  keeps every date of a server detail whole (`keepDatesWhole` in `lib/format.ts`, no-break spaces inside "3 Dec
+  2026"), which also covers the existing kinds' "Was due <date>" and "By <date>" texts. Run `20261212-0834` on a private
+  network against temporary images: 1,124 tests at 375, 768, 1024 and 1280 px (16 skipped, as before), 832
+  screenshots, 0 findings.

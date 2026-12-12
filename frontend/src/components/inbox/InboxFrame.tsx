@@ -7,18 +7,21 @@
  * figure as the sidebar pill and the dashboard's "Cases with Me". `/custody/summary` is read only for a login tracking
  * a department, for the folded Tracking Summary in Department. The one-time notice of a case just sent away sits above
  * the tabs. Recommended, the Unclaimed pool and Transfers live in Case claim (`/claim/*`); the old URLs redirect
- * (`Redirects.tsx`).
+ * (`Redirects.tsx`). Enter a Case (design manual-case-entry, decision 55) is the header's primary for a holder of
+ * `cases.enter` in a department; the filters' Search and Apply draw as secondary under it (`PagePrimaryTaken`).
  */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
 import { Held, trackedDepartments } from "@/components/files/Held";
 import { Sent } from "@/components/files/Sent";
 import { DepartmentSummary, useCustodySummary } from "@/components/files/TrackingSummary";
-import { Collapsible, EmptyState, ErrorBanner, Loading, PageHeader, Tabs } from "@/components/ui";
+import { buttonClass, Collapsible, EmptyState, ErrorBanner, Loading, PageHeader, PagePrimaryTaken, Tabs } from "@/components/ui";
 import { useMe, useMyCounts } from "@/lib/api/hooks";
 import type { CustodySummary } from "@/lib/api/types";
 import { can, tracksDepartment } from "@/lib/can";
+import { enterDepartments } from "@/lib/caseEntry";
 import { T } from "@/lib/messages";
 import { queryString, type Params } from "@/lib/params";
 import { INBOX_TABS, inboxTabsFor, type InboxTab } from "@/lib/routes";
@@ -59,22 +62,35 @@ export function InboxFrame({ tab, params, children }: { tab: InboxTab; params: P
   const tabs = inboxTabsFor(sel.me, { whole });
   const allowed = tabs.some((t) => t.key === tab);
   const count = (key: InboxTab): number | null => (key === "with-me" ? (counts.data?.files ?? null) : null);
+  const enters = enterDepartments(me.data).length > 0;
   return (
-    <div className="stack">
-      <PageHeader title={T.inbox.myTitle} subtitle={T.inbox.mySubtitle} />
-      <ErrorBanner error={counts.error ?? sel.error} onRetry={() => (counts.refetch(), sel.refetch())} />
-      {tabs.length > 0 ? (
-        <Tabs
-          label={T.inbox.myTabs}
-          items={tabs.map((t) => ({ href: tabHref(t.key, params.department), label: t.label, active: t.key === tab, count: count(t.key) }))}
+    <PagePrimaryTaken.Provider value={enters}>
+      <div className="stack">
+        <PageHeader
+          title={T.inbox.myTitle}
+          subtitle={T.inbox.mySubtitle}
+          primary={
+            enters ? (
+              <Link href="/case-entries/new" className={buttonClass("primary")}>
+                {T.entry.enterButton}
+              </Link>
+            ) : undefined
+          }
         />
-      ) : null}
-      {!allowed ? (
-        <EmptyState>{T.notFoundText}</EmptyState>
-      ) : (
-        (children ?? <InboxBody tab={tab} params={params} counts={counts.data} sel={sel} summary={summary.data} />)
-      )}
-    </div>
+        <ErrorBanner error={counts.error ?? sel.error} onRetry={() => (counts.refetch(), sel.refetch())} />
+        {tabs.length > 0 ? (
+          <Tabs
+            label={T.inbox.myTabs}
+            items={tabs.map((t) => ({ href: tabHref(t.key, params.department), label: t.label, active: t.key === tab, count: count(t.key) }))}
+          />
+        ) : null}
+        {!allowed ? (
+          <EmptyState>{T.notFoundText}</EmptyState>
+        ) : (
+          (children ?? <InboxBody tab={tab} params={params} counts={counts.data} sel={sel} summary={summary.data} />)
+        )}
+      </div>
+    </PagePrimaryTaken.Provider>
   );
 }
 

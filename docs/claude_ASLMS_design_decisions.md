@@ -5198,3 +5198,54 @@ package but pgvector, the server stays 16.15, and the `vector.so` built today is
 The guard test `test_pgvector_pin_same_in_dockerfile_and_ci` checks the archive line in both. No redeploy is needed:
 the running `postgres` image already holds this build. A move to PostgreSQL 16.16 (and a newer pgvector) is a
 separate owner decision, with a restart of `postgres`.
+
+## Manual case entry portal, round 5 of manual case entry (2026-12-11)
+
+Backlog row 297 `manual-case-entry-portal`, branch `feature/manual-case-entry-portal`, in review. No migration. The
+design is `docs/design/manual-case-entry.md` ("Round 5"); this entry keeps the decisions and deviations.
+
+**What was built.**
+- Screens (frontend): Enter a Case (`/case-entries/new`, the Action dialog's stepper laid on a page so Search or a chain
+  suggestion can pre-fill it through the address), the match comparison with Confirm and Claim, the Manual Entry badge
+  and the Entered by Hand rail card, the Entry Record on Details, Edit Entry, Update After Hearing, the Case Chain panel
+  leading Linked Cases (Link Another Stage, This Is Our Case, Not Our Case, End Link), Administration Courts and Forums
+  with their case types (`/admin/courts`, `/admin/courts/{id}`) and Missing Case Type? Ask for It through the General
+  Request dialog.
+- Read-only server additions (owner, 12 Dec 2026): `GET /dashboard/me` gains the attention kinds `hearing_update_due`
+  (Enter What Happened) and `manual_no_next_date` (No Next Date), sharing the 07:30 reminder's rule
+  (`hearing_reminders.due_stmt`, `without_date_stmt`); `GET /case-entries/subject-groups` behind `cases.enter` answers the
+  active Insights subject groups (id and label only) so any officer who may enter a case can choose the group. The
+  Case Assistant's My Work names the new kinds alike. API reference entries and `docs/api/openapi.json` regenerated.
+- Screen check: 21 new states and three routes; run `20261212-0834` on a private network, 1,124 tests at 375, 768,
+  1024 and 1280 px, 0 findings.
+
+**Decisions and reasons.**
+- Enter a Case is a page, not a dialog, so an address can carry what Search or a chain suggestion already knows.
+- The department is chosen in step 1 for a login entering for several departments: the lookup's band and the holder
+  rule depend on it.
+- Holder actions show by function and the holder rule as the page can see it; the API keeps the exact rule and its 403
+  `not_holder` is put in words. Nothing is hidden by the frontend alone.
+- Update After Hearing asks for decision 44's tick "This is the court's order as issued" and saves nothing until it is
+  ticked (a review fix: the first build sent `true` without the tick). No deviation from decision 44 remains.
+- Confirm and Claim is the whole button label, with "For: <department>" printed above, because a department's full name
+  made the button wider than a phone; the band badge reads "Strong Match for Your Department" / "Possible Match for Your
+  Department".
+- The Entry Record still does not print the Insights group (names readable only with `admin.insights_groups`).
+- A date in a server detail stays whole (`keepDatesWhole`, no-break spaces) after the screen check found "Entered by
+  hand on <date>" breaking at 1280 px.
+- The District Court Allowance screen-check locator now takes the innermost section (row 224's card sits inside Court
+  Connections); no screen changed.
+
+**Deviations from the design note.** The Dashboard's two attention items and the Insights group choice for officers were
+not in the round 5 design; the build stopped on them on 11 Dec and the owner settled them on 12 Dec: add as read-only
+server additions in this round. The reports' Court and Forum filter (decision 47's last point) moves to row 311.
+
+**Infrastructure note.** On 11 Dec 2026 PGDG withdrew the pinned pgvector build (`0.8.7-1.pgdg13+1`) from its live
+repository; `main` (bac55a2) installs the same build from PGDG's signed archive and logged it there. It is kept as it
+is when this branch merges; nothing in this round touches `infra/postgres`.
+
+**Left for later.** Row 311 (reports' Court and Forum filter, todo); row 298 (Enter From a Sheet with `cases.enter_bulk`
+and the sheet screens); row 299 (guides: the Word guides and Process Workflows are not changed here and catch up with
+the chapter on entering cases); rows 306 and 309 (advisories); the owner's browser check per the design note's
+Verification; the deploy is a rebuild of `api` and `web` with the court-data switch on. Rows 268 and 271 follow row 299,
+then row 253.

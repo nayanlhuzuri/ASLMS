@@ -37,7 +37,11 @@ DASHBOARD: dict[str, Op] = {
     "GET /dashboard/me": Op(
         "Read My Dashboard",
         "The caller's own work: cases per department membership, cases with me and their due dates, own alerts, "
-        "own hearings in the next seven days and drafts. Lists contain only cases the caller may open.",
+        "own hearings in the next seven days and drafts, the headline and the items that need the caller "
+        "(`attention`): overdue actions, next dates to enter, cases entered by hand whose hearing passed with "
+        "nothing recorded (`hearing_update_due`) or that have no next hearing date (`manual_no_next_date`), both "
+        "on cases where the caller enters next dates, actions due soon, cases ready to close and cases received. "
+        "Lists contain only cases the caller may open.",
         READER,
         errors={403: "forbidden"},
     ),

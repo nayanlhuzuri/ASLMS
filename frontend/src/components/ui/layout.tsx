@@ -9,7 +9,7 @@
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
@@ -522,6 +522,12 @@ export function SettingsLayout({
  * filters themselves stay in the page's query string; the card only draws them. On phones the card stacks: hero,
  * fields, actions, and More Filters opens in place.
  */
+/**
+ * True under a page whose header already holds the page's one primary (design manual-case-entry, decision 55: Enter a
+ * Case on the Case Inbox): the Filter Card's Search and the filter bar's Apply draw as secondary there.
+ */
+export const PagePrimaryTaken = createContext(false);
+
 export function FilterCard({
   label,
   hero,
@@ -558,6 +564,7 @@ export function FilterCard({
   /** The slim line under the card. */
   summary?: ReactNode;
 }) {
+  const primaryTaken = useContext(PagePrimaryTaken);
   const [userOpen, setUserOpen] = useState(false);
   const hasMore = more !== undefined && more !== null && more !== false;
   const open = hasMore && (moreOpen ?? (userOpen || moreCount > 0));
@@ -581,7 +588,7 @@ export function FilterCard({
             {hasActions ? (
               <div className={s.fcActions} data-zone="actions" data-wide="">
                 {onSubmit ? (
-                  <Button type="submit" variant={submitVariant}>
+                  <Button type="submit" variant={primaryTaken ? "secondary" : submitVariant}>
                     {submitLabel}
                   </Button>
                 ) : null}

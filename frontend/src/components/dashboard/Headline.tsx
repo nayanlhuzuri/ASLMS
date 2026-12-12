@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 
 import { Badge, Card, CaseLink, DateChip, EmptyState, HeadLink, HearingDate, Kpi, Lead, ListRow, type Tone } from "@/components/ui";
 import type { DashboardHeadline, DashboardMe, DashboardMeAttention, DashboardUpcoming, Me } from "@/lib/api/types";
-import { formatDayLongYear, formatNumber, istHour } from "@/lib/format";
+import { formatDayLongYear, formatNumber, istHour, keepDatesWhole } from "@/lib/format";
 import { hearingBand } from "@/lib/hearingDate";
 import { T } from "@/lib/messages";
 import { casePath } from "@/lib/refs";
@@ -171,6 +171,8 @@ export function UpcomingPanel({ items }: { items: DashboardUpcoming[] }) {
 const LEAD_TONE: Record<string, Tone> = {
   overdue_action: "danger",
   confirm_next_date: "warning",
+  hearing_update_due: "warning", // design manual-case-entry, decision 55: the case page's Update After Hearing
+  manual_no_next_date: "warning", // the case page's Edit Entry or Update After Hearing
   due_soon: "warning",
   ready_to_close: "warning", // design close-case, decision 21
   file_received: "info",
@@ -206,7 +208,7 @@ export function AttentionPanel({ items }: { items: DashboardMeAttention[] }) {
                 <Link href={attentionHref(a)} className={s.title}>
                   {serverLabel(a.title)}
                 </Link>
-                <div className="muted">{T.dash.caseDetail(a.case.case_no_text || a.case.ref_no, a.detail ?? null)}</div>
+                <div className="muted">{keepDatesWhole(T.dash.caseDetail(a.case.case_no_text || a.case.ref_no, a.detail ?? null))}</div>
               </ListRow>
             );
           })}

@@ -7034,6 +7034,42 @@
         "title": "CaseEntryRecheckOut",
         "type": "object"
       },
+      "CaseEntrySubjectGroupOut": {
+        "description": "One Insights subject group an entry may name (design manual-case-entry, decision 55): its id and label only.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "CaseEntrySubjectGroupOut",
+        "type": "object"
+      },
+      "CaseEntrySubjectGroupsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEntrySubjectGroupOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CaseEntrySubjectGroupsOut",
+        "type": "object"
+      },
       "CaseEntryValuesIn": {
         "additionalProperties": false,
         "description": "The typed record. The minimum is a CNR, or a case type, number and year; the identity must equal the\nlookup's.",
@@ -14459,7 +14495,7 @@
         "type": "object"
       },
       "DashboardMeAttentionOut": {
-        "description": "One item that needs the caller (A7): an overdue file, a next date to confirm, a file due soon, a disposed case\nready to close (design close-case, decision 21) or a file received lately.",
+        "description": "One item that needs the caller (A7): an overdue file, a next date to confirm, a case entered by hand whose\nhearing passed with nothing recorded or that has no next date (design manual-case-entry, decision 55), a file\ndue soon, a disposed case ready to close (design close-case, decision 21) or a file received lately.",
         "properties": {
           "case": {
             "$ref": "#/components/schemas/AlertCaseOut"
@@ -14491,6 +14527,8 @@
             "enum": [
               "overdue_action",
               "confirm_next_date",
+              "hearing_update_due",
+              "manual_no_next_date",
               "due_soon",
               "ready_to_close",
               "file_received"
@@ -59712,6 +59750,67 @@
         "x-aslms-court-refusal": "outcome"
       }
     },
+    "/case-entries/subject-groups": {
+      "get": {
+        "description": "The active Insights subject groups a case entered by hand may be placed in, each with its id and label only, in the groups' own order, for the Subject and Grouping field of Enter a Case and Edit Entry. An empty list when no group is active. The codes, descriptions, counts and inactive groups stay with the Insights Groups administration.\n\n**Who may call it.** Requires the function Enter Cases (`cases.enter`).",
+        "operationId": "subject_groups_case_entries_subject_groups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseEntrySubjectGroupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the Subject Groups for an Entry",
+        "tags": [
+          "case-entries"
+        ],
+        "x-aslms-access": [
+          "cases.enter"
+        ]
+      }
+    },
     "/cases": {
       "get": {
         "description": "The cases the caller may open: the work list of officers, directorate users, standing counsel and State-wide readers. `q` is optional (a CNR, a case number, an ASLMS reference number or words from the parties and advocates; `field` narrows what it is matched against); the shared case filters, `case_state` (`active`, `disposed` or `all`) and `owner` narrow the list. `total` is counted up to 10,000 (`total_capped`). Paging with `limit` and `offset`; `total` counts every item.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Returns only cases the caller may open.",
@@ -69521,7 +69620,7 @@
     },
     "/dashboard/me": {
       "get": {
-        "description": "The caller's own work: cases per department membership, cases with me and their due dates, own alerts, own hearings in the next seven days and drafts. Lists contain only cases the caller may open.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).",
+        "description": "The caller's own work: cases per department membership, cases with me and their due dates, own alerts, own hearings in the next seven days and drafts, the headline and the items that need the caller (`attention`): overdue actions, next dates to enter, cases entered by hand whose hearing passed with nothing recorded (`hearing_update_due`) or that have no next hearing date (`manual_no_next_date`), both on cases where the caller enters next dates, actions due soon, cases ready to close and cases received. Lists contain only cases the caller may open.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).",
         "operationId": "me_dashboard_me_get",
         "responses": {
           "200": {

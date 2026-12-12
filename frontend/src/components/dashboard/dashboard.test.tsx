@@ -796,6 +796,45 @@ describe("Ready to Close on the dashboards (design close-case, decisions 21 and 
   });
 });
 
+describe("cases entered by hand on the personal dashboard (design manual-case-entry, decision 55)", () => {
+  it("lists Enter What Happened and No Next Date as the server sends them, each linking to the case", async () => {
+    const item = (kind: "hearing_update_due" | "manual_no_next_date", n: number, title: string, detail: string) => ({
+      kind,
+      case: { ...CASE, id: `m${n}`, case_no_text: `OA/${n}/2026`, ref_no: `ASLMS/CATG/CASE/2026/00000${n}` },
+      title,
+      date: kind === "hearing_update_due" ? "2026-12-09" : null,
+      detail,
+      pending_action: null,
+      overdue_days: 0,
+      next_date_id: null,
+    });
+    browserApi(
+      mine(
+        personal({
+          attention: [
+            item("hearing_update_due", 1, "Hearing passed, nothing recorded", "Hearing of 9 Dec 2026, 3 days ago"),
+            item("manual_no_next_date", 2, "Give the next hearing date", "Entered by hand on 1 Dec 2026"),
+          ],
+        }),
+      ),
+    );
+    renderWithClient(<Dashboard />);
+    const panel = await screen.findByRole("list", { name: "Needs Your Attention" });
+    expect(within(panel).getByText("Enter What Happened")).toBeInTheDocument();
+    expect(within(panel).getByText("No Next Date")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Hearing Passed, Nothing Recorded" })).toHaveAttribute(
+      "href",
+      "/cases/ASLMS-CATG-CASE-2026-000001",
+    );
+    expect(within(panel).getByRole("link", { name: "Give the Next Hearing Date" })).toHaveAttribute(
+      "href",
+      "/cases/ASLMS-CATG-CASE-2026-000002",
+    );
+    expect(within(panel).getByText(/Hearing of 9 Dec 2026, 3 days ago/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Entered by hand on 1 Dec 2026/)).toBeInTheDocument();
+  });
+});
+
 describe("empty sections (design portal-ui-kit-fixes, decision 19)", () => {
   it("the department view's Pending Actions card shows when the server sends the list, empty or not", async () => {
     browserApi({

@@ -60,6 +60,15 @@ OPS: dict[str, Op] = {
             409: "held_elsewhere already_held lookup_expired lookup_used already_claimed",
         },
     ),
+    "GET /case-entries/subject-groups": Op(
+        "List the Subject Groups for an Entry",
+        "The active Insights subject groups a case entered by hand may be placed in, each with its id and label "
+        "only, in the groups' own order, for the Subject and Grouping field of Enter a Case and Edit Entry. An "
+        "empty list when no group is active. The codes, descriptions, counts and inactive groups stay with the "
+        "Insights Groups administration.",
+        ENTER,
+        errors={403: "forbidden"},
+    ),
     "POST /case-entries/ask-holder": Op(
         "Ask the Holding Department",
         "Sends an alert with the remark (10 to 500 characters) to the administrators of the department that holds "

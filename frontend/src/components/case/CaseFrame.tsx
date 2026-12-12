@@ -34,6 +34,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { EntryDialogs, FoundLaterNotice, ManualBadge, type EntryDialog } from "@/components/entry/CaseEntry";
 import { OwnershipDialogs, type DialogKind } from "@/components/inbox/dialogs";
 import { EnterNextDate } from "@/components/nextdates/Dialogs";
 import { Badge, Breadcrumb, Button, EmptyState, ErrorBanner, HearingDate, Loading, Menu, type MenuItem, Notice, OfficeName, Tabs, useToast } from "@/components/ui";
@@ -134,6 +135,8 @@ export function ActionDueBadge({ c, me }: { c: CaseDetail; me: Me | undefined })
     <Badge tone="warning">{T.rail.actionDue(formatDate(k.due_date))}</Badge>
   );
 }
+
+const ENTRY_DIALOGS: readonly EntryDialog[] = ["entry_edit", "hearing_update", "order_upload"];
 
 export type Open = { kind: RailAction | "send" } | { kind: "ownership"; dialog: DialogKind };
 
@@ -277,6 +280,18 @@ function CaseDialogs({
         <ReopenCaseDialog open={open?.kind === "reopen"} caseRef={caseRef} onClose={onClose} onDone={onNotice} />
       ) : null}
       <OwnershipDialogs open={open?.kind === "ownership" ? open.dialog : null} onClose={onClose} />
+      {c.manual_entry ? (
+        <EntryDialogs
+          c={c}
+          caseRef={caseRef}
+          open={open && ENTRY_DIALOGS.includes(open.kind as EntryDialog) ? (open.kind as EntryDialog) : null}
+          onClose={onClose}
+          onDone={(text) => {
+            onClose();
+            onNotice(text);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -353,6 +368,7 @@ export function CaseHeader({
         <h1 className={`${s.caseNo} ${c.identity.case_no_text ? "cno" : "mono"}`}>{caseName(c)}</h1>
         <Badge tone={statusTone(c.status.status)}>{status}</Badge>
         {openClosure(c) ? <Badge>{T.closure.closed}</Badge> : null}
+        {c.manual_entry ? <ManualBadge /> : null}
         <OwnerBadge c={c} me={me.data} />
         <ActionDueBadge c={c} me={me.data} />
         {onOpen ? <CaseActions caseRef={caseRef} c={c} onOpen={onOpen} /> : null}
@@ -438,12 +454,15 @@ function Workspace({ caseRef, c, children }: { caseRef: string; c: CaseDetail; c
         onOpen={setOpen}
         stale={stale}
       />
-      {c.portal.is_provisional ? <Notice>{T.case.provisional}</Notice> : null}
-      {c.dossier_status !== "fetched" ? (
+      {/* design manual-case-entry, decision 55: a case entered by hand says so once, in place of the provisional and
+          not-fetched banners (its court record joins only through This Is Our Case) */}
+      {c.manual_entry ? <Notice>{T.entry.manualNotice}</Notice> : c.portal.is_provisional ? <Notice>{T.case.provisional}</Notice> : null}
+      {c.manual_entry ? <FoundLaterNotice c={c} caseRef={caseRef} /> : null}
+      {c.dossier_status !== "fetched" && !c.manual_entry ? (
         <div className={s.banner} role="status">
           <span>{T.case.notFetched}</span>
           {/* a case entered by hand joins its court record only through This Is Our Case (409 manual_entry) */}
-          {can(me.data, "cases.search_court") && !c.manual_entry ? <FetchFromCourt caseRef={caseRef} /> : null}
+          {can(me.data, "cases.search_court") ? <FetchFromCourt caseRef={caseRef} /> : null}
         </div>
       ) : null}
       <div ref={workspace} className={s.workspace} data-layout={wide ? "rail" : "stacked"}>

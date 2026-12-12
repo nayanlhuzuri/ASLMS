@@ -3912,6 +3912,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/case-entries/subject-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Subject Groups for an Entry
+         * @description The active Insights subject groups a case entered by hand may be placed in, each with its id and label only, in the groups' own order, for the Subject and Grouping field of Enter a Case and Edit Entry. An empty list when no group is active. The codes, descriptions, counts and inactive groups stay with the Insights Groups administration.
+         *
+         *     **Who may call it.** Requires the function Enter Cases (`cases.enter`).
+         */
+        get: operations["subject_groups_case_entries_subject_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cases": {
         parameters: {
             query?: never;
@@ -5325,7 +5347,7 @@ export interface paths {
         };
         /**
          * Read My Dashboard
-         * @description The caller's own work: cases per department membership, cases with me and their due dates, own alerts, own hearings in the next seven days and drafts. Lists contain only cases the caller may open.
+         * @description The caller's own work: cases per department membership, cases with me and their due dates, own alerts, own hearings in the next seven days and drafts, the headline and the items that need the caller (`attention`): overdue actions, next dates to enter, cases entered by hand whose hearing passed with nothing recorded (`hearing_update_due`) or that have no next hearing date (`manual_no_next_date`), both on cases where the caller enters next dates, actions due soon, cases ready to close and cases received. Lists contain only cases the caller may open.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
@@ -9056,6 +9078,24 @@ export interface components {
             next_at: string | null;
         };
         /**
+         * CaseEntrySubjectGroupOut
+         * @description One Insights subject group an entry may name (design manual-case-entry, decision 55): its id and label only.
+         */
+        CaseEntrySubjectGroupOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** CaseEntrySubjectGroupsOut */
+        CaseEntrySubjectGroupsOut: {
+            /** Items */
+            items: components["schemas"]["CaseEntrySubjectGroupOut"][];
+        };
+        /**
          * CaseEntryValuesIn
          * @description The typed record. The minimum is a CNR, or a case type, number and year; the identity must equal the
          *     lookup's.
@@ -11463,8 +11503,9 @@ export interface components {
         };
         /**
          * DashboardMeAttentionOut
-         * @description One item that needs the caller (A7): an overdue file, a next date to confirm, a file due soon, a disposed case
-         *     ready to close (design close-case, decision 21) or a file received lately.
+         * @description One item that needs the caller (A7): an overdue file, a next date to confirm, a case entered by hand whose
+         *     hearing passed with nothing recorded or that has no next date (design manual-case-entry, decision 55), a file
+         *     due soon, a disposed case ready to close (design close-case, decision 21) or a file received lately.
          */
         DashboardMeAttentionOut: {
             case: components["schemas"]["AlertCaseOut"];
@@ -11476,7 +11517,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "overdue_action" | "confirm_next_date" | "due_soon" | "ready_to_close" | "file_received";
+            kind: "overdue_action" | "confirm_next_date" | "hearing_update_due" | "manual_no_next_date" | "due_soon" | "ready_to_close" | "file_received";
             /** Next Date Id */
             next_date_id: string | null;
             /** Overdue Days */
@@ -31403,6 +31444,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    subject_groups_case_entries_subject_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseEntrySubjectGroupsOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
         };

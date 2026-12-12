@@ -10,14 +10,17 @@
  * safety-fixes, decision 14). A row without court details offers "Fetch details".
  * A local search run with the advocate field opens on "Advocate name" with the same words. The button is disabled
  * while a search runs and a court search is never repeated automatically. The button is secondary: the page keeps one primary,
- * the filter bar's Apply (design portal-ui-redesign, decision 16).
+ * the filter bar's Apply (design portal-ui-redesign, decision 16). When a CNR, case-number or filing search finds
+ * nothing, a holder of `cases.enter` is offered "Not Found? Enter This Case" (design manual-case-entry, decision 55).
  */
+import Link from "next/link";
 import { useState } from "react";
 
 import { Button, CaseLink, EmptyState, ErrorBanner, Notice, SelectField, TextField } from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
-import { useCaseTypes } from "@/lib/api/hooks";
+import { useCaseTypes, useMe } from "@/lib/api/hooks";
 import type { CaseSearchItem, CourtSearchOut } from "@/lib/api/types";
+import { enterDepartments, enterFromSearch } from "@/lib/caseEntry";
 import { T } from "@/lib/messages";
 import { apiCasePath } from "@/lib/refs";
 import { useAction } from "@/lib/useAction";
@@ -68,6 +71,10 @@ export function CourtSearch({
   const [filNo, setFilNo] = useState("");
   const [pendDisp, setPendDisp] = useState("P");
   const [result, setResult] = useState<CourtSearchOut | null>(null);
+  // what the shown result was searched with: "Not Found? Enter This Case" carries exactly these values
+  const [searched, setSearched] = useState<Record<string, unknown> | null>(null);
+  const me = useMe();
+  const enters = enterDepartments(me.data).length > 0;
   const types = useCaseTypes(kind === "case_number" || kind === "filing");
   const action = useAction();
 
@@ -95,8 +102,12 @@ export function CourtSearch({
   async function search() {
     if (action.busy) return;
     setResult(null);
-    const out = await action.run(() => api<CourtSearchOut>("/cases/search-court", { method: "POST", body: body() }));
-    if (out.ok) setResult(out.value);
+    const sent = body();
+    const out = await action.run(() => api<CourtSearchOut>("/cases/search-court", { method: "POST", body: sent }));
+    if (out.ok) {
+      setResult(out.value);
+      setSearched(sent);
+    }
   }
 
   function replaceItem(next: CaseSearchItem) {
@@ -205,7 +216,16 @@ export function CourtSearch({
           {result.queued ? <Notice>{T.search.courtQueued(result.queued)}</Notice> : null}
           {result.not_stored ? <Notice>{T.search.courtNotStored(result.court_cases ?? 0, result.created)}</Notice> : null}
           {result.items.length === 0 ? (
-            <EmptyState title={T.search.noneTitle}>{T.search.none}</EmptyState>
+            <EmptyState title={T.search.noneTitle}>
+              {T.search.none}
+              {/* design manual-case-entry, decision 55: the Enter a Case form with the court, kind and values filled in */}
+              {enters && searched && enterFromSearch(searched) ? (
+                <>
+                  {" "}
+                  <Link href={enterFromSearch(searched)!}>{T.entry.notFoundLink}</Link>
+                </>
+              ) : null}
+            </EmptyState>
           ) : (
             <CaseResults
               items={result.items}

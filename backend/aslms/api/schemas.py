@@ -2986,10 +2986,19 @@ class DashboardUpcomingOut(BaseModel):
 
 
 class DashboardMeAttentionOut(BaseModel):
-    """One item that needs the caller (A7): an overdue file, a next date to confirm, a file due soon, a disposed case
-    ready to close (design close-case, decision 21) or a file received lately."""
+    """One item that needs the caller (A7): an overdue file, a next date to confirm, a case entered by hand whose
+    hearing passed with nothing recorded or that has no next date (design manual-case-entry, decision 55), a file
+    due soon, a disposed case ready to close (design close-case, decision 21) or a file received lately."""
 
-    kind: Literal["overdue_action", "confirm_next_date", "due_soon", "ready_to_close", "file_received"]
+    kind: Literal[
+        "overdue_action",
+        "confirm_next_date",
+        "hearing_update_due",
+        "manual_no_next_date",
+        "due_soon",
+        "ready_to_close",
+        "file_received",
+    ]
     case: AlertCaseOut
     title: str
     date: date | None
@@ -6500,6 +6509,17 @@ class LoadCaseTypesOut(BaseModel):
 # ------------------------------------------------------------------------------------------------ cases entered by hand
 # design manual-case-entry, round 3 (decisions 28 to 46): lookup, save and claim, Edit Entry, Update After Hearing,
 # Ask the Holding Department and the case chain
+
+
+class CaseEntrySubjectGroupOut(BaseModel):
+    """One Insights subject group an entry may name (design manual-case-entry, decision 55): its id and label only."""
+
+    id: uuid.UUID
+    label: str
+
+
+class CaseEntrySubjectGroupsOut(BaseModel):
+    items: list[CaseEntrySubjectGroupOut]
 
 
 class CaseEntryLookupIn(BaseModel):

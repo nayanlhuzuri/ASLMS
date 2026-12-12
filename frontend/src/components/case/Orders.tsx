@@ -15,9 +15,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { OrderRow } from "@/components/claim/OrderRow";
-import { EmptyState, ErrorBanner, isUpdating, keepPreviousWithin, Loading, Pagination, Updating } from "@/components/ui";
+import { CourtOrderDialog } from "@/components/entry/CaseEntry";
+import { Button, EmptyState, ErrorBanner, isUpdating, keepPreviousWithin, Loading, Pagination, Updating, useOfficeName, useToast } from "@/components/ui";
 import { api } from "@/lib/api/client";
-import { caseKey } from "@/lib/api/hooks";
+import { caseKey, useCase } from "@/lib/api/hooks";
 import type { Order, OrderList } from "@/lib/api/types";
 import { T } from "@/lib/messages";
 import { readingLabel } from "@/lib/nextDates";
@@ -94,6 +95,40 @@ export function fileState(status: string): string {
   return T.case.fetchPending;
 }
 
+/** Design manual-case-entry, decisions 44 and 55: a court order uploaded on a case entered by hand names its office. */
+function UploadedBy({ order }: { order: Order }) {
+  const nameOf = useOfficeName();
+  if (order.source !== "upload" || !order.uploaded_by_office) return null;
+  const office = order.uploaded_by_office;
+  return <span>{T.entry.uploadedBy(nameOf(office.code, office.name) ?? office.code)}</span>;
+}
+
+/** Upload a Court Order on a case entered by hand (by the workflow's upload flag; the API decides). */
+function CourtOrderUpload({ caseRef }: { caseRef: string }) {
+  const overview = useCase(caseRef);
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const c = overview.data;
+  if (!c?.manual_entry || !c.workflow.upload) return null;
+  return (
+    <div className={s.ordersHead}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        {T.entry.orderUploadButton}
+      </Button>
+      {open ? (
+        <CourtOrderDialog
+          caseRef={caseRef}
+          onClose={() => setOpen(false)}
+          onDone={(text) => {
+            setOpen(false);
+            toast(text);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function Orders({ caseRef }: { caseRef: string }) {
   const [offset, setOffset] = useState(0);
   const list = useQuery({
@@ -103,6 +138,7 @@ export function Orders({ caseRef }: { caseRef: string }) {
   });
   return (
     <section className="stack" aria-label={T.case.orders}>
+      <CourtOrderUpload caseRef={caseRef} />
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
@@ -119,6 +155,7 @@ export function Orders({ caseRef }: { caseRef: string }) {
                     order={o}
                     meta={
                       <div className={s.orderMeta} aria-label={T.case.orderMeta} role="group">
+                        <UploadedBy order={o} />
                         {o.order_judge_name ? (
                           <span>
                             {T.case.judge}: {o.order_judge_name}

@@ -155,6 +155,21 @@ def create(
     )
 
 
+@router.get(
+    "/case-entries/subject-groups",
+    response_model=schemas.CaseEntrySubjectGroupsOut,
+    responses={403: {"model": schemas.ErrorOut}},
+)
+def subject_groups(
+    session: Session = Depends(get_session),
+    user: User = Depends(enter),
+) -> schemas.CaseEntrySubjectGroupsOut:
+    """Decision 55 (round 5): the active Insights subject groups the entry form offers, id and label only."""
+    return schemas.CaseEntrySubjectGroupsOut(
+        items=[schemas.CaseEntrySubjectGroupOut(**g) for g in case_entry.subject_group_choices(session)]
+    )
+
+
 @router.post("/case-entries/ask-holder", status_code=status.HTTP_204_NO_CONTENT, responses=ERRORS)
 def ask_holder(
     body: schemas.CaseEntryAskHolderIn,

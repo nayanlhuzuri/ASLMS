@@ -262,6 +262,8 @@ NEVER_FIELDS = ("remark", "body", "note", "text", "reasons", "ref_no", "score_si
 ATTENTION_LABELS = {
     "overdue_action": "Overdue",
     "confirm_next_date": "Next Date to Enter",
+    "hearing_update_due": "Enter What Happened",
+    "manual_no_next_date": "No Next Date",
     "due_soon": "Due Soon",
     "ready_to_close": "Ready to Close",
     "file_received": "Case Received",

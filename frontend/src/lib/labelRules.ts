@@ -188,6 +188,11 @@ export const SENTENCE_EXCEPTIONS: Record<string, string> = {
   "assistant.suggested.research.0": "a suggested question typed for the person",
   "assistant.includedHere": "a line marking a point in the conversation (design assistant-ollama, decision 14)",
   "assistant.usesInternal": "a sentence under an answer (design assistant-ollama, decision 14)",
+  // design manual-case-entry, decision 53: the reason of an unavailable court check, read inside a sentence
+  "entry.reasons.napix_off": "a reason read inside the Unavailable notice",
+  "entry.reasons.napix_busy": "a reason read inside the Unavailable notice",
+  "entry.reasons.timeout": "a reason read inside the Unavailable notice",
+  "entry.reasonUnknown": "a reason read inside the Unavailable notice",
 };
 
 /** Functions under label paths, with the sample arguments their result is checked with (path → args). */
@@ -213,4 +218,8 @@ export const LABEL_FUNCTIONS: Record<string, unknown[]> = {
   "due.overdueBy": [12],
   "inbox.requestedCell": ["Anita Sharma Baruah", "21 Oct 2026"],
   "nd.readingLine": ["14 Nov 2026", "From the Cause List", true],
+  // design manual-case-entry, decision 55
+  "entry.groupDistrict": ["Kamrup (Metro)"],
+  "entry.recommendedBadge": ["high"],
+  "courtsAdmin.typesTitle": ["Supreme Court of India"],
 };

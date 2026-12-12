@@ -15,6 +15,7 @@ import { join, relative, sep } from "node:path";
 import { pinClock, writeBoxes } from "./boxes";
 import { pageChecks, type PageFinding } from "./checks";
 import { answer, CLOSE_CASES, SAMPLE, type ACTIVITY_DEFAULT } from "./fixtures";
+import { ENTRY_SAMPLE } from "./fixtures/entries";
 import { OLD_CASE_REF_PATH } from "./fixtures/legacy";
 import { kept, runDir, slug, writeResult, type Finding } from "./results";
 
@@ -44,6 +45,8 @@ function routes(dir = APP): string[] {
         if (parent === "orders") return SAMPLE.orderId;
         // design case-workspace-admin, decision 25: one user type's page
         if (parent === "access") return SAMPLE.userType;
+        // design manual-case-entry, decision 55: a forum's Case Types page
+        if (parent === "courts") return ENTRY_SAMPLE.courtId;
         return SAMPLE.caseRefPath;
       });
       out.push("/" + filled.join("/"));
@@ -278,6 +281,194 @@ async function inFirstView(page: Page, target: Locator): Promise<boolean> {
 function overlaps(a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
+
+/** The Enter a Case form after the court record was checked. */
+async function checked(page: Page, heading: string): Promise<void> {
+  await page.getByRole("button", { name: "Check the Court Record" }).click();
+  await page.getByRole("heading", { name: heading }).waitFor();
+}
+
+const ENTRY_CNR = "/case-entries/new?cnr=GAHC010012342026";
+const ENTRY_FORUM = `/case-entries/new?court=${ENTRY_SAMPLE.courtId}&type=0192a3b4-0000-7000-8000-0000000000t1&number=451&year=2026`;
+const CASE = `/cases/${SAMPLE.caseRefPath}`;
+
+const ENTRY_STATES: State[] = [
+  {
+    name: "/case-entries/new (a forum chosen)",
+    path: ENTRY_FORUM,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Missing Case Type? Ask for It" }).waitFor();
+      await page.getByLabel("Number As Printed (Optional)").waitFor();
+    },
+  },
+  {
+    name: "/case-entries/new (a High Court seat by CNR)",
+    path: ENTRY_CNR,
+    open: async (page) => {
+      await page.getByRole("radiogroup", { name: "Identify the Case By" }).waitFor();
+      await page.getByLabel("CNR", { exact: true }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/new (found)",
+    path: ENTRY_CNR,
+    variant: "entry-found",
+    open: async (page) => {
+      await checked(page, "Court Record Found");
+      await page.getByRole("table", { name: "Court Record Found" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/new (found, details)",
+    path: ENTRY_CNR,
+    variant: "entry-found",
+    open: async (page) => {
+      await checked(page, "Court Record Found");
+      await page.getByRole("button", { name: "Confirm and Claim" }).click();
+      await page.getByRole("button", { name: "Save and Claim" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/new (held elsewhere)",
+    path: ENTRY_CNR,
+    variant: "entry-held",
+    open: async (page) => {
+      await checked(page, "Held by Another Department");
+      await page.getByRole("button", { name: "Ask the Holding Department" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/new (already yours)",
+    path: ENTRY_CNR,
+    variant: "entry-yours",
+    open: async (page) => {
+      await checked(page, "Already with Your Department");
+      await page.getByRole("button", { name: "Open Case" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/new (not found)",
+    path: ENTRY_CNR,
+    open: async (page) => {
+      await checked(page, "No Court Record Found");
+    },
+  },
+  {
+    name: "/case-entries/new (unavailable)",
+    path: ENTRY_CNR,
+    variant: "entry-unavailable",
+    open: async (page) => {
+      await checked(page, "The Court System Could Not Be Checked");
+    },
+  },
+  {
+    name: "/case-entries/new (not covered)",
+    path: ENTRY_FORUM,
+    variant: "entry-not-covered",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("heading", { name: "Not a Court ASLMS Can Check" }).waitFor();
+    },
+  },
+  {
+    name: "/case-entries/new (details)",
+    path: ENTRY_FORUM,
+    variant: "entry-not-covered",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("heading", { name: "Not a Court ASLMS Can Check" }).waitFor();
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: "Save and Claim" }).waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref] (entered by hand)",
+    path: CASE,
+    variant: "manual-case",
+    open: async (page) => {
+      await page.getByRole("region", { name: "Entered by Hand" }).first().waitFor();
+      await page.getByText("This case was entered by hand.", { exact: false }).first().waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref] (court record found later)",
+    path: CASE,
+    variant: "manual-found",
+    open: async (page) => {
+      await page.getByRole("button", { name: "This Is Our Case" }).waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref]/details (Entry Record)",
+    path: `${CASE}/details`,
+    variant: "manual-case",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Versions" }).waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref]/details (Edit Entry)",
+    path: `${CASE}/details`,
+    variant: "manual-case",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Versions" }).waitFor();
+      await page.getByRole("region", { name: "Entry Record" }).getByRole("button", { name: "Edit Entry" }).click();
+      await page.getByRole("dialog", { name: "Edit Entry" }).waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref] (Update After Hearing)",
+    path: CASE,
+    variant: "manual-case",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Update After Hearing" }).first().click();
+      await page.getByRole("dialog", { name: "Update After Hearing" }).waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref]/orders (Upload a Court Order)",
+    path: `${CASE}/orders`,
+    variant: "manual-case",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Upload a Court Order" }).click();
+      await page.getByRole("dialog", { name: "Upload a Court Order" }).waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref]/links (Case Chain)",
+    path: `${CASE}/links`,
+    variant: "manual-case",
+    open: async (page) => {
+      await page.getByRole("list", { name: "Case Chain" }).waitFor();
+      await page.getByRole("link", { name: "Enter This Case" }).waitFor();
+    },
+  },
+  {
+    name: "/cases/[ref]/links (Link Another Stage)",
+    path: `${CASE}/links`,
+    variant: "manual-case",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Link Another Stage" }).click();
+      await page.getByRole("dialog", { name: "Link Another Stage" }).waitFor();
+    },
+  },
+  {
+    name: "/admin/courts (Add Forum)",
+    path: "/admin/courts",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Courts and Forums" }).waitFor();
+      await page.getByRole("button", { name: "Add Forum" }).click();
+      await page.getByRole("dialog", { name: "Add Forum" }).waitFor();
+    },
+  },
+  {
+    name: "/admin/courts/[id] (a NAPIX court, read-only)",
+    path: `/admin/courts/${ENTRY_SAMPLE.hcId}`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Load Case Types" }).waitFor();
+    },
+  },
+];
 
 const STATES: State[] = [
   {
@@ -1287,7 +1478,8 @@ const STATES: State[] = [
     path: "/system",
     variant: "dc-figures",
     open: async (page) => {
-      const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) });
+      // the card is a section inside the Court Connections section: the innermost one
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) }).last();
       await card.getByRole("table", { name: "District Court Window Resets" }).waitFor();
       await card.scrollIntoViewIfNeeded();
     },
@@ -1297,7 +1489,8 @@ const STATES: State[] = [
     path: "/system",
     variant: "dc-none",
     open: async (page) => {
-      const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) });
+      // the card is a section inside the Court Connections section: the innermost one
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) }).last();
       await card.getByText("No District Court Calls in the Last 6 Hours").waitFor();
       await card.scrollIntoViewIfNeeded();
     },
@@ -1575,6 +1768,9 @@ const STATES: State[] = [
       await page.getByLabel("Status").waitFor();
     },
   },
+  // design manual-case-entry, decision 55 (round 5): Enter a Case at each step and outcome, a manual case page with its
+  // rail, Entry Record, dialogs and a court record found later, the Case Chain, and Courts and Forums
+  ...ENTRY_STATES,
 ];
 
 test.describe("interaction states", () => {

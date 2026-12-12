@@ -51,6 +51,14 @@ function glue(text: string): string {
 }
 
 /**
+ * A server text with its dates kept whole (decision 3): every "2 Nov 2026" in it joined by no-break spaces, so a
+ * narrow panel breaks the line between words, never inside a date. The rest of the text is unchanged.
+ */
+export function keepDatesWhole(text: string): string {
+  return text.replace(/\b(\d{1,2})\s([A-Z][a-z]{2})\s(\d{4})\b/g, `$1${NBSP}$2${NBSP}$3`);
+}
+
+/**
  * An `Intl` date and time with no-break spaces inside the date part; the separator before the time keeps its ordinary
  * space, so a narrow cell may put the time on a second line but never splits the date.
  */

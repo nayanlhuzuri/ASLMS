@@ -1962,3 +1962,15 @@ __all__ = [
     "save",
     "search",
 ]
+
+
+def subject_group_choices(session: Session) -> list[dict[str, Any]]:
+    """`GET /case-entries/subject-groups` (decision 55, round 5): the active Insights subject groups an entry may name,
+    as `{id, label}` in the groups' own order. Only what the choice needs: never the code, the description, the
+    counts or an inactive group (the editing data stay behind `admin.insights_groups`)."""
+    rows = session.execute(
+        select(InsightGroup.id, InsightGroup.label)
+        .where(InsightGroup.kind == "subject", InsightGroup.is_active.is_(True))
+        .order_by(InsightGroup.sort_order, InsightGroup.code)
+    ).all()
+    return [{"id": gid, "label": label} for gid, label in rows]

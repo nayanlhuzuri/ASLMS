@@ -34,9 +34,11 @@ import { T } from "@/lib/messages";
 import { casePath } from "@/lib/refs";
 import { serverLabel } from "@/lib/displayLabels";
 
+import { EntryRail, ManualBadge, type EntryDialog } from "@/components/entry/CaseEntry";
+
 import s from "./rail.module.css";
 
-export type RailAction = "note" | "upload" | "stage" | "recall" | "next" | "close" | "reopen";
+export type RailAction = "note" | "upload" | "stage" | "recall" | "next" | "close" | "reopen" | EntryDialog;
 
 /** The case's open closure, or null (design close-case, decision 1: Closed while not reopened). */
 export function openClosure(c: Pick<CaseDetail, "closure">) {
@@ -361,6 +363,12 @@ export function Rail({
       <RailCard wide={wide} title={T.rail.nextHearing} fact={<HearingDate next={c.next_hearing ?? null} status={c.status.status} />}>
         <NextHearing c={c} listing={listing.data?.items[0]} onAction={onAction} />
       </RailCard>
+      {c.manual_entry ? (
+        // design manual-case-entry, decision 55: the Manual Entry card with Update After Hearing and Edit Entry
+        <RailCard wide={wide} title={T.entry.railTitle} fact={<ManualBadge />} open>
+          <EntryRail c={c} caseRef={caseRef} onAction={onAction} />
+        </RailCard>
+      ) : null}
       {quick.length > 0 ? (
         <RailCard wide={wide} title={T.rail.quickActions} fact={T.rail.actionsCount(quick.length)}>
           <QuickActions c={c} onAction={onAction} />

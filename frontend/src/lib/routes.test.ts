@@ -45,8 +45,15 @@ describe("department mapping navigation", () => {
       expect(ADMIN_FUNCTIONS).toContain(fn);
     }
     // design state-insights, decision 34: Insights Groups is the Super Administrator's own group of Administration
-    // design general-requests, decision 25: and General Requests, for a queue's holder
-    expect(ADMIN_FUNCTIONS).toEqual([...PEOPLE_ADMIN_FUNCTIONS, ...MAPPING_FUNCTIONS, "admin.insights_groups", ...REQUEST_HANDLER_FUNCTIONS]);
+    // design general-requests, decision 25: and General Requests, for a queue's holder; design manual-case-entry,
+    // decision 55: and Courts and Forums
+    expect(ADMIN_FUNCTIONS).toEqual([
+      ...PEOPLE_ADMIN_FUNCTIONS,
+      ...MAPPING_FUNCTIONS,
+      "admin.insights_groups",
+      "admin.courts",
+      ...REQUEST_HANDLER_FUNCTIONS,
+    ]);
   });
 
   it("Designations keeps exactly the people and offices functions", () => {

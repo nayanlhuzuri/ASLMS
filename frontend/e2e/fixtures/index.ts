@@ -39,6 +39,7 @@ import type {
   UserOut,
 } from "@/lib/api/types";
 
+import { entriesAnswer } from "./entries";
 import { requestAlert, requestsAnswer } from "./requests";
 import { researchAnswer } from "./research";
 import { SAMPLE, STRESS, synth, synthFor } from "./synth";
@@ -238,6 +239,30 @@ function dashboardMe(): DashboardMe {
         alert(6, null, { kind: "admin_ticket", kind_label: "Admin ticket", summary: "Admin ticket ASLMS/GOA/TKT/2026/000004 awaits your decision: Head change, SEC-EDU" }),
       ],
     },
+    // cases entered by hand (design manual-case-entry, decision 55): Enter What Happened and No Next Date
+    attention: [
+      ...base.attention,
+      {
+        kind: "hearing_update_due",
+        case: { ...caseAt(8, "SLP(C)/451/2026"), ref_no: "ASLMS/SCI/CASE/2026/000451" },
+        title: "Hearing passed, nothing recorded",
+        date: istDayPlus(-3),
+        detail: `Hearing of ${printed(istDayPlus(-3))}, 3 days ago`,
+        pending_action: null,
+        overdue_days: 0,
+        next_date_id: null,
+      },
+      {
+        kind: "manual_no_next_date",
+        case: { ...caseAt(9, "OA/1187/2026"), ref_no: "ASLMS/CATGH/CASE/2026/001187" },
+        title: "Give the next hearing date",
+        date: null,
+        detail: `Entered by hand on ${printed(istDayPlus(-9))}`,
+        pending_action: null,
+        overdue_days: 0,
+        next_date_id: null,
+      },
+    ],
   };
 }
 
@@ -1920,6 +1945,8 @@ function tidy(path: string, body: unknown): unknown {
     return {
       ...c,
       merged_into_ref_no: null,
+      // design manual-case-entry: the sample case came from the court; the manual variants make it one entered by hand
+      manual_entry: false,
       ref_no: SAMPLE.caseRef,
       identity: { ...c.identity, case_no_text: STRESS.caseNo },
       portal: { ...c.portal, merged_into_case_id: null, is_provisional: false },
@@ -2028,6 +2055,10 @@ export function answer(
   if (method === "POST" && apiPath === "/admin/data-load/preview") return { status: 200, body: loadPreview(body) };
   // Several Cases' check writes nothing and calls no court (design data-collection-redesign, decision 26)
   if (method === "POST" && apiPath === "/admin/data-load/collect/list/check") return { status: 200, body: collectListCheck() };
+  // design manual-case-entry, decision 55: the courts, the lookup (which writes only its own lookup row), the entry and
+  // the chain; the sample case made one entered by hand for the manual variants
+  const entries = entriesAnswer(method, apiPath, url, variant, () => tidy(apiPath, synthFor(apiPath)!.body) as S["CaseDetailOut"]);
+  if (entries !== undefined) return entries;
   if (method !== "GET") return { status: 405, body: { detail: "the browser check never acts" }, problem: `${method} ${apiPath}` };
   // design office-head-picker: New User's e-mail check for a new person answers 404, as the API does
   if (apiPath === "/admin/users/lookup" && (url.searchParams.get("email") ?? "").startsWith("new.")) {

@@ -107,6 +107,7 @@ export const ADMIN_FUNCTIONS: readonly Permission[] = [
   ...PEOPLE_ADMIN_FUNCTIONS,
   ...MAPPING_FUNCTIONS,
   "admin.insights_groups",
+  "admin.courts",
   ...REQUEST_HANDLER_FUNCTIONS,
 ];
 
@@ -156,6 +157,8 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   },
   // design state-insights, decision 34: the Super Administrator's reserved function alone
   { key: "insights-groups", label: T.tabs.admin.insightsGroups, href: "/admin/insights-groups", functions: ["admin.insights_groups"] },
+  // design manual-case-entry, decision 55: the Super Administrator's Courts and Forums with their case types
+  { key: "courts", label: T.tabs.admin.courts, href: "/admin/courts", functions: ["admin.courts"] },
 ];
 
 /**
@@ -604,6 +607,8 @@ export function crumbLabel(path: string): string {
   if (/^\/admin\/access\/[^/]+$/.test(path)) return T.access.typeCrumb;
   // design general-requests, decision 25: one request's page (its number is the page's own heading)
   if (/^\/requests\/[^/]+$/.test(path)) return T.requests.crumbOne;
+  // design manual-case-entry, decision 55: one court's case types (the court is the page's own heading)
+  if (/^\/admin\/courts\/[^/]+$/.test(path)) return T.courtsAdmin.typesCrumb;
   const part = path.split("/").filter(Boolean).pop() ?? "";
   return CRUMB_PATHS[path] ?? CRUMBS[part] ?? decodeURIComponent(part);
 }
@@ -616,7 +621,7 @@ export const CRUMBS: Record<string, string> = T.crumbs;
  * link (a link to one answered 404 and its prefetch kept the court-record view from ever settling). Pinned against
  * `src/app` by `routes.test.ts`.
  */
-export const CRUMBS_WITHOUT_PAGE: readonly string[] = ["/assistant/orders"];
+export const CRUMBS_WITHOUT_PAGE: readonly string[] = ["/assistant/orders", "/case-entries"];
 
 /**
  * The Case inbox tabs (design case-inbox-simplify, decision 1: four tabs in the owner's order, each its own route):

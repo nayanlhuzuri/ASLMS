@@ -60,16 +60,33 @@ export function officeOptions(map: OfficeNameMap | undefined): OfficeChoice[] {
   return out;
 }
 
-export function RaiseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * `initial` fills the kind, subject and description (design manual-case-entry, decision 17: "Missing Case Type? Ask
+ * for It" on Enter a Case opens the kind Add a Case Type with the forum named); `stay` keeps the reader on their page
+ * after sending and tells `onRaised` the request's number instead of opening the request.
+ */
+export function RaiseDialog({
+  open,
+  onClose,
+  initial,
+  stay = false,
+  onRaised,
+}: {
+  open: boolean;
+  onClose: () => void;
+  initial?: { kind?: string; subject?: string; description?: string };
+  stay?: boolean;
+  onRaised?: (ref: string) => void;
+}) {
   const router = useRouter();
   const me = useMe();
   const refresh = useRequestRefresh();
   const offices = raisingOffices(me.data);
   const several = offices.length > 1;
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useState(initial?.kind ?? "");
   const [membership, setMembership] = useState("");
-  const [subject, setSubject] = useState("");
-  const [description, setDescription] = useState("");
+  const [subject, setSubject] = useState(initial?.subject ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
   const [person, setPerson] = useState({ full_name: "", email: "", mobile: "", office: "", designation_id: "" });
   const [caseRef, setCaseRef] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -101,10 +118,10 @@ export function RaiseDialog({ open, onClose }: { open: boolean; onClose: () => v
   const ready = !!kind && (!several || !!membership) && !subjectBad && !descriptionBad && !emailBad && !filesBad;
 
   function reset() {
-    setKind("");
+    setKind(initial?.kind ?? "");
     setMembership("");
-    setSubject("");
-    setDescription("");
+    setSubject(initial?.subject ?? "");
+    setDescription(initial?.description ?? "");
     setPerson({ full_name: "", email: "", mobile: "", office: "", designation_id: "" });
     setCaseRef("");
     setFiles([]);
@@ -133,9 +150,13 @@ export function RaiseDialog({ open, onClose }: { open: boolean; onClose: () => v
     const out = await save.run(() => api<GeneralRequestDetail>("/requests", { method: "POST", body: form }));
     if (out.ok) {
       await refresh();
-      setFlash(T.requests.raisedToast(out.value.ref_no));
       reset();
       onClose();
+      if (stay) {
+        onRaised?.(out.value.ref_no);
+        return;
+      }
+      setFlash(T.requests.raisedToast(out.value.ref_no));
       router.push(requestPath(out.value.ref_no));
     }
   }

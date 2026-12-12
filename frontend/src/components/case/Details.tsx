@@ -10,6 +10,7 @@
  */
 import type { ReactNode } from "react";
 
+import { EntryRecord } from "@/components/entry/CaseEntry";
 import { DataTable, DefinitionList, EmptyState } from "@/components/ui";
 import { useCase } from "@/lib/api/hooks";
 import { caseFieldLabel, caseFieldValue, HIDDEN_FIELDS, type FieldBlock } from "@/lib/caseFields";
@@ -80,6 +81,8 @@ export function Details({ caseRef }: { caseRef: string }) {
   const bench = c.bench ? { bench_id: c.bench.bench_id, bench_name: c.bench.bench_name, judge_names: c.bench.judge_names } : null;
   return (
     <div className={`stack ${s.details}`}>
+      {/* design manual-case-entry, decision 55: the Entry Record of a case entered by hand (none: the API answers 404) */}
+      <EntryRecord c={c} caseRef={caseRef} />
       <Block title={T.case.identity} data={{ ...c.identity, court: c.court?.name ?? null, est_code: c.court?.est_code ?? null }} />
       <Block title={T.case.statusBlock} data={c.status} />
       <Block title={T.case.classification} data={{ ...c.classification, ...(bench ? { sitting_bench: bench.bench_name, judges: bench.judge_names } : {}) }} />

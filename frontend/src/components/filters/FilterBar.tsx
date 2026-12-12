@@ -14,10 +14,10 @@
  * the right zone with Search and More Filters (n), the "More filters" fields in the card's panel, and the total, the
  * chips and the note in the summary strip. The URL keys, the chips, the validation and the legacy keys are the bar's.
  */
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { Fragment, useContext, useId, useState, type ReactNode } from "react";
 
 import { useFilters } from "@/components/inbox/common";
-import { Button, CheckField, FilterCard, SegmentedField, SelectField, TextField, type Option } from "@/components/ui";
+import { Button, CheckField, FilterCard, PagePrimaryTaken, SegmentedField, SelectField, TextField, type Option } from "@/components/ui";
 import { useBenches, useCaseTypes, useDepartments } from "@/lib/api/hooks";
 import {
   CASE_STATUSES,
@@ -273,6 +273,7 @@ function FilterForm({
   const inMore = (f: SharedField) => fields.has(f) && more.has(f) && !hidden.has(f);
   const p = legacyParams(params, list);
   const moreId = useId();
+  const primaryTaken = useContext(PagePrimaryTaken);
   const datalistId = useId();
   const needsDepartments =
     (fields.has("owner") && !ownerOptions) || fields.has("scored_for") || fields.has("other_office");
@@ -576,7 +577,9 @@ function FilterForm({
           </div>
         ) : null}
         <div className={s.actions}>
-          <Button type="submit">{T.filters.apply}</Button>
+          <Button type="submit" variant={primaryTaken ? "secondary" : "primary"}>
+            {T.filters.apply}
+          </Button>
           {hasMore ? (
             <Button variant="secondary" aria-expanded={open} aria-controls={open ? moreId : undefined} onClick={onToggle}>
               {T.filters.more}

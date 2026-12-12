@@ -1,0 +1,214 @@
+/* Cases entered by hand (design manual-case-entry, decision 55): the Enter a Case steps, the comparison with the
+   court's record, the details sections, the Entry Record, the court record found later and the case chain. Tokens
+   only. */
+
+/* the steps' frame: the Action dialog template on a page (head with the stepper, body, footer) */
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  max-width: 880px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+
+.footEnd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+/* "Confirm and Claim for <department>" carries a full office name: let it wrap inside the card on a phone. */
+.footEnd > button {
+  max-width: 100%;
+  height: auto;
+  padding-block: var(--s2);
+  white-space: normal;
+  text-align: center;
+}
+
+.outcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.outcome > h2 {
+  margin: 0;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+/* the comparison: a changed value is marked by the badge and a tinted cell, never by colour alone */
+.differs {
+  font-weight: 600;
+}
+
+.value {
+  overflow-wrap: anywhere;
+}
+
+/* a repeated list of names or advocates */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+
+.listRow > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.listRow:has(label) > :not(:has(label)) {
+  margin-top: var(--label-offset);
+}
+
+.sub {
+  margin: 0;
+  font-size: var(--t-md);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+/* a candidate or a chain stage on two lines: the number, then the parties */
+.case {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.parties {
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--text-3);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+/* the chain in court order: earlier stages, this case, later stages */
+.chain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0 0 0 var(--s4);
+  list-style: none;
+  border-left: 2px solid var(--border);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) 0;
+}
+
+.stage::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--s2) + 6px);
+  left: calc(-1 * var(--s4) - 6px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--border-strong, var(--border));
+}
+
+.stage[data-current] {
+  font-weight: 600;
+}
+
+.stage[data-current]::before {
+  background: var(--action);
+  border-color: var(--action);
+}
+
+.stageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.noticeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+/* the rail card's lines and buttons (a column of full-width buttons, as the rail's other groups) */
+.railLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0 0 var(--s3);
+  overflow-wrap: anywhere;
+}
+
+.railButtons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.railButtons > * {
+  width: 100%;
+}
+
+/* the Entry Record's heading with Edit Entry at its right */
+.recordHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.recordHead > h3 {
+  margin: 0;
+}

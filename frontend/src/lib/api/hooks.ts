@@ -9,18 +9,23 @@ import type {
   AlertCounts,
   AuditActions,
   Benches,
+  CaseChain,
   CaseDetail,
+  CaseEntry,
   CaseOwnershipView,
   CaseType,
   CauselistDates,
   CauselistDay,
   CauselistEntries,
+  CourtCaseTypes,
+  Courts,
   CustodyHistory,
   DocumentTypes,
   DraftList,
   GeneralRequestCounts,
   GeneralRequestMineCounts,
   InboxCountsList,
+  EntrySubjectGroups,
   ListingList,
   Me,
   OfficeChoices,
@@ -403,5 +408,64 @@ export function useLatestListing(ref: string) {
   return useQuery({
     queryKey: [...caseKey(ref), "listings", 1],
     queryFn: () => api<ListingList>(`${apiCasePath(ref)}/listings`, { query: { limit: 1 } }),
+  });
+}
+
+// ------------------------------------------------------------------------------------------------ manual case entry
+
+/** The key of the court list and the case types of each court (design manual-case-entry, decision 55). */
+export const COURTS_KEY = ["reference", "courts"] as const;
+
+/** The active courts and forums for the pickers (`GET /reference/courts`); `active: false` reads the inactive ones. */
+export function useCourts(active = true, enabled = true) {
+  return useQuery({
+    queryKey: [...COURTS_KEY, active],
+    queryFn: () => api<Courts>("/reference/courts", { query: { active } }),
+    staleTime: 10 * 60_000,
+    enabled,
+  });
+}
+
+/** One court's active case types and whether its master is loaded (`GET /reference/courts/{id}/case-types`). */
+export function useCourtCaseTypes(courtId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...COURTS_KEY, courtId, "case-types"],
+    queryFn: () => api<CourtCaseTypes>(`/reference/courts/${encodeURIComponent(courtId!)}/case-types`),
+    staleTime: 10 * 60_000,
+    enabled: enabled && !!courtId,
+  });
+}
+
+/** A case's entry, its versions and (for the holder) the court records found later (`GET /cases/{ref}/entry`); 404
+ * when the case was not entered by hand. */
+export function useCaseEntry(ref: string, enabled = true) {
+  return useQuery({
+    queryKey: [...caseKey(ref), "entry"],
+    queryFn: () => api<CaseEntry>(apiCasePath(ref, "entry")),
+    enabled,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
+  });
+}
+
+/** The case chain (`GET /cases/{ref}/chain`): the earlier and later stages, a hidden case by its summary. */
+export function useCaseChain(ref: string) {
+  return useQuery({
+    queryKey: [...caseKey(ref), "chain"],
+    queryFn: () => api<CaseChain>(apiCasePath(ref, "chain")),
+  });
+}
+
+/**
+ * The Insights subject groups an entry may name (`GET /case-entries/subject-groups`, behind `cases.enter`; design
+ * manual-case-entry, decision 55): the active groups' id and label only, so every officer who may enter a case can
+ * choose one.
+ */
+export function useEntrySubjectGroups(enabled = true) {
+  return useQuery({
+    queryKey: ["case-entries", "subject-groups"],
+    queryFn: () => api<EntrySubjectGroups>("/case-entries/subject-groups"),
+    staleTime: 10 * 60_000,
+    enabled,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 403) && count < 2,
   });
 }

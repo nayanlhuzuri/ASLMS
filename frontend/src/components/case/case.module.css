@@ -405,3 +405,9 @@
 .details {
   --dl-label-w: min(15rem, 40%);
 }
+
+/* design manual-case-entry, decision 55: Upload a Court Order at the right above the orders of a case entered by hand */
+.ordersHead {
+  display: flex;
+  justify-content: flex-end;
+}
