@@ -132,8 +132,8 @@ function cover() {
     ["Title", "ASLMS Hosting Guide"],
     ["Owner", "Government of Assam"],
     ["Audience", "System administrators of the data centre that hosts ASLMS"],
-    ["Version", "1.8"],
-    ["Date", "9 December 2026"],
+    ["Version", "1.9"],
+    ["Date", "13 December 2026"],
     ["Status", "Draft for review with the data centre"],
     ["Classification", "For official use"],
   ], [2600, CW - 2600], { boldFirst: true });
@@ -180,6 +180,7 @@ function documentControl() {
     ["1.6", "17 November 2026", "Order sections review advisories (backlog row 264, no migration): the order-reading job now takes new orders and out-of-date readings every 5 minutes and runs one full check a day, from 01:30 IST, for changed documents, changed texts and texts gone; the rules are at version 2, so the one-time catch-up `aslms orders parse --backfill` reads every order again (or once, when this deploys with row 250); the new setting `ORDER_SECTIONS_STATUS_TIMEOUT_SECONDS` (default 10) in the settings table."],
     ["1.7", "18 November 2026", "State Insights readings (backlog row 258): the `insights-refresh` job every 10 minutes and the `insights-rebuild` job at 04:45 in the scheduled jobs (9.6), both by rules, with no court call and no model; the five settings `INSIGHTS_*` in the settings table; after migration 0039 (five new tables) the one-time `aslms insights refresh --all`, expected to take under two minutes, runnable while the system is in use."],
     ["1.8", "9 December 2026", "Brought up to date with the system deployed on 9 December 2026. The database server is now the project's own image `aslms/postgres:16.15-pgvector0.8.7` (PostgreSQL 16.15 with the pgvector extension), which a restore also needs (sections 2.1, 5.5, 8.1 and 9.3). The research index for the Case Assistant's meaning search: a second, small model `embeddinggemma:300m` on the same Ollama, the ten `RESEARCH_*` settings, the one-time chunk cut and backfill with the times measured on 24 November 2026 (new section 6.9, sizes in 2.2). The summary writer service `ai-writer`, switched off by `SUMMARIES_ENABLED` until its screens are built, added to the services table and every stop list (new section 6.10). One hourly allowance for each court family: the District Court APIs come through the same gateway with a separate allowance of 1,000 calls an hour, and their reference lists are collected every Sunday at 04:45 (sections 3.3 and 5.10). General requests and their 05:20 job, courts and forums, and cases entered by hand (scheduled jobs in 9.6, settings in Annexure B, commands in Annexure C). After every deployment, check that the backup service is running, with its image built from the deployed code (sections 8.1, 8.5 and 10.3). A release with a database change now stops the portal for about an hour; the backup taken before the upgrade alone took about 27 minutes on 9 December 2026 (sections 8.3 and 8.4). A new section 8.8 lists every database version, 0001 to 0046, with the one-off steps that went with it."],
+    ["1.9", "13 December 2026", "Cases entered by hand for every court, as built (backlog rows 296 to 298): the re-check of cases entered by hand and the District Court branch of the status check and the nightly refresh (runbook section 30), and cases entered from an Excel sheet (runbook section 31), in the new section 9.10; three jobs in 9.6 (05:40 re-checks, 07:30 reminders, 03:50 sheets not applied); database version 0047 in 8.8; the settings `ENTRY_RECHECK_DAILY_MAX_HC`, `ENTRY_RECHECK_DAILY_MAX_DC`, `ROLLING_REFRESH_DAILY_MAX_DC` and the four `CASE_IMPORT_*` in Annexure B; `aslms case-entries status | recheck | import` in Annexure C; two common problems in 9.9."],
   ], [1400, 2200, CW - 3600]));
   add(table(["Source in the ASLMS repository (branch main)", "Used for"], [
     ["`docs/operations.md` (the operations runbook)", "Installation, upgrades, backups, restore, certificates, monitoring, PgBouncer, troubleshooting"],
@@ -189,7 +190,8 @@ function documentControl() {
     ["`docs/design/assistant-ollama.md`", "The local AI model (built and in service; backlog row 188)"],
     ["`docs/design/session-timeout.md`", "Session settings (built and in service; backlog row 169)"],
     ["`docs/design/research-index.md`, `docs/design/similar-and-summaries.md`", "The research index, similar cases and the summary writer (built and in service; summaries switched off)"],
-    ["`docs/design/napix-window-per-family.md`, `docs/design/manual-case-entry.md`", "One allowance per court family; the District Court client, courts and forums and cases entered by hand"],
+    ["`docs/design/napix-window-per-family.md`, `docs/design/manual-case-entry.md`", "One allowance per court family; the District Court client, courts and forums and cases entered by hand (built; cases entered from a sheet go into service with database version 0047)"],
+    ["`docs/operations.md` sections 30 and 31", "The re-check of cases entered by hand and the District Court refresh; cases entered from a sheet"],
     ["`docs/design/general-requests.md`", "General requests (built and in service)"],
     ["`backend/migrations/versions/`", "The database versions (section 8.8)"],
     ["`docs/backlog.md` rows 192, 193 and 194", "Multi-server layout, releases and the move (192); the one-VM installer (193); the multi-VM installer (194). All planned, not built"],
@@ -969,7 +971,7 @@ function s8() {
   ]));
 
   add(H2("8.8 Database versions and one-off steps"));
-  add(P("The database is at version 0046 on 9 December 2026. On a new, empty database `init` applies every version at the first start and the catch-up steps below have nothing to do. They matter when an existing database is upgraded: each is run once, after the `migrate` step and the start, as the release notes say. The `migrate` step also loads the reference data (the seed) itself."));
+  add(P("The latest database version is 0047, merged on 13 December 2026 and applied with the next release (the development system was then at 0046). On a new, empty database `init` applies every version at the first start and the catch-up steps below have nothing to do. They matter when an existing database is upgraded: each is run once, after the `migrate` step and the start, as the release notes say. The `migrate` step also loads the reference data (the seed) itself."));
   add(table(["Version", "What it adds", "One-off step after it"], [
     ["0001", "The core tables: reference codes, offices and logins, court masters, cases, cause lists, the court call log and answers", "—"],
     ["0002", "Acts keyed on the court's own code", "—"],
@@ -1013,6 +1015,7 @@ function s8() {
     ["0044", "Similar cases and summaries", "Start the `ai-writer` service with the others (section 6.10)"],
     ["0045", "Courts and forums, District Court masters", "`aslms masters sync --dc` and `aslms masters sync --hc-case-types GAHC02,GAHC03,GAHC04`, with court data on, only to have the lists before the first Sunday 04:45 run (section 5.10)"],
     ["0046", "Cases entered by hand", "—"],
+    ["0047", "Cases entered from a sheet (the sheets checked and their rows; the sheet file itself is never stored)", "— (the downgrade refuses while any sheet exists; restore the `pre-migrate` backup instead)"],
   ], [1300, 4400, CW - 5700]));
 }
 
@@ -1090,16 +1093,19 @@ function s9() {
   add(table(["When (IST)", "Job"], [
     ["06:00 daily", "Court master data"],
     ["06:30 and 18:30 daily", "Cause lists (18:30 also re-checks corrected lists)"],
-    ["20:00 daily", "Current status of held cases"],
+    ["20:00 daily", "Current status of held cases (District Court cases through the District Court client, in its allowance)"],
     ["02:30 / 03:00 / 03:45 daily", "Disposed-case refresh / duplicate-case sweep / court-call log purge (older than 2 years)"],
     ["04:15 daily", "Cause-list days no collection has asked for, queued (the scheduler's start also catches up the last `CAUSELIST_CATCHUP_DAYS` days)"],
     ["08:00 daily", "Daily e-mail digests"],
-    ["22:00 daily", "Case refresh: cases heard recently, then every case not disposed last refreshed 7 days ago, claimed cases first (the worker fetches overnight)"],
+    ["22:00 daily", "Case refresh: cases heard recently, then every case not disposed last refreshed 7 days ago, claimed cases first; District Court cases under `ROLLING_REFRESH_DAILY_MAX_DC` (the worker fetches overnight)"],
     ["Sunday 02:00 / Saturday 02:00", "First fetches of cases never fully fetched and missing orders / department discovery"],
     ["Every 2 minutes", "E-mail notifications; storing search results"],
     ["Every 5 minutes", "Alert event scan; text extraction; next dates from orders; court orders read into their parts by rules (once a day from 01:30 also a full check for changed texts); the research index (at :04, through the embedding model); ending idle sessions; SourceTrace ingestion (sends nothing until a connector exists)"],
     ["01:45 daily", "Research index check: passages whose text changed or went, and anything still to index"],
     ["05:20 daily", "General requests: resolved requests closed after 14 days; the Head of Department alerted about a request open for 30 days"],
+    ["05:40 daily", "Re-checks of cases entered by hand queued, oldest first, within the daily numbers per court family; the worker makes one court search each (section 9.10)"],
+    ["07:30 daily", "\"Enter What Happened\" alerts for cases entered by hand whose hearing passed with nothing recorded; no court call"],
+    ["03:50 daily", "Sheets of cases not applied within 7 days closed; no court call"],
     ["Sunday 04:45", "District Court reference lists (counted against the District Court allowance) and the case types of the High Court benches GAHC02 to GAHC04 (against the High Court allowance); the worker fetches"],
     ["Continuous (`ai-writer`)", "AI summaries, one at a time, only when idle; idle while `SUMMARIES_ENABLED` is false"],
     ["Every 10 minutes at :04; 04:45 daily", "State Insights readings of changed cases; every case's readings rebuilt (backlog row 258)"],
@@ -1145,7 +1151,31 @@ function s9() {
     ["The Summary Writer check on System Health is red", "`docker compose ps ai-writer`, `docker compose logs ai-writer`; restart it with the switch carried. While summaries are switched off the service only sleeps."],
     ["No recent backup; BackupMissing", "`docker compose ps backup`: if it is not running, `NAPIX_ENABLED=<as now> docker compose up -d backup`, then `aslms ops backup-status` (section 8.1)."],
     ["A District Court search is refused with \"try again shortly\"", "Fewer than `NAPIX_DC_SEARCH_FLOOR` District Court calls left in the hour; System Health shows the District Court Allowance."],
+    ["Officers say \"The Court System Could Not Be Checked\" when entering cases", "Court data is off, the allowance is nearly spent or the gateway is slow; the case is saved as a manual entry and re-checked later (section 9.10). Check the switch and System Health."],
+    ["A sheet of cases stays at Looking Up Court Records", "The worker is stopped or the court family's allowance is below its reserve: `docker compose ps worker worker2`, the queue on Data Collection. Look-ups are spread over hours by design (`CASE_IMPORT_LOOKUPS_PER_HOUR_*`)."],
   ], [3200, CW - 3200]));
+
+  add(H2("9.10 Cases entered by hand and from a sheet"));
+  add(P("Officers enter cases by hand for any court; ASLMS looks each one up in its own records and then, for the High Court seats and the Assam district courts, at the court (the Software Documentation, section 4.18). This section is what the operator needs; the runbook's sections 30 and 31 are the reference."));
+  add(B("**The re-check.** A case entered by hand that the court did not know, or could not be checked, is searched again daily for its first 30 days, then weekly. The 05:40 job queues the re-checks due that day, oldest first, at most `ENTRY_RECHECK_DAILY_MAX_HC` (200) High Court and `ENTRY_RECHECK_DAILY_MAX_DC` (500) District Court a day; the worker makes one court search each in its court family's allowance. Nothing is linked automatically: a court record found raises \"Court Record Found\" for the case holder, who decides."));
+  add(B("**District Court cases** that ASLMS holds with their CNR are kept current like High Court cases, through the District Court client: the 20:00 status check (`NAPIX_DC_STATUS_BATCH` CNRs a call) and the 22:00 refresh (`ROLLING_REFRESH_DAILY_MAX_DC`, 0 switches the District Court branch off). District Court work waits while the District Court allowance is below its reserve and never uses the High Court's."));
+  add(B("**The reminder.** The 07:30 job raises \"Enter What Happened\" for a case entered by hand whose hearing date passed with nothing recorded; no court call."));
+  add(B("**Sheets of cases.** A Department Administrator checks an Excel sheet (scanned by ClamAV, read in memory, never stored), queues its court look-ups and applies it. The look-ups wait in the queue, spread over the hours at `CASE_IMPORT_LOOKUPS_PER_HOUR_HC` (150) and `CASE_IMPORT_LOOKUPS_PER_HOUR_DC` (400) for each sheet; with court data off they are marked Court Not Reachable at once and nothing is queued. A sheet is at most `CASE_IMPORT_MAX_BYTES` (5 MB) and `CASE_IMPORT_MAX_ROWS` (500 rows); the 03:50 job closes a sheet not applied within 7 days."));
+  add(P("Every setting has a default, so `.env` needs no change. The commands, run in `/srv/aslms`:"));
+  add(code([
+    "# entries by state and court family, re-checks due, court records waiting for their holder",
+    "docker compose exec api aslms case-entries status",
+    "# what the next 05:40 run would queue; one case's re-check now",
+    "docker compose exec api aslms case-entries recheck --dry-run",
+    "docker compose exec api aslms case-entries recheck --entry <ref>",
+    "# a sheet, read from standard input: check it, then queue its look-ups, then apply it",
+    "docker compose exec -T api aslms case-entries import - --as <e-mail> < sheet.xlsx",
+    "docker compose exec -T api aslms case-entries import - --as <e-mail> \\",
+    "    --lookups < sheet.xlsx",
+    "docker compose exec -T api aslms case-entries import - --as <e-mail> \\",
+    "    --apply --expect <fingerprint> < sheet.xlsx",
+  ]));
+  add(P("A re-run with the same sheet for the same department reads the open check again, so the three steps use the same file; it never has to be copied into a container. Add `--office <code>` for a login of several departments; `--confirm all_exact|none|3,7,12` chooses the rows to confirm (all exact matches by default). The exit codes: 1 the sheet was refused (virus, size, unreadable) or still has look-ups waiting, 2 bad input, 3 the fingerprint changed (review again), 4 the login may not."));
 }
 
 // ===== 10 =====
@@ -1385,7 +1415,8 @@ function annexB() {
     ["Case Assistant", "`ASSISTANT_MODE`, `ASSISTANT_TIMEOUT_SECONDS`, `ASSISTANT_*` limits; `ASSISTANT_OLLAMA_URL`, `ASSISTANT_OLLAMA_MODEL`, `ASSISTANT_OLLAMA_NUM_CTX`, `ASSISTANT_OLLAMA_NUM_PREDICT`, `ASSISTANT_OLLAMA_KEEP_ALIVE`, `ASSISTANT_OLLAMA_TIMEOUT_SECONDS`, `ASSISTANT_OLLAMA_SLOTS`, `ASSISTANT_OLLAMA_SLOT_WAIT_SECONDS`, `ASSISTANT_OLLAMA_SOURCES`, `ASSISTANT_OLLAMA_SOURCE_CHARS`, `ASSISTANT_OLLAMA_HISTORY_TURNS`, `ASSISTANT_OLLAMA_INTERNAL_CHARS`, `ASSISTANT_OLLAMA_HEARINGS`", "Engine and limits; no API key for the local model"],
     ["Research index", "`RESEARCH_INDEX_ENABLED`, `RESEARCH_EMBED_MODEL`, `RESEARCH_EMBED_KEEP_ALIVE`, `RESEARCH_EMBED_ON_CPU`, `RESEARCH_EMBED_BATCH`, `RESEARCH_JOB_SECONDS`, `RESEARCH_QUERY_EMBED_SECONDS`, `RESEARCH_CANDIDATES`, `RESEARCH_EXACT_MAX`, `RESEARCH_EF_SEARCH`", "The meaning search (section 6.9)"],
     ["Summaries and similar cases", "`SUMMARIES_ENABLED`, `SUMMARY_SOURCE_CHARS`, `SUMMARY_NUM_PREDICT`, `SUMMARY_TIMEOUT_SECONDS`, `SUMMARY_IDLE_SECONDS`, `SUMMARY_WAIT_HOURS`, `SUMMARY_REQUESTS_PER_HOUR`, `SUMMARY_ORDER_BACKGROUND`, `SIMILAR_CASES_TOP`", "The summary writer, off until its screens (section 6.10)"],
-    ["Cases entered by hand", "`ENTRY_LOOKUP_TTL_MINUTES` (30), `ENTRY_RECHECK_DAILY_DAYS` (30), `ENTRY_RECHECK_WEEKLY_DAYS` (7)", "How long a lookup stays valid; the re-check periods of the next release"],
+    ["Cases entered by hand", "`ENTRY_LOOKUP_TTL_MINUTES` (30), `ENTRY_RECHECK_DAILY_DAYS` (30), `ENTRY_RECHECK_WEEKLY_DAYS` (7), `ENTRY_RECHECK_DAILY_MAX_HC` (200), `ENTRY_RECHECK_DAILY_MAX_DC` (500), `ROLLING_REFRESH_DAILY_MAX_DC` (300)", "How long a look-up stays valid; the re-check periods and daily numbers; the District Court branch of the nightly refresh (section 9.10)"],
+    ["Cases from a sheet", "`CASE_IMPORT_MAX_ROWS` (500), `CASE_IMPORT_MAX_BYTES` (5,242,880), `CASE_IMPORT_LOOKUPS_PER_HOUR_HC` (150), `CASE_IMPORT_LOOKUPS_PER_HOUR_DC` (400)", "Size of a sheet; its court look-ups an hour per court family (section 9.10)"],
     ["General requests", "`GENERAL_REQUEST_REOPEN_DAYS` (14), `GENERAL_REQUEST_HEAD_ALERT_DAYS` (30)", "Reopen window; the Head of Department's alert"],
     ["Mail", "`MAIL_BACKEND`, `MAILTRAP_API_TOKEN` (secret), `MAILTRAP_API_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (secret), `SMTP_STARTTLS`, `SMTP_FROM`, `SMTP_FROM_NAME`, `MAIL_TIMEOUT_SECONDS`", "The mail relay (mandatory)"],
     ["Portal", "`PORTAL_BASE_URL`, `COOKIE_SECURE`, `RELAY_TIMEOUT_SECONDS`, `ASLMS_SUBNET`, `WEB_IP`", "Address and private network"],
@@ -1423,6 +1454,8 @@ function annexC() {
     ["`docker compose ps ai-writer` / `docker compose logs ai-writer`", "The summary writer service (`aslms ai-writer run` is its command)"],
     ["`docker compose exec api aslms masters sync --dc [--dry-run]` / `--hc-case-types GAHC02,GAHC03,GAHC04`", "District Court reference lists now; the outlying benches' case types (court data on)"],
     ["`docker compose exec api aslms courts list`", "The courts and forums held"],
+    ["`docker compose exec api aslms case-entries status | recheck [--dry-run] | recheck --entry <ref>`", "Cases entered by hand: counts, the re-checks due, one case's re-check now (section 9.10)"],
+    ["`docker compose exec -T api aslms case-entries import - --as <e-mail> [--office <code>] [--lookups] [--apply --expect <fingerprint> [--confirm …]] < <sheet>.xlsx`", "Check, look up and apply a sheet of cases (section 9.10)"],
     ["`docker compose exec api aslms general-requests list --waiting | close-resolved [--dry-run] | head-alerts [--dry-run]`", "General requests waiting; the daily job's two steps by hand"],
     ["`sudo aslms-setup [check | upgrade <file> | rollback]` (row 193)", "The one-VM installer (planned)"],
     ["`sudo aslms-setup move ai|documents|database --to <target>` (row 194)", "Guided moves (planned)"],

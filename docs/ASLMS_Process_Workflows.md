@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Owner | Government of Assam |
-| Describes | The system as built on `main`, 21 October 2026; the court-call slots, renewals, State-plus-department remarks and the no-local-model guard of row 137, 24 October 2026; court data freshness (section 2, items 10 to 12 of section 6) as changed on 24 October 2026; the Case Assistant in preview mode (sections 4.9 and 5), 24 October 2026; and, as built on `main` on 28 October 2026 (rows 135 to 190): the single Case inbox, the Administration hub and Title Case labels, the Office Picker and Filter Layout B, the sixth scoring weight for partial counsel codes (4.1), case numbers on the court's code (2.3), the head of a department chosen from existing logins and a login with no office (3.1), "Assign" in place of "Allot" throughout, the Data Collection tabs (2.5), the next hearing badge (4.5), search and sort on lists (4.2, 4.4), the session timeout (3.3, 5, 6) and the Case Assistant answered by a local model (1, 4.9, 5); and, on branch `feature/assistant-ollama-work` (row 189), the case tab about its own case and the Assistant page's My Work, My Cases and All Court Orders tabs (4.9); and, as built on `main` on 1 November 2026 (rows 173, 206 and 174): the Case inbox in four tabs (4.3), the Problems and Fixes tab and Collect Now requests carried out at once (2.5); and, on branch `feature/rolling-case-refresh` (row 238), the nightly 22:00 refresh at least every 7 days with claimed cases first, the follow-ups after a hearing and the second worker slot (2.2, 2.4, 2.6); and, on branch `feature/causelist-day-gap-sweep` (row 200), the nightly check for cause-list days not asked for and the catch-up after an outage (2.2, 2.5); and, on branch `feature/order-sections` (row 250), the reading of every court order into its parts by rules and What the Order Says (4.9); and, on branch `feature/order-sections-review-advisories` (row 264), the daily full check, the version 2 rules and the reasons an order has no reading (4.9); and, on branch `feature/cause-title-signal` (row 260), the seventh scoring weight for a department named in the cause title (4.1); and, on branch `feature/cause-title-signal-review-advisories` (row 273), no double counting of a respondent and the lasting rescore mark (4.1); and, on branch `feature/research-index` (row 251), meaning search over court orders and the sentence checks on Assistant answers (4.9); and, as deployed on 9 December 2026: the meaning search in service with its filters and passage view (rows 251 and 275, 4.9), general requests (rows 287 and 288, 4.10), one hourly allowance per court family (row 224, 2.1) and cases entered by hand for any court, with their screens still to come (rows 293 to 295, 4.11) |
+| Describes | The system as built on `main`, 21 October 2026; the court-call slots, renewals, State-plus-department remarks and the no-local-model guard of row 137, 24 October 2026; court data freshness (section 2, items 10 to 12 of section 6) as changed on 24 October 2026; the Case Assistant in preview mode (sections 4.9 and 5), 24 October 2026; and, as built on `main` on 28 October 2026 (rows 135 to 190): the single Case inbox, the Administration hub and Title Case labels, the Office Picker and Filter Layout B, the sixth scoring weight for partial counsel codes (4.1), case numbers on the court's code (2.3), the head of a department chosen from existing logins and a login with no office (3.1), "Assign" in place of "Allot" throughout, the Data Collection tabs (2.5), the next hearing badge (4.5), search and sort on lists (4.2, 4.4), the session timeout (3.3, 5, 6) and the Case Assistant answered by a local model (1, 4.9, 5); and, on branch `feature/assistant-ollama-work` (row 189), the case tab about its own case and the Assistant page's My Work, My Cases and All Court Orders tabs (4.9); and, as built on `main` on 1 November 2026 (rows 173, 206 and 174): the Case inbox in four tabs (4.3), the Problems and Fixes tab and Collect Now requests carried out at once (2.5); and, on branch `feature/rolling-case-refresh` (row 238), the nightly 22:00 refresh at least every 7 days with claimed cases first, the follow-ups after a hearing and the second worker slot (2.2, 2.4, 2.6); and, on branch `feature/causelist-day-gap-sweep` (row 200), the nightly check for cause-list days not asked for and the catch-up after an outage (2.2, 2.5); and, on branch `feature/order-sections` (row 250), the reading of every court order into its parts by rules and What the Order Says (4.9); and, on branch `feature/order-sections-review-advisories` (row 264), the daily full check, the version 2 rules and the reasons an order has no reading (4.9); and, on branch `feature/cause-title-signal` (row 260), the seventh scoring weight for a department named in the cause title (4.1); and, on branch `feature/cause-title-signal-review-advisories` (row 273), no double counting of a respondent and the lasting rescore mark (4.1); and, on branch `feature/research-index` (row 251), meaning search over court orders and the sentence checks on Assistant answers (4.9); and, as deployed on 9 December 2026: the meaning search in service with its filters and passage view (rows 251 and 275, 4.9), general requests (rows 287 and 288, 4.10), one hourly allowance per court family (row 224, 2.1) and cases entered by hand for any court, with their screens still to come (rows 293 to 295, 4.11); and, as built on `main` on 13 December 2026 (rows 293 to 298): entering cases for every court with its screens, the re-check, Court Record Found, the case chain and Enter From a Sheet (2.2, 2.3, 4.11, 5, 6 and 7; Enter From a Sheet goes into service with database version 0047) |
 | Readers | The product owner, department and State officials, auditors and anyone asked how ASLMS handles data |
 | Status | Living document: updated when a workflow changes |
 
@@ -177,10 +177,14 @@ NAPIX. All times are Indian Standard Time.
 | 06:00 daily | Court masters | Refreshes the court's reference lists: states, districts, benches, case types, acts | Yes |
 | 06:30 and 18:30 daily | Cause lists | Fetches the lists for yesterday, today and tomorrow: benches, list details, the list PDFs. Reads each PDF and records every entry. | Yes |
 | 18:30 daily (and 06:30 for today's lists) | Cause list re-check | Asks the court again for each list already held for today and tomorrow (at 06:30, today only). A list whose entries changed is kept as a new version (section 2.3). | Yes |
-| 20:00 daily | Status refresh | Asks the court for the current status of every case not yet disposed, 250 cases per call | Yes |
+| 20:00 daily | Status refresh | Asks the court for the current status of every case not yet disposed, 250 cases per call; District Court cases through the District Court APIs | Yes |
 | Every 5 minutes | Order text | Reads the text of newly stored order PDFs and uploads | No |
 | Every 5 minutes | Next dates | Reads "list on…" directions in order text (section 4.5) | No |
 | Every 5 minutes | Alerts | Turns new events (new order, file received…) into alerts | No |
+| 05:40 daily | Re-checks of cases entered by hand | Queues the re-checks due today, oldest first, within a daily number for each court family (section 4.11) | No (the worker makes one court search each) |
+| 07:30 daily | Enter What Happened | Alerts the holder of a case entered by hand whose hearing date passed with nothing recorded (section 4.11) | No |
+| 03:50 daily | Sheets not applied | Closes a sheet of cases not applied within 7 days (section 4.11) | No |
+| Sunday 04:45 | District Court reference lists | The District Court states, districts, court complexes, establishments and their case types, and the case types of the High Court benches at Kohima, Aizawl and Itanagar, each in its own allowance | Yes |
 | Every hour at :10 | Date alerts | Hearing reminders, due and overdue actions; closes alerts whose date has passed | No |
 | Every 2 minutes | E-mail | Sends alert e-mails | No |
 | 08:00 daily | Digest | Builds and sends each person's daily summary e-mail | No |
@@ -197,7 +201,7 @@ NAPIX. All times are Indian Standard Time.
 
 ### 2.3 How a case enters the database
 
-A case can arrive in five ways. Every path ends at the same step, "find or create the case", which never creates a
+A case can arrive in six ways. Every path ends at the same step, "find or create the case", which never creates a
 second copy of a case already held.
 
 ```mermaid
@@ -207,6 +211,7 @@ flowchart TD
     A3["Department discovery<br/>(Saturday keyword search)"] --> F
     A4["Watchlist<br/>(a CNR a department adds)"] --> F
     A5["Historical load<br/>(super admin, from a start date)"] --> F
+    A6["An officer enters it by hand<br/>(Enter a Case or a sheet; section 4.11)"] --> F
 
     F{"Is the case<br/>already held?"}
     F -->|"yes, by CNR"| U[Update the held case]
@@ -238,6 +243,10 @@ What the **full court record** (the "dossier", from NAPIX *Search by CNR*) fills
 
 Search results are stored only when they carry a valid CNR. A search row without a CNR is shown to the user but
 never stored, so no identifier is ever made up.
+
+A case an officer enters by hand that the court does not confirm is created as a **Manual Entry**, claimed by the
+officer's department, with the typed number and details and no CNR. Unlike a provisional case it is never adopted or
+merged automatically: when a court record with the same number turns up, the holder decides (section 4.11).
 
 **ASLMS case numbers.** Every stored case also gets an ASLMS reference made by the system, on the court's code, for
 example `ASLMS/GHC/CASE/2026/054584` (court code `GHC` for the Gauhati High Court, then the year and a running
@@ -1255,20 +1264,134 @@ correction actions. The daily job at 05:20 IST does the 14-day closing and the 3
 > alert (`GENERAL_REQUEST_HEAD_ALERT_DAYS`, 30 days) are settings; who handles requests in a department follows the
 > function Handle General Requests, which the Super Administrator can grant.
 
-### 4.11 Courts, forums and cases entered by hand (server built; screens to come)
+### 4.11 Entering a case for any court
 
-Since 9 December 2026 ASLMS keeps one list of every court and forum: the four seats of the Gauhati High Court, the
-206 District Court establishments in 34 districts of Assam taken from the court's own reference lists (the court's
-state list is read and only Assam, code 18, kept; refreshed every Sunday at 04:45),
-and forums the Super Administrator adds, such as the Supreme Court (`SCI`) and tribunals, each with its own case types.
-An officer holding Enter Cases (Department Administrators and Department Officers by default) can enter a case before
-any of them. ASLMS first looks for the case in its own database and then, for the High Court, at the court; a case
-another department holds stops the entry and names the holder. Saving is the department's claim, audited like any
-claim. A case the court cannot confirm is kept as a Manual Entry with the full workflow, and a typed CNR is never
-stored as the court's. The holder enters the next date and outcome after each hearing and uploads the court's orders,
-which are read like any other order. These functions are in the server only: the screens are backlog row 297, District
-Court lookups and the regular re-check of entered cases row 296, and the full walk-through will follow with the user
-guide (row 299).
+Since 5 December 2026 (the owner's change of plan) an officer can enter a case before **any court or forum**: the four
+seats of the Gauhati High Court, the district courts of Assam, the Supreme Court, other High Courts, tribunals and
+other forums. ASLMS looks the case up in its own records first and then, for the High Court seats and the Assam
+district courts, at the court. **Saving is the officer's own claim** for the department. Nothing is assigned by the
+engine, no second record of a held case is made, a typed CNR is never stored as the court's, and nothing is linked
+to a court record without the holder's decision.
+
+**Who.** Enter Cases (Department Administrators and Department Officers by default) for one case at a time; Enter
+Cases From a Sheet (Department Administrators by default), with Enter Cases in the same department, for a sheet.
+
+```mermaid
+flowchart TD
+    S["Case Inbox: Enter a Case<br/>(or Search: Not Found? Enter This Case)"] --> W["1. Which Case<br/>court, then CNR or type, number, year"]
+    W --> L{"2. What ASLMS Found<br/>(ASLMS's records first, then the court)"}
+    L -->|Court Record Found| C["Compare with What You Typed<br/>Confirm and Claim"]
+    L -->|Held by Another Department| H["Stop: no second record<br/>Ask the Holding Department"]
+    L -->|Already with Your Department| O[Open Case]
+    L -->|"Not found / could not be checked /<br/>not a court ASLMS can check"| M["Save as a Manual Entry"]
+    C --> D["3. Details (optional)<br/>Save and Claim"]
+    M --> D
+    D --> CL["Claimed for the department<br/>in the officer's name; file with the officer"]
+    CL -->|court case| N[Kept current like any court case]
+    CL -->|manual entry| R["Re-check: daily for 30 days, then weekly<br/>(High Court seats and Assam district courts)"]
+    R -->|a court record turns up| F["Court Record Found<br/>This Is Our Case / Not Our Case"]
+```
+
+1. **Where to start.** **Case Inbox → Enter a Case** (the page's main button), with **Enter From a Sheet** beside it
+   for sheet holders. On **Search**, when a High Court search by CNR, case number or filing number finds nothing,
+   **Not Found? Enter This Case** opens the form with the court and values filled in; its look-up reuses that search,
+   so no second court call is made.
+2. **Which Case.** An officer of several departments first chooses **For** which department. The court is chosen from
+   one list with a search box, grouped as High Court Seats, District Courts (by district), Supreme Court, and
+   Tribunals and Other Forums. For a High Court seat or an Assam district court the case is identified by **Case Type,
+   Number and Year** (with **This Is a Filing Number**) or by its **CNR** (16 characters beginning with the court's
+   code; a CNR of another court is pointed out with **Use That Court**). For any other forum: its case type, number and
+   year, and an optional **Number As Printed**; a missing case type is asked for with **Missing Case Type? Ask for It**,
+   which opens a general request (section 4.10) without leaving the form. The button reads **Check the Court Record**,
+   or **Continue** for a court ASLMS cannot check.
+3. **What ASLMS Found.** ASLMS looks in its own records first (same CNR, or same court, type, number and year, or same
+   filing number), with no court call. Only if nothing is held does it search the court. That search counts in the
+   person's 30 court searches an hour and the court family's allowance, is audited, and stores what the court returns
+   as an unclaimed court case. The answer is one of:
+   - **Court Record Found**: the court's record beside **What You Typed**, with **Differs** marked, and **Strong Match
+     for Your Department** or **Possible Match for Your Department** when the engine scored it for the department.
+     **Confirm and Claim**, or **Not This Case: Edit What I Typed**. Several court records: choose one by its CNR.
+   - **Held by Another Department**: the holder, its ASLMS number and the office with the file; no second record.
+     **Ask the Holding Department** (a remark of 10 to 500 characters) alerts the people who assign cases there and
+     the officer with the file, asking for a suggestion (joint holding) or a transfer. It moves nothing.
+   - **Already with Your Department**: **Open Case**.
+   - **No Court Record Found**, **The Court System Could Not Be Checked** (the reason in words; ASLMS checks again an
+     hour later) or **Not a Court ASLMS Can Check**: save as a Manual Entry.
+4. **Details, then Save and Claim.** Four optional sections: Parties and Our Side, Dates, Subject and Grouping (the
+   Insights group), Advocates. After Confirm and Claim only Our Side and Subject and Grouping are asked. **Assign Now
+   (Optional)** is offered to people who may assign. **Save and Claim** claims the case for the department in the
+   officer's name, audited like any claim; the file starts with the officer. The server checks the look-up (valid for
+   30 minutes) and the duplicates again. The ASLMS number uses the court's code: `GHC` for the High Court, the
+   establishment's own code for a district court (for example `ASLMS/ASKM01/CASE/2026/000001`), `SCI` for the Supreme
+   Court, the forum's code for a forum.
+
+**On the case page of a case entered by hand**
+
+- The **Manual Entry** badge in the header and the rail card **Entered by Hand** ("Entered by <office> on <date>",
+  and when ASLMS checks the court record again, or that it cannot). A line says the details are as entered, not from
+  the court. The typed details fill the case page, inbox, alerts, reports, calendar and Insights like court data.
+- **Entry Record** (Details tab): the values as entered and every version (Entered, Corrected, Hearing Update, Linked
+  to the Court Record) with what changed, why, by whom and when.
+- **Edit Entry**: a correction with a reason (5 to 500 characters), kept as a new version. While the case is a manual
+  entry the court, type, number and year can be corrected too (the ASLMS number stays). Once linked to the court's
+  record, only Our Side, the subject and the Insights group can be changed; nothing from the court is changed by hand.
+- **Update After Hearing** (rail; for a person holding Enter Next Dates who has the file or is an officer of the owning
+  department): the hearing date, **What Happened** (3 to 2,000 characters), the outcome (Adjourned, Heard, Reserved,
+  Disposed, Other), then the next date and purpose, or **No Date Given** with a reason, or for Disposed the decision
+  date and nature of disposal. **The Order of This Hearing (Optional)** takes the order file and its kind; once a file
+  is chosen the officer must tick **This is the court's order as issued**, and nothing is saved until it is ticked.
+- **Upload a Court Order** (Orders tab, manual cases only): the same, with the order date. An uploaded order is
+  scanned like every upload, seen by everyone who may see the case, shown as "Uploaded by <office>", and read like any
+  court order (text, parts, next date, meaning search, Case Assistant).
+
+**The re-check.** For a High Court seat or an Assam district court, ASLMS searches the court again every day for the
+first 30 days, then weekly (the 05:40 job; the worker makes the searches within daily numbers and the allowance). It
+pauses while the case is closed or a found record waits for a decision, and stops once linked. The Supreme Court and
+forums are never checked. The court data ASLMS collects anyway is watched the same way.
+
+**Court Record Found.** When a court record that may be the case turns up, the officer with the file and the
+department's Enter Cases holders get the **Court Record Found** alert and notice (with the number, CNR, parties and how
+it was found). Meanwhile that court record is held back: not recommended, not in the pool, not claimable by anyone
+else.
+- **This Is Our Case**: the case keeps its ASLMS number, notes, file movement and documents; the court's details replace
+  the typed ones (which stay in the Entry Record); the full court record is fetched and the re-check stops. If another
+  department holds that court record, or it has records of its own, nothing moves: the pair goes to Possible Duplicates
+  and the existing transfer and suggestion actions apply.
+- **Not Our Case** (a remark of 3 to 500 characters): never proposed for this case again.
+
+**The Case Chain** (top of the Linked Cases tab, on every case): the earlier and later stages of the same dispute with
+their relation (Appeal, Revision, Review, Writ Against, Transfer, Execution, Other). **Link Another Stage** (Enter
+Cases, sight of both cases, the department holds one of them), **End Link** with a reason (kept as ended), and
+suggestions from the court's lower-court details with **Link** or **Enter This Case**. A linked case the reader cannot
+open is shown by its court and number only.
+
+**Enter From a Sheet** (Case Inbox → Enter From a Sheet):
+
+1. **Download Template**: the Cases sheet with the form's columns, How to Fill, and the courts with their codes.
+2. **Check a Sheet**: an .xlsx of up to 5 MB and 500 rows, virus-scanned, read once and **never stored**. No court
+   call. Each row gets a state (Needs Correcting, Ready to Look Up, Held by Another Department, Already Yours, Repeated
+   in the Sheet…).
+3. **Check the Court Records**: one look-up per row, queued a limited number an hour per court family; the page reads
+   the sheet again every 15 seconds. These look-ups do not use the officer's own hourly searches.
+4. **Apply**: tick the rows whose court record is the case (**Tick All Exact Matches**), then **Apply Sheet**, which
+   shows the counts before **Apply and Claim**. Ticked rows are claimed with the court's record, rows not found or not
+   checked are saved as manual entries, rows not ticked are skipped, and held, repeated or wrong rows are left. If the
+   plan changed since the review, Apply refuses and shows the new plan. A sheet not applied in 7 days is closed.
+
+**Reminders.** At 07:30 a case entered by hand whose hearing passed with nothing recorded raises **Enter What
+Happened** to the officer with the file. The Dashboard's **Needs Your Attention** shows **Enter What Happened**
+("Hearing passed, nothing recorded") and **No Next Date** ("Give the next hearing date") to people who enter next dates
+on the case.
+
+**The court list.** Administration → **Courts and Forums** (the Super Administrator) lists every court: the High Court
+seats and the District Court establishments read from NAPIX (read-only, with **Load Case Types** to queue a court's
+case types), and the forums the Super Administrator adds with **Add Forum** (name, level, a case-number code of 2 to 10
+capitals or digits that cannot change once used, place), each with its own case types (Add, Edit, Deactivate,
+Reactivate). An inactive forum takes no new case; its cases stay.
+
+> ⚙️ **You can change this:** who may enter cases follows the functions Enter Cases and Enter Cases From a Sheet; the
+> re-check periods and daily numbers (`ENTRY_RECHECK_*`), the District Court part of the nightly refresh
+> (`ROLLING_REFRESH_DAILY_MAX_DC`) and the size and pace of a sheet (`CASE_IMPORT_*`) are settings.
 
 ---
 
@@ -1278,16 +1401,16 @@ guide (row 299).
 
 | Question | Answer |
 |---|---|
-| **Where does the court data come from?** | Only from the official NAPIX APIs of the eCourts / Gauhati High Court, using ASLMS's own credentials. No website scraping. |
+| **Where does the court data come from?** | Only from the official NAPIX APIs of the eCourts / Gauhati High Court and, for cases entered by hand and the court list, the eCourts District Court APIs of Assam, using ASLMS's own credentials. No website scraping. Cases before courts NAPIX does not cover (the Supreme Court, tribunals) are entered by hand and labelled as such. |
 | **What court data do we keep?** | Public court records: cause lists, case details (parties, advocates, acts, hearings), orders and judgments. Every answer is also kept exactly as received. |
-| **What do users add?** | Ownership decisions, file movements with remarks, notes, uploaded documents, stages, confirmed dates. |
+| **What do users add?** | Ownership decisions, file movements with remarks, notes, uploaded documents, stages, confirmed dates, and cases entered by hand with their hearing updates and uploaded court orders (each correction kept as a new version). |
 | **Where is it stored?** | On ASLMS's own servers: a PostgreSQL database and a document store. Nothing is kept in a public cloud service. |
 | **Who can see it?** | Decided by the server for every request, by office and role (section 3.4). Each note and document has its own visibility. A case a person may not see does not appear at all. |
 | **How do people sign in?** | Password plus a 6-digit code by e-mail at every sign-in. Lock-out after repeated failures. Passwords stored only as a one-way hash. |
 | **When is a person signed out?** | After 30 minutes without their own activity (with a warning 2 minutes before) and at most 12 hours after the code sign-in. The server checks the session on every request and every token renewal; a 5-minute sweep ends lapsed sessions, and every session end is an audit row. |
 | **Is every action recorded?** | Yes. Ownership decisions, file movements, notes, uploads, downloads of uploaded files, user and access changes, configuration changes, court searches, exports and sign-ins write audit rows that cannot be changed. |
 | **Is every call to the court recorded?** | Yes: which API, when, the result, and the person whose action caused it. The record is kept even if the request fails. |
-| **Are uploads checked?** | Type checked from content (PDF, Word, images), 20 MB limit, virus scan before anything is stored. |
+| **Are uploads checked?** | Type checked from content (PDF, Word, images), 20 MB limit, virus scan before anything is stored. The Excel sheet of Enter From a Sheet is virus-scanned, read in memory and never stored. |
 | **Is anything deleted?** | No legal record is deleted. Documents can be archived. Corrections to notes are new notes. |
 | **Backups?** | Every 6 hours (database and documents), with a weekly automatic restore test. |
 | **Is any data sent to an AI?** | SourceTrace is not connected, so nothing goes to it. Since 28 October 2026 the Case Assistant can be answered by **a local model (Ollama) on the ASLMS host or a Government-controlled server**; no cloud AI is used and nothing leaves Government infrastructure. By default the model reads **court information only**. One case's internal records (saved notes, the file movement trail with remarks, pending actions, department documents; never drafts) are read only after the officer switches on "Include This Case's Internal Records" in that case's Assistant tab, only for that conversation, only what the officer may open on the case page, and the switch is audited. When SourceTrace is connected, only court orders and uploaded court filings may be sent to it: never notes, internal documents, attachments, file remarks or department uploads kept private (enforced in three places, including the database). Details in section 4.9. |
@@ -1356,6 +1479,15 @@ design for your approval.
     the Assistant court-only (set `ASSISTANT_OLLAMA_INTERNAL_CHARS=0`, which sends no internal records), or switch the
     local model off (`ASSISTANT_MODE=off`).
 
+**About cases entered by hand**
+
+18. **A court order uploaded to a forum case is never sent to SourceTrace.** Uploaded orders go to SourceTrace (when it
+    is connected) only once the case has the court's CNR, because SourceTrace keys a case's material by CNR; a
+    Supreme Court or tribunal case never gets one. *Option:* send such orders without a CNR once the real
+    connector's case key is known (backlog row 36).
+19. **The reports have no Court and Forum filter yet.** Entered cases are counted in the reports with the rest.
+    *Option:* the filter is backlog row 311.
+
 **Technical gaps noted** (no decision needed; they go to the backlog as fixes):
 
 - On a busy day the daily status batches can skip or repeat a few cases, because the batches are worked out when they
@@ -1388,4 +1520,10 @@ design for your approval.
 | **Session** | One sign-in with the e-mailed code, ending after 30 minutes without the person's activity or 12 hours after sign-in, whichever comes first; kept and checked on the server. |
 | **ASLMS reference** | The system's own number for a case, for example `ASLMS/GHC/CASE/2026/054584` (court code, year, running number). Not the CNR. |
 | **Preview mode** | The Case Assistant's stand-in until SourceTrace is connected: PostgreSQL full-text search over stored court text, showing the matching pages as excerpts. No AI, no generated text. Development and test only; refused in production. |
-| **Hourly allowance** | The number of NAPIX calls ASLMS may make per hour (about 1,000) |
+| **Hourly allowance** | The number of NAPIX calls ASLMS may make per hour (about 1,000 High Court calls, and separately 1,000 District Court calls) |
+| **Manual Entry** | A case entered by hand whose record the court has not confirmed. It has the full workflow; a typed CNR is never stored as the court's. |
+| **Forum** | A court or tribunal NAPIX does not cover, such as the Supreme Court (`SCI`) or a tribunal, kept in the court list by the Super Administrator |
+| **Establishment** | One District Court as NAPIX lists it, with its own code (for example `ASKM01`) |
+| **Re-check** | ASLMS searching the court again for a case entered by hand: daily for 30 days, then weekly |
+| **Court Record Found** | The notice that a court record may be a case entered by hand; the holder answers This Is Our Case or Not Our Case |
+| **Case Chain** | The earlier and later stages of the same dispute, linked by officers |

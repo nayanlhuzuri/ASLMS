@@ -1904,3 +1904,16 @@ owner confirms them by approving this note:
   court listed whose dossier answered not found has no case type): the record is read as it stands now
   (`case_entry._strongest`), so it stays `found` and tickable, or becomes held when another department has claimed it
   since; before, the row went back to `ready` and Apply answered `lookups_pending` every time.
+
+### The guides (`manual-case-entry-guides`, backlog row 299, documents only)
+
+- **Where the chapter and the Annexure sit.** The design names "the guides' chapter on entering cases and the Annexure
+  on the court list" without placing them. In the Software Documentation (1.16) the chapter is section 4.18,
+  "Entering cases for every court", rewritten in place so the section numbers of chapters 5 to 13 stay as cited
+  elsewhere, and the court list is a new Annexure F. The Hosting Guide (1.9) gains section 9.10 for the operator
+  (runbook sections 30 and 31). The process workflows' section 4.11 is rewritten as the walk-through.
+- **Counts in general words.** The number of District Court establishments and case types changes with the court's
+  lists, so Annexure F gives their kind ("about two hundred across all the districts") and points to the Courts and
+  Forums screen; the dated figures of 9 December 2026 stay only in the status section 13.1.
+- **The sheet command in the Hosting Guide** reads the sheet from standard input (`import -` with `docker compose
+  exec -T`), which the CLI supports, so the operator never copies a sheet into a container.

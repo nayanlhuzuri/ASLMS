@@ -5293,3 +5293,27 @@ review fixes of 12 Dec 2026 (reused searches, several court records, re-queue) a
 cases, so they are not changed here); the owner's browser check per the design note's Verification. Deploy: the
 `pre-migrate` backup, the `migrate` step (0047), `init` (the seed gives `cases.enter_bulk`), rebuild and recreate
 `api worker worker2 scheduler web` with the court-data switch on.
+
+
+## Manual case entry guides (2026-12-13)
+
+**What was built.** Documents only (backlog row 299, last round of the design `manual-case-entry`); no application
+code, table, endpoint or migration. Software Documentation 1.16: section 4.18 "Entering cases for every court"
+rewritten in place as the walk-through of the screens (so the numbers of sections 5 to 13 stay as cited), a new
+Annexure F on the court list, sections 5.2, 5.4, 5.6, 9.4, 13.2 and Annexures A, B, C brought up to date. Hosting
+Guide 1.9: section 9.10 for the operator (runbook sections 30 and 31, the three jobs, migration 0047). Process
+workflows section 4.11 rewritten as the walk-through. Both guides regenerated from their `build.js`.
+
+**Decisions and reasons.**
+- Annexure F gives the District Court establishments and case types in general words and points to the Courts and
+  Forums screen, because the counts change with the court's lists; the dated figures stay only in section 13.1.
+- The Hosting Guide's sheet command reads the sheet from standard input (`import -` with `docker compose exec -T`),
+  which the CLI supports, so the operator never copies a sheet into a container.
+- `docs/software-documentation/ref.json` was re-read from the seed (63 functions, 10 user types; it had 62) and a unit
+  test (`test_guides_ref_snapshot.py`) now fails when the snapshot and the seeded codes differ.
+
+**Deviations.** The design names the chapter and Annexure without placing them; placement is recorded in the design
+note's guides section.
+
+**Left for later.** The owner's reading of the guides and browser check of manual case entry; rows 268 and 271 as one
+small cycle, then row 253. Schema: no change.
