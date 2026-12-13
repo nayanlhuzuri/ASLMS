@@ -11,11 +11,9 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
 from aslms.domain.cases import Case, CaseLink
-from aslms.domain.courts import CaseType
 from aslms.domain.documents import DocumentText
 from aslms.domain.events import AuditLog
 from aslms.domain.insights import (
@@ -355,21 +353,7 @@ def _refresh(world) -> insights_facts.RunReport:
         return report
 
 
-@contextmanager
-def _open_writer(world):
-    """A second connection under the application role whose transaction stays open (not committed) until the block
-    ends, then commits."""
-    conn = world.Session.kw["bind"].connect()
-    trans = conn.begin()
-    conn.execute(sa.text("SET LOCAL ROLE aslms_app"))
-    s = Session(bind=conn)
-    try:
-        yield s
-        s.flush()
-        trans.commit()
-    finally:
-        s.close()
-        conn.close()
+_open_writer = ins.open_writer
 
 
 def _committed_case(world, **kw):
@@ -520,17 +504,7 @@ def test_rebuild_rederives_when_fingerprint_moved(world):
     assert _refresh(world).rederived == 0  # a stale "last" fingerprint costs a pass that changes no row
 
 
-def _case_type(s, code: int, short: str) -> CaseType:
-    ct = CaseType(
-        court_id=ins.court(s).id,
-        case_type_code=code,
-        type_name=f"{short} : {short}",
-        short_name=short,
-        full_name=short,
-    )
-    s.add(ct)
-    s.flush()
-    return ct
+_case_type = ins.new_case_type
 
 
 def _line_group(s, type_id) -> str | None:
@@ -559,7 +533,7 @@ def test_place_seed_case_types_after_masters_sync(world):
         assert ins.build(s, writ, c)[c.id].original_writ_text is None  # read as Other: no contempt reading
         assert insights_groups.count_seed_case_types_missing(s) == 2
         s.commit()
-    report = _refresh(world)
+    report = insights_facts.run_refresh(world.Session)  # the task's and the CLI's entry point
     assert report.case_type_lines == 2 and report.as_dict()["case_type_lines"] == 2
     with world.Session() as s:
         assert _line_group(s, cont) == "contempt" and _line_group(s, bail) == "bail"
@@ -568,7 +542,63 @@ def test_place_seed_case_types_after_masters_sync(world):
         assert f.original_writ_text == "WP(C) 57/2024" and f.original_writ_case_id == writ.id
         assert s.scalar(sa.select(sa.func.count()).select_from(AuditLog)) == audits  # reference data
         s.rollback()
-    assert _refresh(world).case_type_lines == 0
+    assert insights_facts.run_refresh(world.Session).case_type_lines == 0
+
+
+# design state-insights-followups, decision 2: the lines are placed in a short committed transaction before the build
+
+
+def test_run_refresh_commits_placement_before_the_build(world, monkeypatch):
+    _committed_case(world)
+    with world.Session() as s:
+        cont = _case_type(s, 174, "Cont.Cas(Crl)").id
+        s.commit()
+    real = insights_facts.build
+    seen: list[str | None] = []
+
+    def build(session, case_ids, **kw):
+        with world.Session() as other:  # another connection sees only committed rows
+            seen.append(_line_group(other, cont))
+            other.rollback()
+        return real(session, case_ids, **kw)
+
+    monkeypatch.setattr(insights_facts, "build", build)
+    report = insights_facts.run_refresh(world.Session)
+    assert seen == ["contempt"] and report.case_type_lines == 1 and report.built == 1
+    with world.Session() as s:
+        run = s.scalar(
+            sa.select(JobRun).where(JobRun.job == "insights-refresh").order_by(JobRun.started_at.desc())
+        )
+        assert run.status.value == "succeeded" and run.counters["case_type_lines"] == 1
+        s.rollback()
+
+
+def test_run_refresh_skips_when_locked(world):
+    with world.Session() as s:
+        ins.case_types(s)
+        _case_type(s, 174, "Cont.Cas(Crl)")
+        s.commit()
+        runs = s.scalar(sa.select(sa.func.count()).select_from(JobRun))
+    with world.Session() as holder:
+        holder.execute(sa.select(sa.func.pg_advisory_xact_lock(insights_facts.REFRESH_LOCK)))
+        assert insights_facts.run_refresh(world.Session) is None
+        holder.rollback()
+    with world.Session() as s:  # nothing placed, no run recorded
+        assert insights_groups.count_seed_case_types_missing(s) == 1
+        assert s.scalar(sa.select(sa.func.count()).select_from(JobRun)) == runs
+        s.rollback()
+
+
+def test_refresh_places_no_lines(world):
+    with world.Session() as s:
+        ins.case_types(s)
+        _case_type(s, 174, "Cont.Cas(Crl)")
+        s.commit()
+    report = _refresh(world)
+    assert report.case_type_lines == 0
+    with world.Session() as s:
+        assert insights_groups.count_seed_case_types_missing(s) == 1
+        s.rollback()
 
 
 def test_case_type_line_change_marks_its_cases_dirty(world):

@@ -26,6 +26,8 @@ import { formatMonthYear, formatNumber } from "@/lib/format";
 import {
   bandToggled,
   BANDS,
+  complianceSelected,
+  complianceToggled,
   holderToggled,
   statusOf,
   tickLabel,
@@ -170,7 +172,8 @@ export function InsightsCharts({
       <section className={s.section} aria-label={C.heading}>
         <Updating active={updating} interactive>
           <div className={s.grid}>
-            <div className={s.gridInner}>
+            {/* the screen check counts this grid's columns (design state-insights-followups, decision 9) */}
+            <div className={s.gridInner} data-insights-grid="charts">
               <KindByAge data={data} params={params} onChange={onChange} />
               <BarCard title={C.next} coverage={coverage} rows={bars(data.next_hearing)} selected={params.next} onSelect={pick("next")} colourOf={hearingColour} />
               <BarCard title={ageTitle} coverage={coverage} rows={bars(data.age)} selected={params.age} onSelect={pick("age")} />
@@ -456,7 +459,8 @@ function Accountability({
 
 /**
  * Compliance With Court Directions by owning department (decision 23): overdue and due soon side by side. A bar sets
- * the compliance filter; in the State scope it also sets that department as owner (`dept` with band Claimed).
+ * the compliance filter; in the State scope it also sets that department as owner (`dept` with band Claimed), and a
+ * second click removes the compliance filter only (`complianceToggled`, design state-insights-followups, decision 6).
  */
 function Compliance({ data, params, onChange }: { data: InsightsOverview; params: Params; onChange: Change }) {
   const state = data.scope.kind === "state";
@@ -469,17 +473,12 @@ function Compliance({ data, params, onChange }: { data: InsightsOverview; params
     label: c.name,
     values: { overdue: c.overdue, due_soon: c.due_soon },
   }));
-  const selectedRow = params.compliance ? (state ? params.dept ?? null : null) : null;
+  const selectedRow =
+    params.compliance && state && params.dept && complianceSelected(params, params.dept, params.compliance, state)
+      ? params.dept
+      : null;
   function select(dept: string, which: string) {
-    if (!state) {
-      onChange(toggled(params, "compliance", which));
-      return;
-    }
-    const same = params.compliance === which && params.dept === dept && params.band === "claimed";
-    const next = { ...bandToggled(params, dept, "claimed") };
-    if (same) delete next.compliance;
-    else next.compliance = which;
-    onChange(next);
+    onChange(complianceToggled(params, dept, which, state));
   }
   const columns: Column<MultiRow>[] = [
     { key: "department", header: C.cols.department, primary: true, rowHeader: true, cell: (r) => tickLabel(r.label, r.key === selectedRow) },
@@ -489,7 +488,7 @@ function Compliance({ data, params, onChange }: { data: InsightsOverview; params
         header: sd.label,
         align: "right",
         cell: (r) => {
-          const on = params.compliance === sd.key && (!state || params.dept === r.key);
+          const on = complianceSelected(params, r.key, sd.key, state);
           const words = `${r.label} · ${sd.label}`;
           return (
             <Button

@@ -4,7 +4,9 @@ the fact build."""
 
 from __future__ import annotations
 
+import threading
 import uuid
+from contextlib import contextmanager
 from datetime import date
 
 import sqlalchemy as sa
@@ -159,3 +161,53 @@ def facts(s: Session, *cases: Case) -> dict[uuid.UUID, InsightCaseFact]:
 
 def fact(s: Session, c: Case) -> InsightCaseFact:
     return facts(s, c)[c.id]
+
+
+# ------------------------------------------------------------------------------------------------ two sessions
+# design state-insights-followups, "Tests": the save race needs a second connection whose transaction stays open
+
+
+@contextmanager
+def open_writer(world):
+    """A second connection under the application role whose transaction stays open (not committed) until the block
+    ends, then commits."""
+    conn = world.Session.kw["bind"].connect()
+    trans = conn.begin()
+    conn.execute(sa.text("SET LOCAL ROLE aslms_app"))
+    s = Session(bind=conn)
+    try:
+        yield s
+        s.flush()
+        trans.commit()
+    finally:
+        s.close()
+        conn.close()
+
+
+def new_case_type(s: Session, code: int, short: str) -> CaseType:
+    """A case type of the test court the masters sync would create after `init` (no Insights line yet)."""
+    ct = CaseType(
+        court_id=court(s).id,
+        case_type_code=code,
+        type_name=f"{short} : {short}",
+        short_name=short,
+        full_name=short,
+    )
+    s.add(ct)
+    s.flush()
+    return ct
+
+
+def in_thread(fn, *args, **kwargs) -> tuple[threading.Thread, dict]:
+    """`fn` started in a thread of its own; the dict receives `result` or `error`."""
+    out: dict = {}
+
+    def run():
+        try:
+            out["result"] = fn(*args, **kwargs)
+        except BaseException as exc:  # handed back to the test
+            out["error"] = exc
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t, out

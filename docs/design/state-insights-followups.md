@@ -377,3 +377,35 @@ The integrator, after the merge and the deploy (a rebuild of `api`, `worker`, `w
 
 ## Open questions
 None. Point 2's behaviour is the owner's decision of 7 Dec 2026; points 3 and 5 are confirmed done by rows 286 and 269.
+
+## Deviations
+Recorded by the developer, 13 Dec 2026. None changes a decision, an endpoint, a field or a text the owner approved.
+
+1. **The pressed rule is its own helper.** `lib/insights.ts` exports `complianceSelected(params, dept, which, state)`
+   beside `complianceToggled`; the Compliance card's cells and the chart's selected row both read it, so the pressed
+   state and the second click can never disagree (decision 6).
+2. **`set_case_types` checks the whole batch first.** Every change is checked (the case type exists, the group is an
+   active kind of case) in the request's order before any line is written; the lines are then written in case-type id
+   order (decision 3). The first error named is still the request's first, and no line is written before an error.
+3. **`set_categories` reads each code afresh after the lock** (`populate_existing`), so a row loaded earlier in the
+   same session never shows a group older than the one the lock waited for (decision 4).
+4. **The overview waits for fitted filters, not only for scopes.** The overview request is enabled once
+   `GET /insights/scopes` has settled *and* the debounced filters it would send are already fitted to the viewer
+   (`fittedToViewer` changes nothing on them). Without the second condition the 300 ms debounce would still hold the
+   unfitted address for one request after the fit (decision 7, "It never sends the unfitted request").
+5. **No flash of the refusal during the one refit.** While the fallback's refit waits for its debounced request, the
+   first 403's banner is not shown; a second refusal shows it as today (decision 7).
+6. **The fit keeps `page` and `sort`** with every other parameter ("everything else is kept"); only the view pair and
+   the filters of the other kind of view are dropped.
+7. **The note's layout.** The `Notice` and Clear Filters sit in one wrapping row (`.linkFit` in
+   `insights.module.css`), the button beside the sentences on wide screens and below them on a phone.
+8. **The layout signature snapshot** (`components/ui/layout-signature.json`, design portal-navy-cream, decision 14) is
+   regenerated for the two layout changes of this row: the phone-layout grid rule (decision 9) and `.linkFit`.
+9. **Screen check plumbing.** The chart grid carries `data-insights-grid="charts"` so the column check of the existing
+   state `/insights (State, default)` finds it; in the fixtures the `dept` chip names its band in the server's words
+   and a `compliance` chip is answered, as the server does.
+10. **Test helpers.** The two-session helpers (`open_writer`, `new_case_type`, `in_thread`) live in
+    `tests/db/insights_support.py`; `test_insights_facts.py` uses them under its old names.
+11. **The guides are unchanged.** The Software Documentation's Insights paragraph (section 4.12: "another person
+    opening it sees only the counts of their own view") stays true; the note and Clear Filters are a refinement the
+    guides' next catch-up can name (row 314 holds the guides' follow-ups).

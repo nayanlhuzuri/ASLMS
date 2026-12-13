@@ -5,7 +5,7 @@
  * applies the scope and visibility to every count. The portal builds no label from a code: the chips come from the
  * server. Pure functions only (no React), so the server page and the tests read the same rules.
  */
-import type { InsightsOverview } from "./api/types";
+import type { InsightsOverview, InsightsScopes } from "./api/types";
 import { addDays, istDay } from "./format";
 import type { Params } from "./params";
 import { queryString } from "./params";
@@ -117,6 +117,33 @@ export function bandToggled(params: Params, dept: string, band: Band | null): Pa
 }
 
 /**
+ * The Compliance With Court Directions card (design state-insights-followups, decision 6). In the State scope a cell
+ * is a department's compliance as its owner: `dept`, `band=claimed` and `compliance`, every other filter kept. A
+ * click on the cell already selected removes `compliance` only (the department and Claimed stay as their own chips, as
+ * the holder click of decision 23); any other click sets the three, so a department and Claimed already selected stay
+ * and another band becomes Claimed (compliance is counted by owning department). In a department scope the click
+ * toggles `compliance` alone.
+ */
+export function complianceToggled(params: Params, dept: string, which: string, state: boolean): Params {
+  if (!state) return toggled(params, "compliance", which);
+  const next = fresh(params);
+  if (complianceSelected(params, dept, which, state)) {
+    delete next.compliance;
+    return next;
+  }
+  next.dept = dept;
+  next.band = "claimed";
+  next.compliance = which;
+  return next;
+}
+
+/** A Compliance cell shows as pressed exactly when `complianceToggled` would remove it. */
+export function complianceSelected(params: Params, dept: string, which: string, state: boolean): boolean {
+  if (params.compliance !== which) return false;
+  return !state || (params.dept === dept && params.band === "claimed");
+}
+
+/**
  * Decision 23: a holder's click sets `holder` and `action=overdue` as two chips; a second click on the same holder
  * removes the holder (the overdue chip stays until removed on its own).
  */
@@ -157,6 +184,43 @@ export function viewSet(params: Params, key: (typeof VIEW_KEYS)[number], value: 
     }
   }
   return next;
+}
+
+export interface LinkFit {
+  params: Params;
+  /** The link named a view the viewer may not see: the viewer's default view applies. */
+  viewReplaced: boolean;
+  /** Filters of the other kind of view were left out (`dept` and `band` in a department view, `unit` in the State view). */
+  filtersDropped: boolean;
+}
+
+/**
+ * A shared link fitted to the viewer (design state-insights-followups, decision 7; owner, 7 Dec 2026), decided from
+ * `GET /insights/scopes` before any count is asked for:
+ * - the view: `scope=state` for a viewer without the State view, or a `department` not theirs for a viewer who is not
+ *   State-wide, is dropped with its pair (`viewReplaced`), so the viewer's default view applies; a State-wide viewer
+ *   may open any department (decision 18), so their `department` is kept;
+ * - the filters of the view that results: `dept` and `band` are the State's, `unit` a department's (`filtersDropped`);
+ * - everything else is kept, and the numbers are the viewer's own because the server scopes every count.
+ * Nothing changes (the same params, both flags false) when the link fits, or when the viewer has no view at all.
+ */
+export function fittedToViewer(params: Params, scopes: InsightsScopes | undefined | null): LinkFit {
+  const same: LinkFit = { params, viewReplaced: false, filtersDropped: false };
+  if (!scopes || !scopes.default.scope) return same;
+  let next: Params = params;
+  let viewReplaced = false;
+  const kind = params.scope || scopes.default.scope;
+  const mine = scopes.departments.some((d) => d.code === params.department);
+  if ((kind === "state" && !scopes.state) || (kind === "department" && params.department && !mine && !scopes.state)) {
+    next = without(next, ["scope", "department"]);
+    viewReplaced = true;
+  }
+  const shown = next.scope || scopes.default.scope;
+  const foreign = shown === "state" ? ["unit"] : shown === "department" ? ["dept", "band"] : [];
+  const filtersDropped = foreign.some((k) => next[k] !== undefined && next[k] !== "");
+  if (filtersDropped) next = without(next, foreign);
+  if (!viewReplaced && !filtersDropped) return same;
+  return { params: next, viewReplaced, filtersDropped };
 }
 
 export const statusOf = (params: Params): Status =>

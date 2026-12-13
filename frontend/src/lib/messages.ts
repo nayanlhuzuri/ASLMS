@@ -2801,6 +2801,12 @@ export const T = {
     stateOnlyHint: "Worked out from the parties, counsel codes, officers named, the cause title and the original writ.",
     includeIaLabel: "Include Interlocutory Applications",
     includeIaHint: "Count interlocutory applications as cases of their own.",
+    // a shared link fitted to the viewer (design state-insights-followups, decision 7)
+    linkFit: {
+      viewNote: (name: string) => `The view in this link is not open to you, so your own view is shown: ${name}.`,
+      filtersNote: "Filters in this link that do not apply to this view were left out.",
+      clearButton: "Clear Filters",
+    },
     dates: {
       legend: "Dates",
       dateOfLabel: "Date Of",

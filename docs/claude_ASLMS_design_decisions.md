@@ -5317,3 +5317,44 @@ note's guides section.
 
 **Left for later.** The owner's reading of the guides and browser check of manual case entry; rows 268 and 271 as one
 small cycle, then row 253. Schema: no change.
+
+
+## State Insights follow-ups (2026-12-13)
+
+**What was built.** Backlog row 315 `state-insights-followups`, rows 268 and 271 folded in (owner, 7 Dec 2026; design
+approved 13 Dec 2026). No migration, no new endpoint, field or error code, no schema change.
+- **The case-type save race (row 268).** `insights_groups.set_case_types` reads each line `SELECT … FOR UPDATE`, inserts
+  a missing one with `ON CONFLICT (case_type_id) DO NOTHING RETURNING id` and, when another transaction placed or saved
+  it meanwhile, reads it again and updates it: a save made while the 10-minute refresh holds an uncommitted seed line
+  waits for it and answers 200 with the person's choice (before: 500 and the choice lost), the audit `before` naming the
+  group actually replaced. The refresh places the seed lines in a short committed transaction of its own before the
+  build (`insights_facts.run_refresh`, used by the `insights_refresh` task and `aslms insights refresh`; `refresh()`
+  places none and records `case_type_lines` passed to it). Writers take the lines' locks in case-type id order
+  (`place_seed_case_types` inserts in that order; `set_case_types` writes in it and answers in the request's order);
+  `set_categories` locks its whole batch in id order first, the order the rebuild's `discover_categories` updates in.
+- **The Insights page (row 271).** A Compliance cell in the State scope sets the department, Claimed and the compliance
+  filter, keeping a department and Claimed already selected; its second click removes the compliance filter only
+  (`complianceToggled`, `complianceSelected`). A shared link to a view the viewer may not see (`scope=state` without the
+  State view, another department for a viewer who is not State-wide) or with filters of the other kind of view (`dept`
+  and `band` in a department view, `unit` in the State view) is fitted from `GET /insights/scopes` before any count is
+  asked (`fittedToViewer`): the viewer's own view, the address replaced, a note with Clear Filters; when scopes is out
+  of date and the overview still answers 403, one fallback to the default view. The chart grid is one column below the
+  shell's 820 px phone layout and two at 1,024 and 1,280 px. Point 3 (State Cases) was already done by row 286 and is
+  held by its tests; point 5 by row 269 (`next` 16.4.6; `npm audit --omit=dev` 0 vulnerabilities on 13 Dec 2026).
+
+**Decisions and reasons.**
+- Both fixes of row 268 are kept: the locked read and conflict-tolerant insert remove the 500 (also for two Super
+  Administrators saving one new line), and the short placement transaction keeps a save from waiting on a build of up
+  to 5,000 cases. `ON CONFLICT DO UPDATE` was not used, because it cannot tell an insert from an update for the audit
+  `before` or an unchanged choice.
+- The page decides the fit from the scopes answer and never sends the unfitted request; the server's refusals are
+  unchanged, so the API, the export and other readers still answer exactly what is asked.
+
+**Deviations from the design note.** Eleven small ones, all in the note's Deviations: the pressed-rule helper, the
+batch checked before writing, fresh reads after the category lock, the overview waiting for fitted debounced filters,
+no banner flash during the one refit, `page` and `sort` kept by the fit, the note's layout, the regenerated layout
+signature, the screen-check plumbing, the shared test helpers and the guides left unchanged.
+
+**Left for later.** The owner's browser checks of the design note's Verification (points 4 to 6). Deploy: together with
+row 298 in one downtime after this row merges (the `pre-migrate` backup, the `migrate` step for 0047, `init`,
+`docker compose build`, the app services recreated with `--no-deps --force-recreate` and the court-data switch on).

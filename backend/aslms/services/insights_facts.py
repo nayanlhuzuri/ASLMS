@@ -23,7 +23,9 @@ by the 10-minute job `insights-refresh`, the 04:45 IST job `insights-rebuild` an
   (`watermark`), never more than `INSIGHTS_DIRTY_LOOKBACK_MINUTES` earlier; so a change committed by a transaction
   that was open while the build read is dirty on the next run.
 - **The seed case-type lines** a case type lacks are placed first by both jobs (`insights_groups.place_seed_case_types`,
-  decision 5), and a line's change makes its cases dirty. The rebuild reloads its maps when the attribution
+  decision 5), each time in a short transaction of its own committed before the build (`run_refresh` and `rebuild`;
+  design `state-insights-followups`, decision 2), so a person's save of the same line never waits on a long build;
+  a line's change makes its cases dirty. The rebuild reloads its maps when the attribution
   fingerprint moves between batches and re-derives at the end when it moved at all (decision 2).
 
 - **The cause-title signal** (design `state-insights`, round 3, decision 36, and `cause-title-signal-review-advisories`,
@@ -902,11 +904,17 @@ def _job(session: Session, job: str) -> JobRun:
 
 
 def refresh(
-    session: Session, *, batch: int = 5000, dry_run: bool = False, now: datetime | None = None
+    session: Session,
+    *,
+    batch: int = 5000,
+    dry_run: bool = False,
+    now: datetime | None = None,
+    case_type_lines: int = 0,
 ) -> RunReport:
-    """The 10-minute job: the seed case-type lines a case type lacks placed first (decision 5 of
-    state-insights-review-advisories), at most `batch` dirty cases rebuilt, then the attribution derived again when a
-    mapping or an office changed. One transaction (the caller commits); one `job_runs` row `insights-refresh`.
+    """The 10-minute job: at most `batch` dirty cases rebuilt, then the attribution derived again when a mapping or an
+    office changed. One transaction (the caller commits); one `job_runs` row `insights-refresh`. It places no seed
+    case-type line: `run_refresh` places them first in a short transaction of its own and passes their number as
+    `case_type_lines`, recorded in the report and the counters (design state-insights-followups, decision 2).
     `dry_run` counts what would be placed and built and writes nothing."""
     started = time.monotonic()
     report = RunReport(dry_run=dry_run)
@@ -918,7 +926,7 @@ def refresh(
         return report
     run = _job(session, JOB_REFRESH)
     try:
-        report.case_type_lines = insights_groups.place_seed_case_types(session)
+        report.case_type_lines = case_type_lines
         fingerprint = attribution_fingerprint(session)
         maps = load_maps(session)
         ids = dirty_case_ids(session, batch)
@@ -947,12 +955,37 @@ def refresh(
 REFRESH_LOCK = 0x41534C4D53_0258  # "ASLMS" + row 258
 
 
-def refresh_if_free(session: Session, *, batch: int = 5000) -> RunReport | None:
+def refresh_if_free(session: Session, *, batch: int = 5000, case_type_lines: int = 0) -> RunReport | None:
     """`refresh` when no other refresh holds the lock (`pg_try_advisory_xact_lock`); None otherwise. The caller
     commits, which releases the lock."""
     if not session.scalar(select(func.pg_try_advisory_xact_lock(REFRESH_LOCK))):
         return None
-    return refresh(session, batch=batch)
+    return refresh(session, batch=batch, case_type_lines=case_type_lines)
+
+
+def run_refresh(session_factory: sessionmaker[Session], *, batch: int = 5000) -> RunReport | None:
+    """One run of `insights-refresh` (the Celery task and `aslms insights refresh`; design state-insights-followups,
+    decision 2), in two transactions:
+
+    1. under `REFRESH_LOCK` (try, never wait: None when another run holds it, and nothing placed), the seed case-type
+       lines a case type lacks placed (`insights_groups.place_seed_case_types`) and committed at once, so no line
+       stays uncommitted while cases are built and a person's save of it never waits on the build;
+    2. `refresh_if_free` with that number as `case_type_lines`, committed. When another run took the lock in between
+       it answers None; the lines placed in step 1 stay placed (reference data)."""
+    with session_factory() as s:
+        if not s.scalar(select(func.pg_try_advisory_xact_lock(REFRESH_LOCK))):
+            s.rollback()
+            return None
+        placed = insights_groups.place_seed_case_types(s)
+        s.commit()
+    with session_factory() as s:
+        try:
+            report = refresh_if_free(s, batch=batch, case_type_lines=placed)
+            s.commit()
+        except BaseException:
+            s.rollback()
+            raise
+    return report
 
 
 def rebuild(

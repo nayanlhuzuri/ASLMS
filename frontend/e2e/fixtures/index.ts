@@ -52,6 +52,7 @@ import {
   insightsFields,
   insightsOverview,
   insightsScopes,
+  insightsViewerAnswer,
   titleNames,
   unmappedTitleNames,
 } from "./insights";
@@ -2074,7 +2075,7 @@ export function answer(
   }
   // design research-index-portal, decision 22: a state's own answers (the research index states)
   if (variant) {
-    const own = researchAnswer(variant, apiPath, url) ?? dcAnswer(variant, apiPath);
+    const own = researchAnswer(variant, apiPath, url) ?? dcAnswer(variant, apiPath) ?? insightsViewerAnswer(variant, apiPath, url);
     if (own !== undefined) return { status: 200, body: own };
   }
   // design general-requests, round 2: the requests' lists, counts and page, and the variants' own logins

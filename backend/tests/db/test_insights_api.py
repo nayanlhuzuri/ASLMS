@@ -12,7 +12,7 @@ from aslms.api.main import create_app
 from aslms.core.config import Settings
 from aslms.domain.cases import CaseStatus
 from aslms.domain.insights import InsightGroup
-from aslms.services import insights_facts
+from aslms.services import insights_facts, insights_groups
 from tests.db import insights_support as ins
 from tests.db.report_support import claim
 from tests.db.workflow_support import login
@@ -381,3 +381,33 @@ def test_listed_phrase_can_be_mapped(api, world):
         assert ins.fact(s, b).named_title_department_ids == [health]
     items = api.get("/admin/title-names/unmapped", headers=admin).json()["items"]
     assert not [i for i in items if i["phrase"].startswith("P.W.D")]
+
+
+def test_put_case_types_during_open_placement_answers_200(api, world):
+    """Design state-insights-followups, decision 1 (row 268): a save while the refresh's placement of the same type is
+    open waits for it and answers 200 with the person's choice, never 500."""
+    with world.Session() as s:
+        ins.case_types(s)
+        type_id = ins.new_case_type(s, 174, "Cont.Cas(Crl)").id
+        s.commit()
+    root = login(api, "root")
+    with ins.open_writer(world) as w:
+        assert insights_groups.place_seed_case_types(w) == 1
+        w.flush()
+        t, out = ins.in_thread(
+            api.put,
+            "/admin/insights/case-types",
+            json={"changes": [{"case_type_id": str(type_id), "group": "review"}]},
+            headers=root,
+        )
+        t.join(0.5)
+        assert t.is_alive(), out  # waiting on the placement's open transaction
+    t.join(20)
+    assert not t.is_alive() and "error" not in out, out
+    r = out["result"]
+    assert r.status_code == 200, r.text
+    assert [(line["id"], line["code"], line["group"]) for line in r.json()] == [(str(type_id), 174, "review")]
+    line = next(
+        x for x in api.get("/admin/insights/case-types", headers=root).json() if x["id"] == str(type_id)
+    )
+    assert line["group"] == "review"

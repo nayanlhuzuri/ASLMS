@@ -354,11 +354,11 @@ def insights_refresh() -> dict | None:
     holds the lock); one `job_runs` row `insights-refresh`. Also dispatched after a counsel-code or cause-title-name
     save. No NAPIX, SourceTrace or model call; no audit row. After the commit, and whether or not the refresh ran (a
     run holding the lock leaves its marks), the drain scores every case whose fact row carries a rescore mark (design
-    cause-title-signal-review-advisories, decision 12); `rescored` is its case count."""
+    cause-title-signal-review-advisories, decision 12); `rescored` is its case count. The seed case-type lines are placed
+    in a short committed transaction before the build (`run_refresh`, design state-insights-followups, decision 2)."""
     from aslms.services import insights_facts
 
-    with session_scope() as s:
-        report = insights_facts.refresh_if_free(s, batch=settings.insights_refresh_batch)
+    report = insights_facts.run_refresh(get_sessionmaker(), batch=settings.insights_refresh_batch)
     rescored = insights_facts.rescore_marked(get_sessionmaker()).cases
     if report is None:
         return None

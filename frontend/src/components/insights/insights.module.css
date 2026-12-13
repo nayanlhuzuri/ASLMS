@@ -168,6 +168,35 @@
   }
 }
 
+/*
+ * One chart column whenever the shell is in its phone layout (the drawer below 820 px, shell.module.css): at 768 px the
+ * content box has no sidebar and is wider than at 1,024 px, so no container threshold alone gives one column at 768 and
+ * two at 1,024 (design state-insights-followups, decision 9). The container rules above stay for the sidebar layout.
+ */
+@media (max-width: 819px) {
+  .gridInner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A shared link fitted to the viewer (decision 7): the note and Clear Filters on one line, wrapping when narrow. */
+.linkFit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.linkFit > :first-child {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.linkFit p {
+  margin: 0;
+}
+
 .wide {
   grid-column: 1 / -1;
   min-width: 0;

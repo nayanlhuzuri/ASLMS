@@ -3,7 +3,8 @@
 - `refresh [--all] [--dry-run]`: without `--all`, one run of the 10-minute job (at most `INSIGHTS_REFRESH_BATCH`
   dirty cases, then the department attribution when a mapping or an office changed); with `--all`, every live case
   rebuilt in batches, each its own transaction (`job_runs` `insights-refresh`). Both place first the seed case-type
-  lines a case type lacks (`case_type_lines`). `--dry-run` counts the cases waiting and the lines that would be
+  lines a case type lacks (`case_type_lines`), in a short transaction of their own committed before the build
+  (design `state-insights-followups`, decision 2). `--dry-run` counts the cases waiting and the lines that would be
   placed, and writes nothing. After a run, the drain scores every case whose readings carry a rescore mark (design
   `cause-title-signal-review-advisories`, decision 12), unless `--no-rescore` (decision 13: the deploy, where the full
   rescore follows the owner's go-ahead), which prints the cases left marked.
@@ -66,8 +67,7 @@ def refresh(
         )
         rprint(report.as_dict())
     else:
-        with session_scope() as s:
-            report = insights_facts.refresh_if_free(s, batch=size)
+        report = insights_facts.run_refresh(get_sessionmaker(), batch=size)
         if report is None:
             rprint("[yellow]another refresh is running; nothing done[/yellow]")
             if not no_rescore:  # decision 12: the marks the other run left are still drained

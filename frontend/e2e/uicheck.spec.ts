@@ -1682,9 +1682,19 @@ const STATES: State[] = [
     name: "/insights (State, default)",
     path: "/insights",
     open: async (page) => {
+      const width = page.viewportSize()?.width ?? 0;
       await page.getByRole("button", { name: /Contempt Cases/ }).waitFor();
       await page.getByRole("heading", { name: "What Kind of Cases, and How Old" }).waitFor();
       await page.getByRole("table", { name: "Cases in This Selection" }).waitFor();
+      // design state-insights-followups, decision 9: one chart column in the shell's phone layout (375 and 768 px), two
+      // with the sidebar (1,024 and 1,280 px), counted by the distinct left edges of the chart grid's children
+      const grid = page.locator('[data-insights-grid="charts"]');
+      await grid.waitFor();
+      const edges = await grid.evaluate((el) => {
+        const lefts = [...el.children].map((c) => Math.round(c.getBoundingClientRect().left));
+        return [...new Set(lefts)].length;
+      });
+      expect(edges, `chart columns at ${width} px`).toBe(width < 820 ? 1 : 2);
     },
   },
   {
@@ -1728,6 +1738,42 @@ const STATES: State[] = [
       const card = page.locator("section", { has: page.getByRole("heading", { name: "By Department", exact: true }) }).last();
       await card.getByRole("button", { name: "View As Table" }).click();
       await card.getByRole("table", { name: "By Department" }).waitFor();
+    },
+  },
+  // design state-insights-followups (row 315): a shared link fitted to a department-only viewer (decision 7) and the
+  // Compliance cell that keeps the department and Claimed (decision 6)
+  {
+    name: "/insights?scope=state&kind=contempt (department viewer, link fitted)",
+    path: "/insights?scope=state&kind=contempt",
+    variant: "insights-department-viewer",
+    open: async (page) => {
+      await page.getByText("The view in this link is not open to you, so your own view is shown: Department of School Education, Government of Assam, Dispur.").waitFor();
+      await page.getByRole("button", { name: "Clear Filters" }).waitFor();
+      await page.getByRole("button", { name: "Remove filter Kind: Contempt" }).waitFor();
+      await page.getByRole("heading", { name: "By Unit" }).waitFor();
+    },
+  },
+  {
+    name: "/insights?dept=HEALTH&band=claimed (department viewer, filters left out)",
+    path: "/insights?dept=HEALTH&band=claimed",
+    variant: "insights-department-viewer",
+    open: async (page) => {
+      await page.getByText("Filters in this link that do not apply to this view were left out.").waitFor();
+      await page.getByRole("button", { name: "Clear Filters" }).waitFor();
+      await page.getByRole("heading", { name: "By Unit" }).waitFor();
+    },
+  },
+  {
+    name: "/insights?dept=EDU&band=claimed&compliance=overdue (Compliance cell pressed)",
+    path: "/insights?dept=EDU&band=claimed&compliance=overdue",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Remove filter Compliance: Overdue" }).waitFor();
+      await page.getByRole("button", { name: /^Remove filter .* · Claimed$/ }).waitFor();
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "Compliance with Court Directions", exact: true }) }).last();
+      await card.scrollIntoViewIfNeeded();
+      await card.getByRole("button", { name: "View As Table" }).click();
+      const cell = card.getByRole("button", { name: /^Remove the filter .* · Overdue$/ });
+      await expect(cell).toHaveAttribute("aria-pressed", "true");
     },
   },
   {

@@ -868,11 +868,22 @@ def set_categories(
     groups = {
         g.id: g.code for g in session.scalars(select(InsightGroup).where(InsightGroup.kind == "subject"))
     }
+    # design state-insights-followups, decision 4: every row of the batch locked first, in id order, the order the
+    # rebuild's end step (`discover_categories`) updates them in, so the two never deadlock
+    codes = sorted({int(code) for code, _ in changes})
+    if codes:
+        session.execute(
+            select(InsightSubjectCategory.id)
+            .where(InsightSubjectCategory.category_code.in_(codes))
+            .order_by(InsightSubjectCategory.id)
+            .with_for_update()
+        )
     for code, group_code in changes:
         rows = session.scalars(
             select(InsightSubjectCategory)
             .where(InsightSubjectCategory.category_code == int(code))
             .order_by(InsightSubjectCategory.id)
+            .execution_options(populate_existing=True)
         ).all()
         if not rows:
             raise GroupsError("not_found", f"no category {code}", 404)
@@ -903,56 +914,92 @@ def set_categories(
     return changed
 
 
+def _line_for_update(session: Session, type_id: uuid.UUID) -> InsightCaseTypeGroup | None:
+    """The case type's line read with `SELECT ... FOR UPDATE` (the newest committed line under READ COMMITTED), its
+    attributes loaded afresh."""
+    return session.scalar(
+        select(InsightCaseTypeGroup)
+        .where(InsightCaseTypeGroup.case_type_id == type_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
 def set_case_types(
     session: Session, actor: Actor, user: User | Member, changes: list[tuple[uuid.UUID, str | None]]
 ) -> list[dict[str, Any]]:
     """A batch Save of case types: each `(case_type_id, family group code; None = other)`; one
     `insights.case_type_grouped` audit row per changed line. Returns each changed type's line as `list_case_types`
-    shows it, with its live cases and pending."""
+    shows it, with its live cases and pending, in the request's order.
+
+    Design state-insights-followups, decisions 1 and 3: the lines are written in case-type id order (the order
+    `place_seed_case_types` inserts in, so the two never deadlock); each line is read `FOR UPDATE`, a missing one
+    inserted with `ON CONFLICT DO NOTHING`, and when another transaction placed or saved it meanwhile (the insert waits
+    for that transaction and then inserts nothing) the line is read again and updated. So a save never fails on a
+    line placed at the same moment: the person's choice is applied over it, and the audit `before` names the group
+    actually replaced."""
     require_groups_admin(session, user)
-    changed: list[dict[str, Any]] = []
-    for type_id, group_code in changes:
+    # checked in the request's order, so the first error is the one the request shows first
+    checked: list[tuple[int, CaseType, InsightGroup]] = []
+    for index, (type_id, group_code) in enumerate(changes):
         ct = session.get(CaseType, type_id)
         if ct is None:
             raise GroupsError("not_found", f"no case type {type_id}", 404)
         target = _group_for_change(session, "family", group_code, allow_none=False)
-        row = session.scalar(select(InsightCaseTypeGroup).where(InsightCaseTypeGroup.case_type_id == ct.id))
-        before_group = session.get(InsightGroup, row.group_id).code if row is not None else "other"
-        if row is not None and row.group_id == target.id:
-            continue
+        checked.append((index, ct, target))
+    codes = {g.id: g.code for g in session.scalars(select(InsightGroup).where(InsightGroup.kind == "family"))}
+    changed: dict[int, dict[str, Any]] = {}
+    for index, ct, target in sorted(checked, key=lambda item: item[1].id):
+        row = _line_for_update(session, ct.id)
         if row is None:
-            # a case type without a row reads as Other; the row records the choice either way
-            row = InsightCaseTypeGroup(
-                case_type_id=ct.id, group_id=target.id, created_by=actor.user_id, updated_by=actor.user_id
+            # a case type without a line reads as Other; the line records the choice either way
+            line_id = session.scalar(
+                pg_insert(InsightCaseTypeGroup)
+                .values(
+                    case_type_id=ct.id,
+                    group_id=target.id,
+                    created_by=actor.user_id,
+                    updated_by=actor.user_id,
+                )
+                .on_conflict_do_nothing(index_elements=["case_type_id"])
+                .returning(InsightCaseTypeGroup.id)
             )
-            session.add(row)
-        else:
+            if line_id is not None:
+                before_group = "other"
+            else:  # placed or saved by another transaction, now committed: the update path
+                row = _line_for_update(session, ct.id)
+                if row is None:  # pragma: no cover - a line is never deleted
+                    raise GroupsError("not_found", f"no line for case type {ct.id}", 404)
+        if row is not None:
+            before_group = codes.get(row.group_id) or session.get(InsightGroup, row.group_id).code
+            if row.group_id == target.id:
+                continue
             row.group_id = target.id
             row.updated_by = actor.user_id
+            line_id = row.id
         session.flush()
         write_audit(
             session,
             actor,
             "insights.case_type_grouped",
             "insight_case_type_group",
-            row.id,
+            line_id,
             before={"case_type_code": ct.case_type_code, "group": before_group},
             after={"case_type_code": ct.case_type_code, "group": target.code},
         )
-        changed.append(
-            {
-                "id": ct.id,
-                "code": ct.case_type_code,
-                "name": ct.short_name or ct.type_name,
-                "full_name": ct.full_name or ct.type_name,
-                "group": target.code,
-            }
-        )
-    if changed:
+        changed[index] = {
+            "id": ct.id,
+            "code": ct.case_type_code,
+            "name": ct.short_name or ct.type_name,
+            "full_name": ct.full_name or ct.type_name,
+            "group": target.code,
+        }
+    lines = [changed[i] for i in sorted(changed)]
+    if lines:
         counts = _case_counts_by_type(session)
-        for line in changed:
+        for line in lines:
             line["cases"], line["pending"] = counts.get(line["id"], (0, 0))
-    return changed
+    return lines
 
 
 def list_categories(
@@ -1153,8 +1200,13 @@ def place_seed_case_types(session: Session) -> int:
     """Decision 5 of state-insights-review-advisories: the seed line of every seeded case type of the Gauhati High
     Court that has none, so a type the court masters sync created after `init` is no longer read as Other. It never
     changes an existing line (a Super Administrator's choice, even Other, is always a row). Reference data, the same
-    lines the migration and the seed write: no audit row. Returns the number placed."""
-    missing = _seed_case_types_missing(session)
+    lines the migration and the seed write: no audit row. Returns the number placed.
+
+    The rows are inserted in case-type id order, the order `set_case_types` locks lines in (design
+    state-insights-followups, decision 3). The callers place in a short transaction of their own, committed before any
+    long build (`insights_facts.run_refresh`, `insights_facts.rebuild`, `seed`), so a person's save never waits on an
+    uncommitted line for long (decision 2)."""
+    missing = sorted(_seed_case_types_missing(session), key=lambda pair: pair[0].id)
     if not missing:
         return 0
     placed = session.scalars(

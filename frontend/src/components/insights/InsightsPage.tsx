@@ -13,11 +13,17 @@
  *
  * After a change each of those areas keeps its earlier figures and shows the kit's updating state (design filter-loading,
  * decisions 2 and 3) from the click itself, so the pause before the debounced request is covered as well.
+ *
+ * A shared link (design state-insights-followups, decision 7; owner, 7 Dec 2026) is fitted to the viewer from
+ * `GET /insights/scopes` before any count is asked for: a view the viewer may not see gives way to their own view, and
+ * filters of the other kind of view are left out, with a short note and Clear Filters; the address is replaced with the
+ * fitted one. When scopes is out of date and the overview still refuses the view, the page falls back to the default
+ * view once.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { FilterChips } from "@/components/filters/FilterChips";
 import {
@@ -27,13 +33,14 @@ import {
   ErrorBanner,
   isUpdating,
   Loading,
+  Notice,
   PageHeader,
   SegmentedField,
   SelectField,
   TextField,
   Updating,
 } from "@/components/ui";
-import { api } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
 import type { InsightsOverview, InsightsScopes } from "@/lib/api/types";
 import { formatNumber, istDay } from "@/lib/format";
 import {
@@ -43,6 +50,7 @@ import {
   datesOutOfOrder,
   datesSet,
   filterQuery,
+  fittedToViewer,
   HEADLINE_ORDER,
   headlineClicked,
   headlineSelected,
@@ -91,21 +99,33 @@ export function currentView(params: Params, scopes: InsightsScopes | undefined):
   return scopes?.default.department ? `department:${scopes.default.department}` : "";
 }
 
+/** The two refusals of a view the viewer may not see, which the page meets by its own view once (decision 7). */
+const VIEW_REFUSED = new Set(["state_scope_not_state_wide", "department_not_yours"]);
+
+/** The note of a fitted link: which of its two sentences show. */
+interface LinkNote {
+  view: boolean;
+  filters: boolean;
+}
+
 export function InsightsPage({ params: fromUrl }: { params: Params }) {
   const router = useRouter();
   const urlKey = queryString(insightsParams(fromUrl));
   const [params, setParams] = useState<Params>(() => insightsParams(fromUrl));
   const [seenUrl, setSeenUrl] = useState(urlKey);
+  const [note, setNote] = useState<LinkNote | null>(null);
+  const [refitted, setRefitted] = useState(false);
+  const [replaceTo, setReplaceTo] = useState<string | null>(null);
   if (seenUrl !== urlKey) {
-    // Back, Forward or a link: the address changed under the page (React's derived-state pattern)
     setSeenUrl(urlKey);
-    setParams(insightsParams(fromUrl));
-  }
-
-  function go(next: Params) {
-    const clean = insightsParams(next);
-    setParams(clean);
-    router.replace(insightsHref(clean), { scroll: false });
+    setReplaceTo(null);
+    // the page's own replace (a change or a fitted link) brings the address it already shows: the note stays
+    if (urlKey !== queryString(insightsParams(params))) {
+      // Back, Forward or a link: the address changed under the page (React's derived-state pattern)
+      setParams(insightsParams(fromUrl));
+      setNote(null);
+      setRefitted(false);
+    }
   }
 
   const scopes = useQuery({
@@ -113,15 +133,56 @@ export function InsightsPage({ params: fromUrl }: { params: Params }) {
     queryFn: ({ signal }) => api<InsightsScopes>("/insights/scopes", { signal }),
     staleTime: 5 * 60_000,
   });
+  // decision 7: a link fitted to the viewer once scopes has answered, before any count is asked for (derived state, so
+  // the unfitted filters never reach a request); the address follows in the effect below
+  const fit = fittedToViewer(params, scopes.data);
+  if (fit.params !== params) {
+    const clean = insightsParams(fit.params);
+    setParams(clean);
+    setNote({ view: fit.viewReplaced || (note?.view ?? false), filters: fit.filtersDropped || (note?.filters ?? false) });
+    setReplaceTo(insightsHref(clean));
+  }
+  useEffect(() => {
+    // the address follows a fit (the derived state above cannot call the router while rendering)
+    if (replaceTo !== null) router.replace(replaceTo, { scroll: false });
+  }, [replaceTo, router]);
+
+  function go(next: Params) {
+    const clean = insightsParams(next);
+    setParams(clean);
+    setNote(null);
+    router.replace(insightsHref(clean), { scroll: false });
+  }
+
   const filters = queryString(filterQuery(params));
   const settled = useDebounced(filters, OVERVIEW_DEBOUNCE_MS);
+  // the overview waits for scopes (on a scopes error it goes ahead), and never asks with filters not yet fitted
+  const scopesSettled = scopes.isSuccess || scopes.isError;
+  const settledFits = fittedToViewer(Object.fromEntries(new URLSearchParams(settled)), scopes.data);
   const overview = useQuery({
     queryKey: ["insights", "overview", settled],
     // the earlier request is cancelled: React Query aborts a fetch whose signal was read once nothing waits for it
     queryFn: ({ signal }) => api<InsightsOverview>(`/insights${settled}`, { signal }),
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+    enabled: scopesSettled && !settledFits.viewReplaced && !settledFits.filtersDropped,
   });
+
+  // decision 7, the fallback when scopes is out of date: a refused view gives way to the default view, once; a refusal
+  // of the default view itself shows the banner
+  const refused = overview.error instanceof ApiError && VIEW_REFUSED.has(overview.error.code);
+  const named = params.scope !== undefined || params.department !== undefined;
+  if (refused && !refitted && named && settled === filters) {
+    const base: Params = { ...params };
+    delete base.scope;
+    delete base.department;
+    const refit = fittedToViewer(base, scopes.data);
+    const clean = insightsParams(refit.params);
+    setRefitted(true);
+    setParams(clean);
+    setNote({ view: true, filters: refit.filtersDropped });
+    setReplaceTo(insightsHref(clean));
+  }
   const data = overview.data;
   // decision 3 of filter-loading: from the click (the filters ahead of the debounced request) until the new figures
   const updating = filters !== settled || isUpdating(overview);
@@ -167,13 +228,20 @@ export function InsightsPage({ params: fromUrl }: { params: Params }) {
           />
         </div>
         <DateBar key={`${params.date_of ?? ""}|${params.from ?? ""}|${params.to ?? ""}`} params={params} onApply={go} />
+        {note ? (
+          <LinkFitNote
+            note={note}
+            viewName={views.find((v) => v.value === view)?.label ?? ""}
+            onClear={() => go(clearedAll(params))}
+          />
+        ) : null}
         <FilterChips
           chips={(data?.chips ?? []).map((c) => ({ keys: [c.param], label: c.label }))}
           onRemove={(keys) => go(keys.reduce((p, k) => chipRemoved(p, k), params))}
           onClearAll={() => go(clearedAll(params))}
         />
       </section>
-      {overview.error ? (
+      {overview.error && !(refused && refitted && settled !== filters) ? (
         <ErrorBanner error={overview.error} messages={INSIGHTS_ERRORS} onRetry={() => void overview.refetch()} retrySize="md" />
       ) : null}
       {overview.isPending && !overview.error ? <Loading lines={4} /> : null}
@@ -191,6 +259,25 @@ export function InsightsPage({ params: fromUrl }: { params: Params }) {
           <CaseList params={params} settledFilters={settled} waiting={filters !== settled} onChange={go} />
         </>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The note of a shared link fitted to the viewer (decision 7): the view sentence names the view now shown (the view
+ * select's own label), the filters sentence says filters were left out; Clear Filters is Clear All. Held in page state,
+ * so a reload of the fitted address shows no note.
+ */
+function LinkFitNote({ note, viewName, onClear }: { note: LinkNote; viewName: string; onClear: () => void }) {
+  return (
+    <div className={s.linkFit}>
+      <Notice>
+        {note.view ? <p>{T.insights.linkFit.viewNote(viewName)}</p> : null}
+        {note.filters ? <p>{T.insights.linkFit.filtersNote}</p> : null}
+      </Notice>
+      <Button type="button" variant="secondary" onClick={onClear}>
+        {T.insights.linkFit.clearButton}
+      </Button>
     </div>
   );
 }

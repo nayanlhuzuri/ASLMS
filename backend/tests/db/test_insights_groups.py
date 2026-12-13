@@ -4,13 +4,15 @@ line, the composite key and that a change takes effect without a rebuild."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from aslms.core.clock import today_ist
 from aslms.domain.events import AuditLog
-from aslms.domain.insights import InsightGroup, InsightSubjectCategory
+from aslms.domain.insights import InsightCaseTypeGroup, InsightGroup, InsightSubjectCategory
 from aslms.domain.org import PermissionEffect
 from aslms.domain.reference import Permission
 from aslms.services import access, insights, insights_groups
@@ -209,4 +211,200 @@ def test_group_line_counts_like_the_list(world):
         line = insights_groups.group_line(s, g)
         assert line == next(i for i in insights_groups.list_groups(s, root, "subject") if i["id"] == g.id)
         assert line["cases"] == 2 and line["pending"] == 2 and line["members"] > 0
+        s.rollback()
+
+
+# ------------------------------------------------------------------------------------------------ the save race
+# design state-insights-followups, decisions 1, 3 and 4 (row 268): two sessions, the waiting side in a thread
+
+
+def _new_type(world, code: int = 174, short: str = "Cont.Cas(Crl)"):
+    """A seeded case type (174 is a contempt type in the seed) the masters sync created after `init`: no line yet."""
+    with world.Session() as s:
+        ins.case_types(s)
+        type_id = ins.new_case_type(s, code, short).id
+        s.commit()
+    return type_id
+
+
+def _save(world, changes):
+    with world.Session() as s:
+        actor, root = world.actor(s, "root")
+        out = insights_groups.set_case_types(s, actor, root, changes)
+        s.commit()
+        return out
+
+
+def _place(world):
+    with world.Session() as s:
+        placed = insights_groups.place_seed_case_types(s)
+        s.commit()
+        return placed
+
+
+def _line(world, type_id) -> str | None:
+    with world.Session() as s:
+        code = s.scalar(
+            sa.select(InsightGroup.code)
+            .join(InsightCaseTypeGroup, InsightCaseTypeGroup.group_id == InsightGroup.id)
+            .where(InsightCaseTypeGroup.case_type_id == type_id)
+        )
+        s.rollback()
+        return code
+
+
+def _grouped(world) -> list[SimpleNamespace]:
+    """The `insights.case_type_grouped` audit rows' before and after, oldest first."""
+    with world.Session() as s:
+        rows = [
+            SimpleNamespace(before=r.before, after=r.after) for r in _audit(s, "insights.case_type_grouped")
+        ]
+        s.rollback()
+        return rows
+
+
+def _waits_then_ends(t, out) -> None:
+    t.join(0.5)
+    assert t.is_alive(), out  # still waiting on the open transaction
+
+
+def _ended(t, out):
+    t.join(20)
+    assert not t.is_alive(), "the waiting side never ended"
+    assert "error" not in out, out.get("error")
+    return out["result"]
+
+
+def test_case_type_save_waits_for_uncommitted_placement_and_wins(world):
+    type_id = _new_type(world)
+    with ins.open_writer(world) as w:
+        assert insights_groups.place_seed_case_types(w) == 1  # the refresh placed it and has not committed
+        w.flush()
+        t, out = ins.in_thread(_save, world, [(type_id, "review")])
+        _waits_then_ends(t, out)
+    changed = _ended(t, out)
+    assert [(c["id"], c["group"]) for c in changed] == [(type_id, "review")]
+    assert _line(world, type_id) == "review"
+    rows = _grouped(world)
+    assert len(rows) == 1
+    assert rows[0].before == {"case_type_code": 174, "group": "contempt"}  # the seed group actually replaced
+    assert rows[0].after == {"case_type_code": 174, "group": "review"}
+
+
+def test_case_type_save_equal_to_placed_line_is_no_change(world):
+    type_id = _new_type(world)
+    with ins.open_writer(world) as w:
+        assert insights_groups.place_seed_case_types(w) == 1
+        w.flush()
+        t, out = ins.in_thread(_save, world, [(type_id, "contempt")])
+        _waits_then_ends(t, out)
+    assert _ended(t, out) == []
+    assert _line(world, type_id) == "contempt" and _grouped(world) == []
+
+
+def test_placement_waits_for_uncommitted_save_and_leaves_it(world):
+    type_id = _new_type(world)
+    with ins.open_writer(world) as w:
+        actor, root = world.actor(w, "root")
+        insights_groups.set_case_types(w, actor, root, [(type_id, "review")])
+        w.flush()
+        t, out = ins.in_thread(_place, world)
+        _waits_then_ends(t, out)
+    assert _ended(t, out) == 0
+    assert _line(world, type_id) == "review"
+    rows = _grouped(world)
+    assert len(rows) == 1 and rows[0].before["group"] == "other"
+
+
+def test_two_saves_of_one_new_line_at_once(world):
+    type_id = _new_type(world)
+    with ins.open_writer(world) as w:
+        actor, root = world.actor(w, "root")
+        insights_groups.set_case_types(w, actor, root, [(type_id, "review")])
+        w.flush()
+        t, out = ins.in_thread(_save, world, [(type_id, "criminal_petition")])
+        _waits_then_ends(t, out)
+    assert [c["group"] for c in _ended(t, out)] == ["criminal_petition"]
+    assert _line(world, type_id) == "criminal_petition"  # the later commit stands
+    rows = _grouped(world)
+    assert [(r.before["group"], r.after["group"]) for r in rows] == [
+        ("other", "review"),
+        ("review", "criminal_petition"),  # the second save's before is the first's group
+    ]
+
+
+def test_case_type_save_answer_keeps_request_order(world):
+    with world.Session() as s:
+        types = ins.case_types(s)
+        s.commit()
+        ids = {code: ct.id for code, ct in types.items()}
+    request = [142, 111, 112]
+    assert sorted(request, key=lambda code: ids[code]) != request  # an order other than id order
+    changed = _save(world, [(ids[code], "review") for code in request])
+    assert [c["code"] for c in changed] == request
+    assert [r.after["case_type_code"] for r in _grouped(world)] == sorted(request, key=lambda c: ids[c])
+
+
+def test_place_seed_case_types_inserts_in_id_order(world):
+    with world.Session() as s:
+        ins.case_types(s)
+        first = ins.new_case_type(s, 174, "Cont.Cas(Crl)").id  # created first: the lower id, the higher code
+        second = ins.new_case_type(s, 49, "Bail").id
+        s.commit()
+    assert first < second
+    statements: list[dict] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("INSERT INTO INSIGHT_CASE_TYPE_GROUPS"):
+            statements.append(parameters)
+
+    engine = world.Session.kw["bind"]
+    sa.event.listen(engine, "before_cursor_execute", record)
+    try:
+        assert _place(world) == 2
+    finally:
+        sa.event.remove(engine, "before_cursor_execute", record)
+    assert len(statements) == 1
+    params = statements[0]
+    keys = sorted(
+        (k for k in params if k.startswith("case_type_id")), key=lambda k: int(k.rsplit("_m", 1)[1])
+    )
+    assert [params[k] for k in keys] == [first, second]
+
+
+def test_category_save_locks_batch_first(world):
+    with world.Session() as s:
+        ins.case_types(s)
+        s.commit()
+    with ins.open_writer(world) as w:
+        w.execute(
+            sa.select(InsightSubjectCategory.id)
+            .where(InsightSubjectCategory.category_code == 10025)
+            .with_for_update()
+        )
+
+        def save():
+            with world.Session() as s:
+                actor, root = world.actor(s, "root")
+                out = insights_groups.set_categories(s, actor, root, [(10023, "education"), (10025, None)])
+                s.commit()
+                return out
+
+        t, out = ins.in_thread(save)
+        _waits_then_ends(t, out)
+        with world.Session() as s:  # the batch is locked before anything changes: 10023 is still unchanged
+            assert len(_audit(s, "insights.category_grouped")) == 0
+            s.rollback()
+    assert [c["code"] for c in _ended(t, out)] == [10023, 10025]
+    with world.Session() as s:
+        groups = {
+            r.category_code: r.group_id
+            for r in s.scalars(
+                sa.select(InsightSubjectCategory).where(
+                    InsightSubjectCategory.category_code.in_([10023, 10025])
+                )
+            )
+        }
+        education = insights_groups.group_by_code(s, "subject", "education").id
+        assert groups == {10023: education, 10025: None}
         s.rollback()

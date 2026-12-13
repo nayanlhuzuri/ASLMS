@@ -46,9 +46,18 @@ function chips(url: URL): S["InsightsChipOut"][] {
   if (p.get("kind")) out.push({ param: "kind", value: p.get("kind")!, label: `Kind: ${KINDS.find((k) => k[0] === p.get("kind"))?.[1] ?? p.get("kind")}` });
   if (p.get("next") === "within_7") out.push({ param: "next", value: "within_7", label: "Next Hearing: In the Next 7 Days" });
   if (p.get("counsel")) out.push({ param: "counsel", value: p.get("counsel")!, label: `Counsel Code: ${p.get("counsel")}` });
-  if (p.get("dept")) out.push({ param: "dept", value: p.get("dept")!, label: `${STRESS.office} · Recommended, Not Claimed` });
+  if (p.get("dept")) out.push({ param: "dept", value: p.get("dept")!, label: `${STRESS.office} · ${BAND_WORDS[p.get("band") ?? ""] ?? "Recommended, Not Claimed"}` });
+  // design state-insights-followups, decision 6: the Compliance cell's own chip
+  if (p.get("compliance")) out.push({ param: "compliance", value: p.get("compliance")!, label: `Compliance: ${p.get("compliance") === "due_soon" ? "Due Soon" : "Overdue"}` });
   return out;
 }
+
+/** The server's band words (services/insights_filters.py, BAND_LABELS). */
+const BAND_WORDS: Record<string, string> = {
+  claimed: "Claimed",
+  likely: "Recommended, Not Claimed",
+  named: "Named in the Cause Title or by Counsel Code",
+};
 
 export function insightsScopes(): S["InsightsScopesOut"] {
   return {
@@ -59,6 +68,29 @@ export function insightsScopes(): S["InsightsScopesOut"] {
     ],
     default: { scope: "state", department: null },
   };
+}
+
+/**
+ * The variant `insights-department-viewer` (design state-insights-followups, "Tests"): a viewer without a State-wide
+ * membership and one department, EDU, whose default view is that department. Every overview is answered in the
+ * department scope, as the server answers such a viewer; the page fits a shared link before asking, so no request with
+ * `scope=state` is expected.
+ */
+export function insightsViewerAnswer(variant: string | undefined, apiPath: string, url: URL): unknown {
+  if (variant !== "insights-department-viewer") return undefined;
+  if (apiPath === "/insights/scopes") {
+    return {
+      state: false,
+      departments: [{ code: "EDU", name: "Department of School Education, Government of Assam, Dispur" }],
+      default: { scope: "department", department: "EDU" },
+    } satisfies S["InsightsScopesOut"];
+  }
+  if (apiPath === "/insights") {
+    const asked = new URL(url.href);
+    asked.searchParams.set("scope", "department");
+    return insightsOverview(asked);
+  }
+  return undefined;
 }
 
 export function insightsOverview(url: URL): S["InsightsOut"] {

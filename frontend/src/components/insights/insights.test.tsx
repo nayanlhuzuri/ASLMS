@@ -247,6 +247,97 @@ describe("the headline and the updating state (design filter-loading, decisions 
   });
 });
 
+/** The overview a department scope answers: By Unit, no By Department and no scorecard (as the server answers it). */
+function departmentOverview(extra: Parameters<typeof overview>[0] = {}) {
+  return overview({
+    scope: { kind: "department", department: { code: "EDU", name: "School Education" } },
+    departments: null,
+    units: [{ code: "none", name: "Not Yet Assigned to a Unit", claimed: 5 }],
+    department_bands: { claimed: 5, likely: 40, named: 20 },
+    accountability: { ...overview().accountability, scorecard: null },
+    ...extra,
+  });
+}
+
+const VIEW_NOTE = "The view in this link is not open to you, so your own view is shown: School Education.";
+const FILTERS_NOTE = "Filters in this link that do not apply to this view were left out.";
+
+describe("a shared link fitted to the viewer (design state-insights-followups, decision 7)", () => {
+  it("a department-only viewer opening a State link sees their own view, the note and Clear Filters", async () => {
+    const api = routes({ "GET /insights/scopes": SCOPES_ONE, "GET /insights": departmentOverview() });
+    renderWithClient(<InsightsPage params={{ scope: "state", kind: "contempt" }} />);
+    expect(await screen.findByText(VIEW_NOTE)).toBeInTheDocument();
+    expect(screen.queryByText(FILTERS_NOTE)).toBeNull();
+    await screen.findByRole("button", { name: /Contempt Cases/ });
+    expect(nav.replace).toHaveBeenCalledWith("/insights?kind=contempt", { scroll: false });
+    const asked = overviewCalls(api.calls);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((c) => queryOf(c).toString() === "kind=contempt")).toBe(true);
+    // no request of any kind ever carried the State view
+    expect(api.calls.some((c) => queryOf(c).get("scope") === "state")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Clear Filters" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/insights", { scroll: false });
+    expect(screen.queryByText(VIEW_NOTE)).toBeNull();
+  });
+
+  it("State filters in a link opened in a department view: the filters sentence only", async () => {
+    const api = routes({ "GET /insights/scopes": SCOPES_ONE, "GET /insights": departmentOverview() });
+    renderWithClient(<InsightsPage params={{ dept: "HEALTH", band: "claimed" }} />);
+    expect(await screen.findByText(FILTERS_NOTE)).toBeInTheDocument();
+    expect(screen.queryByText(VIEW_NOTE)).toBeNull();
+    await screen.findByRole("button", { name: /Contempt Cases/ });
+    expect(nav.replace).toHaveBeenCalledWith("/insights", { scroll: false });
+    expect(api.calls.some((c) => queryOf(c).has("dept") || queryOf(c).has("band"))).toBe(false);
+  });
+
+  it("a refused view when scopes is out of date: one refit to the default view, then the banner, with no loop", async () => {
+    let refusals = 0;
+    const refuse = () => {
+      refusals += 1;
+      return json(403, { detail: { code: "department_not_yours", message: "not yours" } });
+    };
+    const api = routes({ "GET /insights": refuse });
+    renderWithClient(<InsightsPage params={{ scope: "department", department: "NOPE" }} />);
+    expect(await screen.findByText(/The view in this link is not open to you, so your own view is shown: Whole State\./)).toBeInTheDocument();
+    expect(await screen.findByText("That department's Insights are not open to you.")).toBeInTheDocument();
+    expect(nav.replace).toHaveBeenCalledWith("/insights", { scroll: false });
+    const asked = overviewCalls(api.calls).map((c) => queryOf(c).toString());
+    expect(asked).toEqual(["scope=department&department=NOPE", ""]);
+    // no further request after the second refusal
+    await new Promise((r) => setTimeout(r, 400));
+    expect(overviewCalls(api.calls)).toHaveLength(2);
+    expect(refusals).toBe(2);
+  });
+
+  it("an own-view link shows no note and asks as it is", async () => {
+    const api = routes();
+    renderWithClient(<InsightsPage params={{ scope: "state", dept: "EDU", band: "claimed" }} />);
+    await screen.findByRole("button", { name: /Contempt Cases/ });
+    expect(screen.queryByRole("button", { name: "Clear Filters" })).toBeNull();
+    expect(queryOf(overviewCalls(api.calls)[0]!).toString()).toBe("scope=state&dept=EDU&band=claimed");
+  });
+});
+
+describe("the Compliance click (design state-insights-followups, decision 6)", () => {
+  it("View As Table in the State scope: EDU Overdue keeps the department and Claimed already selected", async () => {
+    const api = routes();
+    renderWithClient(<InsightsPage params={{ dept: "EDU", band: "claimed" }} />);
+    const card = (await screen.findByRole("heading", { name: "Compliance with Court Directions" })).closest("section")!;
+    await userEvent.click(within(card).getByRole("button", { name: "View As Table" }));
+    const cell = within(card).getByRole("button", { name: "Show only School Education · Overdue" });
+    expect(cell).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(cell);
+    expect(nav.replace).toHaveBeenLastCalledWith("/insights?dept=EDU&band=claimed&compliance=overdue", { scroll: false });
+    await waitFor(() =>
+      expect(queryOf(overviewCalls(api.calls).at(-1)!).toString()).toBe("dept=EDU&band=claimed&compliance=overdue"),
+    );
+    const pressed = within(card).getByRole("button", { name: "Remove the filter School Education · Overdue" });
+    expect(pressed).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(pressed);
+    expect(nav.replace).toHaveBeenLastCalledWith("/insights?dept=EDU&band=claimed", { scroll: false });
+  });
+});
+
 describe("the case list (decision 26)", () => {
   it("shows who has each case, the state-case words and the applications, 20 a page", async () => {
     const api = routes({
