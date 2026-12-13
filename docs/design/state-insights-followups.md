@@ -2,10 +2,10 @@
 
 ```
 slug: state-insights-followups
-status: awaiting-approval
+status: approved
 author: architect
 date: 2026-12-13
-approved_by:
+approved_by: owner on 2026-12-13 (as written; the deploy goes with row 298, migration 0047, in one downtime after this row merges)
 ```
 
 ## Context
