@@ -3584,6 +3584,23 @@ class SummariesHealthOut(BaseModel):
     timed_out: list[Literal["queue", "recent", "size"]] = Field(default_factory=list)
 
 
+class PrecedentNotesHealthOut(BaseModel):
+    """Design precedent-notes, decision 25: precedent notes, counts only; a part that ran out of time is named in
+    `timed_out` and its fields are null."""
+
+    enabled: bool
+    queued: int | None = None
+    writing: int | None = None
+    versions_7d: dict[str, int] | None = None
+    cut_short_7d: dict[str, int] | None = None
+    median_seconds: float | None = None
+    median_entries: float | None = None
+    entries_7d: dict[str, int] | None = None
+    timed_out: list[Literal["queue", "recent", "cut_short", "medians", "entries"]] = Field(
+        default_factory=list
+    )
+
+
 class ManualEntriesFamilyOut(BaseModel):
     hc: int = 0
     dc: int = 0
@@ -3621,6 +3638,7 @@ class DataHealthOut(BaseModel):
     insights: InsightsStatusOut | None = None
     research_index: ResearchIndexStatusOut | None = None
     summaries: SummariesHealthOut | None = None
+    precedent_notes: PrecedentNotesHealthOut | None = None
     retention: RetentionOut | None = None
     manual_entries: ManualEntriesHealthOut | None = None
 
@@ -5335,6 +5353,18 @@ class AssistantSimilarStateOut(BaseModel):
     state: Literal["off", "building", "ready"]
 
 
+class AssistantPrecedentMineOut(BaseModel):
+    in_progress: bool = False
+    left_today: int = 0
+
+
+class AssistantPrecedentStateOut(BaseModel):
+    state: Literal["off", "ready", "unavailable"]
+    cases_max: int = 0
+    queue: int = 0
+    mine: AssistantPrecedentMineOut = Field(default_factory=AssistantPrecedentMineOut)
+
+
 class AssistantStatusOut(BaseModel):
     """`GET /assistant/status` (design assistant, decision 2): `state` `not_implemented` while `sourcetrace` is
     chosen and no connector exists (row 36); `banner` the notice every Assistant screen shows. Design
@@ -5364,6 +5394,11 @@ class AssistantStatusOut(BaseModel):
     similar: AssistantSimilarStateOut = Field(
         default_factory=lambda: AssistantSimilarStateOut(state="off"),
         description="design similar-and-summaries, decision 27: off, building or ready",
+    )
+    precedent: AssistantPrecedentStateOut = Field(
+        default_factory=lambda: AssistantPrecedentStateOut(state="off"),
+        description="design precedent-notes, decision 25: off, ready or unavailable, the cap, the queue and the "
+        "caller's own count",
     )
 
 
@@ -6964,3 +6999,235 @@ class ChainSuggestionOut(BaseModel):
 
 class ChainSuggestionsOut(BaseModel):
     items: list[ChainSuggestionOut]
+
+
+# ------------------------------------------------------------------------------------------------ precedent notes
+# (design precedent-notes, "API")
+
+
+class PrecedentFiltersIn(BaseModel):
+    """Row 251's court-public filters for a precedent note. `forms` default judgments and final orders (interim only
+    when asked); substantive orders only, always (not a filter the officer can switch off). 400 `bad_filter` for an
+    unknown outcome or act key or `from` after `to`."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    forms: list[Literal["judgment", "final", "interim"]] | None = None
+    outcomes: list[str] | None = Field(None, max_length=10)
+    against_state: bool | None = None
+    cites: str | None = Field(None, max_length=200)
+    act: str | None = Field(None, max_length=200)
+    date_from: date | None = Field(None, alias="from")
+    date_to: date | None = Field(None, alias="to")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "forms": self.forms,
+            "outcomes": self.outcomes,
+            "against_state": self.against_state,
+            "cites": self.cites,
+            "act": self.act,
+            "from": self.date_from,
+            "to": self.date_to,
+        }
+
+
+class PrecedentNoteIn(BaseModel):
+    """`POST /assistant/precedent-notes`: the officer's issue (3 to 300 characters, whitespace collapsed), the filters
+    and the cap (1 to `PRECEDENT_NOTE_CASES`; default the setting)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    issue: str = Field(..., max_length=2000)
+    filters: PrecedentFiltersIn | None = None
+    cases: int | None = Field(None, ge=1, le=50)
+
+
+class PrecedentNoteOut(BaseModel):
+    id: uuid.UUID
+    issue: str
+    filters: dict[str, Any]
+    cases: int
+    last_version: int
+    created_at: datetime
+    last_activity_at: datetime
+
+
+class PrecedentQueuedOut(BaseModel):
+    version: int
+    state: Literal["queued"]
+    position: int | None = None
+
+
+class PrecedentRequestOut(BaseModel):
+    """202: the note and its version, `queued`, with the queue position."""
+
+    note: PrecedentNoteOut
+    version: PrecedentQueuedOut
+
+
+class PrecedentNoteItemOut(BaseModel):
+    id: uuid.UUID
+    issue: str
+    filters: dict[str, Any]
+    cases: int
+    last_version: int
+    state: str | None = Field(None, description="the latest version's state")
+    cut_short: bool = False
+    entries_written: int = 0
+    written_at: datetime | None = None
+    last_activity_at: datetime
+
+
+class PrecedentNoteListOut(BaseModel):
+    items: list[PrecedentNoteItemOut]
+    next_cursor: str | None = None
+
+
+class PrecedentProgressOut(BaseModel):
+    done: int
+    planned: int | None = None
+
+
+class PrecedentVersionOut(BaseModel):
+    """One version: its state (`queued`, `searching`, `writing`, `written`, `no_match`, `failed`), the queue position
+    while it waits, the progress, how it ended, the model and prompt, and counts only (`retrieval`, `checks`)."""
+
+    version: int
+    state: str
+    position: int | None = None
+    progress: PrecedentProgressOut
+    cut_short: bool
+    stop_reason: str | None = None
+    error_family: str | None = None
+    model: str | None = None
+    prompt_version: int | None = None
+    checks_version: int | None = None
+    retrieval: dict[str, Any] | None = None
+    checks: dict[str, Any] | None = None
+    queued_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+class PrecedentVersionBriefOut(BaseModel):
+    version: int
+    state: str
+    finished_at: datetime | None = None
+
+
+class PrecedentEntryCaseOut(BaseModel):
+    id: uuid.UUID
+    ref_no: str | None = Field(None, description="only when the reader may open the case")
+    case_no: str | None = None
+    case_type: str | None = None
+
+
+class PrecedentEntryOrderOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: uuid.UUID
+    order_date: date | None = Field(None, alias="date")
+    form: str
+    judge: str | None = None
+    outcome: str | None = None
+    outcome_label: str
+    against_state: bool
+
+
+class PrecedentSameOrderOut(BaseModel):
+    count: int
+    case_nos: list[str]
+
+
+class PrecedentRuleDirectionOut(BaseModel):
+    text: str | None = None
+    page: int | None = None
+
+
+class PrecedentRuleFactsOut(BaseModel):
+    outcome_text: str | None = None
+    outcome_page: int | None = None
+    directions: list[PrecedentRuleDirectionOut]
+
+
+class PrecedentEntryOut(BaseModel):
+    """One entry: its heading written by ASLMS from held data, the checked fields with note-wide `[k]` markers (the
+    officer's own AI note), the fields left out by the checks and the order's facts read by rule."""
+
+    seq: int
+    state: Literal["written", "withheld"]
+    heading: str
+    case: PrecedentEntryCaseOut
+    order: PrecedentEntryOrderOut
+    same_order: PrecedentSameOrderOut
+    holding: str | None = None
+    reasoning: str | None = None
+    directions: str | None = None
+    fields_withheld: list[str]
+    withheld_line: str | None = None
+    left_out_line: str | None = None
+    directions_line: str | None = None
+    text_changed: bool
+    rule_facts: PrecedentRuleFactsOut
+
+
+class PrecedentOutcomeGroupOut(BaseModel):
+    outcome: str | None = None
+    label: str
+    entries: list[PrecedentEntryOut]
+
+
+class PrecedentYearGroupOut(BaseModel):
+    year: int | None = None
+    outcomes: list[PrecedentOutcomeGroupOut]
+
+
+class PrecedentLeftOutOut(BaseModel):
+    seq: int
+    state: Literal["not_relevant", "failed", "stale"]
+    case_no: str | None = None
+    order_id: uuid.UUID
+    order_date: date | None = None
+    form: str
+    reason: str
+
+
+class PrecedentQuoteOut(BaseModel):
+    src: list[int] | None = None
+    page: int | None = None
+    exact: bool
+
+
+class PrecedentCitationOut(BaseModel):
+    k: int
+    seq: int
+    n: int
+    order_id: uuid.UUID
+    document_id: uuid.UUID
+    case_no: str | None = None
+    order_date: date | None = None
+    form: str
+    page: int | None = None
+    page_to: int | None = None
+    src: list[int] | None = None
+    quotes: list[PrecedentQuoteOut]
+    text_changed: bool
+
+
+class PrecedentNoteViewOut(BaseModel):
+    """`GET /assistant/precedent-notes/{id}`: the note, the version shown, and the note put together by ASLMS (the AI
+    label, heading lines, groups by year then outcome, the orders read and left out, the citations, the text-changed
+    flag, the versions and the copy texts)."""
+
+    note: PrecedentNoteOut
+    version: PrecedentVersionOut
+    label: str
+    heading_lines: list[str]
+    groups: list[PrecedentYearGroupOut]
+    left_out: list[PrecedentLeftOutOut]
+    citations: list[PrecedentCitationOut]
+    text_changed: bool
+    versions: list[PrecedentVersionBriefOut]
+    copy_text: str
+    copy_text_brief: str

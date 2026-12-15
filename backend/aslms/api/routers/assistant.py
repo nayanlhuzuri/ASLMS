@@ -288,9 +288,23 @@ def source_passage(
         raise _http(exc) from exc
 
 
-def _anchor(request: Request, session: Session, user: User, similar_of: str | None, search: uuid.UUID | None):
+def _anchor(
+    request: Request,
+    session: Session,
+    user: User,
+    similar_of: str | None,
+    search: uuid.UUID | None,
+    precedent_version: uuid.UUID | None = None,
+    message: uuid.UUID | None = None,
+):
     """Design similar-and-summaries, decision 9: the `similar_of` (a case the caller may open; its current Similar
-    Cases, recomputed) or `search` (the caller's own Find Cases Like This) anchor of the court-record view."""
+    Cases, recomputed) or `search` (the caller's own Find Cases Like This) anchor of the court-record view. Design
+    precedent-notes, decision 21: `precedent_version`, a version of the caller's own precedent note citing the order,
+    in place of `message` (exactly one of them; 400 `bad_anchor` otherwise)."""
+    if precedent_version is not None:
+        if message is not None or search is not None or similar_of:
+            raise _http(svc.BadAnchor("give either message or precedent_version, not both"))
+        return svc.Anchor(precedent_version_id=precedent_version)
     if search is not None:
         return svc.Anchor(search_id=search)
     if not similar_of:
@@ -334,13 +348,18 @@ def similar_cases_search(
     return schemas.SimilarSearchOut(**out)
 
 
-@router.get("/court-orders/{order_id}", response_model=schemas.AssistantCourtOrderViewOut, responses=ERRORS)
+@router.get(
+    "/court-orders/{order_id}",
+    response_model=schemas.AssistantCourtOrderViewOut,
+    responses={**ERRORS, 400: {"model": schemas.ErrorOut}},
+)
 def court_order(
     order_id: uuid.UUID,
     request: Request,
     message: uuid.UUID | None = None,
     similar_of: str | None = Query(None, max_length=80),
     search: uuid.UUID | None = None,
+    precedent_version: uuid.UUID | None = None,
     session: Session = Depends(get_session),
     user: User = Depends(use),
 ) -> schemas.AssistantCourtOrderViewOut:
@@ -350,7 +369,7 @@ def court_order(
     (`assistant.court_order_opened`)."""
     actor = actor_of(request, user, session)
     try:
-        anchor = _anchor(request, session, user, similar_of, search)
+        anchor = _anchor(request, session, user, similar_of, search, precedent_version, message)
         return schemas.AssistantCourtOrderViewOut(
             **svc.court_order_view(session, actor, user, order_id, message, anchor)
         )
@@ -365,6 +384,7 @@ def court_order_file(
     message: uuid.UUID | None = None,
     similar_of: str | None = Query(None, max_length=80),
     search: uuid.UUID | None = None,
+    precedent_version: uuid.UUID | None = None,
     disposition: str = Query("inline", pattern="^(inline|attachment)$"),
     session: Session = Depends(get_session),
     user: User = Depends(use),
@@ -381,7 +401,7 @@ def court_order_file(
             message,
             store=LocalStore(request.app.state.settings.storage_dir),
             disposition=disposition,
-            anchor=_anchor(request, session, user, similar_of, search),
+            anchor=_anchor(request, session, user, similar_of, search, precedent_version, message),
         )
     except HANDLED as exc:
         if isinstance(exc, FileMissing):

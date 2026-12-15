@@ -34,6 +34,7 @@ from aslms.api.routers import napix_admin as napix_admin_router
 from aslms.api.routers import next_dates as next_dates_router
 from aslms.api.routers import offices as offices_router
 from aslms.api.routers import ownership as ownership_router
+from aslms.api.routers import precedent_notes as precedent_notes_router
 from aslms.api.routers import reference as reference_router
 from aslms.api.routers import reports as reports_router
 from aslms.api.routers import sourcetrace as sourcetrace_router
@@ -78,7 +79,14 @@ def create_app(settings: Settings | None = None, session_factory=None, apart_ses
         # Part B, decision 24: request metrics on the internal port (Compose: 9100; 0 opens nothing)
         api_metrics.start_server(settings.api_metrics_port)
         warm_assistant_model(app)
-        yield
+        # design precedent-notes, decision 14: the note runner in this process while notes are on
+        from aslms.services import precedent_runner
+
+        runner_task = precedent_runner.start(app)
+        try:
+            yield
+        finally:
+            await precedent_runner.stop(runner_task, app)
 
     # decision 4: the API documentation only in development; app.openapi() still works for the snapshot tool
     docs = settings.app_env == "dev"
@@ -130,6 +138,7 @@ def create_app(settings: Settings | None = None, session_factory=None, apart_ses
     app.include_router(discovery_router.router)
     app.include_router(next_dates_router.router)
     app.include_router(system_health_router.router)
+    app.include_router(precedent_notes_router.router)
     app.include_router(assistant_router.router)
 
     api_metrics.install(app)  # last, so it is the outermost middleware

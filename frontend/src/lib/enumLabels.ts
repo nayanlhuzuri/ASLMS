@@ -44,6 +44,7 @@ export const LABELLED: Record<string, { map: LabelMap; sentence?: true; extra?: 
   "AssistantWorkOut.chosen_by": { map: T.assistant.chosenBy },
   // design research-index-portal, decision 21
   "AssistantFiltersIn.forms": { map: T.assistant.filters.forms },
+  "PrecedentFiltersIn.forms": { map: T.assistant.filters.forms },
   "AssistantFiltersOut.forms": { map: T.assistant.filters.forms },
   "AssistantChecksOut.withheld": { map: T.assistant.withheld, sentence: true },
   "ResearchIndexStatusOut.readiness": { map: T.dc.research.readiness },
@@ -212,6 +213,13 @@ export const NOT_SHOWN: Record<string, string> = {
   SummaryOutcome: "Stored with each summary version; the portal shows the withheld notice in its place",
   SummarySubject: "Stored with each summary version (a case or an order); no screen shows it",
   SummaryTrigger: "Kept with each summary version for the record; the history shows it in words in round 2",
+  // design precedent-notes (row 253, round 1): states the portal round turns into sentences and badges
+  PrecedentEntryState: "Stored with each precedent note entry; the portal round words each state as a sentence of its own",
+  PrecedentVersionState: "Stored with each precedent note version; the portal round words each state as a sentence of its own",
+  "AssistantPrecedentStateOut.state": "Chooses whether precedent notes are offered; never printed",
+  "PrecedentEntryOut.state": "Chooses the withheld line in place of an entry's fields; never printed as a word",
+  "PrecedentLeftOutOut.state": "Chooses the left-out reason, a sentence the server writes; never printed as a word",
+  "PrecedentNotesHealthOut.timed_out": "Chooses the muted line that some counts took too long",
   // design order-sections: values that choose a badge, a notice or a sentence, never printed as a word of their own
   "OrderReadingBrief.form": "Chooses the Judgment or Final Order badge of What the Order Says",
   "OrderSectionsOut.form": "Chooses the Judgment or Final Order badge of What the Order Says",

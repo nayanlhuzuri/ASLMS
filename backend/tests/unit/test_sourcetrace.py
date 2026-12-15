@@ -228,6 +228,8 @@ ALLOWED = {
     ("services", "cited_writing.py"),
     ("services", "summaries.py"),
     ("services", "ai_writer.py"),
+    # design precedent-notes, decision 12: the runner writes each entry through `CitedWriter.write`
+    ("services", "precedent_runner.py"),
 }
 
 

@@ -156,6 +156,8 @@
     "ownership.reallotted_on_exit",
     "ownership.take_over",
     "ownership.unwatch",
+    "precedent_note.requested",
+    "precedent_note.written",
     "profile.confirmed",
     "profile.updated",
     "recommendation.close_claimed_backfill",
@@ -915,6 +917,21 @@
     "PermissionEffect": [
       "grant",
       "deny"
+    ],
+    "PrecedentEntryState": [
+      "written",
+      "withheld",
+      "not_relevant",
+      "failed",
+      "stale"
+    ],
+    "PrecedentVersionState": [
+      "queued",
+      "searching",
+      "writing",
+      "written",
+      "no_match",
+      "failed"
     ],
     "RecommendationOrigin": [
       "cause_list",

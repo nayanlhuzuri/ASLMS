@@ -32,6 +32,7 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import and_, exists, not_, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from aslms.domain.documents import Document
@@ -1012,8 +1013,204 @@ def passages(
     )
 
 
+# ------------------------------------------------------------------------------------------------ orders for a note
+# design precedent-notes, decision 6: the same two lists and fusion as a question, ranked by order and then by case, so
+# a precedent note reads one order per case, the case's best-ranked qualifying order.
+
+SAME_ORDER_CASES = 10  # decision 19: the other cases of a common judgment named in an entry
+
+
+@dataclass
+class RankedOrder:
+    """One order chosen for a note: its holder (order, reading, case), the fused score weighted by its form, its rank
+    among the orders (1-based), how it matched, the matched chunk ids in fused order, and the other cases holding the
+    same body (`same_words_in` the count of other orders, `same_cases` at most 10 case ids)."""
+
+    holder: Holder
+    score: float
+    rank: int
+    match: str
+    chunk_ids: list[uuid.UUID]
+    chunker_version: int | None = None
+    same_cases: list[uuid.UUID] = field(default_factory=list)
+
+
+@dataclass
+class OrderRanking:
+    """The orders chosen (one per case, up to the cap), every order considered (up to the candidates' number) with
+    `chosen`, and the counts of the version's `retrieval`."""
+
+    chosen: list[RankedOrder]
+    candidates: list[dict[str, Any]]
+    kind: str  # hybrid | words_only
+    reason: str | None
+    counts: dict[str, int]
+    fused: int
+    stale_dropped: int
+    unindexed: int | None
+    model_key: str | None
+
+    def retrieval(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "kind": self.kind,
+            "words": int(self.counts.get("words", 0)),
+            "meaning": int(self.counts.get("meaning", 0)),
+            "fused": self.fused,
+            "stale_dropped": self.stale_dropped,
+            "unindexed": self.unindexed,
+        }
+        if self.reason and self.kind != "hybrid":
+            out["reason"] = self.reason
+        return out
+
+
+def _same_cases(s: Session, budget: Budget, holder: Holder, scope: Scope) -> list[uuid.UUID]:
+    """Decision 19: the other cases whose current reading in scope holds the same body (a common judgment)."""
+    params: dict[str, Any] = {"r": holder.reading_id, "case": holder.case_id, "n": SAME_ORDER_CASES}
+    where = _holder_where(scope, params)
+    budget.arm(s)
+    rows = s.execute(
+        text(
+            f"""
+            SELECT o.case_id FROM order_sections s
+            JOIN orders o ON o.id = s.order_id JOIN cases k ON k.id = o.case_id
+            WHERE s.body_sha256 = (SELECT body_sha256 FROM order_sections WHERE id = :r)
+              AND s.form = (SELECT form FROM order_sections WHERE id = :r)
+              AND o.case_id <> :case AND {where}
+            GROUP BY o.case_id ORDER BY min(k.case_no_text) NULLS LAST, o.case_id
+            LIMIT :n
+            """
+        ),
+        params,
+    ).all()
+    return [r[0] for r in rows]
+
+
+def unindexed_readings(s: Session, budget: Budget, scope: Scope) -> int | None:
+    """Decision 6: current readings of the scope whose chunk set is not cut yet (they cannot be searched), counted in a
+    savepoint of its own so a slow count leaves it out (None) and never the note."""
+    params: dict[str, Any] = {}
+    where = _holder_where(scope, params)
+    try:
+        with s.begin_nested():
+            budget.arm(s)
+            return int(
+                s.scalar(
+                    text(
+                        f"""
+                        SELECT count(*) FROM order_sections s JOIN orders o ON o.id = s.order_id
+                        JOIN cases k ON k.id = o.case_id
+                        WHERE {where} AND NOT EXISTS (
+                            SELECT 1 FROM research_chunks c WHERE c.body_sha256 = s.body_sha256 AND c.form = s.form
+                              AND c.parser_version = s.parser_version AND c.retired_at IS NULL)
+                        """
+                    ),
+                    params,
+                )
+                or 0
+            )
+    except OperationalError:
+        budget.armed = None  # the savepoint's rollback also undid its `SET LOCAL`
+        return None
+
+
+def ranked_orders(
+    s: Session,
+    budget: Budget,
+    issue: str,
+    *,
+    query: QueryVector,
+    filters: Filters,
+    limit_cases: int,
+    candidates: int,
+    exact_max: int,
+    ef_search: int,
+    dims: int = 768,
+) -> OrderRanking:
+    """Decision 6 of `precedent-notes`, in the caller's read-only session: the words and meaning lists over the current
+    chunks of All Court Orders with the note's filters, fused (RRF k = 60) and weighted by form; each chunk cited
+    through its holder (a shared body once, on its newest order in scope), an order scored by its best chunk; one order
+    per case, the case's best; up to `limit_cases` cases. Stale texts are dropped and counted, as for a question."""
+    scope = Scope("research", (), filters)
+    lists: dict[str, list[Any]] = {"words": ranked_words(s, budget, issue, scope, candidates)}
+    if query.vector is not None and query.model_key:
+        exact = scope_size(s, budget, scope, exact_max) <= exact_max
+        lists["meaning"] = ranked_meaning(
+            s,
+            budget,
+            query.vector,
+            query.model_key,
+            dims,
+            scope,
+            candidates,
+            exact=exact,
+            ef_search=ef_search,
+        )
+    counts = {k: len(v) for k, v in lists.items()}
+    chunks = _chunk_rows(s, budget, list(dict.fromkeys(c for v in lists.values() for c in v)))
+    order_chunks = [c for c, r in chunks.items() if r.kind == "order_body"]
+    holders_, stale = holders(s, budget, order_chunks, scope)
+    for name in list(lists):
+        lists[name] = [c for c in lists[name] if c in holders_]
+    fused = fuse(lists)
+    by_order: dict[uuid.UUID, RankedOrder] = {}
+    for cid, score, ls in fused:
+        h = holders_[cid]
+        weighted = score * weight(h.form, h.procedural)
+        got = by_order.get(h.order_id)
+        if got is None:
+            by_order[h.order_id] = RankedOrder(
+                h, weighted, 0, match_of(ls), [cid], chunks[cid].chunker_version
+            )
+            continue
+        got.chunk_ids.append(cid)
+        if weighted > got.score:
+            got.score = weighted
+        if got.match != match_of(ls):
+            got.match = "both"
+    ranked = sorted(by_order.values(), key=lambda r: -r.score)
+    if filters.against_state:
+        ranked = [r for r in ranked if against_state_ok(s, budget, r.holder)]
+    chosen: list[RankedOrder] = []
+    cases_seen: set[uuid.UUID] = set()
+    considered: list[dict[str, Any]] = []
+    for pos, r in enumerate(ranked, start=1):
+        r.rank = pos
+        take = len(chosen) < limit_cases and r.holder.case_id not in cases_seen
+        if take:
+            chosen.append(r)
+            cases_seen.add(r.holder.case_id)
+        if len(considered) < candidates:
+            considered.append(
+                {
+                    "order_id": str(r.holder.order_id),
+                    "case_id": str(r.holder.case_id),
+                    "rank": pos,
+                    "score": round(r.score, 6),
+                    "match": r.match,
+                    "chosen": take,
+                }
+            )
+    for r in chosen:
+        if r.holder.same_words_in:
+            r.same_cases = _same_cases(s, budget, r.holder, scope)
+    return OrderRanking(
+        chosen=chosen,
+        candidates=considered,
+        kind="hybrid" if "meaning" in lists else "words_only",
+        reason=query.reason,
+        counts=counts,
+        fused=len(fused),
+        stale_dropped=stale,
+        unindexed=unindexed_readings(s, budget, scope),
+        model_key=query.model_key if "meaning" in lists else None,
+    )
+
+
 __all__ = [
     "BadFilter",
+    "OrderRanking",
+    "RankedOrder",
     "Filters",
     "QueryVector",
     "ResearchPassage",
@@ -1023,6 +1220,7 @@ __all__ = [
     "fuse",
     "parse_filters",
     "passages",
+    "ranked_orders",
     "small_to_big",
     "weight",
 ]

@@ -42,6 +42,7 @@ from aslms.cli.pipeline import (
     refetch_date,
     sync_masters_cmd,
 )
+from aslms.cli.precedent import precedent_app
 from aslms.cli.reports import reports_app
 from aslms.cli.research import research_app
 from aslms.cli.sessions import sessions_app
@@ -97,6 +98,7 @@ app.add_typer(ops_app, name="ops")
 app.add_typer(sessions_app, name="sessions")
 app.add_typer(general_requests_app, name="general-requests")
 app.add_typer(summaries_app, name="summaries")
+app.add_typer(precedent_app, name="precedent-notes")
 app.add_typer(ai_writer_app, name="ai-writer")
 app.command("similar")(similar_cmd)
 

@@ -5358,3 +5358,50 @@ signature, the screen-check plumbing, the shared test helpers and the guides lef
 **Left for later.** The owner's browser checks of the design note's Verification (points 4 to 6). Deploy: together with
 row 298 in one downtime after this row merges (the `pre-migrate` backup, the `migrate` step for 0047, `init`,
 `docker compose build`, the app services recreated with `--no-deps --force-recreate` and the court-data switch on).
+
+## Precedent notes, round 1 backend (2026-12-14)
+
+Row 253 `precedent-notes` (design `docs/design/precedent-notes.md`, approved by the owner on 26 Nov 2026; branch
+`feature/precedent-notes`, in review; the screens are row 285).
+
+**What was built.**
+- Tables by migration 0048: `precedent_notes` (an officer's private note: the issue, the filters, the cap),
+  `precedent_note_versions` (one per request and per Write Again, with state, retrieval counts, candidates, stop reason)
+  and `precedent_note_entries` (append-only, one per court order read: its sources, the checked holding, reasoning and
+  directions, the PDF and text fingerprints, the quotes). Enum types `precedent_version_state` and
+  `precedent_entry_state`; triggers `aslms_precedent_note_touch` and `aslms_precedent_version_freeze` (a finished version
+  never changes; no delete).
+- Services `precedent_notes.py` (request, limits, prompt and checks, the note view), `precedent_sources.py` (the text
+  given for each order, matched passages first), `precedent_render.py` (grouping by year and outcome, left-out list,
+  citations, copy text), `precedent_runner.py` (the runner) and `research_search.py`; the search is row 251's hybrid
+  search with `substantive_only` always set.
+- Endpoints under `assistant.use`, each serving only the caller's own notes: `POST/GET /assistant/precedent-notes`,
+  `GET /assistant/precedent-notes/{id}`, `POST .../versions` (Write Again) and the citation passage route; the court-record
+  view accepts `precedent_version`; `GET /assistant/status` gains `precedent`; data-health gains the `precedent_notes`
+  block. Audit actions `precedent_note.requested` and `precedent_note.written`, counts only.
+- `aslms precedent-notes status | search | check`; eight settings `PRECEDENT_NOTES_ENABLED` (false) and
+  `PRECEDENT_NOTE_CASES`, `_SECONDS`, `PRECEDENT_CALL_SECONDS`, `_ENTRY_TOKENS`, `_ORDER_CHARS`, `PRECEDENT_NOTES_PER_DAY`,
+  `PRECEDENT_QUEUE_MAX` in `.env.example`; preflight checks; runbook section 32. The API reference and the frontend
+  schema snapshot were regenerated.
+
+**Decisions and reasons.**
+- One local-model call per order, written from that order's current reading only, so every point is cited to one order
+  and page and each sentence can be checked against its source; the model writes no opening passage across cases
+  (open question 3 (a): a generalising sentence can pass every word check and still be wrong).
+- Judgments and substantive final orders by default, interim only when ticked (question 1 (a)); allowed by
+  `assistant.use` with per-officer and queue limits (question 2 (a)).
+- Built locally ahead of SourceTrace, a recorded deviation from plan 3.2 and 5.9 (decision 1, confirmed by the owner).
+- Court information only; notes, remarks, internal documents and drafts never enter; visibility as the Assistant's.
+  The note is private to the officer and carries no `ref_no`.
+
+**Deviations from the design note** (twelve, all in its Deviations section): migration number 0048; the writing contract
+of row 252 reused with three small additions; the runner lives in the api process because row 252's `ai-writer` needs a
+case and waits for idle court work, and row 252's background writing now yields to a note being written; sources in
+their own module; case sheets not searched; quote shape; the court-record parameter is `precedent_version`; Title Case
+label; no second index; failed-entry families; tests start the runner themselves; data-health `timed_out` parts.
+
+**Left for later.** Row 317: the owner's live checks (Verification points 2 to 5 and 7) and the guides (Software
+Documentation 6.5, Annexure E worked note, Process Workflows), which need the real model; the guides are unchanged in
+this cycle and `docs/ASLMS_Process_Workflows.md` is not changed because nothing a user can do changes while the switch
+is off and there is no screen. The portal is row 285. Deploy: `pre-migrate` backup, the `migrate` step (0048), build,
+recreate the app services with the court-data switch on, `PRECEDENT_NOTES_ENABLED` left false until the live check.

@@ -474,16 +474,33 @@ def check_citations(answer: str, n: int) -> tuple[str, set[int], int]:
     return text_.strip(), cited, invalid
 
 
-def parse_parts(content: str, schema: dict[str, Any]) -> dict[str, list[str]] | None:
+def _object_in(content: str) -> Any:
+    """Design `precedent-notes`, decision 10: the JSON object held in a reply's text when the model ignored `format`
+    (from the first `{` to the last `}`), or None."""
+    start, end = (content or "").find("{"), (content or "").rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(content[start : end + 1])
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_parts(
+    content: str, schema: dict[str, Any], *, json_in_text: bool = False
+) -> dict[str, list[str]] | None:
     """Design `similar-and-summaries`, decision 14: the reply as the schema's named parts, each a list of non-empty
-    strings (a lone string is read as one item); None when it is not a JSON object holding every required part. Pure."""
+    strings (a lone string is read as one item); None when it is not a JSON object holding every required part. A part
+    the schema types `boolean` must be a JSON boolean and is read as `["true"]` or `["false"]` (design
+    `precedent-notes`, decision 10); with `json_in_text` an object inside other text is read too. Pure."""
     try:
         data = json.loads(content)
     except (TypeError, ValueError):
-        return None
+        data = _object_in(content) if json_in_text else None
     if not isinstance(data, dict):
         return None
-    names = list((schema or {}).get("properties") or {})
+    props = (schema or {}).get("properties") or {}
+    names = list(props)
     required = set((schema or {}).get("required") or names)
     out: dict[str, list[str]] = {}
     for name in names:
@@ -492,6 +509,11 @@ def parse_parts(content: str, schema: dict[str, Any]) -> dict[str, list[str]] | 
             if name in required:
                 return None
             out[name] = []
+            continue
+        if (props.get(name) or {}).get("type") == "boolean":
+            if not isinstance(value, bool):
+                return None
+            out[name] = ["true" if value else "false"]
             continue
         items = [value] if isinstance(value, str) else value
         if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
@@ -527,6 +549,7 @@ class OllamaConnector:
         self.slot_wait = float(settings.assistant_ollama_slot_wait_seconds)
         self._slots = threading.BoundedSemaphore(int(settings.assistant_ollama_slots))
         self._lock = threading.Lock()
+        self._waiting = 0  # people's questions waiting for a slot (design precedent-notes, decision 15)
         self._cache: tuple[float, ModelState] | None = None
         self._loading = False
         self._last_load = -LOAD_EVERY_SECONDS
@@ -614,7 +637,7 @@ class OllamaConnector:
             raise ModelLoading("the Case Assistant model is starting")
         if r.state != "ready":
             raise ModelUnavailable(r.reason)
-        got = await asyncio.to_thread(self._slots.acquire, True, self.slot_wait)
+        got = await asyncio.to_thread(self._acquire_waiting, self.slot_wait)
         if not got:
             raise ModelBusy("the Case Assistant is busy")
         slot = await asyncio.to_thread(self._slot)
@@ -634,12 +657,64 @@ class OllamaConnector:
             return None, "loading"
         if r.state != "ready":
             return None, "unavailable"
-        got = await asyncio.to_thread(self._slots.acquire, True, max(0.0, float(wait)))
+        got = await asyncio.to_thread(self._acquire_waiting, max(0.0, float(wait)))
         if not got:
             return None, "busy"
         slot = await asyncio.to_thread(self._slot)
         _ASKING_TOKEN.set(slot.token)
         return slot, None
+
+    def _acquire_waiting(self, wait: float) -> bool:
+        """A person's slot within `wait` seconds, counted as waiting meanwhile (design `precedent-notes`, decision 15:
+        a precedent note's next entry is not started while a question waits)."""
+        with self._lock:
+            self._waiting += 1
+        try:
+            return self._slots.acquire(True, wait)
+        finally:
+            with self._lock:
+                self._waiting -= 1
+
+    @property
+    def waiting(self) -> int:
+        """People's questions waiting for a slot in this process."""
+        with self._lock:
+            return self._waiting
+
+    def admission_background(self) -> Slot | None:
+        """Design `precedent-notes`, decision 15: a slot for background writing (a precedent note's entry), granted only
+        when the model is ready, no question waits for a slot and a slot is free at once; otherwise None, and the caller
+        asks again a second later. Raises `ModelLoading` or `ModelUnavailable` as `admission` does. The slot sets no
+        member of the asking registry: the embedding job does not pause for a note (the runner sets its own flag)."""
+        r = self.readiness()
+        if r.state == "loading":
+            raise ModelLoading("the Case Assistant model is starting")
+        if r.state != "ready":
+            raise ModelUnavailable(r.reason)
+        if self.waiting:
+            return None
+        if not self._slots.acquire(False):
+            return None
+        if self.waiting:  # a question came in meanwhile: it goes first
+            self._slots.release()
+            return None
+        return Slot(self._slots)
+
+    async def query_vector(self, text_: str) -> rsearch.QueryVector:
+        """Design `precedent-notes`, decision 6: a precedent note's issue as a query vector, as a question's (the
+        profile's query prefix, within `RESEARCH_QUERY_EMBED_SECONDS`), or a reason for words only. Never raises."""
+        if not self.research_on:
+            return rsearch.QueryVector(None, "index_off")
+        key, reason = await asyncio.to_thread(self.embed_key)
+        if key is None:
+            return rsearch.QueryVector(None, reason)
+        # the embedding job pauses for these few seconds, as for a question's vector
+        token = await asyncio.to_thread(remb.set_asking, self.redis) if self.redis is not None else None
+        try:
+            return await rsearch.embed_question(self.client, self.settings, text_, key)
+        finally:
+            if token is not None:
+                await asyncio.to_thread(remb.clear_asking, self.redis, token)
 
     def _slot(self) -> Slot:
         """A taken slot; with the research index or the summaries on, this slot's own member of the asking registry is
@@ -768,6 +843,8 @@ class OllamaConnector:
         """The system text of the caller and one user message: the numbered sources, then the task. Pure."""
         rendered = [f"[{s.label}] {s.header}\n{s.text}" for s in request.sources]
         body = "Sources:\n" + "\n\n".join(rendered) + "\n\n" + request.task
+        if request.preface:
+            body = request.preface + "\n\n" + body
         return [{"role": "system", "content": request.instructions}, {"role": "user", "content": body}]
 
     async def write(self, request: WriteRequest, *, timeout: float | None = None) -> Writing:
@@ -800,7 +877,9 @@ class OllamaConnector:
             raise SourceTraceProtocolError(
                 "the prompt did not fit the model's context", response=reply.raw, family="prompt_too_long"
             )
-        parts = parse_parts(_THINK.sub("", reply.content or ""), request.schema)
+        parts = parse_parts(
+            _THINK.sub("", reply.content or ""), request.schema, json_in_text=bool(limits.get("json_in_text"))
+        )
         if parts is None:
             raise SourceTraceProtocolError(
                 "the model's reply is not the parts asked for", response=reply.raw, family="invalid_reply"

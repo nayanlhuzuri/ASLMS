@@ -8,6 +8,10 @@ from aslms.api.apidocs import examples as ex
 USE = fn("assistant.use")
 OWN = "Conversations are private: no operation reads another person's conversations, whoever asks."
 NOT_FOUND = "An unknown item and one the caller may not see both answer 404 `not_found`."
+PRECEDENT_OWN = (
+    "Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator "
+    "included, gets 404 `not_found`."
+)
 
 OPS: dict[str, Op] = {
     "GET /assistant/status": Op(
@@ -15,7 +19,8 @@ OPS: dict[str, Op] = {
         "The answering mode (`preview`, `sourcetrace` or `ollama`), its state (`not_implemented` while "
         "SourceTrace is chosen and no connector exists), the banner, the limits with the caller's questions in "
         "the last hour, the scopes, and in local-model mode the model's readiness (reading it may start loading "
-        "the model) and the internal-records switch.",
+        "the model) and the internal-records switch, and the precedent notes' state, cap, queue and the caller's own "
+        "count for today.",
         USE,
     ),
     "GET /assistant/filter-choices": Op(
@@ -160,16 +165,86 @@ OPS: dict[str, Op] = {
         USE,
         rule="404 unless the order is a court record the Case Assistant reads and the caller's own answer "
         "(`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open "
-        "(`similar_of`), or the caller's own Find Cases Like This (`search`) lists the order.",
-        errors={404: "not_found"},
+        "(`similar_of`), the caller's own Find Cases Like This (`search`) lists the order, or a version of the "
+        "caller's own precedent note (`precedent_version`) cites it. `precedent_version` is given in place of "
+        "`message`, never with it (400 `bad_anchor`).",
+        errors={400: "bad_anchor", 404: "not_found"},
     ),
     "GET /assistant/court-orders/{order_id}/file": Op(
         "Download a Cited Court Order's PDF",
         "The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for "
         "PDF only). Audited.",
         USE,
-        rule="404 unless the caller's own answer (`message`) cites the order, or the `similar_of` or `search` "
-        "anchor of the court-order view lists it.",
-        errors={400: "bad_request inline_not_supported", 404: "not_found", 500: "file_missing"},
+        rule="404 unless the caller's own answer (`message`) cites the order, the `similar_of` or `search` "
+        "anchor of the court-order view lists it, or a version of the caller's own precedent note "
+        "(`precedent_version`) cites it.",
+        errors={400: "bad_request inline_not_supported bad_anchor", 404: "not_found", 500: "file_missing"},
+    ),
+    # design precedent-notes, "API"
+    "POST /assistant/precedent-notes": Op(
+        "Ask for a Precedent Note",
+        "Stores the officer's issue (3 to 300 characters) with its filters (judgments and final orders by "
+        "default, interim orders only when asked; substantive orders only, always) and the number of cases (1 to "
+        "`PRECEDENT_NOTE_CASES`), and queues its first version. The local model then writes one entry per court "
+        "order found, in the background, from that order's own text; every sentence is checked against the "
+        "order and ASLMS puts the note together by year and outcome. The portal reads the note while it is "
+        "written. Court information only: never notes, remarks, internal documents or drafts. Audited without "
+        "the issue's text.",
+        USE,
+        rule=PRECEDENT_OWN,
+        errors={
+            400: "bad_issue bad_filter",
+            409: "precedent_in_progress",
+            429: "precedent_limit",
+            503: "precedent_off precedent_busy",
+        },
+        request_example={
+            "issue": "regularisation of contractual teachers after ten years of service",
+            "filters": {"forms": ["judgment", "final"], "against_state": True},
+            "cases": 12,
+        },
+    ),
+    "GET /assistant/precedent-notes": Op(
+        "List My Precedent Notes",
+        "The caller's own precedent notes, newest activity first, with the latest version's state, whether it "
+        "stopped early and how many entries were written. Paged by `cursor`. Not audited.",
+        USE,
+        rule=PRECEDENT_OWN,
+        errors={400: "precedent_error"},
+    ),
+    "GET /assistant/precedent-notes/{note_id}": Op(
+        "Read a Precedent Note",
+        "One of the caller's notes: the version asked for (`version`; default the latest finished, else the "
+        "latest) with its state, queue position and progress, and the note put together by ASLMS: the AI label "
+        "and heading, the entries grouped by year then outcome (each heading from held data, the checked holding, "
+        "reasoning and directions with note-wide citation numbers, and the outcome and directions read by rule), "
+        "the orders read and left out, the citations with page and passage, `text_changed` when an order's text "
+        "has changed since, the versions, and the copy texts for Copy to Note. Not audited.",
+        USE,
+        rule=PRECEDENT_OWN,
+        errors={404: "not_found"},
+    ),
+    "POST /assistant/precedent-notes/{note_id}/versions": Op(
+        "Write a Precedent Note Again",
+        "Queues the next version of one of the caller's notes with the same issue, filters and number of cases, "
+        "the current settings, model and prompt. Every earlier version is kept. Audited without the issue's "
+        "text.",
+        USE,
+        rule=PRECEDENT_OWN,
+        errors={
+            404: "not_found",
+            409: "precedent_in_progress",
+            429: "precedent_limit",
+            503: "precedent_off precedent_busy",
+        },
+    ),
+    "GET /assistant/precedent-notes/{note_id}/versions/{version}/citations/{k}/passage": Op(
+        "Read the Passage Behind a Precedent Citation",
+        "For citation `k` of a version of the caller's own note: the stored text of the cited page with the "
+        "passage and the matched quotes marked by position, and `text_changed` when the order's text has changed "
+        "since. Court-public text; not audited.",
+        USE,
+        rule=PRECEDENT_OWN,
+        errors={404: "not_found"},
     ),
 }

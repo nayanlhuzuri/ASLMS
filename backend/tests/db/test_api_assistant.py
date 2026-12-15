@@ -91,6 +91,13 @@ def test_status_and_me_assistant_mode(world, api, tmp_path):
         "research": {"state": "off", "coverage": None},
         "summaries": {"state": "off"},
         "similar": {"state": "off"},
+        # design precedent-notes, decision 25: no writer outside the local model
+        "precedent": {
+            "state": "off",
+            "cases_max": 12,
+            "queue": 0,
+            "mine": {"in_progress": False, "left_today": 10},
+        },
     }
     # preview with APP_ENV=prod answers off too: a unit test (a prod app refuses the test database superuser)
     for mode, extra, me_mode, state in (

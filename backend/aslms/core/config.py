@@ -259,6 +259,20 @@ class Settings(BaseSettings):
     )
     similar_cases_top: int = Field(10, ge=1, le=50)  # items in Similar Cases and Find Cases Like This
 
+    # --- precedent notes (design precedent-notes, decisions 7, 9, 10, 16 and 22; no secret) -------------------------
+    # the master switch of the precedent runner in the api process and of new notes; notes are written only when
+    # ASSISTANT_MODE is ollama and RESEARCH_INDEX_ENABLED is true (preflight warns otherwise); saved notes stay readable
+    precedent_notes_enabled: bool = False
+    precedent_note_cases: int = Field(12, ge=3, le=25)  # the most cases a note may carry
+    precedent_note_seconds: int = Field(
+        300, ge=60, le=1800
+    )  # a note's own working time (search and model calls)
+    precedent_call_seconds: int = Field(60, ge=10, le=280)  # one entry's model call
+    precedent_entry_tokens: int = Field(600, ge=200, le=1500)  # one entry's reply (num_predict)
+    precedent_order_chars: int = Field(12_000, ge=4_000, le=30_000)  # the text given for one order
+    precedent_notes_per_day: int = Field(10, ge=1, le=100)  # versions requested per officer per IST date
+    precedent_queue_max: int = Field(5, ge=1, le=50)  # versions waiting in all (503 precedent_busy beyond)
+
     # --- dashboards and reports (design reports-dashboards, decisions 2, 5, 12) ------------------
     report_max_range_days: int = Field(366, ge=1, le=1000)  # hearings-disposals period
     report_health_max_days: int = Field(92, ge=1, le=1000)  # data-health period

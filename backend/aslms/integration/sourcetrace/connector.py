@@ -189,9 +189,11 @@ class WriteSource:
 
 @dataclass(frozen=True)
 class WriteRequest:
-    """`request_id` identifies the writing (an idempotency key); `kind` names it (`case_summary`, `order_summary`);
-    `instructions` the fixed system text of the caller; `task` the closing request line; `schema` the JSON schema of
-    the reply's named parts; `limits` the caller's numbers (`num_predict`, `words`, `timeout`)."""
+    """`request_id` identifies the writing (an idempotency key); `kind` names it (`case_summary`, `order_summary`,
+    `precedent_entry`); `instructions` the fixed system text of the caller; `task` the closing request line; `schema`
+    the JSON schema of the reply's named parts; `limits` the caller's numbers (`num_predict`, `words`, `timeout`,
+    `json_in_text`); `preface` a line given before the sources (design `precedent-notes`, decision 10: the officer's
+    issue, never read as an instruction)."""
 
     request_id: uuid.UUID
     kind: str
@@ -200,12 +202,14 @@ class WriteRequest:
     task: str
     schema: dict[str, Any]
     limits: dict[str, Any] = field(default_factory=dict)
+    preface: str = ""
 
 
 @dataclass(frozen=True)
 class Writing:
-    """The writer's reply: `parts` maps each part name to its items (one sentence each, with `[Sn]` markers), `raw`
-    the reply as received (kept, never shown), `info` counts and durations."""
+    """The writer's reply: `parts` maps each part name to its items (one sentence each, with `[Sn]` markers; a boolean
+    part of the schema as `["true"]` or `["false"]`), `raw` the reply as received (kept, never shown), `info` counts and
+    durations."""
 
     parts: dict[str, list[str]]
     raw: dict[str, Any] | None = None

@@ -581,6 +581,8 @@ def snapshot(
         "research_index": research_block(session, settings),
         # design similar-and-summaries, decision 27: the AI summaries, counts only, isolated in the same way
         "summaries": summaries_block(session, settings),
+        # design precedent-notes, decision 25: precedent notes, counts only, isolated in the same way
+        "precedent_notes": precedent_block(session, settings),
         "retention": retention(session, settings, now),
         # design manual-case-entry, decision 47: cases entered by hand, apart from the provisional rows
         "manual_entries": manual_entries(session, now),
@@ -630,6 +632,19 @@ def research_block(session: Session, settings: Settings, *, client: Any = None) 
         enabled=enabled,
         live_key=key,
         readiness=readiness,
+        timeout_s=settings.order_sections_status_timeout_seconds,
+        restore_s=settings.report_statement_timeout_seconds,
+    )
+
+
+def precedent_block(session: Session, settings: Settings) -> dict[str, Any]:
+    """Decision 25 of `precedent-notes`: `precedent_notes.health` in isolated parts under the readings' status
+    timeout."""
+    from aslms.services import precedent_notes
+
+    return precedent_notes.health(
+        session,
+        settings,
         timeout_s=settings.order_sections_status_timeout_seconds,
         restore_s=settings.report_statement_timeout_seconds,
     )

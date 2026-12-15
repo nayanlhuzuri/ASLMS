@@ -214,6 +214,7 @@ def check(settings: Any, component: str = "init") -> list[Finding]:
     summaries = summaries_mode(settings)
     if summaries:
         findings.append(summaries)
+    findings.extend(precedent_rules(settings))
     warning = alert_mail_warning(settings)
     if warning:
         findings.append(warning)
@@ -341,6 +342,36 @@ def connection_budget(settings: Any) -> Finding | None:
         "NAPIX_REQUEST_SLOTS + 2 workers + 1 scheduler + DB_APART_POOL_SIZE + a reserve of 4 exceeds "
         "PGBOUNCER_DEFAULT_POOL_SIZE; raise PgBouncer's pool or lower the slots (docs/operations.md section 18)",
     )
+
+
+def precedent_rules(settings: Any) -> list[Finding]:
+    """Design `precedent-notes`, decisions 9 and 22: an error when one order's sources, the instructions and the reply
+    (`PRECEDENT_ORDER_CHARS / 3 + 1,000 + PRECEDENT_ENTRY_TOKENS`) pass `ASSISTANT_OLLAMA_NUM_CTX`; a warning when
+    `PRECEDENT_NOTES_ENABLED` is true while `ASSISTANT_MODE` is not `ollama` or `RESEARCH_INDEX_ENABLED` is false (no
+    note is written until both are)."""
+    from aslms.services import precedent_notes as pn
+
+    out: list[Finding] = []
+    if not pn.context_fits(settings):
+        out.append(
+            Finding(
+                ERROR,
+                "PRECEDENT_ORDER_CHARS",
+                "PRECEDENT_ORDER_CHARS / 3 + 1000 + PRECEDENT_ENTRY_TOKENS exceeds ASSISTANT_OLLAMA_NUM_CTX; lower "
+                "them or raise the context",
+            )
+        )
+    on = bool(getattr(settings, "precedent_notes_enabled", False))
+    if on and not (pn.mode_ok(settings) and bool(getattr(settings, "research_index_enabled", False))):
+        out.append(
+            Finding(
+                WARNING,
+                "PRECEDENT_NOTES_ENABLED",
+                "is true but ASSISTANT_MODE is not ollama or RESEARCH_INDEX_ENABLED is false; no precedent note is "
+                "written until both are",
+            )
+        )
+    return out
 
 
 def summaries_mode(settings: Any) -> Finding | None:

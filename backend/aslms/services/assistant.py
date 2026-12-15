@@ -225,6 +225,13 @@ class NoInternalRecords(AssistantError):
     code, http_status = "no_internal_records", 422
 
 
+class BadAnchor(AssistantError):
+    """Design `precedent-notes`, decision 21: the court-record view takes a precedent note version in place of an
+    answer, never both (nor with a Similar Cases anchor)."""
+
+    code, http_status = "bad_anchor", 400
+
+
 class FiltersNotAllowed(AssistantError):
     """Design `research-index`, decision 20: filters only for My Cases and All Court Orders."""
 
@@ -424,7 +431,17 @@ def status(
         # design similar-and-summaries, decision 27
         "summaries": summaries_status(settings, connector),
         "similar": similar_status(session, settings, connector),
+        # design precedent-notes, decision 25
+        "precedent": precedent_status(session, settings, connector, user),
     }
+
+
+def precedent_status(
+    session: Session, settings: Settings, connector: AssistantConnector | None, user: User
+) -> dict[str, Any]:
+    from aslms.services import precedent_notes as pn
+
+    return pn.status(session, settings, connector, user)
 
 
 SIMILAR_SEARCHED = "assistant.similar_searched"
@@ -2681,6 +2698,8 @@ class Anchor:
     similar_of: str | None = None
     similar_cases: frozenset[uuid.UUID] = frozenset()
     search_id: uuid.UUID | None = None
+    # design precedent-notes, decision 21: a version of the caller's own precedent note citing the order
+    precedent_version_id: uuid.UUID | None = None
 
 
 def _search_lists(session: Session, user: User, search_id: uuid.UUID, order_id: uuid.UUID) -> bool:
@@ -2715,6 +2734,11 @@ def _cited_order(
                 AssistantMessage.citations.contains([{"order_id": str(order_id)}]),
             )
         )
+    elif anchor is not None and anchor.precedent_version_id is not None:
+        from aslms.services import precedent_notes as pn
+
+        version_id = anchor.precedent_version_id
+        cited = version_id if pn.cites(session, user, version_id, order_id) else None
     elif anchor is not None and anchor.search_id is not None:
         cited = anchor.search_id if _search_lists(session, user, anchor.search_id, order_id) else None
     elif anchor is not None and anchor.similar_of is not None:
@@ -2761,7 +2785,11 @@ def _opened(
             "message_id": cited.message_id,
             "case_visible": case_visible,
             **(
-                {"similar_of": cited.anchor.similar_of, "search_id": cited.anchor.search_id}
+                {"precedent_version_id": cited.anchor.precedent_version_id}
+                if cited.anchor is not None
+                and cited.message_id is None
+                and cited.anchor.precedent_version_id is not None
+                else {"similar_of": cited.anchor.similar_of, "search_id": cited.anchor.search_id}
                 if cited.anchor is not None and cited.message_id is None
                 else {}
             ),

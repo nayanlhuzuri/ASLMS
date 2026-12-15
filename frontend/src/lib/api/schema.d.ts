@@ -3459,7 +3459,7 @@ export interface paths {
          * Read a Cited Court Order
          * @description The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public facts, whoever owns the case. Never the owner, movement record, stage, notes, documents or the ASLMS reference number. Audited.
          *
-         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open (`similar_of`), or the caller's own Find Cases Like This (`search`) lists the order.
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open (`similar_of`), the caller's own Find Cases Like This (`search`) lists the order, or a version of the caller's own precedent note (`precedent_version`) cites it. `precedent_version` is given in place of `message`, never with it (400 `bad_anchor`).
          */
         get: operations["court_order_assistant_court_orders__order_id__get"];
         put?: never;
@@ -3481,7 +3481,7 @@ export interface paths {
          * Download a Cited Court Order's PDF
          * @description The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for PDF only). Audited.
          *
-         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order, or the `similar_of` or `search` anchor of the court-order view lists it.
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order, the `similar_of` or `search` anchor of the court-order view lists it, or a version of the caller's own precedent note (`precedent_version`) cites it.
          */
         get: operations["court_order_file_assistant_court_orders__order_id__file_get"];
         put?: never;
@@ -3558,6 +3558,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/precedent-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Precedent Notes
+         * @description The caller's own precedent notes, newest activity first, with the latest version's state, whether it stopped early and how many entries were written. Paged by `cursor`. Not audited.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.
+         */
+        get: operations["list_notes_assistant_precedent_notes_get"];
+        put?: never;
+        /**
+         * Ask for a Precedent Note
+         * @description Stores the officer's issue (3 to 300 characters) with its filters (judgments and final orders by default, interim orders only when asked; substantive orders only, always) and the number of cases (1 to `PRECEDENT_NOTE_CASES`), and queues its first version. The local model then writes one entry per court order found, in the background, from that order's own text; every sentence is checked against the order and ASLMS puts the note together by year and outcome. The portal reads the note while it is written. Court information only: never notes, remarks, internal documents or drafts. Audited without the issue's text.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.
+         */
+        post: operations["request_note_assistant_precedent_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/precedent-notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a Precedent Note
+         * @description One of the caller's notes: the version asked for (`version`; default the latest finished, else the latest) with its state, queue position and progress, and the note put together by ASLMS: the AI label and heading, the entries grouped by year then outcome (each heading from held data, the checked holding, reasoning and directions with note-wide citation numbers, and the outcome and directions read by rule), the orders read and left out, the citations with page and passage, `text_changed` when an order's text has changed since, the versions, and the copy texts for Copy to Note. Not audited.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.
+         */
+        get: operations["read_note_assistant_precedent_notes__note_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/precedent-notes/{note_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write a Precedent Note Again
+         * @description Queues the next version of one of the caller's notes with the same issue, filters and number of cases, the current settings, model and prompt. Every earlier version is kept. Audited without the issue's text.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.
+         */
+        post: operations["write_again_assistant_precedent_notes__note_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/precedent-notes/{note_id}/versions/{version}/citations/{k}/passage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Passage Behind a Precedent Citation
+         * @description For citation `k` of a version of the caller's own note: the stored text of the cited page with the passage and the matched quotes marked by position, and `text_changed` when the order's text has changed since. Court-public text; not audited.
+         *
+         *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.
+         */
+        get: operations["citation_passage_assistant_precedent_notes__note_id__versions__version__citations__k__passage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assistant/similar-cases": {
         parameters: {
             query?: never;
@@ -3589,7 +3683,7 @@ export interface paths {
         };
         /**
          * Read the Case Assistant's State
-         * @description The answering mode (`preview`, `sourcetrace` or `ollama`), its state (`not_implemented` while SourceTrace is chosen and no connector exists), the banner, the limits with the caller's questions in the last hour, the scopes, and in local-model mode the model's readiness (reading it may start loading the model) and the internal-records switch.
+         * @description The answering mode (`preview`, `sourcetrace` or `ollama`), its state (`not_implemented` while SourceTrace is chosen and no connector exists), the banner, the limits with the caller's questions in the last hour, the scopes, and in local-model mode the model's readiness (reading it may start loading the model) and the internal-records switch, and the precedent notes' state, cap, queue and the caller's own count for today.
          *
          *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).
          */
@@ -8053,6 +8147,38 @@ export interface components {
             /** Text Changed */
             text_changed: boolean;
         };
+        /** AssistantPrecedentMineOut */
+        AssistantPrecedentMineOut: {
+            /**
+             * In Progress
+             * @default false
+             */
+            in_progress: boolean;
+            /**
+             * Left Today
+             * @default 0
+             */
+            left_today: number;
+        };
+        /** AssistantPrecedentStateOut */
+        AssistantPrecedentStateOut: {
+            /**
+             * Cases Max
+             * @default 0
+             */
+            cases_max: number;
+            mine?: components["schemas"]["AssistantPrecedentMineOut"];
+            /**
+             * Queue
+             * @default 0
+             */
+            queue: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "ready" | "unavailable";
+        };
         /**
          * AssistantQuoteOut
          * @description A quote of the answer matched in the stored text: `src` offsets, the page, and whether the words were found
@@ -8137,6 +8263,8 @@ export interface components {
              * @enum {string}
              */
             mode: "off" | "preview" | "sourcetrace" | "ollama";
+            /** @description design precedent-notes, decision 25: off, ready or unavailable, the cap, the queue and the caller's own count */
+            precedent?: components["schemas"]["AssistantPrecedentStateOut"];
             /** @description design research-index, decision 32: the meaning search's state and coverage */
             research?: components["schemas"]["AssistantResearchStateOut"];
             /** Scopes */
@@ -12148,6 +12276,7 @@ export interface components {
             masters: components["schemas"]["MasterSyncOut"][];
             napix: components["schemas"]["NapixHealthOut"];
             order_sections?: components["schemas"]["OrderSectionsStatusOut"] | null;
+            precedent_notes?: components["schemas"]["PrecedentNotesHealthOut"] | null;
             queue: components["schemas"]["QueueDepthsOut"];
             research_index?: components["schemas"]["ResearchIndexStatusOut"] | null;
             retention?: components["schemas"]["RetentionOut"] | null;
@@ -17276,6 +17405,432 @@ export interface components {
             items: components["schemas"]["PoolCaseOut"][];
             /** Total */
             total: number;
+        };
+        /** PrecedentCitationOut */
+        PrecedentCitationOut: {
+            /** Case No */
+            case_no?: string | null;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Form */
+            form: string;
+            /** K */
+            k: number;
+            /** N */
+            n: number;
+            /** Order Date */
+            order_date?: string | null;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Page */
+            page?: number | null;
+            /** Page To */
+            page_to?: number | null;
+            /** Quotes */
+            quotes: components["schemas"]["PrecedentQuoteOut"][];
+            /** Seq */
+            seq: number;
+            /** Src */
+            src?: number[] | null;
+            /** Text Changed */
+            text_changed: boolean;
+        };
+        /** PrecedentEntryCaseOut */
+        PrecedentEntryCaseOut: {
+            /** Case No */
+            case_no?: string | null;
+            /** Case Type */
+            case_type?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Ref No
+             * @description only when the reader may open the case
+             */
+            ref_no?: string | null;
+        };
+        /** PrecedentEntryOrderOut */
+        PrecedentEntryOrderOut: {
+            /** Against State */
+            against_state: boolean;
+            /** Date */
+            date?: string | null;
+            /** Form */
+            form: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Judge */
+            judge?: string | null;
+            /** Outcome */
+            outcome?: string | null;
+            /** Outcome Label */
+            outcome_label: string;
+        };
+        /**
+         * PrecedentEntryOut
+         * @description One entry: its heading written by ASLMS from held data, the checked fields with note-wide `[k]` markers (the
+         *     officer's own AI note), the fields left out by the checks and the order's facts read by rule.
+         */
+        PrecedentEntryOut: {
+            case: components["schemas"]["PrecedentEntryCaseOut"];
+            /** Directions */
+            directions?: string | null;
+            /** Directions Line */
+            directions_line?: string | null;
+            /** Fields Withheld */
+            fields_withheld: string[];
+            /** Heading */
+            heading: string;
+            /** Holding */
+            holding?: string | null;
+            /** Left Out Line */
+            left_out_line?: string | null;
+            order: components["schemas"]["PrecedentEntryOrderOut"];
+            /** Reasoning */
+            reasoning?: string | null;
+            rule_facts: components["schemas"]["PrecedentRuleFactsOut"];
+            same_order: components["schemas"]["PrecedentSameOrderOut"];
+            /** Seq */
+            seq: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "written" | "withheld";
+            /** Text Changed */
+            text_changed: boolean;
+            /** Withheld Line */
+            withheld_line?: string | null;
+        };
+        /**
+         * PrecedentFiltersIn
+         * @description Row 251's court-public filters for a precedent note. `forms` default judgments and final orders (interim only
+         *     when asked); substantive orders only, always (not a filter the officer can switch off). 400 `bad_filter` for an
+         *     unknown outcome or act key or `from` after `to`.
+         */
+        PrecedentFiltersIn: {
+            /** Act */
+            act?: string | null;
+            /** Against State */
+            against_state?: boolean | null;
+            /** Cites */
+            cites?: string | null;
+            /** Forms */
+            forms?: ("judgment" | "final" | "interim")[] | null;
+            /** From */
+            from?: string | null;
+            /** Outcomes */
+            outcomes?: string[] | null;
+            /** To */
+            to?: string | null;
+        };
+        /** PrecedentLeftOutOut */
+        PrecedentLeftOutOut: {
+            /** Case No */
+            case_no?: string | null;
+            /** Form */
+            form: string;
+            /** Order Date */
+            order_date?: string | null;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Reason */
+            reason: string;
+            /** Seq */
+            seq: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_relevant" | "failed" | "stale";
+        };
+        /**
+         * PrecedentNoteIn
+         * @description `POST /assistant/precedent-notes`: the officer's issue (3 to 300 characters, whitespace collapsed), the filters
+         *     and the cap (1 to `PRECEDENT_NOTE_CASES`; default the setting).
+         */
+        PrecedentNoteIn: {
+            /** Cases */
+            cases?: number | null;
+            filters?: components["schemas"]["PrecedentFiltersIn"] | null;
+            /** Issue */
+            issue: string;
+        };
+        /** PrecedentNoteItemOut */
+        PrecedentNoteItemOut: {
+            /** Cases */
+            cases: number;
+            /**
+             * Cut Short
+             * @default false
+             */
+            cut_short: boolean;
+            /**
+             * Entries Written
+             * @default 0
+             */
+            entries_written: number;
+            /** Filters */
+            filters: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issue */
+            issue: string;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            /** Last Version */
+            last_version: number;
+            /**
+             * State
+             * @description the latest version's state
+             */
+            state?: string | null;
+            /** Written At */
+            written_at?: string | null;
+        };
+        /** PrecedentNoteListOut */
+        PrecedentNoteListOut: {
+            /** Items */
+            items: components["schemas"]["PrecedentNoteItemOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** PrecedentNoteOut */
+        PrecedentNoteOut: {
+            /** Cases */
+            cases: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Filters */
+            filters: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issue */
+            issue: string;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            /** Last Version */
+            last_version: number;
+        };
+        /**
+         * PrecedentNoteViewOut
+         * @description `GET /assistant/precedent-notes/{id}`: the note, the version shown, and the note put together by ASLMS (the AI
+         *     label, heading lines, groups by year then outcome, the orders read and left out, the citations, the text-changed
+         *     flag, the versions and the copy texts).
+         */
+        PrecedentNoteViewOut: {
+            /** Citations */
+            citations: components["schemas"]["PrecedentCitationOut"][];
+            /** Copy Text */
+            copy_text: string;
+            /** Copy Text Brief */
+            copy_text_brief: string;
+            /** Groups */
+            groups: components["schemas"]["PrecedentYearGroupOut"][];
+            /** Heading Lines */
+            heading_lines: string[];
+            /** Label */
+            label: string;
+            /** Left Out */
+            left_out: components["schemas"]["PrecedentLeftOutOut"][];
+            note: components["schemas"]["PrecedentNoteOut"];
+            /** Text Changed */
+            text_changed: boolean;
+            version: components["schemas"]["PrecedentVersionOut"];
+            /** Versions */
+            versions: components["schemas"]["PrecedentVersionBriefOut"][];
+        };
+        /**
+         * PrecedentNotesHealthOut
+         * @description Design precedent-notes, decision 25: precedent notes, counts only; a part that ran out of time is named in
+         *     `timed_out` and its fields are null.
+         */
+        PrecedentNotesHealthOut: {
+            /** Cut Short 7D */
+            cut_short_7d?: {
+                [key: string]: number;
+            } | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Entries 7D */
+            entries_7d?: {
+                [key: string]: number;
+            } | null;
+            /** Median Entries */
+            median_entries?: number | null;
+            /** Median Seconds */
+            median_seconds?: number | null;
+            /** Queued */
+            queued?: number | null;
+            /** Timed Out */
+            timed_out?: ("queue" | "recent" | "cut_short" | "medians" | "entries")[];
+            /** Versions 7D */
+            versions_7d?: {
+                [key: string]: number;
+            } | null;
+            /** Writing */
+            writing?: number | null;
+        };
+        /** PrecedentOutcomeGroupOut */
+        PrecedentOutcomeGroupOut: {
+            /** Entries */
+            entries: components["schemas"]["PrecedentEntryOut"][];
+            /** Label */
+            label: string;
+            /** Outcome */
+            outcome?: string | null;
+        };
+        /** PrecedentProgressOut */
+        PrecedentProgressOut: {
+            /** Done */
+            done: number;
+            /** Planned */
+            planned?: number | null;
+        };
+        /** PrecedentQueuedOut */
+        PrecedentQueuedOut: {
+            /** Position */
+            position?: number | null;
+            /**
+             * State
+             * @constant
+             */
+            state: "queued";
+            /** Version */
+            version: number;
+        };
+        /** PrecedentQuoteOut */
+        PrecedentQuoteOut: {
+            /** Exact */
+            exact: boolean;
+            /** Page */
+            page?: number | null;
+            /** Src */
+            src?: number[] | null;
+        };
+        /**
+         * PrecedentRequestOut
+         * @description 202: the note and its version, `queued`, with the queue position.
+         */
+        PrecedentRequestOut: {
+            note: components["schemas"]["PrecedentNoteOut"];
+            version: components["schemas"]["PrecedentQueuedOut"];
+        };
+        /** PrecedentRuleDirectionOut */
+        PrecedentRuleDirectionOut: {
+            /** Page */
+            page?: number | null;
+            /** Text */
+            text?: string | null;
+        };
+        /** PrecedentRuleFactsOut */
+        PrecedentRuleFactsOut: {
+            /** Directions */
+            directions: components["schemas"]["PrecedentRuleDirectionOut"][];
+            /** Outcome Page */
+            outcome_page?: number | null;
+            /** Outcome Text */
+            outcome_text?: string | null;
+        };
+        /** PrecedentSameOrderOut */
+        PrecedentSameOrderOut: {
+            /** Case Nos */
+            case_nos: string[];
+            /** Count */
+            count: number;
+        };
+        /** PrecedentVersionBriefOut */
+        PrecedentVersionBriefOut: {
+            /** Finished At */
+            finished_at?: string | null;
+            /** State */
+            state: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * PrecedentVersionOut
+         * @description One version: its state (`queued`, `searching`, `writing`, `written`, `no_match`, `failed`), the queue position
+         *     while it waits, the progress, how it ended, the model and prompt, and counts only (`retrieval`, `checks`).
+         */
+        PrecedentVersionOut: {
+            /** Checks */
+            checks?: {
+                [key: string]: unknown;
+            } | null;
+            /** Checks Version */
+            checks_version?: number | null;
+            /** Cut Short */
+            cut_short: boolean;
+            /** Error Family */
+            error_family?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Position */
+            position?: number | null;
+            progress: components["schemas"]["PrecedentProgressOut"];
+            /** Prompt Version */
+            prompt_version?: number | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /** Retrieval */
+            retrieval?: {
+                [key: string]: unknown;
+            } | null;
+            /** Started At */
+            started_at?: string | null;
+            /** State */
+            state: string;
+            /** Stop Reason */
+            stop_reason?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** PrecedentYearGroupOut */
+        PrecedentYearGroupOut: {
+            /** Outcomes */
+            outcomes: components["schemas"]["PrecedentOutcomeGroupOut"][];
+            /** Year */
+            year?: number | null;
         };
         /** PrimaryMembershipIn */
         PrimaryMembershipIn: {
@@ -30567,6 +31122,7 @@ export interface operations {
                 message?: string | null;
                 similar_of?: string | null;
                 search?: string | null;
+                precedent_version?: string | null;
             };
             header?: never;
             path: {
@@ -30583,6 +31139,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantCourtOrderViewOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_anchor`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -30620,6 +31185,7 @@ export interface operations {
                 message?: string | null;
                 similar_of?: string | null;
                 search?: string | null;
+                precedent_version?: string | null;
                 disposition?: string;
             };
             header?: never;
@@ -30639,7 +31205,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_request`, `inline_not_supported`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_anchor`, `bad_request`, `inline_not_supported`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -30834,6 +31400,370 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    list_notes_assistant_precedent_notes_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrecedentNoteListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `precedent_error`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_note_assistant_precedent_notes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "cases": 12,
+                 *       "filters": {
+                 *         "against_state": true,
+                 *         "forms": [
+                 *           "judgment",
+                 *           "final"
+                 *         ]
+                 *       },
+                 *       "issue": "regularisation of contractual teachers after ten years of service"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PrecedentNoteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrecedentRequestOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_filter`, `bad_issue`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `precedent_in_progress`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `precedent_limit`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `precedent_busy`, `precedent_off`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    read_note_assistant_precedent_notes__note_id__get: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrecedentNoteViewOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_again_assistant_precedent_notes__note_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrecedentRequestOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `precedent_in_progress`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `precedent_limit`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `precedent_busy`, `precedent_off`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    citation_passage_assistant_precedent_notes__note_id__versions__version__citations__k__passage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+                version: number;
+                k: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPassageOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

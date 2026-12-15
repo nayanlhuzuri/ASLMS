@@ -171,6 +171,8 @@ AUDIT_ACTIONS: tuple[str, ...] = (
     "ownership.reallotted_on_exit",
     "ownership.take_over",
     "ownership.unwatch",
+    "precedent_note.requested",
+    "precedent_note.written",
     "profile.confirmed",
     "profile.updated",
     "recommendation.close_claimed_backfill",

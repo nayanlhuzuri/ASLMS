@@ -32,6 +32,10 @@ log = logging.getLogger(__name__)
 ASKING_KEY = "aslms:assistant:asking"
 RECENT_KEY = "aslms:assistant:recent"
 ASKING_SECONDS = 30
+# design precedent-notes, decision 15: set (60 s, renewed) while a person's precedent note is being written; background
+# summaries pause on it and a summary under way yields to it. The embedding job does not pause for it.
+PERSON_WRITING_KEY = "aslms:research:person_writing"
+PERSON_WRITING_SECONDS = 60
 POLL_SECONDS = 0.5
 DAILY_PRIORITY_MAX = (
     50  # cause lists, rechecks, status checks and hearing follow-ups run at 50 or ahead (lower)
@@ -124,9 +128,39 @@ def recent(r: Any | None, seconds: float) -> bool:
     return _now() - last < float(seconds)
 
 
+def set_person_writing(r: Any | None, *, seconds: int = PERSON_WRITING_SECONDS) -> None:
+    """Design `precedent-notes`, decision 15: a person's precedent note is being written (renewed by the runner)."""
+    if r is None:
+        return
+    try:
+        r.set(PERSON_WRITING_KEY, repr(_now()), ex=int(seconds))
+    except Exception:  # noqa: BLE001 - the flag is a courtesy, never a refusal
+        log.debug("the person-writing flag could not be set")
+
+
+def clear_person_writing(r: Any | None) -> None:
+    if r is None:
+        return
+    try:
+        r.delete(PERSON_WRITING_KEY)
+    except Exception:  # noqa: BLE001
+        log.debug("the person-writing flag could not be cleared")
+
+
+def person_writing(r: Any | None) -> bool:
+    """A person's precedent note is being written. False without Redis or when Redis cannot answer."""
+    if r is None:
+        return False
+    try:
+        return r.get(PERSON_WRITING_KEY) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def assistant_idle(r: Any | None, seconds: float) -> bool:
-    """Decision 20: no question holds a slot in any api process and none was taken or released in `seconds`."""
-    return not busy(r) and not recent(r, seconds)
+    """Decision 20: no question holds a slot in any api process and none was taken or released in `seconds`; and
+    (design `precedent-notes`, decision 15) no person's precedent note is being written."""
+    return not busy(r) and not recent(r, seconds) and not person_writing(r)
 
 
 # ------------------------------------------------------------------------------------------------ the court work
@@ -169,16 +203,21 @@ def court_idle(session: Session, case_id: uuid.UUID | None = None, *, wait_hours
 # ------------------------------------------------------------------------------------------------ yielding
 
 
+def _people_first(r: Any | None) -> bool:
+    return busy(r) or person_writing(r)
+
+
 async def run_yielding(coro: Awaitable[T], r: Any | None, *, poll: float = POLL_SECONDS) -> T:
-    """Runs `coro`; every `poll` seconds checks the registry, and when a question holds a slot cancels the call (an
-    httpx request closed mid-way makes Ollama stop generating) and raises `Yielded`."""
+    """Runs `coro`; every `poll` seconds checks the registry, and when a question holds a slot or a person's precedent
+    note is being written (design `precedent-notes`, decision 15) cancels the call (an httpx request closed mid-way
+    makes Ollama stop generating) and raises `Yielded`."""
     task = asyncio.ensure_future(coro)
     try:
         while True:
             done, _pending = await asyncio.wait({task}, timeout=poll)
             if done:
                 return task.result()
-            if await asyncio.to_thread(busy, r):
+            if await asyncio.to_thread(_people_first, r):
                 task.cancel()
                 try:
                     await task
@@ -192,13 +231,17 @@ async def run_yielding(coro: Awaitable[T], r: Any | None, *, poll: float = POLL_
 
 __all__ = [
     "ASKING_KEY",
+    "PERSON_WRITING_KEY",
     "RECENT_KEY",
     "Yielded",
     "assistant_idle",
     "busy",
+    "clear_person_writing",
     "court_idle",
+    "person_writing",
     "recent",
     "release",
     "run_yielding",
+    "set_person_writing",
     "take",
 ]

@@ -1269,6 +1269,33 @@ input, 3 the fingerprint changed (review again), 4 the login may not.
 **Roll-back.** Downgrading 0047 refuses while any sheet exists; restore the `pre-migrate` backup instead (section 6).
 An older image has no `entry_lookup` handler: cancel such rows from the queue.
 
+## 32. Precedent notes (row 253)
+
+An officer states an issue in the Assistant and ASLMS writes a private, cited note from the court orders found by the
+meaning-and-words search of section 28, one local-model call per order, every sentence checked on the server. Round 1
+is the backend; the screens are row 285.
+
+**Switches and settings (`.env`, no secret).** `PRECEDENT_NOTES_ENABLED` (default false; the master switch of the
+runner and of new notes; saved notes stay readable), `PRECEDENT_NOTE_CASES` (12), `PRECEDENT_NOTE_SECONDS` (300),
+`PRECEDENT_CALL_SECONDS` (60), `PRECEDENT_ENTRY_TOKENS` (600), `PRECEDENT_ORDER_CHARS` (12000),
+`PRECEDENT_NOTES_PER_DAY` (10 per officer per IST date) and `PRECEDENT_QUEUE_MAX` (5 waiting in all). Notes are written
+only with `ASSISTANT_MODE=ollama` and `RESEARCH_INDEX_ENABLED=true`; `aslms ops preflight` warns otherwise and refuses an
+order size that does not fit `ASSISTANT_OLLAMA_NUM_CTX`.
+
+**Deploy.** `pre-migrate` backup, the `migrate` step (0048: three tables), `docker compose build`, then the app services
+recreated with `--no-deps --force-recreate` and the court-data switch on. Leave `PRECEDENT_NOTES_ENABLED=false` until the
+live check in the design note's Verification.
+
+**The runner** is an asyncio task in the `api` process (no Celery task, no `job_runs` row, no court call). It writes one
+version at a time and gives way to people's Assistant questions. A restart while a note is written ends the version
+within about two minutes as `written` with `cut_short` and `interrupted`, or `failed`; Write Again makes a new version.
+
+**Reading it.** `aslms precedent-notes status`, `search` and `check` and the `precedent_notes` block of `GET /admin/data-health`
+(queue, recent versions, cut short, medians; counts only). Audit rows `precedent_note.requested` and
+`precedent_note.written` carry counts, never the issue or the text.
+
+**Roll-back.** Downgrading 0048 refuses while any note exists; restore the `pre-migrate` backup instead (section 6).
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.

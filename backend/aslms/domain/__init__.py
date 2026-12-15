@@ -15,6 +15,7 @@ from aslms.domain import (  # noqa: F401
     ops,
     org,
     ownership,
+    precedent,
     reference,
     research,
     summaries,

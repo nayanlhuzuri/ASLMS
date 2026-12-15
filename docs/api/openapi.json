@@ -3409,6 +3409,53 @@
         "title": "AssistantPassageOut",
         "type": "object"
       },
+      "AssistantPrecedentMineOut": {
+        "properties": {
+          "in_progress": {
+            "default": false,
+            "title": "In Progress",
+            "type": "boolean"
+          },
+          "left_today": {
+            "default": 0,
+            "title": "Left Today",
+            "type": "integer"
+          }
+        },
+        "title": "AssistantPrecedentMineOut",
+        "type": "object"
+      },
+      "AssistantPrecedentStateOut": {
+        "properties": {
+          "cases_max": {
+            "default": 0,
+            "title": "Cases Max",
+            "type": "integer"
+          },
+          "mine": {
+            "$ref": "#/components/schemas/AssistantPrecedentMineOut"
+          },
+          "queue": {
+            "default": 0,
+            "title": "Queue",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "off",
+              "ready",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "AssistantPrecedentStateOut",
+        "type": "object"
+      },
       "AssistantQuoteOut": {
         "description": "A quote of the answer matched in the stored text: `src` offsets, the page, and whether the words were found\nexactly (`exact` false: the whole passage is marked).",
         "properties": {
@@ -3624,6 +3671,10 @@
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "precedent": {
+            "$ref": "#/components/schemas/AssistantPrecedentStateOut",
+            "description": "design precedent-notes, decision 25: off, ready or unavailable, the cap, the queue and the caller's own count"
           },
           "research": {
             "$ref": "#/components/schemas/AssistantResearchStateOut",
@@ -15989,6 +16040,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/OrderSectionsStatusOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "precedent_notes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrecedentNotesHealthOut"
               },
               {
                 "type": "null"
@@ -31446,6 +31507,1327 @@
           "total"
         ],
         "title": "PoolListOut",
+        "type": "object"
+      },
+      "PrecedentCitationOut": {
+        "properties": {
+          "case_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "k": {
+            "title": "K",
+            "type": "integer"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "page_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page To"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentQuoteOut"
+            },
+            "title": "Quotes",
+            "type": "array"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "src": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Src"
+          },
+          "text_changed": {
+            "title": "Text Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "k",
+          "seq",
+          "n",
+          "order_id",
+          "document_id",
+          "form",
+          "quotes",
+          "text_changed"
+        ],
+        "title": "PrecedentCitationOut",
+        "type": "object"
+      },
+      "PrecedentEntryCaseOut": {
+        "properties": {
+          "case_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No"
+          },
+          "case_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Type"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ref_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "only when the reader may open the case",
+            "title": "Ref No"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PrecedentEntryCaseOut",
+        "type": "object"
+      },
+      "PrecedentEntryOrderOut": {
+        "properties": {
+          "against_state": {
+            "title": "Against State",
+            "type": "boolean"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "outcome_label": {
+            "title": "Outcome Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "form",
+          "outcome_label",
+          "against_state"
+        ],
+        "title": "PrecedentEntryOrderOut",
+        "type": "object"
+      },
+      "PrecedentEntryOut": {
+        "description": "One entry: its heading written by ASLMS from held data, the checked fields with note-wide `[k]` markers (the\nofficer's own AI note), the fields left out by the checks and the order's facts read by rule.",
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/PrecedentEntryCaseOut"
+          },
+          "directions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directions"
+          },
+          "directions_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directions Line"
+          },
+          "fields_withheld": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields Withheld",
+            "type": "array"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "holding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holding"
+          },
+          "left_out_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Out Line"
+          },
+          "order": {
+            "$ref": "#/components/schemas/PrecedentEntryOrderOut"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
+          },
+          "rule_facts": {
+            "$ref": "#/components/schemas/PrecedentRuleFactsOut"
+          },
+          "same_order": {
+            "$ref": "#/components/schemas/PrecedentSameOrderOut"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "written",
+              "withheld"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text_changed": {
+            "title": "Text Changed",
+            "type": "boolean"
+          },
+          "withheld_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withheld Line"
+          }
+        },
+        "required": [
+          "seq",
+          "state",
+          "heading",
+          "case",
+          "order",
+          "same_order",
+          "fields_withheld",
+          "text_changed",
+          "rule_facts"
+        ],
+        "title": "PrecedentEntryOut",
+        "type": "object"
+      },
+      "PrecedentFiltersIn": {
+        "additionalProperties": false,
+        "description": "Row 251's court-public filters for a precedent note. `forms` default judgments and final orders (interim only\nwhen asked); substantive orders only, always (not a filter the officer can switch off). 400 `bad_filter` for an\nunknown outcome or act key or `from` after `to`.",
+        "properties": {
+          "act": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Act"
+          },
+          "against_state": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against State"
+          },
+          "cites": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cites"
+          },
+          "forms": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "judgment",
+                    "final",
+                    "interim"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forms"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "outcomes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcomes"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "title": "PrecedentFiltersIn",
+        "type": "object"
+      },
+      "PrecedentLeftOutOut": {
+        "properties": {
+          "case_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case No"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "not_relevant",
+              "failed",
+              "stale"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "state",
+          "order_id",
+          "form",
+          "reason"
+        ],
+        "title": "PrecedentLeftOutOut",
+        "type": "object"
+      },
+      "PrecedentNoteIn": {
+        "additionalProperties": false,
+        "description": "`POST /assistant/precedent-notes`: the officer's issue (3 to 300 characters, whitespace collapsed), the filters\nand the cap (1 to `PRECEDENT_NOTE_CASES`; default the setting).",
+        "properties": {
+          "cases": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrecedentFiltersIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issue": {
+            "maxLength": 2000,
+            "title": "Issue",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "title": "PrecedentNoteIn",
+        "type": "object"
+      },
+      "PrecedentNoteItemOut": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "cut_short": {
+            "default": false,
+            "title": "Cut Short",
+            "type": "boolean"
+          },
+          "entries_written": {
+            "default": 0,
+            "title": "Entries Written",
+            "type": "integer"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "title": "Filters",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issue": {
+            "title": "Issue",
+            "type": "string"
+          },
+          "last_activity_at": {
+            "format": "date-time",
+            "title": "Last Activity At",
+            "type": "string"
+          },
+          "last_version": {
+            "title": "Last Version",
+            "type": "integer"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the latest version's state",
+            "title": "State"
+          },
+          "written_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Written At"
+          }
+        },
+        "required": [
+          "id",
+          "issue",
+          "filters",
+          "cases",
+          "last_version",
+          "last_activity_at"
+        ],
+        "title": "PrecedentNoteItemOut",
+        "type": "object"
+      },
+      "PrecedentNoteListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentNoteItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PrecedentNoteListOut",
+        "type": "object"
+      },
+      "PrecedentNoteOut": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "title": "Filters",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issue": {
+            "title": "Issue",
+            "type": "string"
+          },
+          "last_activity_at": {
+            "format": "date-time",
+            "title": "Last Activity At",
+            "type": "string"
+          },
+          "last_version": {
+            "title": "Last Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "issue",
+          "filters",
+          "cases",
+          "last_version",
+          "created_at",
+          "last_activity_at"
+        ],
+        "title": "PrecedentNoteOut",
+        "type": "object"
+      },
+      "PrecedentNoteViewOut": {
+        "description": "`GET /assistant/precedent-notes/{id}`: the note, the version shown, and the note put together by ASLMS (the AI\nlabel, heading lines, groups by year then outcome, the orders read and left out, the citations, the text-changed\nflag, the versions and the copy texts).",
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "copy_text": {
+            "title": "Copy Text",
+            "type": "string"
+          },
+          "copy_text_brief": {
+            "title": "Copy Text Brief",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentYearGroupOut"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "heading_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Heading Lines",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentLeftOutOut"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "note": {
+            "$ref": "#/components/schemas/PrecedentNoteOut"
+          },
+          "text_changed": {
+            "title": "Text Changed",
+            "type": "boolean"
+          },
+          "version": {
+            "$ref": "#/components/schemas/PrecedentVersionOut"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentVersionBriefOut"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note",
+          "version",
+          "label",
+          "heading_lines",
+          "groups",
+          "left_out",
+          "citations",
+          "text_changed",
+          "versions",
+          "copy_text",
+          "copy_text_brief"
+        ],
+        "title": "PrecedentNoteViewOut",
+        "type": "object"
+      },
+      "PrecedentNotesHealthOut": {
+        "description": "Design precedent-notes, decision 25: precedent notes, counts only; a part that ran out of time is named in\n`timed_out` and its fields are null.",
+        "properties": {
+          "cut_short_7d": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cut Short 7D"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "entries_7d": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entries 7D"
+          },
+          "median_entries": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Entries"
+          },
+          "median_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Seconds"
+          },
+          "queued": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued"
+          },
+          "timed_out": {
+            "items": {
+              "enum": [
+                "queue",
+                "recent",
+                "cut_short",
+                "medians",
+                "entries"
+              ],
+              "type": "string"
+            },
+            "title": "Timed Out",
+            "type": "array"
+          },
+          "versions_7d": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versions 7D"
+          },
+          "writing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writing"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "PrecedentNotesHealthOut",
+        "type": "object"
+      },
+      "PrecedentOutcomeGroupOut": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "required": [
+          "label",
+          "entries"
+        ],
+        "title": "PrecedentOutcomeGroupOut",
+        "type": "object"
+      },
+      "PrecedentProgressOut": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned"
+          }
+        },
+        "required": [
+          "done"
+        ],
+        "title": "PrecedentProgressOut",
+        "type": "object"
+      },
+      "PrecedentQueuedOut": {
+        "properties": {
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "state": {
+            "const": "queued",
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "state"
+        ],
+        "title": "PrecedentQueuedOut",
+        "type": "object"
+      },
+      "PrecedentQuoteOut": {
+        "properties": {
+          "exact": {
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "src": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Src"
+          }
+        },
+        "required": [
+          "exact"
+        ],
+        "title": "PrecedentQuoteOut",
+        "type": "object"
+      },
+      "PrecedentRequestOut": {
+        "description": "202: the note and its version, `queued`, with the queue position.",
+        "properties": {
+          "note": {
+            "$ref": "#/components/schemas/PrecedentNoteOut"
+          },
+          "version": {
+            "$ref": "#/components/schemas/PrecedentQueuedOut"
+          }
+        },
+        "required": [
+          "note",
+          "version"
+        ],
+        "title": "PrecedentRequestOut",
+        "type": "object"
+      },
+      "PrecedentRuleDirectionOut": {
+        "properties": {
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "PrecedentRuleDirectionOut",
+        "type": "object"
+      },
+      "PrecedentRuleFactsOut": {
+        "properties": {
+          "directions": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentRuleDirectionOut"
+            },
+            "title": "Directions",
+            "type": "array"
+          },
+          "outcome_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Page"
+          },
+          "outcome_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Text"
+          }
+        },
+        "required": [
+          "directions"
+        ],
+        "title": "PrecedentRuleFactsOut",
+        "type": "object"
+      },
+      "PrecedentSameOrderOut": {
+        "properties": {
+          "case_nos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Case Nos",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "case_nos"
+        ],
+        "title": "PrecedentSameOrderOut",
+        "type": "object"
+      },
+      "PrecedentVersionBriefOut": {
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "state"
+        ],
+        "title": "PrecedentVersionBriefOut",
+        "type": "object"
+      },
+      "PrecedentVersionOut": {
+        "description": "One version: its state (`queued`, `searching`, `writing`, `written`, `no_match`, `failed`), the queue position\nwhile it waits, the progress, how it ended, the model and prompt, and counts only (`retrieval`, `checks`).",
+        "properties": {
+          "checks": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checks"
+          },
+          "checks_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checks Version"
+          },
+          "cut_short": {
+            "title": "Cut Short",
+            "type": "boolean"
+          },
+          "error_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Family"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/PrecedentProgressOut"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "queued_at": {
+            "format": "date-time",
+            "title": "Queued At",
+            "type": "string"
+          },
+          "retrieval": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "state",
+          "progress",
+          "cut_short",
+          "queued_at"
+        ],
+        "title": "PrecedentVersionOut",
+        "type": "object"
+      },
+      "PrecedentYearGroupOut": {
+        "properties": {
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentOutcomeGroupOut"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "outcomes"
+        ],
+        "title": "PrecedentYearGroupOut",
         "type": "object"
       },
       "PrimaryMembershipIn": {
@@ -58199,7 +59581,7 @@
     },
     "/assistant/court-orders/{order_id}": {
       "get": {
-        "description": "The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public facts, whoever owns the case. Never the owner, movement record, stage, notes, documents or the ASLMS reference number. Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open (`similar_of`), or the caller's own Find Cases Like This (`search`) lists the order.",
+        "description": "The court's public record of a cited order: the order (number, date, kind, judge) and the case's court-public facts, whoever owns the case. Never the owner, movement record, stage, notes, documents or the ASLMS reference number. Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the order is a court record the Case Assistant reads and the caller's own answer (`message`) cites it, the order's case is in the current Similar Cases of a case the caller may open (`similar_of`), the caller's own Find Cases Like This (`search`) lists the order, or a version of the caller's own precedent note (`precedent_version`) cites it. `precedent_version` is given in place of `message`, never with it (400 `bad_anchor`).",
         "operationId": "court_order_assistant_court_orders__order_id__get",
         "parameters": [
           {
@@ -58262,6 +59644,23 @@
               ],
               "title": "Search"
             }
+          },
+          {
+            "in": "query",
+            "name": "precedent_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Precedent Version"
+            }
           }
         ],
         "responses": {
@@ -58274,6 +59673,19 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_anchor`.",
+            "x-aslms-codes": [
+              "bad_anchor"
+            ]
           },
           "401": {
             "content": {
@@ -58335,7 +59747,7 @@
     },
     "/assistant/court-orders/{order_id}/file": {
       "get": {
-        "description": "The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for PDF only). Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order, or the `similar_of` or `search` anchor of the court-order view lists it.",
+        "description": "The cited order's PDF from ASLMS's store, with the same rule as the court-order view (`inline` for PDF only). Audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). 404 unless the caller's own answer (`message`) cites the order, the `similar_of` or `search` anchor of the court-order view lists it, or a version of the caller's own precedent note (`precedent_version`) cites it.",
         "operationId": "court_order_file_assistant_court_orders__order_id__file_get",
         "parameters": [
           {
@@ -58401,6 +59813,23 @@
           },
           {
             "in": "query",
+            "name": "precedent_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Precedent Version"
+            }
+          },
+          {
+            "in": "query",
             "name": "disposition",
             "required": false,
             "schema": {
@@ -58428,8 +59857,9 @@
                 }
               }
             },
-            "description": "Refused: the request is not acceptable as sent. Codes: `bad_request`, `inline_not_supported`.",
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_anchor`, `bad_request`, `inline_not_supported`.",
             "x-aslms-codes": [
+              "bad_anchor",
               "bad_request",
               "inline_not_supported"
             ]
@@ -58799,6 +60229,628 @@
         ]
       }
     },
+    "/assistant/precedent-notes": {
+      "get": {
+        "description": "The caller's own precedent notes, newest activity first, with the latest version's state, whether it stopped early and how many entries were written. Paged by `cursor`. Not audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.",
+        "operationId": "list_notes_assistant_precedent_notes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrecedentNoteListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `precedent_error`.",
+            "x-aslms-codes": [
+              "precedent_error"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List My Precedent Notes",
+        "tags": [
+          "assistant"
+        ],
+        "x-aslms-access": [
+          "assistant.use"
+        ]
+      },
+      "post": {
+        "description": "Stores the officer's issue (3 to 300 characters) with its filters (judgments and final orders by default, interim orders only when asked; substantive orders only, always) and the number of cases (1 to `PRECEDENT_NOTE_CASES`), and queues its first version. The local model then writes one entry per court order found, in the background, from that order's own text; every sentence is checked against the order and ASLMS puts the note together by year and outcome. The portal reads the note while it is written. Court information only: never notes, remarks, internal documents or drafts. Audited without the issue's text.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.",
+        "operationId": "request_note_assistant_precedent_notes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "cases": 12,
+                "filters": {
+                  "against_state": true,
+                  "forms": [
+                    "judgment",
+                    "final"
+                  ]
+                },
+                "issue": "regularisation of contractual teachers after ten years of service"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/PrecedentNoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrecedentRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_filter`, `bad_issue`.",
+            "x-aslms-codes": [
+              "bad_filter",
+              "bad_issue"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `precedent_in_progress`.",
+            "x-aslms-codes": [
+              "precedent_in_progress"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `precedent_limit`.",
+            "x-aslms-codes": [
+              "precedent_limit"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `precedent_busy`, `precedent_off`.",
+            "x-aslms-codes": [
+              "precedent_busy",
+              "precedent_off"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask for a Precedent Note",
+        "tags": [
+          "assistant"
+        ],
+        "x-aslms-access": [
+          "assistant.use"
+        ]
+      }
+    },
+    "/assistant/precedent-notes/{note_id}": {
+      "get": {
+        "description": "One of the caller's notes: the version asked for (`version`; default the latest finished, else the latest) with its state, queue position and progress, and the note put together by ASLMS: the AI label and heading, the entries grouped by year then outcome (each heading from held data, the checked holding, reasoning and directions with note-wide citation numbers, and the outcome and directions read by rule), the orders read and left out, the citations with page and passage, `text_changed` when an order's text has changed since, the versions, and the copy texts for Copy to Note. Not audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.",
+        "operationId": "read_note_assistant_precedent_notes__note_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 32767,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrecedentNoteViewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a Precedent Note",
+        "tags": [
+          "assistant"
+        ],
+        "x-aslms-access": [
+          "assistant.use"
+        ]
+      }
+    },
+    "/assistant/precedent-notes/{note_id}/versions": {
+      "post": {
+        "description": "Queues the next version of one of the caller's notes with the same issue, filters and number of cases, the current settings, model and prompt. Every earlier version is kept. Audited without the issue's text.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.",
+        "operationId": "write_again_assistant_precedent_notes__note_id__versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrecedentRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `precedent_in_progress`.",
+            "x-aslms-codes": [
+              "precedent_in_progress"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `precedent_limit`.",
+            "x-aslms-codes": [
+              "precedent_limit"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `precedent_busy`, `precedent_off`.",
+            "x-aslms-codes": [
+              "precedent_busy",
+              "precedent_off"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Write a Precedent Note Again",
+        "tags": [
+          "assistant"
+        ],
+        "x-aslms-access": [
+          "assistant.use"
+        ]
+      }
+    },
+    "/assistant/precedent-notes/{note_id}/versions/{version}/citations/{k}/passage": {
+      "get": {
+        "description": "For citation `k` of a version of the caller's own note: the stored text of the cited page with the passage and the matched quotes marked by position, and `text_changed` when the order's text has changed since. Court-public text; not audited.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.",
+        "operationId": "citation_passage_assistant_precedent_notes__note_id__versions__version__citations__k__passage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 32767,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "k",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "K",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPassageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the Passage Behind a Precedent Citation",
+        "tags": [
+          "assistant"
+        ],
+        "x-aslms-access": [
+          "assistant.use"
+        ]
+      }
+    },
     "/assistant/similar-cases": {
       "post": {
         "description": "Up to ten cases matching a description (10 to 2,000 characters), found by meaning against every case and by words and meaning against every court order, the two lists merged per case; with the All Court Orders filters only the order search is used. Each item gives court-public facts, the best matching order passage and whether the caller may open the case (the ASLMS reference number only then). When the description cannot be read by meaning, words alone are used (`retrieval.kind` `words_only`). Counted in the hourly question limit (429 `assistant_limit`). No AI writes anything. Audited without the description's text; `search_id` lets the caller open the listed orders through the court-order view.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).",
@@ -58925,7 +60977,7 @@
     },
     "/assistant/status": {
       "get": {
-        "description": "The answering mode (`preview`, `sourcetrace` or `ollama`), its state (`not_implemented` while SourceTrace is chosen and no connector exists), the banner, the limits with the caller's questions in the last hour, the scopes, and in local-model mode the model's readiness (reading it may start loading the model) and the internal-records switch.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).",
+        "description": "The answering mode (`preview`, `sourcetrace` or `ollama`), its state (`not_implemented` while SourceTrace is chosen and no connector exists), the banner, the limits with the caller's questions in the last hour, the scopes, and in local-model mode the model's readiness (reading it may start loading the model) and the internal-records switch, and the precedent notes' state, cap, queue and the caller's own count for today.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`).",
         "operationId": "get_status_assistant_status_get",
         "responses": {
           "200": {
