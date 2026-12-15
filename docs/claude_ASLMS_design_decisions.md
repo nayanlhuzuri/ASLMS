@@ -5405,3 +5405,20 @@ Documentation 6.5, Annexure E worked note, Process Workflows), which need the re
 this cycle and `docs/ASLMS_Process_Workflows.md` is not changed because nothing a user can do changes while the switch
 is off and there is no screen. The portal is row 285. Deploy: `pre-migrate` backup, the `migrate` step (0048), build,
 recreate the app services with the court-data switch on, `PRECEDENT_NOTES_ENABLED` left false until the live check.
+
+## Rows 298, 315 and 253 deployed (2026-12-15)
+
+Deployed together from `main` at f8cee31 on the owner's go (owner present, daytime), while row 284 builds on its branch.
+Images built from a clean detached worktree of `main` (`docker build` of `backend`, tagged for api, worker, worker2,
+scheduler, init, migrate, ai-writer and backup; `docker build` of `frontend`); `api worker worker2 scheduler web
+ai-writer pgbouncer backup` stopped at 13:48; `migrate` run with an override mounting the worktree's `backend` at `/src`
+("the image matches ./backend (migrations up to 0048)"), wrote and listed the backup `20261215-1349-pre-migrate`
+(about 52 minutes) and applied 0046 → 0047 → 0048 (seed: `ref_permission` +1, `role_permissions` +9; audit row
+`system.migrated`); `init` found nothing to insert; then pgbouncer and the app services started with the court-data
+switch and `--no-deps --force-recreate`, and `backup` with `--profile backup`. Checks: `NAPIX_ENABLED` true in api,
+worker and worker2; web build ID `X0QQngdbRK8QxLqD8nQkd` equal to the image's; `/` 307, `/login` 200, API health 200;
+`/case-entries/imports` and `/assistant/precedent-notes` answer 401 (routes present); `alembic_version` 0048; System
+Health: every ASLMS service Working, both models loaded, Backups Working. Portal down 13:48 to 14:42. The first
+`migrate` attempt stopped at once on `docker compose run --no-build` (no such flag) and touched nothing.
+`PRECEDENT_NOTES_ENABLED` stays false until the owner's live check (row 317) and `SUMMARIES_ENABLED` off until row 284.
+Not caused by the deploy: Case status "Unsteady" (61 % in 24 h, median 36 s), the court's own slowness.
