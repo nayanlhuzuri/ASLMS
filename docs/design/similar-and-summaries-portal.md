@@ -2,10 +2,10 @@
 
 ```
 slug: similar-and-summaries-portal
-status: awaiting-approval
+status: approved
 author: architect
 date: 2026-12-15
-approved_by:
+approved_by: owner on 2026-12-15 (as written, with the five recommendations)
 ```
 
 ## Context
