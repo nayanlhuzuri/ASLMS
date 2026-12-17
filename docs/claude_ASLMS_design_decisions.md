@@ -5462,3 +5462,12 @@ the two optional server additions above; the Word guides and the `ai-writer` run
 `web` (and `api` only if the owner turns the switch on, with the court-data switch on every `up`). Process Workflows and
 operations are unchanged: nothing a user can do changes while the switch is off. `docs/schema/schema.md`, `.env.example`
 and `docs/team/README.md` need no change (no table, variable or command).
+
+## Row 284 deployed (2026-12-17)
+
+Row 284 `similar-and-summaries-portal` (merged as 03ce466, report 0ba76dc) deployed 17 Dec 2026 at 13:11 IST from `main`
+at 0ba76dc, on the owner's go: `aslms-web` built from a clean worktree of `main`, `web` recreated with `--no-deps
+--force-recreate` and the court-data switch on; no migration, no other service touched; portal down 13:11:31 to 13:11:39.
+Checks: web `.next/BUILD_ID` `Gs60sB8h6yAEH_-SE6vYL` equal to the image's, `/` 307, `/login` 200, `NAPIX_ENABLED` true in
+api, worker and worker2, `aslms-backup-1` up. `SUMMARIES_ENABLED` stays off until the owner's step (design Verification
+6); with it off the AI Summary tab and the order summary block say summaries are not switched on.
