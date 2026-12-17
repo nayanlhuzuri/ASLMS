@@ -598,6 +598,9 @@ export const T = {
       timeline: "Timeline",
       assistant: "Assistant",
       details: "Details",
+      // design similar-and-summaries-portal, decisions 3 and 11
+      summary: "AI Summary",
+      similar: "Similar Cases",
     },
     reports: {
       pendingCases: "Pending Cases",
@@ -968,6 +971,9 @@ export const T = {
     watchlist: "Watchlist",
     scoring: "Scoring",
     assistant: "Assistant",
+    // design similar-and-summaries-portal, decisions 3 and 11
+    summary: "AI Summary",
+    similar: "Similar Cases",
   } as Record<string, string>,
   crumbEntry: "Entry",
   // Government of Assam branding (decision 21): a marked placeholder until the official emblem file is supplied
@@ -3783,6 +3789,47 @@ export const T = {
       space: "Space",
       tables: { research_chunks: "Chunks Table", research_embeddings: "Vectors Table" } as Record<string, string>,
       timedOut: "Some counts took too long to read and are left out; press Refresh to try again.",
+      // design similar-and-summaries-portal, decision 21: the case vectors under the chunks
+      caseVectors: "Cases Ready for Similar Cases",
+      caseVectorsValue: (n: string, pct: string) => `${n} (${pct})`,
+      noneYet: "None Yet",
+    },
+    // design similar-and-summaries-portal, decision 21: the AI Summaries section of the Overview (statistics only)
+    summaries: {
+      title: "AI Summaries",
+      unread: "The AI summaries status could not be read.",
+      writer: "Summary Writer",
+      lastSeen: (ago: string) => `Last Seen ${ago}`,
+      notSeen: "Not Seen",
+      ago: (seconds: number) => {
+        const s = Math.max(0, Math.floor(seconds));
+        if (s < 60) return "Under a Minute Ago";
+        if (s < 3600) return `${plural(Math.floor(s / 60), "Minute", "Minutes")} Ago`;
+        if (s < 86400) return `${plural(Math.floor(s / 3600), "Hour", "Hours")} Ago`;
+        return `${plural(Math.floor(s / 86400), "Day", "Days")} Ago`;
+      },
+      switchedOff:
+        "AI summaries are switched off: nothing is written, and stored summaries stay readable. The counts below are what would be written when they are switched on.",
+      claimedTitle: "Claimed Cases",
+      claimedBar: "Claimed Cases with a Current Summary",
+      claimedText: (current: string, outOfDate: string, none: string) =>
+        `${current} current · ${outOfDate} out of date · ${none} not yet written`,
+      requestsWaiting: "Requests Waiting",
+      recentTitle: "Last 24 Hours",
+      written: "Written",
+      withheld: "Withheld",
+      median: "Median Time Per Summary",
+      seconds: (n: string) => `${n} s`,
+      noneWritten: "None Written",
+      notWrittenTitle: "Not Written",
+      failed: (n: number) => `${plural(n, "summary", "summaries")} could not be written`,
+      noneFailed: "None failed.",
+      runTitle: "Last Run",
+      runCounts: (written: string, withheld: string, yielded: string, failed: string) =>
+        `${written} written, ${withheld} withheld, ${yielded} gave way to a question, ${failed} failed`,
+      notYet: "Not Yet",
+      space: "Space",
+      table: "Summaries Table",
     },
     scheduleFacts: {
       disposed: (eligible: string, due: string) => `${eligible} in their first year, ${due} due now`,
@@ -4018,6 +4065,8 @@ export const T = {
       order_parse: "Reading Orders Into Parts",
       // design research-index-portal, decision 19
       research_embed: "Research Index Embedding",
+      // design similar-and-summaries-portal, decision 21
+      ai_summary: "AI Summary Writing",
     } as Record<string, string>,
     recordedCols: { kind: "Kind", open: "Open", since: "Oldest" },
     // Order Reading Checks (design order-sections, decision 21): read only, nothing is fixed from here
@@ -4877,6 +4926,12 @@ export const T = {
       my_cases: ["Which of my cases have a direction to file an affidavit?"],
       research: ["Orders on regularisation of contractual teachers"],
       my_work: [],
+      // design similar-and-summaries-portal, decision 19: while the thread is empty and chosen cases are set
+      cases: [
+        "What did the court decide in these cases, and why?",
+        "Which of these cases were decided against the State?",
+        "What directions were given to the State in these cases?",
+      ],
     } as Record<string, string[]>,
     question: "Question",
     composer: "Ask the Case Assistant",
@@ -5061,6 +5116,15 @@ export const T = {
       chipTo: (d: string) => `To ${d}`,
       chipBetween: (a: string, b: string) => `${a} to ${b}`,
       askedWith: "Asked with These Filters",
+      // design similar-and-summaries-portal, decisions 19 and 20: the chosen cases of All Court Orders
+      chipCases: (n: number) => `${num(n)} Chosen ${n === 1 ? "Case" : "Cases"}`,
+      chosenList: "Chosen Cases",
+      chosenShow: (label: string) => `Show the ${label}`,
+      chosenLine: "Asking about these cases only.",
+      badCases:
+        "One of the chosen cases is no longer in ASLMS as it was. Remove the chosen cases and find them again.",
+      // design similar-and-summaries-portal, decision 15: the tab's research tools row
+      tools: "Research Tools",
     },
     // decision 12 to 15: the passage view and Text Has Changed
     passage: {
@@ -5104,6 +5168,156 @@ export const T = {
       majority: "ASLMS held back the model's answer: most of its sentences were not found in the records they cite.",
       none_cited: "ASLMS held back the model's answer: no sentence cited a record.",
     } as Record<string, string>,
+  },
+  // the AI summaries in the portal (design similar-and-summaries-portal, decisions 3 to 10): the AI Summary tab, the
+  // order block, the versions and the source dialog; the state is never printed as its code
+  summaries: {
+    tabTitle: "AI Summary",
+    orderRegion: "AI Summary of This Order",
+    aiBadge: "AI",
+    fixedLine:
+      "Written by the local model from the court's orders and case details only. Each sentence names its source; check them against the orders.",
+    written: (when: string) => `Written ${when}`,
+    fromOrders: (given: number, total: number) => `From ${num(given)} of ${num(total)} ${total === 1 ? "Order" : "Orders"}`,
+    modelWord: "Model",
+    leftOutButton: (n: number) => `Orders Not Read for This Summary (${num(n)})`,
+    dateNotKnown: "Date Not Known",
+    leftOut: {
+      procedural_left_out: "A procedural order, left out to fit the rest",
+      did_not_fit: "Did not fit in what the model can read at once",
+      no_text: "No text could be read from the order",
+      text_changed: "Its text changed and has not been read again yet",
+    } as Record<string, string>,
+    removedFixed: "These checks cannot catch a wrong reading of correctly quoted text: check the sources.",
+    versionsButton: (n: number) => `Versions (${num(n)})`,
+    states: {
+      refreshingBadge: "Out of Date, Refreshing",
+      refreshingLine:
+        "A new order has arrived or an order's text has changed since this summary was written. ASLMS is writing a new version; until it appears, this one may miss the latest order.",
+      outOfDateBadge: "Out of Date",
+      outOfDateLine: "An order has arrived or changed since this summary was written.",
+      writingNotice: "ASLMS is writing this case's summary. It appears here when it is ready; you can leave this page and come back.",
+      noneLine: "No summary has been written for this case yet.",
+      openOrders: "Open the Orders Tab",
+      switchedOffBadge: "Switched Off",
+      pausedLine: "AI summaries are switched off. This is the last summary written; it is not brought up to date while they are off.",
+      pausedEmptyTitle: "AI Summaries Are Switched Off",
+      pausedEmptyText:
+        "When the administrator switches them on, ASLMS writes a summary of each claimed case from its court orders, and of any other case the first time it is opened here.",
+    },
+    // decision 9: the order block's words, "this order" in place of "this case"
+    orderStates: {
+      refreshingLine:
+        "This order's text or reading has changed since this summary was written. ASLMS is writing a new version; until it appears, this one may not match the order.",
+      outOfDateLine: "This order's text or reading has changed since this summary was written.",
+      writingNotice: "ASLMS is writing a short summary of this order.",
+      noneLine: "No summary has been written for this order yet.",
+    },
+    // decision 8: the versions history
+    triggers: {
+      claimed: "First Written",
+      new_order: "New Order",
+      source_changed: "Order Text Changed",
+      requested: "Asked For",
+      rewrite: "Rewritten by the Administrator",
+    } as Record<string, string>,
+    versionsTitle: "Versions of This AI Summary",
+    versionsCaption: "Versions",
+    cols: {
+      version: "Version",
+      written: "Written",
+      why: "Why Written",
+      orders: "Orders Read",
+      removed: "Sentences Removed",
+      model: "Model",
+      read: "Read",
+    },
+    versionN: (n: number) => `Version ${num(n)}`,
+    currentBadge: "Current",
+    withheldBadge: "Withheld",
+    noneRemoved: "None",
+    read: "Read",
+    readVersion: (n: number) => `Read Version ${num(n)}`,
+    ordersRead: (given: number, total: number) => `${num(given)} of ${num(total)}`,
+    noVersions: "No version has been written yet.",
+    olderNotice: (n: number, total: number, date: string) =>
+      `You are reading version ${num(n)} of ${num(total)}, written ${date}. It is not the current summary.`,
+    backToCurrent: "Back to the Current Summary",
+    unknownVersion: "This version is not part of this case's summary.",
+    // decision 7: the citation buttons and the Source dialog
+    caseDetails: "Case Details",
+    orderPage: (date: string, page: number) => `${date}, Page ${num(page)}`,
+    orderOnly: (date: string) => date,
+    pageOnly: (page: number) => `Page ${num(page)}`,
+    markerAria: (label: string, words: string, changed: boolean) => `Source ${label}: ${words}${changed ? ", Text Has Changed" : ""}`,
+    sourceTitle: (label: string, date: string) => `Source ${label}: Order Dated ${date}`,
+    kind: "Kind",
+    part: "Part",
+    paragraphs: "Paragraphs",
+    pages: "Pages",
+    range: (a: number, b: number) => (a === b ? num(a) : `${num(a)} to ${num(b)}`),
+    passageHeading: "The Passage This Sentence Cites",
+    openOrder: "Open the Order",
+    close: "Close",
+    textChangedLine:
+      "This order's stored text has changed since this summary was written. The cited passage can no longer be marked; open the order and check it yourself.",
+  },
+  // similar cases (design similar-and-summaries-portal, decisions 11 to 17)
+  similar: {
+    tabTitle: "Similar Cases",
+    casesNoun: "cases",
+    caseNoun: "case",
+    line: "Other cases whose orders and case details read most like this one's. Found by meaning, not by any record of who handles them.",
+    askAbout: "Ask About Similar Cases",
+    caption: "Similar Cases",
+    cols: {
+      case: "Case",
+      status: "Status",
+      outcome: "Outcome",
+      closeness: "Closeness",
+      passage: "Matching Passage",
+    },
+    courtRecordOnly: "Court Record Only",
+    typeOfYear: (type: string, year: string) => `${type} of ${year}`,
+    disposedOn: (date: string) => `Disposed ${date}`,
+    readByRule: "(Read by Rule)",
+    againstState: "Against the State (Read by Rule)",
+    closenessHint: "1.00 would be the same text. The list is ordered by it.",
+    orderDated: (date: string) => `Order Dated ${date}`,
+    pageN: (n: number) => `Page ${num(n)}`,
+    page: "Page",
+    showPassage: "Show the Passage",
+    showPassageAria: (caseNo: string) => `Show the Passage: ${caseNo}`,
+    matchedOnDetails: "Matched on Case Details",
+    passageTitle: (caseNo: string) => `Matching Passage: ${caseNo}`,
+    passageHeading: "The Matching Passage",
+    openOrder: "Open the Order",
+    openCase: "Open the Case",
+    viewCourtRecord: "View the Court Record",
+    close: "Close",
+    offTitle: "Similar Cases Are Not Available",
+    offText: "They need the meaning search, which is switched off.",
+    building: "Similar Cases are still being prepared. Try again later.",
+    noVectorTitle: "Nothing to Compare Yet",
+    noVectorText:
+      "ASLMS has no court text of this case to compare: its case details or orders have not been read yet. Similar cases appear once they are.",
+    noneTitle: "No Similar Cases Found",
+    noneText: "Try other words, or fewer filters.",
+    // decisions 15 to 17: Find Cases Like This
+    find: "Find Cases Like This",
+    findBuildingHint: "Similar cases are still being prepared; results may miss some cases.",
+    describe: "Describe the Issue",
+    describeHint:
+      "Describe it in the court's terms, for example the post, the scheme or the act. Do not paste notes or internal remarks. The words go to the local search model only; ASLMS records that you searched, not your words.",
+    questionsLeft: (n: number) => `Counts as one of your questions this hour (${num(n)} left).`,
+    filtersApply: "The Search Filters of this tab apply.",
+    casesNotUsed: "Chosen cases are not used to find new ones.",
+    findCases: "Find Cases",
+    askAboutThese: "Ask About These Cases",
+    searchAgain: "Search Again",
+    lastSearch: "Your Last Search",
+    results: "Results",
+    cancel: "Close",
   },
   // cases entered by hand (design manual-case-entry, round 5 `manual-case-entry-portal`, decision 55)
   entry: {
@@ -5642,6 +5856,21 @@ export const ASSISTANT_ERRORS: ErrorTexts = {
   filters_unavailable: () => "Filters cannot be used right now: the meaning search is switched off. Clear the filters to ask.",
   bad_filter: () => "One of the filters is not recognised. Choose the act from the list and keep From on or before To.",
   filters_not_allowed: () => "Filters are for My Cases and All Court Orders only.",
+};
+
+/** The AI summary request's refusals (design similar-and-summaries-portal, decision 6). */
+export const SUMMARY_ERRORS: ErrorTexts = {
+  too_many_requests: (x) => `You have asked for the most summaries allowed in an hour. Try again in ${wait(x.retry_after)}.`,
+  summaries_off: () => "AI summaries are switched off.",
+};
+
+/** Find Cases Like This's refusals (design similar-and-summaries-portal, decision 16); the Assistant's sentences
+ * otherwise. */
+export const SIMILAR_ERRORS: ErrorTexts = {
+  ...ASSISTANT_ERRORS,
+  bad_question: () =>
+    "The description could not be searched. Write 10 to 2,000 characters with specific words, such as the post, the scheme or the act.",
+  similar_unavailable: () => "Find Cases Like This is not available right now: the meaning search is switched off.",
 };
 
 /** The failure families of a stored answer in words (design assistant, decision 14). */

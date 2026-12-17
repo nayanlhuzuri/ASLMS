@@ -10,6 +10,10 @@
  *
  * `CitedPassage` reads `GET /assistant/messages/{id}/sources/{label}/passage` once per message and label (cached): a
  * 404 says the passage cannot be shown, a failure shows Try Again. Court-public text; nothing here is sent anywhere.
+ *
+ * Design similar-and-summaries-portal, decision 22: `PassageFrom` is the same view over any passage route (a summary
+ * sentence's source, a similar case's matching passage) with its own heading; `CitedPassage` is the Assistant's
+ * wrapper over it, unchanged for row 275's screens.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
@@ -28,12 +32,12 @@ export function passageKey(messageId: string, label: string) {
   return ["assistant", "passage", messageId, label] as const;
 }
 
-/** The "Text Has Changed" badge and its line (decision 15). */
-export function TextChangedNote() {
+/** The "Text Has Changed" badge and its line (decision 15); `line` for a screen whose words differ (a summary). */
+export function TextChangedNote({ line = T.assistant.textChangedLine }: { line?: string } = {}) {
   return (
     <div className={s.changed} data-ui="text-changed">
       <Badge tone="warning">{T.assistant.textChanged}</Badge>
-      <p className={s.hint}>{T.assistant.textChangedLine}</p>
+      <p className={s.hint}>{line}</p>
     </div>
   );
 }
@@ -41,10 +45,16 @@ export function TextChangedNote() {
 export function PassageView({
   passage,
   showHeading = true,
+  title = P.title,
+  changedLine,
 }: {
   passage: Pick<AssistantPassage, "page" | "page_count" | "page_text" | "highlights" | "text_changed">;
   /** off inside a card whose title already says "The Cited Passage" */
   showHeading?: boolean;
+  /** the heading and the region's name (default "The Cited Passage") */
+  title?: string;
+  /** the "Text Has Changed" line, when the screen's words differ */
+  changedLine?: string;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const reduced = usePrefersReducedMotion();
@@ -66,10 +76,10 @@ export function PassageView({
   }, [passage.page_text, passage.text_changed, reduced]);
 
   return (
-    <section className={s.passageView} aria-label={P.title} data-ui="passage-view">
-      {showHeading ? <h3 className={s.passageHeading}>{P.title}</h3> : null}
+    <section className={s.passageView} aria-label={title} data-ui="passage-view">
+      {showHeading ? <h3 className={s.passageHeading}>{title}</h3> : null}
       {passage.text_changed ? (
-        <TextChangedNote />
+        <TextChangedNote line={changedLine} />
       ) : (
         <>
           <p className={s.hint}>{P.where(passage.page, passage.page_count)}</p>
@@ -118,10 +128,42 @@ export function CitedPassage({
   /** the order the page shows; a passage of any other order is not drawn */
   orderId?: string;
 }) {
+  return (
+    <PassageFrom
+      url={`/assistant/messages/${encodeURIComponent(messageId)}/sources/${encodeURIComponent(label)}/passage`}
+      queryKey={passageKey(messageId, label)}
+      card={card}
+      orderId={orderId}
+    />
+  );
+}
+
+/**
+ * One passage route drawn by the passage view (design similar-and-summaries-portal, decision 22): read once per key
+ * (cached), a 404 says the passage cannot be shown (no card at all with `card`), a failure shows Try Again.
+ */
+export function PassageFrom({
+  url,
+  queryKey,
+  heading = P.title,
+  card = false,
+  orderId,
+  query: params,
+  changedLine,
+}: {
+  url: string;
+  queryKey: readonly unknown[];
+  /** the heading over the page (the card's title with `card`) */
+  heading?: string;
+  card?: boolean;
+  orderId?: string;
+  /** the route's query (a summary sentence's `ref`) */
+  query?: Record<string, string | number | undefined>;
+  changedLine?: string;
+}) {
   const query = useQuery({
-    queryKey: passageKey(messageId, label),
-    queryFn: () =>
-      api<AssistantPassage>(`/assistant/messages/${encodeURIComponent(messageId)}/sources/${encodeURIComponent(label)}/passage`),
+    queryKey,
+    queryFn: () => api<AssistantPassage>(url, params ? { query: params } : {}),
     staleTime: Infinity,
     retry: false,
   });
@@ -135,7 +177,7 @@ export function CitedPassage({
   ) : query.error || !query.data ? (
     <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />
   ) : (
-    <PassageView passage={query.data} showHeading={!card} />
+    <PassageView passage={query.data} showHeading={!card} title={heading} changedLine={changedLine} />
   );
-  return card ? <Card title={P.title}>{body}</Card> : body;
+  return card ? <Card title={heading}>{body}</Card> : body;
 }

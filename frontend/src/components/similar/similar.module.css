@@ -1,0 +1,106 @@
+/* Similar cases (design similar-and-summaries-portal, decisions 12 to 17): the heading line, the table's cells, the
+   excerpt clamped to three lines on the tab and whole in Find Cases Like This, the dialog's parts. */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.line {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-2);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.caseLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.muted {
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.where {
+  font-size: var(--t-sm);
+  color: var(--text-2);
+}
+
+.excerpt {
+  margin: 0;
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+/* the tab's three-line clamp; "Show the Passage" opens the whole page */
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+}
+
+/* Open the Case and Open the Order beside Close in the passage dialog's footer: right-aligned, and wrapping onto two
+   lines on a phone instead of running past the screen */
+.footActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.chipLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}

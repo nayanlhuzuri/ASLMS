@@ -18,6 +18,7 @@ import { answer, CLOSE_CASES, SAMPLE, type ACTIVITY_DEFAULT } from "./fixtures";
 import { ENTRY_SAMPLE } from "./fixtures/entries";
 import { IMPORT_SAMPLE } from "./fixtures/imports";
 import { OLD_CASE_REF_PATH } from "./fixtures/legacy";
+import { CHOSEN } from "./fixtures/summaries";
 import { kept, runDir, slug, writeResult, type Finding } from "./results";
 
 const APP = join(__dirname, "..", "src", "app");
@@ -830,8 +831,9 @@ const STATES: State[] = [
       await page.waitForTimeout(300);
       const names = await menu.getByRole("menuitem").allTextContents();
       // design portal-screen-fixes-work, decision 16: tabs that do not fit come first, each with its count; the fixed
-      // items keep their plain labels, in order, at the end
-      const fixed = ["Parties", "Linked Cases", "Journey and Stage", "Alerts", "Details"];
+      // items keep their plain labels, in order, at the end. Similar Cases is under More after Linked Cases for a login
+      // the Assistant's rule allows (design similar-and-summaries-portal, decision 11), as the sample login is.
+      const fixed = ["Parties", "Linked Cases", "Similar Cases", "Journey and Stage", "Alerts", "Details"];
       expect(names.slice(-fixed.length)).toEqual(fixed);
       for (const moved of names.slice(0, -fixed.length)) expect(moved).toMatch(/^\S.*\S$/);
     },
@@ -1018,6 +1020,183 @@ const STATES: State[] = [
     open: async (page) => {
       await page.getByRole("heading", { name: "The Cited Passage" }).waitFor();
       await page.locator("mark[data-kind=passage]").first().waitFor();
+    },
+  },
+  // design similar-and-summaries-portal, decision 25: the AI Summary tab, the order block, Similar Cases, Find Cases Like
+  // This, the chosen cases, the court record from similar cases and the AI Summaries section of Data Collection
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (current)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    open: async (page) => {
+      await page.getByRole("heading", { name: "Directions to the State" }).waitFor();
+      await page.getByText("ASLMS Removed 2 Sentences").waitFor();
+      await page.getByRole("button", { name: "Versions (3)" }).waitFor();
+      await page.locator("summary", { hasText: "Orders Not Read for This Summary (2)" }).click();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (out of date, refreshing)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    variant: "summary-refreshing",
+    open: async (page) => {
+      await page.getByText("Out of Date, Refreshing").waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (writing)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    variant: "summary-writing",
+    open: async (page) => {
+      await page.getByText(/ASLMS is writing this case's summary/).waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (switched off, none)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    variant: "summary-off-none",
+    open: async (page) => {
+      await page.getByText("AI Summaries Are Switched Off").waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (switched off, version held)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    variant: "summary-off-held",
+    open: async (page) => {
+      await page.getByText("Switched Off", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: "What the Case Is About" }).waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (withheld)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    variant: "summary-withheld",
+    open: async (page) => {
+      await page.getByText("The summary could not be written. ASLMS will try again.").waitFor();
+      await page.getByRole("link", { name: "Open the Orders Tab" }).waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (source dialog with passage)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Source S2:/ }).first().click();
+      const dialog = page.getByRole("dialog", { name: /^Source S2:/ });
+      await dialog.getByRole("heading", { name: "The Passage This Sentence Cites" }).waitFor();
+      await dialog.locator("mark[data-kind=passage]").first().waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (versions open)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Versions (3)" }).click();
+      await page.getByRole("dialog", { name: "Versions of This AI Summary" }).getByRole("table", { name: "Versions" }).waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/summary?version= (older version)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary?version=0192a3b4-0000-7000-8000-000000000501`,
+    open: async (page) => {
+      await page.getByText(/You are reading version 1 of 3/).waitFor();
+      await page.getByRole("link", { name: "Back to the Current Summary" }).waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/orders (AI summary under What the Order Says)`,
+    path: `/cases/${SAMPLE.caseRefPath}/orders`,
+    open: async (page) => {
+      await page.locator("summary", { hasText: "What the Order Says" }).nth(1).click();
+      const block = page.getByRole("region", { name: "AI Summary of This Order" }).first();
+      await block.getByText("AI Summary: Check Against the Order", { exact: true }).waitFor();
+      await block.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/similar (ready)`,
+    path: `/cases/${SAMPLE.caseRefPath}/similar`,
+    open: async (page) => {
+      const table = page.getByRole("table", { name: "Similar Cases" });
+      await table.getByText("Court Record Only").first().waitFor();
+      await table.getByText("Matched on Case Details").waitFor();
+      await table.getByText("Against the State (Read by Rule)").first().waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/similar (passage dialog)`,
+    path: `/cases/${SAMPLE.caseRefPath}/similar`,
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Show the Passage: / }).first().click();
+      const dialog = page.getByRole("dialog", { name: /^Matching Passage: / });
+      await dialog.locator("mark[data-kind=passage]").first().waitFor();
+    },
+  },
+  {
+    name: `/cases/${SAMPLE.caseRefPath}/similar (nothing to compare)`,
+    path: `/cases/${SAMPLE.caseRefPath}/similar`,
+    variant: "similar-no-vector",
+    open: async (page) => {
+      await page.getByText("Nothing to Compare Yet").waitFor();
+    },
+  },
+  {
+    name: "/assistant?tab=court-orders (find cases like this results)",
+    path: "/assistant?tab=court-orders&forms=judgment",
+    variant: "find-results",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Find Cases Like This" }).click();
+      const dialog = page.getByRole("dialog", { name: "Find Cases Like This" });
+      await dialog.getByLabel("Describe the Issue").fill("Regularisation of contractual teachers engaged under a State scheme");
+      await dialog.getByRole("button", { name: "Find Cases", exact: true }).click();
+      await dialog.getByRole("table", { name: "Similar Cases" }).waitFor();
+      await dialog.getByText("Found by words only this time: the meaning search did not answer in time.").waitFor();
+    },
+  },
+  {
+    name: "/assistant?tab=court-orders&cases= (asking about chosen cases)",
+    path: `/assistant?tab=court-orders&cases=${CHOSEN.one},${CHOSEN.two}`,
+    variant: "chosen-cases",
+    init: async (page) => {
+      await page.addInitScript((store) => {
+        try {
+          window.sessionStorage.setItem("aslms:chosen-cases", store);
+        } catch {
+          // storage unavailable: the chip shows the count alone and the state fails on its own wait
+        }
+      }, JSON.stringify({ [CHOSEN.one]: { case_no: "WP(C)/12345/2025", year: 2025 }, [CHOSEN.two]: { case_no: "WP(C)/4101/2024", year: 2024 } }));
+    },
+    open: async (page) => {
+      // exact: the chip's × is named "Remove filter 2 Chosen Cases" (decision 19: removable)
+      await page.getByRole("button", { name: "2 Chosen Cases", exact: true }).click();
+      await page.getByRole("list", { name: "2 Chosen Cases" }).waitFor();
+      await page.getByRole("button", { name: "What did the court decide in these cases, and why?" }).waitFor();
+    },
+  },
+  {
+    name: `/assistant/orders/${SAMPLE.orderId}?similar_of= (court record from similar cases)`,
+    path: `/assistant/orders/${SAMPLE.orderId}?similar_of=${SAMPLE.caseRefPath}`,
+    open: async (page) => {
+      await page.getByRole("link", { name: "Open the Order" }).first().waitFor();
+    },
+  },
+  {
+    name: "/data/overview#ai-summaries (ai summaries)",
+    path: "/data/overview#ai-summaries",
+    variant: "summaries-on",
+    open: async (page) => {
+      const section = page.getByRole("region", { name: "AI Summaries" });
+      await section.getByRole("progressbar", { name: "Claimed Cases with a Current Summary" }).waitFor();
+      await section.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "/data/overview#ai-summaries (switched off, counts timed out)",
+    path: "/data/overview#ai-summaries",
+    variant: "summaries-off",
+    open: async (page) => {
+      const section = page.getByRole("region", { name: "AI Summaries" });
+      await section.getByText(/AI summaries are switched off: nothing is written/).waitFor();
+      await section.scrollIntoViewIfNeeded();
     },
   },
   {
@@ -1516,7 +1695,9 @@ const STATES: State[] = [
     open: async (page) => {
       await page.locator("summary", { hasText: "What the Order Says" }).nth(1).click();
       const region = page.getByRole("region", { name: "What the Order Says" }).first();
-      await region.getByText("Directions to the State").waitFor();
+      // the reading's own term: the AI summary block under it (design similar-and-summaries-portal, decision 9) has a
+      // part heading of the same words
+      await region.getByRole("term").filter({ hasText: "Directions to the State" }).waitFor();
       await region.scrollIntoViewIfNeeded();
     },
   },

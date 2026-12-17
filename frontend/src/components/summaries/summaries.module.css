@@ -1,0 +1,173 @@
+/* The AI summaries (design similar-and-summaries-portal, decisions 5 to 9): the label strip on the notice ground, the
+   facts line, the parts with their citation buttons, the removal block and the versions table. */
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+/* the AI label strip, always first: it labels, it does not alarm */
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--action-soft);
+  color: var(--text);
+}
+
+.stripHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.stripLine {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-2);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.line {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-2);
+}
+
+.leftOut {
+  font-size: var(--t-sm);
+}
+
+.leftOut summary {
+  cursor: pointer;
+  color: var(--link);
+}
+
+.leftOut ul {
+  margin: var(--s2) 0 0;
+  padding-left: var(--s4);
+}
+
+.part h3,
+.part h4 {
+  margin: 0 0 var(--s2);
+}
+
+.items {
+  margin: 0;
+  padding-left: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  overflow-wrap: anywhere;
+}
+
+/* a citation: a small ghost button after the words it closes; its words (a date and a page) never break */
+.cite {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: 0 2px;
+  padding: 0 var(--s1);
+  border: 1px solid var(--action);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--action);
+  font: inherit;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  vertical-align: 1px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cite:hover {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.cite:focus-visible {
+  outline: 2px solid var(--focus-line);
+  outline-offset: 2px;
+}
+
+.changedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ochre);
+}
+
+.unknownMarker {
+  color: var(--text-3);
+}
+
+.removed {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+  padding: var(--s2) var(--s3);
+  background: var(--surface-2);
+  border-left: 3px solid var(--ochre);
+  border-radius: var(--r-md);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.removed p {
+  margin: var(--s1) 0 0;
+}
+
+.removedIcon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ochre);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.older {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.sourceBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.modalRead {
+  margin-top: var(--s4);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+
+/* the block under "What the Order Says" */
+.orderBlock {
+  margin: var(--s3) 0;
+}

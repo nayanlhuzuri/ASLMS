@@ -100,6 +100,32 @@
   color: var(--on-action);
 }
 
+/* design similar-and-summaries-portal, decisions 19 and 20: a chip that names a list (the chosen cases) opens it under
+   the chips, on its own full-width line so it never overlaps the chips */
+.chipToggle {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.chipList {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: var(--s1) var(--s3);
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  list-style: none;
+  font-size: var(--t-sm);
+}
+
 .total {
   margin: 0;
   font-weight: 500;

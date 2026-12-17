@@ -911,3 +911,46 @@ None blocks the build. Every business rule comes from the approved parent note a
    person's 20 requests an hour while paging through judgments.
 5. **Find Cases Like This works in a dialog whose links open in new tabs, and never searches within chosen cases**
    (decisions 16 and 17). *Recommended:* approve.
+
+## Deviations
+Choices the developer made where the note is silent (15 Dec 2026), each the smallest reasonable option:
+1. **The order block's state lines** (decision 9) say "This order's text or reading has changed since this summary was
+   written" for Out of Date and Out of Date, Refreshing, and "No summary has been written for this order yet." for
+   none. A withheld order summary shows the server's words with no Orders-tab link (the block is on the Orders tab).
+2. **The description's counter in Find Cases Like This** is the kit `CharCounter` ("n / 2,000 characters, at least
+   10") in place of "{n} of 2,000". The privacy line is the field's hint, with no second line.
+3. **The chosen cases' list** (decision 20) is a line under the chips row, opened from the "{n} Chosen Cases" chip
+   (a toggle with `aria-expanded`), not a floating popover. It reads the same at every width and nothing overlaps.
+4. **"Versions (n)"** sits on the label strip's head line after the state badge, so the label stays first.
+5. **The Closeness hint** is a muted line above the table and the header's `title`. A tooltip control alone would not
+   reach touch screens.
+6. **Title Case for two labels the guard checks:** "Claimed Cases with a Current Summary" and "Median Time Per
+   Summary".
+7. **The Summary Writer's badge** reads "Last Seen n Minutes Ago" ("Under a Minute Ago", hours and days past an
+   hour), or "Not Seen".
+8. **An older version answering 422** (a malformed `?version=`) is treated like a 404: "This version is not part of
+   this case's summary." with Back to the Current Summary.
+9. **The research tools row** holding Find Cases Like This is a `group` named "Research Tools". When the filters
+   panel is not served it stands alone.
+10. **The summary request is asked only by the current view.** While an older version is shown (`?version=`), the
+    tab sends no request, even if the cached current summary would call for one. A test found this.
+11. **uicheck state 15** shows the chip with its list and the example chips. Arriving with chosen cases opens a new
+    conversation (decision 19), so no question's chips can show in the same state. The question's chips are drawn by
+    the same `QuestionChips` that the `research-answer` states already check.
+12. **The uicheck fixtures** answer every case-summary read, with or without a variant, the current summary by
+    default. Without that, the existing judgment state of What the Order Says would see a synthetic "none" and send a
+    request. They also answer the two `POST`s these screens may send, as the API would, without acting. No state sends
+    the summary request.
+13. **Fixes after the integrator's screen check of 16 Dec 2026** (each found by uicheck on this branch's screens):
+    - **"Versions (n)" is the kit's default size, not `sm`.** It stands on the label strip's head line, not in a row,
+      and the size rule wants 36 px there on a phone (portal-ui-polish, decision 14).
+    - **The example chips of the Assistant wrap inside the chip** (`.examples [data-ui="chip"]`): "What directions
+      were given to the State in these cases?" (decision 19) is wider than a phone's line and widened the thread past
+      the screen. The words stay the design's; the layout signature is regenerated for this and the next rule.
+    - **Open the Case and Open the Order in the passage dialog** (decision 13) are one right-aligned group that wraps
+      on a phone, beside Close. The kit `Dialog` footer holds Close and one right-hand item and does not wrap.
+    - **Three check states named their targets too loosely or too narrowly**, so the check, not the screens, changed:
+      the More menu's fixed items now include Similar Cases after Linked Cases (decision 11); the chosen-cases chip is
+      found by its exact name, since its × is named "Remove filter 2 Chosen Cases" (decision 19, removable); the
+      judgment state of What the Order Says waits for the reading's own term "Directions to the State", since the AI
+      summary block under it (decision 9) has a part heading of the same words.

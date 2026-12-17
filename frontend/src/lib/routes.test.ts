@@ -102,6 +102,7 @@ describe("the case page tabs (portal-workflow)", () => {
   it("six tabs and the Assistant, then Parties, Linked cases, Journey and stage, Alerts and Details under More (portal-ui-redesign, 10.9; assistant, 14; case-workspace-admin, open question 3)", () => {
     expect(CASE_TABS.filter((t) => !t.more).map((t) => t.label)).toEqual([
       "Overview",
+      "AI Summary", // design similar-and-summaries-portal, decision 3: second; shown by the Assistant's rule
       "Hearings",
       "Orders",
       "Documents",
@@ -109,11 +110,14 @@ describe("the case page tabs (portal-workflow)", () => {
       "Timeline",
       "Assistant", // shown only with assistant.use while the assistant is on (CaseFrame)
     ]);
-    expect(CASE_TABS.filter((t) => t.more).map((t) => t.key)).toEqual(["parties", "links", "custody", "alerts", "details"]);
+    // design similar-and-summaries-portal, decision 11: Similar Cases after Linked Cases
+    expect(CASE_TABS.filter((t) => t.more).map((t) => t.key)).toEqual(["parties", "links", "similar", "custody", "alerts", "details"]);
     expect(CASE_TABS.find((t) => t.key === "custody")!.label).toBe("Journey and Stage");
     expect(CASE_TABS.find((t) => t.key === "alerts")!.count).toBeNull();
     expect(CRUMBS.custody).toBe("Journey and Stage");
     expect(CRUMBS.alerts).toBe("Alerts");
+    expect(CRUMBS.summary).toBe("AI Summary");
+    expect(CRUMBS.similar).toBe("Similar Cases");
   });
 
 });

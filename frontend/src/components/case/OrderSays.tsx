@@ -17,10 +17,13 @@
  *   Yet"; no text layer, "Scanned, Not Read"; text not taken from the PDF, "Text Could Not Be Read"; text not read into
  *   parts, "Not Read Into Parts"; every state still shows the next-date sentence. Page links need no client-side
  *   permission test: a reading is only ever served to a caller who may open the PDF.
+ * - Design similar-and-summaries-portal, decision 9: for a judgment or a final order, the AI summary block after the
+ *   facts and before the text (`OrderSummary`, by the Assistant's rule).
  */
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 
+import { OrderSummary } from "@/components/summaries/OrderSummary";
 import { Badge, ErrorBanner, Loading, ScrollBox } from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { caseKey } from "@/lib/api/hooks";
@@ -187,6 +190,7 @@ export function OrderSaysView({ caseRef, order, data }: { caseRef: string; order
           ) : null}
         </dl>
       ) : null}
+      {decided ? <OrderSummary caseRef={caseRef} orderId={order.id} form={data.form} /> : null}
       <Body data={data} />
       {data.next_date.txt ? (
         <p className="muted">{T.os.sentenceNote}</p>

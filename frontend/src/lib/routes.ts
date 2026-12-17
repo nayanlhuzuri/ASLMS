@@ -80,6 +80,15 @@ export function showsAssistant(me: MeLike | null | undefined): boolean {
 
 export const CASE_READERS: readonly Permission[] = ["cases.view_scope", "cases.view_all"];
 
+/** The case tabs shown only by the Assistant's rule (design assistant, decision 14; similar-and-summaries-portal, 2). */
+export const ASSISTANT_TABS: readonly string[] = ["assistant", "summary", "similar"];
+
+/** The case page's tabs this reader sees: the Assistant's three only by `showsAssistant`. */
+export function caseTabsFor(me: MeLike | null | undefined): (typeof CASE_TABS)[number][] {
+  const shown = showsAssistant(me);
+  return CASE_TABS.filter((t) => shown || !ASSISTANT_TABS.includes(t.key));
+}
+
 /** The people and offices functions of Administration (the Designations tab shows with any of them). */
 export const PEOPLE_ADMIN_FUNCTIONS: readonly Permission[] = [
   "users.view",
@@ -680,9 +689,12 @@ export const OLD_INBOX_REDIRECTS: Record<string, string> = {
  * and "Alerts" come with portal-workflow (decision 2). Design portal-ui-redesign, decision 10.9: six tabs, and Parties,
  * Linked cases, Custody and stage, Alerts and Details under "More" (`more: true`); the routes are unchanged. The
  * Alerts tab has no count (the overview carries none).
+ * Design similar-and-summaries-portal, decisions 3 and 11: "AI Summary" second, after Overview, and "Similar Cases"
+ * under More after Linked Cases, both shown only by `showsAssistant` (`ASSISTANT_TABS`).
  */
 export const CASE_TABS = [
   { key: "", label: T.tabs.case.overview, count: null, more: false },
+  { key: "summary", label: T.tabs.case.summary, count: null, more: false },
   { key: "hearings", label: T.tabs.case.hearings, count: "hearings", more: false },
   { key: "orders", label: T.tabs.case.orders, count: "orders", more: false },
   { key: "documents", label: T.tabs.case.documents, count: "documents", more: false },
@@ -692,6 +704,7 @@ export const CASE_TABS = [
   { key: "assistant", label: T.tabs.case.assistant, count: null, more: false },
   { key: "parties", label: T.tabs.case.parties, count: null, more: true },
   { key: "links", label: T.tabs.case.links, count: "links", more: true },
+  { key: "similar", label: T.tabs.case.similar, count: null, more: true },
   { key: "custody", label: T.tabs.case.custody, count: null, more: true },
   { key: "alerts", label: T.tabs.case.alerts, count: null, more: true },
   { key: "details", label: T.tabs.case.details, count: null, more: true },

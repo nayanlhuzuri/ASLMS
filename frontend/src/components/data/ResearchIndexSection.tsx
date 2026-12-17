@@ -11,6 +11,8 @@
  * coverage bar (success from 99%, the server's `ready` threshold), the chunk counts, the chunks not embedded with the
  * link to Recorded Problems, earlier models' vectors, the last run and the last full check, and the table sizes. A
  * count that took too long shows "Not Known Right Now", never 0, with the muted line to press Refresh.
+ * Design similar-and-summaries-portal, decision 21: one line under the chunks, "Cases Ready for Similar Cases" from
+ * `case_vectors` ("None Yet" at 0; "Not Known Right Now" when `timed_out` names `case_vectors`).
  */
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -69,6 +71,15 @@ function CheckLine({ run }: { run: ResearchIndexStatus["last_reconcile"] }) {
   );
 }
 
+/** Decision 21 of similar-and-summaries-portal: the case vectors in words. */
+export function caseVectorsText(r: Pick<ResearchIndexStatus, "case_vectors" | "timed_out">): string {
+  if ((r.timed_out ?? []).includes("case_vectors") || !r.case_vectors) return R.notKnownNow;
+  const v = r.case_vectors;
+  if (v.current === 0) return R.noneYet;
+  const pctText = v.coverage === null || v.coverage === undefined ? null : pct(v.coverage);
+  return pctText ? R.caseVectorsValue(formatNumber(v.current), pctText) : formatNumber(v.current);
+}
+
 /** The block itself (decision 19), drawn from `research_index` alone. */
 export function ResearchIndexBody({ r }: { r: ResearchIndexStatus }) {
   const timed = new Set(r.timed_out ?? []);
@@ -96,6 +107,7 @@ export function ResearchIndexBody({ r }: { r: ResearchIndexStatus }) {
         [R.orderPassages, known(chunks?.order_body)],
         [R.caseSheets, known(chunks?.case_sheet)],
         [R.waiting, known(r.waiting)],
+        [R.caseVectors, caseVectorsText(r)],
       ]}
     />
   );

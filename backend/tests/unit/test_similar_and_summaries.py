@@ -522,3 +522,46 @@ def test_no_napix_in_writer_modules():
             "fetch_queue" not in _code(SERVICES / name).replace("FROM fetch_queue q", "")
             or name == "model_gate.py"
         )
+
+
+def test_summary_passage_ref_is_item_index_in_parts_order(monkeypatch):
+    """Design similar-and-summaries-portal, Tests (backend): the portal counts a sentence's `ref` over the parts in the
+    order `summary_out` returns them; the passage route reads `ref` over the stored sections. The writer stores the
+    sections in CASE_PARTS order, so `ref=3` pinpoints the fourth item the API returns."""
+    doc = str(uuid.uuid4())
+
+    def item(text: str, page: int) -> dict:
+        return {
+            "text": text,
+            "labels": ["S1"],
+            "refs": [{"label": "S1", "page": page, "src": [page, page + 1]}],
+        }
+
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        version=1,
+        created_at=datetime(2026, 12, 1, tzinfo=UTC),
+        model="m",
+        subject="case",
+        outcome="written",
+        trigger="claimed",
+        sections=[
+            {"key": "about", "items": [item("a [S1].", 1), item("b [S1].", 2)]},
+            {"key": "history", "items": [item("c [S1].", 3), item("d [S1].", 4)]},
+        ],
+        citations=[{"label": "S1", "kind": "court_order", "document_id": doc, "src": [0, 10]}],
+        removed_note=None,
+        sources={"orders_given": 1, "orders_total": 1},
+    )
+    assert [p["key"] for p in row.sections] == list(sm.CASE_PARTS[:2])
+    monkeypatch.setattr(sm, "_version_row", lambda *a, **k: row)
+    monkeypatch.setattr(sm, "_changed_docs", lambda *a, **k: set())
+    monkeypatch.setattr(cw, "passage_from_citation", lambda session, cit, *, ref=None: {"pin": ref})
+
+    shown = [i for p in sm.summary_out(None, row)["parts"] for i in p["items"]]
+    for n, expected in enumerate(shown):
+        got = sm.passage(None, None, None, None, row.id, "S1", ref=n)
+        assert got["pin"] == expected["refs"][0]
+    assert shown[3]["text"] == "d [S1]."
+    with pytest.raises(sm.VersionNotFound):
+        sm.passage(None, None, None, None, row.id, "S1", ref=4)

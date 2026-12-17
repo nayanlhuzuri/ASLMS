@@ -51,6 +51,12 @@
  * "same words" line (decision 5), the cited passage in the Source dialog with "Show the Passage" in the lists
  * (decision 12), "Text Has Changed" (decision 15), the removal block built from the counts (decision 16) and the
  * withheld reason (decision 17). The server applies every filter and every check; nothing here widens what is read.
+ *
+ * Design similar-and-summaries-portal: on All Court Orders, "Find Cases Like This" in the research tools row while the
+ * similar cases are ready or being prepared (decision 15), its dialog (decision 16) and "Ask About These Cases"
+ * (decision 17); the chosen cases in the address (`cases`) and the thread: arriving with them opens a new
+ * conversation, they are sent as the `cases` filter, shown as one chip naming their numbers while the browser tab holds
+ * them, with their own example questions and their own `bad_filter` sentence (decisions 19 and 20).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -146,11 +152,16 @@ import {
   type ResearchFilters as Filters,
 } from "@/lib/research";
 
+import { FindCasesDialog, NO_SEARCH, type LastSearch } from "@/components/similar/FindCasesDialog";
+import { CASES_MAX, chosenNumbers, rememberChosen } from "@/lib/chosenCases";
+
 import s from "./assistant.module.css";
 import { CitedPassage, PassageView, TextChangedNote } from "./PassageView";
 import { ResearchFilters } from "./ResearchFilters";
 
 const A = T.assistant;
+/** Design similar-and-summaries-portal, decision 19: a chosen case merged since the question was set up. */
+const CASES_REFUSED = { ...ASSISTANT_ERRORS, bad_filter: () => A.filters.badCases };
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export const STATUS_KEY = ["assistant", "status"] as const;
@@ -625,10 +636,14 @@ function AnswerCard({
 function QuestionChips({ m, actLabels }: { m: AssistantMessage; actLabels?: ReadonlyMap<string, string> }) {
   const f = storedFilters(m.filters);
   if (!f) return null;
+  // design similar-and-summaries-portal, decision 19: "{n} Chosen Cases", with their numbers while the tab holds them
   return (
     <ul className={s.qChips} aria-label={A.filters.askedWith}>
-      {filterChips(f, actLabels).map((chip) => (
-        <li key={chip.keys.join(",")}>{chip.label}</li>
+      {filterChips(f, actLabels, chosenNumbers).map((chip) => (
+        <li key={chip.keys.join(",")}>
+          {chip.label}
+          {chip.list?.length ? <span className="cno"> ({chip.list.join(", ")})</span> : null}
+        </li>
       ))}
     </ul>
   );
@@ -980,13 +995,22 @@ function Workspace({
   const [filterState, setFilterState] = useState<{ scope: AssistantScope | null; f: Filters }>({ scope: null, f: NO_FILTERS });
   const filterScope = screen === "page" && status.data ? scope : null;
   if (filterState.scope !== filterScope) {
-    setFilterState({ scope: filterScope, f: filterScope && filterScope === addressScope ? fromAddress : NO_FILTERS });
+    const f = filterScope && filterScope === addressScope ? fromAddress : NO_FILTERS;
+    setFilterState({ scope: filterScope, f });
+    // design similar-and-summaries-portal, decision 19: arriving with chosen cases opens a new conversation, so questions
+    // about them do not run on in an older thread
+    if (filterScope === "research" && f.cases.length > 0) setPicked((p) => ({ ...p, research: null }));
   }
   const filters = filterState.f;
   const filterErrors = checkFilters(filters);
   const [actLabels, setActLabels] = useState<ReadonlyMap<string, string>>(new Map());
   const [actError, setActError] = useState<string | null>(null);
   const [clearedAddress, setClearedAddress] = useState<string | null>(null);
+  // design similar-and-summaries-portal, decisions 15 to 17: Find Cases Like This and the page's last search
+  const [findOpen, setFindOpen] = useState(false);
+  const [lastSearch, setLastSearch] = useState<LastSearch>(NO_SEARCH);
+  // decision 19: a `bad_filter` refusal of a question asked about chosen cases has its own sentence
+  const [casesRefused, setCasesRefused] = useState(false);
   const tabKey = PAGE_TABS.find((t) => t.scope === scope)?.key ?? "my-cases";
   const addressWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
   function cancelAddressWrite() {
@@ -1052,6 +1076,7 @@ function Workspace({
     const q = text.trim();
     if (q.length < 3 || pending !== null) return;
     setError(null);
+    setCasesRefused(false);
     setPending(q);
     toEnd.current = true;
     // design research-index-portal, decision 9: exactly the filters in view, only on the tab they were set on
@@ -1087,6 +1112,7 @@ function Workspace({
       // decision 11: the panel hides once the status says the index no longer serves; a bad act says so in its field
       if (err instanceof ApiError && err.code === "filters_unavailable") void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
       if (err instanceof ApiError && err.code === "bad_filter" && sent?.act) setActError(A.filters.actUnknown);
+      if (err instanceof ApiError && err.code === "bad_filter" && sent?.cases?.length) setCasesRefused(true);
     } finally {
       setPending(null);
     }
@@ -1182,7 +1208,30 @@ function Workspace({
       : null;
 
   const workExamples = scope === "my_work" ? (status.data?.work_questions ?? []).map((q) => q.example) : [];
-  const examples = scope === "my_work" ? workExamples : (A.suggested[scope] ?? []);
+  // design similar-and-summaries-portal, decision 19: questions about the chosen cases while they are set
+  const examples =
+    scope === "my_work"
+      ? workExamples
+      : scope === "research" && served && filters.cases.length > 0
+        ? (A.suggested.cases ?? [])
+        : (A.suggested[scope] ?? []);
+  // decision 15: Find Cases Like This on All Court Orders while the similar cases are ready or being prepared
+  const similarState = status.data?.similar?.state;
+  const findShown = screen === "page" && scope === "research" && (similarState === "ready" || similarState === "building");
+  const findButton = findShown ? (
+    <Button variant="secondary" onClick={() => setFindOpen(true)}>
+      {T.similar.find}
+    </Button>
+  ) : null;
+  const findHint = findShown && similarState === "building" ? T.similar.findBuildingHint : null;
+  // decision 17: ask about the cases found, in a new conversation; the tab's other filters stay
+  function askAboutFound(items: { case_id: string; case_no?: string | null; year?: number | null }[]) {
+    const chosen = items.slice(0, CASES_MAX);
+    rememberChosen(chosen);
+    changeFilters({ ...filters, cases: chosen.map((c) => c.case_id) });
+    setFindOpen(false);
+    newConversation();
+  }
   const shownExamples = scope === "my_work" && !moreExamples ? examples.slice(0, 6) : examples;
 
   const threadColumn = (
@@ -1248,7 +1297,7 @@ function Workspace({
           ) : null}
         </div>
       ) : null}
-      <ErrorBanner error={error} messages={ASSISTANT_ERRORS} />
+      <ErrorBanner error={error} messages={casesRefused ? CASES_REFUSED : ASSISTANT_ERRORS} />
       {!confirming ? <ErrorBanner error={includeError} messages={ASSISTANT_ERRORS} /> : null}
       {hiddenFilters ? (
         <div className={s.hiddenFilters}>
@@ -1267,7 +1316,17 @@ function Workspace({
           actLabels={actLabels}
           onActLabel={(key, label) => setActLabels((old) => new Map(old).set(key, label))}
           actError={actError}
+          tools={findButton}
+          toolsHint={findHint}
+          caseNumbers={chosenNumbers}
         />
+      ) : findButton ? (
+        <div className={s.filters}>
+          <div className={s.filtersRow} role="group" aria-label={A.filters.tools}>
+            {findButton}
+          </div>
+          {findHint ? <p className={s.hint}>{findHint}</p> : null}
+        </div>
       ) : null}
       <Composer
         value={question}
@@ -1373,6 +1432,19 @@ function Workspace({
           warning={copyMessage?.internal_used ? A.copyInternalWarning : undefined}
           onClose={() => setCopying(null)}
           onDone={(text) => toast(text)}
+        />
+      ) : null}
+      {findShown ? (
+        <FindCasesDialog
+          open={findOpen}
+          onClose={() => setFindOpen(false)}
+          status={status.data}
+          statusKey={STATUS_KEY}
+          filters={filters}
+          actLabels={actLabels}
+          last={lastSearch}
+          onLast={setLastSearch}
+          onAsk={askAboutFound}
         />
       ) : null}
       {mayInclude ? (

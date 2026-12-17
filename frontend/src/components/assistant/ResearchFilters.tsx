@@ -12,6 +12,11 @@
  * combobox of the kit's User Picker: suggestions after 2 characters and a 250 ms pause, arrow keys, Enter picks,
  * Escape closes, each option "label · n orders" with its detail muted, the error state with Try Again (Enter retries
  * only while Try Again is shown). A typed act that was not picked is sent as row 250's key of the words.
+ *
+ * Design similar-and-summaries-portal, decisions 15 and 19: the row is the tab's research tools row (it wraps), holding
+ * "Find Cases Like This" beside "Search Filters (n)" on All Court Orders (`tools`, with its hint under the row); the
+ * chosen cases have no field in the panel and show as one chip "{n} Chosen Cases" naming their numbers when the browser
+ * tab still holds them, removable with its × and cleared by Clear All, with the line "Asking about these cases only."
  */
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
@@ -335,6 +340,9 @@ export function ResearchFilters({
   actLabels,
   onActLabel,
   actError,
+  tools,
+  toolsHint,
+  caseNumbers,
 }: {
   filters: Filters;
   onChange: (next: Filters) => void;
@@ -344,6 +352,11 @@ export function ResearchFilters({
   onActLabel: (key: string, label: string) => void;
   /** the server answered `bad_filter`: the act field says so */
   actError?: string | null;
+  /** more tools in the row (Find Cases Like This) and a hint under it */
+  tools?: ReactNode;
+  toolsHint?: ReactNode;
+  /** the chosen cases' numbers held by the browser tab */
+  caseNumbers?: (ids: readonly string[]) => string[] | null;
 }) {
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
@@ -358,16 +371,18 @@ export function ResearchFilters({
     if (next !== actText) setActText(next);
   }
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
-  const chips = filterChips(filters, actLabels);
+  const chips = filterChips(filters, actLabels, caseNumbers);
   const date: DateValue = { mode: filters.dateMode, from: filters.from, to: filters.to };
   return (
     <div className={s.filters} data-ui="research-filters">
-      <div className={s.filtersRow}>
+      <div className={s.filtersRow} role="group" aria-label={F.tools}>
         <Button variant="secondary" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((o) => !o)}>
           {F.button(count)}
         </Button>
+        {tools}
         <span className={s.hint}>{F.line}</span>
       </div>
+      {toolsHint ? <p className={s.hint}>{toolsHint}</p> : null}
       <div
         id={panelId}
         className={cx(s.filtersPanel, open && s.filtersPanelOpen)}
@@ -447,8 +462,11 @@ export function ResearchFilters({
       <FilterChips
         chips={chips}
         onRemove={(keys) => onChange(removeChip(filters, keys))}
-        onClearAll={() => onChange({ ...filters, forms: [], substantive: false, outcomes: [], againstState: false, cites: "", act: "", dateMode: "", from: "", to: "" })}
+        onClearAll={() =>
+          onChange({ ...filters, forms: [], substantive: false, outcomes: [], againstState: false, cites: "", act: "", dateMode: "", from: "", to: "", cases: [] })
+        }
       />
+      {filters.cases.length > 0 ? <p className={s.hint}>{F.chosenLine}</p> : null}
     </div>
   );
 }

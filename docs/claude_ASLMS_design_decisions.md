@@ -5422,3 +5422,43 @@ Health: every ASLMS service Working, both models loaded, Backups Working. Portal
 `migrate` attempt stopped at once on `docker compose run --no-build` (no such flag) and touched nothing.
 `PRECEDENT_NOTES_ENABLED` stays false until the owner's live check (row 317) and `SUMMARIES_ENABLED` off until row 284.
 Not caused by the deploy: Case status "Unsteady" (61 % in 24 h, median 36 s), the court's own slowness.
+
+## Similar cases and AI summaries in the portal, round 2 of row 252 (2026-12-15)
+**Built (row 284, branch `feature/similar-and-summaries-portal`, in review).** Frontend only: no table, endpoint, field,
+setting, job, function or migration. Design `docs/design/similar-and-summaries-portal.md` (approved by the owner on
+15 Dec 2026 as written, with its five recommendations).
+- **AI Summary tab** (`/cases/[ref]/summary`), second after Overview, shown when `showsAssistant(me)` holds. The AI label
+  strip, facts line, parts under the server's headings with citation buttons, orders not read, the removal block, the
+  Versions history (`?version=`), every state in words. Opening it is the "first open": the portal sends
+  `POST /cases/{ref}/summary/request` once per visit when the state asks for one; it polls every 15 s while writing or
+  refreshing, only while the page is visible.
+- **Similar Cases tab**: matching passages with the court's page text highlighted, Court Record Only for a case the asker
+  may not open, Ask About Similar Cases.
+- **Order summary block** under What the Order Says, for judgments and final orders only.
+- **Find Cases Like This** and the chosen-cases chip (up to 10, the `cases` filter) on All Court Orders; the AI Summaries
+  section on Data Collection (and Cases Ready for Similar Cases on the Research Index section).
+- uicheck gained seventeen states at four widths; `lib/summaries.ts`, `lib/chosenCases.ts` and the `summaries` and
+  `similar` component folders hold the screens.
+
+**Decisions and reasons.**
+- The tab is named "AI Summary", not "Summary", so it does not read like the header region "Case Summary" and says at once
+  the text is written by AI. No `/assistant/status` call on the case page, since a read can start the model loading.
+- The summary request is asked only by the current view; an older `?version=` sends none.
+- Find Cases Like This shows the server's excerpt and opens the order at its page; there is no highlighted passage view
+  because round 1 has no passage route for a search result (flagged to the owner).
+- Chosen cases are stored as ids only; the case numbers are kept in the browser tab, so after a reload the chip says
+  "10 Chosen Cases".
+- One backend test added (`test_summary_passage_ref_is_item_index_in_parts_order`): the portal counts `ref` over the
+  parts in the order the API returns them, which the passage route reads over the stored sections.
+
+**Deviations from the note** are listed in its Deviations section (twelve: the order block's state lines, the kit
+`CharCounter`, the chosen-cases list as a line and not a popover, Versions on the label strip, the Closeness hint as a
+muted line, two Title Case labels, the Summary Writer's "Last Seen" badge, a 422 `?version=` treated as 404, the research
+tools group, no request from an older version, uicheck state 15, the fixtures answering both POSTs without acting).
+
+**Left for later (row 319).** The owner's browser check with summaries still off and the integrator's case-vector check
+(Verification 3 and 4); the scripted-writer check in a test database (5); `SUMMARIES_ENABLED` is the owner's step (6);
+the two optional server additions above; the Word guides and the `ai-writer` runbook section (row 308). Deploy: rebuild
+`web` (and `api` only if the owner turns the switch on, with the court-data switch on every `up`). Process Workflows and
+operations are unchanged: nothing a user can do changes while the switch is off. `docs/schema/schema.md`, `.env.example`
+and `docs/team/README.md` need no change (no table, variable or command).

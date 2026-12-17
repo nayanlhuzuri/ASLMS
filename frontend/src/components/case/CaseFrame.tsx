@@ -54,7 +54,7 @@ import { formatDate } from "@/lib/format";
 import { NEXT_DATE_ERRORS, T } from "@/lib/messages";
 import { queryString, type Params } from "@/lib/params";
 import { apiCasePath, casePath, currentCaseHref, noteRefAnchor } from "@/lib/refs";
-import { CASE_TABS, showsAssistant } from "@/lib/routes";
+import { CASE_TABS, caseTabsFor } from "@/lib/routes";
 import { useAction } from "@/lib/useAction";
 import { RAIL_MIN_WORKSPACE, useElementWidth, useMediaQuery, WIDE_CASE_PAGE } from "@/lib/useMediaQuery";
 import { useUrlOverlay } from "@/lib/useUrlOverlay";
@@ -471,8 +471,8 @@ function Workspace({ caseRef, c, children }: { caseRef: string; c: CaseDetail; c
           {/* design portal-screen-fixes-work, decision 16: the tabs that do not fit move into More, at every width */}
           <Tabs
             label={T.case.tabs}
-            items={CASE_TABS.filter((t) => !t.more && (t.key !== "assistant" || showsAssistant(me.data))).map(tab)}
-            more={CASE_TABS.filter((t) => t.more).map(tab)}
+            items={caseTabsFor(me.data).filter((t) => !t.more).map(tab)}
+            more={caseTabsFor(me.data).filter((t) => t.more).map(tab)}
             overflow="more"
           />
           {children}

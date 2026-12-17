@@ -48,6 +48,8 @@ export const LABELLED: Record<string, { map: LabelMap; sentence?: true; extra?: 
   "AssistantFiltersOut.forms": { map: T.assistant.filters.forms },
   "AssistantChecksOut.withheld": { map: T.assistant.withheld, sentence: true },
   "ResearchIndexStatusOut.readiness": { map: T.dc.research.readiness },
+  // design similar-and-summaries-portal, decisions 8 and 23: why a version was written, in the versions history
+  SummaryTrigger: { map: T.summaries.triggers },
   "CallOut.by": { map: T.system.by },
   "LastSendOut.by": { map: T.system.by },
   "LatestAnswerOut.by": { map: T.system.by },
@@ -197,9 +199,9 @@ export const NOT_SHOWN: Record<string, string> = {
   "ResearchIndexStatusOut.timed_out": "Chooses the muted line that some counts took too long",
   ResearchChunkKind: "Stored with the research index's chunks; no screen shows it",
   ResearchRetireReason: "Kept with retired chunks and vectors for the record; no screen shows it",
-  // design similar-and-summaries (row 252, round 1): states and kinds the portal round turns into sentences
-  "AssistantSimilarStateOut.state": "Chooses whether Similar Cases and Find Cases Like This are offered; never printed",
-  "AssistantSummariesStateOut.state": "Chooses whether the AI summaries are offered; never printed",
+  // design similar-and-summaries-portal, decision 23: states and kinds the screens turn into sentences and badges
+  "AssistantSimilarStateOut.state": "Chooses whether Find Cases Like This is offered and its building hint; never printed",
+  "AssistantSummariesStateOut.state": "Read by no screen: the AI Summary tab reads its own route's state; never printed",
   "SimilarCaseOut.matched_on": "Chooses the Matched on Case Details line of a similar case; never printed as a word",
   "SimilarCasesOut.state": "Chooses the Similar Cases notice (switched off, being built, no vector), a sentence of its own",
   "SimilarRetrievalOut.kind": "Chooses the Found by Words Only hint under Find Cases Like This; never printed as a word",
@@ -209,10 +211,9 @@ export const NOT_SHOWN: Record<string, string> = {
   "SummaryVersionOut.outcome": "Chooses the withheld notice in place of the summary's parts; never printed as a word",
   "SummariesHealthOut.timed_out": "Chooses the muted line that some counts took too long",
   AiRequestKind: "Stored with the writer's queue of summary requests; no screen shows it",
-  AiRequestState: "Stored with the writer's queue of summary requests; the request's notice is a sentence of its own",
-  SummaryOutcome: "Stored with each summary version; the portal shows the withheld notice in its place",
+  AiRequestState: "Stored with the writer's queue of summary requests; the request's notice is the server's sentence",
+  SummaryOutcome: "Stored with each summary version; the portal shows the withheld words and badge in its place",
   SummarySubject: "Stored with each summary version (a case or an order); no screen shows it",
-  SummaryTrigger: "Kept with each summary version for the record; the history shows it in words in round 2",
   // design precedent-notes (row 253, round 1): states the portal round turns into sentences and badges
   PrecedentEntryState: "Stored with each precedent note entry; the portal round words each state as a sentence of its own",
   PrecedentVersionState: "Stored with each precedent note version; the portal round words each state as a sentence of its own",

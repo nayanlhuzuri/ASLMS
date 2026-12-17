@@ -291,6 +291,17 @@ export type AssistantFiltersBody = S["AssistantFiltersIn"];
 export type AssistantFilterChoices = S["AssistantFilterChoicesOut"];
 export type AssistantPassage = S["AssistantPassageOut"];
 export type ResearchIndexStatus = S["ResearchIndexStatusOut"];
+// similar cases and AI summaries (design similar-and-summaries-portal, decision 22); `CaseSummary` is the inbox's
+export type AiSummary = S["SummaryOut"];
+export type AiSummaryVersion = S["SummaryVersionOut"];
+export type AiSummaryVersionBrief = S["SummaryVersionBriefOut"];
+export type AiSummaryVersionList = S["SummaryVersionListOut"];
+export type AiSummaryPart = S["SummaryPartOut"];
+export type AiSummaryItem = S["SummaryItemOut"];
+export type SimilarCases = S["SimilarCasesOut"];
+export type SimilarCase = S["SimilarCaseOut"];
+export type SimilarSearch = S["SimilarSearchOut"];
+export type SummariesHealth = S["SummariesHealthOut"];
 
 // State Insights (design state-insights, round 2 `state-insights-portal`)
 export type InsightsScopes = S["InsightsScopesOut"];

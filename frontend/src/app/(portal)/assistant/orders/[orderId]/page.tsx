@@ -12,5 +12,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { orderId } = await params;
   const query = plainParams(await searchParams);
   // design research-index-portal, decision 13: `s` names the cited source whose passage the view shows
-  return <CourtOrderView orderId={decodeURIComponent(orderId)} messageId={query.m ?? null} sourceLabel={query.s ?? null} />;
+  // design similar-and-summaries-portal, decision 18: or `search` / `similar_of`, one anchor at a time (`m` first)
+  return (
+    <CourtOrderView
+      orderId={decodeURIComponent(orderId)}
+      messageId={query.m ?? null}
+      sourceLabel={query.s ?? null}
+      search={query.search ?? null}
+      similarOf={query.similar_of ?? null}
+    />
+  );
 }

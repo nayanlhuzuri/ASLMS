@@ -449,6 +449,19 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* an example question longer than a phone's line (the chosen cases' "What directions were given to the State in these
+   cases?", design similar-and-summaries-portal, decision 19) wraps inside its chip instead of widening the thread */
+.examples [data-ui="chip"] {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding-block: var(--s1);
+  white-space: normal;
+  text-align: start;
 }
 
 /* design research-index-portal, decisions 6 and 7: the Search Filters row, its panel in Filter Layout B's field grid (a

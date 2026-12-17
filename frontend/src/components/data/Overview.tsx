@@ -57,6 +57,7 @@ import { labelFor } from "@/lib/displayLabels";
 
 import { CollectionStateBadge } from "./CollectionStateBadge";
 import { ResearchIndexSection } from "./ResearchIndexSection";
+import { SummariesSection } from "./SummariesSection";
 import ds from "./data.module.css";
 
 const n = (v: number | null | undefined) => formatNumber(v ?? 0);
@@ -121,6 +122,8 @@ export function Overview() {
       />
       {/* design research-index-portal, decision 18: after Month by Month, for the readers of data health */}
       <ResearchIndexSection />
+      {/* design similar-and-summaries-portal, decision 21: after Research Index, for the readers of data health */}
+      <SummariesSection />
     </div>
   );
 }

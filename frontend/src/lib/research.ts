@@ -8,6 +8,7 @@
  * - the passage view's runs (decision 14).
  */
 import type { AssistantChecks, AssistantFilters, AssistantFiltersBody, AssistantScope, AssistantStatus } from "./api/types";
+import { readCaseIds } from "./chosenCases";
 import { formatDate } from "./format";
 import { T } from "./messages";
 import { titleCase } from "./titleCase";
@@ -19,7 +20,7 @@ export const FORMS = ["judgment", "final", "interim"] as const;
 export const OUTCOMES = ["allowed", "partly_allowed", "dismissed", "disposed_of", "withdrawn", "closed"] as const;
 export const CITE_MAX = 80;
 /** The address keys of the filters (decision 8), beside `tab`. */
-export const FILTER_PARAMS = ["forms", "substantive", "outcomes", "against_state", "cites", "act", "from", "to"] as const;
+export const FILTER_PARAMS = ["forms", "substantive", "outcomes", "against_state", "cites", "act", "from", "to", "cases"] as const;
 
 export type DateMode = "" | "date" | "range";
 
@@ -34,6 +35,8 @@ export interface ResearchFilters {
   dateMode: DateMode;
   from: string;
   to: string;
+  /** design similar-and-summaries-portal, decision 19: chosen case ids, All Court Orders only (at most 10) */
+  cases: string[];
 }
 
 export const NO_FILTERS: ResearchFilters = {
@@ -46,6 +49,7 @@ export const NO_FILTERS: ResearchFilters = {
   dateMode: "",
   from: "",
   to: "",
+  cases: [],
 };
 
 // ------------------------------------------------------------------------------------------------ when they show
@@ -104,7 +108,8 @@ function listOf(raw: string, allowed: readonly string[]): string[] {
   return allowed.filter((v) => seen.has(v));
 }
 
-/** Decision 8: the filters of the address; unknown values (an outcome not in the list, a bad date) are dropped. */
+/** Decision 8: the filters of the address; unknown values (an outcome not in the list, a bad date) are dropped. The
+ * chosen cases are read only on `tab=court-orders` (design similar-and-summaries-portal, decision 19). */
 export function readFilters(params: Params): ResearchFilters {
   const from = isDay(param(params, "from")) ? param(params, "from") : "";
   const to = isDay(param(params, "to")) ? param(params, "to") : "";
@@ -118,6 +123,7 @@ export function readFilters(params: Params): ResearchFilters {
     dateMode: from && to && from === to ? "date" : from || to ? "range" : "",
     from,
     to,
+    cases: param(params, "tab") === "court-orders" ? readCaseIds(param(params, "cases")) : [],
   };
 }
 
@@ -140,6 +146,7 @@ export function writeFilters(f: ResearchFilters): Record<string, string> {
   const d = dates(f);
   if (d.from) out.from = d.from;
   if (d.to) out.to = d.to;
+  if (f.cases.length) out.cases = f.cases.join(",");
   return out;
 }
 
@@ -175,14 +182,23 @@ export function filtersBody(f: ResearchFilters): AssistantFiltersBody | undefine
   const d = dates(f);
   if (d.from) body.from = d.from;
   if (d.to) body.to = d.to;
+  if (f.cases.length) body.cases = [...f.cases];
   return Object.keys(body).length ? body : undefined;
 }
 
 /** The number of fields set (the button's "Search Filters (n)"). */
 export function filtersCount(f: ResearchFilters): number {
   const d = dates(f);
-  return [f.forms.length > 0, f.substantive, f.outcomes.length > 0, f.againstState, !!collapse(f.cites), !!f.act.trim(), !!(d.from || d.to)].filter(Boolean)
-    .length;
+  return [
+    f.forms.length > 0,
+    f.substantive,
+    f.outcomes.length > 0,
+    f.againstState,
+    !!collapse(f.cites),
+    !!f.act.trim(),
+    !!(d.from || d.to),
+    f.cases.length > 0,
+  ].filter(Boolean).length;
 }
 
 export interface FilterErrors {
@@ -218,9 +234,11 @@ export function actKey(text: string): string {
 
 export interface FilterChip {
   /** what the chip's remove button drops: `forms:judgment`, `outcomes:dismissed`, `substantive`, `against_state`,
-   * `cites`, `act` or `date` */
+   * `cites`, `act`, `date` or `cases` */
   keys: string[];
   label: string;
+  /** the chosen cases' numbers, listed under the chip when the browser tab still holds them (decision 20) */
+  list?: string[];
 }
 
 /** The act's words on a chip: its label as picked, else the key in Title Case (decision 9). */
@@ -229,7 +247,11 @@ export function actWords(key: string, labels?: ReadonlyMap<string, string>): str
 }
 
 /** The chips of a set of filters, in the panel's field order (decisions 6 and 9). */
-export function filterChips(f: ResearchFilters, actLabels?: ReadonlyMap<string, string>): FilterChip[] {
+export function filterChips(
+  f: ResearchFilters,
+  actLabels?: ReadonlyMap<string, string>,
+  caseNumbers?: (ids: readonly string[]) => string[] | null,
+): FilterChip[] {
   const out: FilterChip[] = [];
   for (const v of FORMS) if (f.forms.includes(v)) out.push({ keys: [`forms:${v}`], label: F.forms[v]! });
   if (f.substantive) out.push({ keys: ["substantive"], label: F.chipSubstantive });
@@ -243,6 +265,10 @@ export function filterChips(f: ResearchFilters, actLabels?: ReadonlyMap<string, 
   else if (d.from && d.to) out.push({ keys: ["date"], label: F.chipBetween(F.chipFrom(formatDate(d.from)), formatDate(d.to)) });
   else if (d.from) out.push({ keys: ["date"], label: F.chipFrom(formatDate(d.from)) });
   else if (d.to) out.push({ keys: ["date"], label: F.chipTo(formatDate(d.to)) });
+  if (f.cases.length) {
+    const list = caseNumbers?.(f.cases) ?? null;
+    out.push({ keys: ["cases"], label: F.chipCases(f.cases.length), ...(list ? { list } : {}) });
+  }
   return out;
 }
 
@@ -258,6 +284,7 @@ export function removeChip(f: ResearchFilters, keys: string[]): ResearchFilters 
     else if (field === "cites") next = { ...next, cites: "" };
     else if (field === "act") next = { ...next, act: "" };
     else if (field === "date") next = { ...next, dateMode: "", from: "", to: "" };
+    else if (field === "cases") next = { ...next, cases: [] };
   }
   return next;
 }
@@ -277,6 +304,7 @@ export function storedFilters(stored: AssistantFilters | null | undefined): Rese
     dateMode: from && to && from === to ? "date" : from || to ? "range" : "",
     from,
     to,
+    cases: (stored.cases ?? []).map(String),
   };
   return filtersCount(f) > 0 ? f : null;
 }

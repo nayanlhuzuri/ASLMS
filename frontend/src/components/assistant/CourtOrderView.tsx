@@ -9,6 +9,10 @@
  * citation of the order in the reader's own answer the API answers 404 and the page says so.
  * Design research-index-portal, decision 13: with `s` (the cited source's label) the card "The Cited Passage" follows
  * the Order card, the same passage view as the Source dialog; without `s`, or on a 404, there is no card.
+ * Design similar-and-summaries-portal, decision 18: the view also takes the anchors `search` (the reader's own Find
+ * Cases Like This) and `similar_of` (a case whose Similar Cases list the order's case), passed to the view and to the
+ * file links, exactly one at a time in the order `m`, `search`, `similar_of`; "The Cited Passage" shows only with `m`
+ * and `s`.
  */
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -31,24 +35,38 @@ function list(values: string[]): string {
   return values.length ? values.join("; ") : "—";
 }
 
+/** The one anchor of the view (decision 18): `message`, else `search`, else `similar_of`; null without any. */
+export function courtOrderAnchor(a: { messageId?: string | null; search?: string | null; similarOf?: string | null }): Record<string, string> | null {
+  if (a.messageId) return { message: a.messageId };
+  if (a.search) return { search: a.search };
+  if (a.similarOf) return { similar_of: a.similarOf };
+  return null;
+}
+
 export function CourtOrderView({
   orderId,
   messageId,
   sourceLabel = null,
+  search = null,
+  similarOf = null,
 }: {
   orderId: string;
   messageId: string | null;
   sourceLabel?: string | null;
+  search?: string | null;
+  similarOf?: string | null;
 }) {
+  const anchor = courtOrderAnchor({ messageId, search, similarOf });
+  const anchorQuery = anchor ? new URLSearchParams(anchor).toString() : "";
   const query = useQuery({
-    queryKey: ["assistant", "court-order", orderId, messageId ?? ""],
+    queryKey: ["assistant", "court-order", orderId, anchorQuery],
     queryFn: () =>
       api<AssistantCourtOrderView>(`/assistant/court-orders/${encodeURIComponent(orderId)}`, {
-        query: { message: messageId ?? undefined },
+        query: anchor ?? undefined,
       }),
-    enabled: !!messageId,
+    enabled: !!anchor,
   });
-  if (!messageId || (query.error instanceof ApiError && query.error.status === 404)) {
+  if (!anchor || (query.error instanceof ApiError && query.error.status === 404)) {
     return (
       <div className="stack">
         <PageHeader title={A.courtRecord} />
@@ -60,7 +78,7 @@ export function CourtOrderView({
   if (query.error || !query.data) return <ErrorBanner error={query.error} onRetry={() => query.refetch()} />;
   const { order, case: c, case_visible } = query.data;
   const file = (disposition: "inline" | "attachment") =>
-    `/api/backend/assistant/court-orders/${encodeURIComponent(order.id)}/file?message=${encodeURIComponent(messageId)}&disposition=${disposition}`;
+    `/api/backend/assistant/court-orders/${encodeURIComponent(order.id)}/file?${anchorQuery}&disposition=${disposition}`;
   return (
     <div className="stack">
       <PageHeader
@@ -117,7 +135,7 @@ export function CourtOrderView({
           />
         </Card>
       </div>
-      {sourceLabel ? <CitedPassage messageId={messageId} label={sourceLabel} card orderId={orderId} /> : null}
+      {sourceLabel && messageId ? <CitedPassage messageId={messageId} label={sourceLabel} card orderId={orderId} /> : null}
     </div>
   );
 }
