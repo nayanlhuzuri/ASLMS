@@ -5504,3 +5504,18 @@ service on the new image, web `.next/BUILD_ID` `KSOfTZAcOtvQF-sgzHB7h` equal to 
 `aslms-backup-1` up. `PRECEDENT_NOTES_ENABLED` stays false until the owner's live check (row 317); with it off the
 Write a Precedent Note button is hidden and Data Collection shows the section as switched off. The earlier CI failure on
 0ba76dc (`test_hostile_text_reads_quickly`, 1.6 s against its 1.0 s limit on a slow runner) passed on re-run.
+
+## Owner browser checks of rows 284 and 285 (2026-12-18)
+
+The owner confirmed on 18 Dec 2026 that two browser checks passed on the live stack, with AI summaries and precedent
+notes still switched off (`SUMMARIES_ENABLED` and `PRECEDENT_NOTES_ENABLED` false):
+- Row 285 `precedent-notes-portal`, Verification 4: no Write a Precedent Note button and no Precedent Notes card on
+  All Court Orders; Find Cases Like This and the Search Filters work; Data Collection → Overview shows Precedent Notes
+  as Off with zero counts.
+- Row 284 `similar-and-summaries-portal`, Verification 4 (row 319, point 1, the owner's part): the AI Summary tab says
+  in words that summaries are switched off; the Similar Cases tab with its passages and Court Record Only; Find Cases
+  Like This with the chosen-cases chip; the AI Summaries section on Data Collection.
+
+Still open: the integrator's case-vector check (row 319, point 1), switching summaries on (row 319, point 3), the
+precedent notes live checks (row 317) and the browser check with notes on (row 321). The owner's remaining steps are
+gathered in `docs/owner-checklist.md`.
