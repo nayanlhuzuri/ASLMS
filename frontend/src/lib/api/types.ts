@@ -302,6 +302,20 @@ export type SimilarCases = S["SimilarCasesOut"];
 export type SimilarCase = S["SimilarCaseOut"];
 export type SimilarSearch = S["SimilarSearchOut"];
 export type SummariesHealth = S["SummariesHealthOut"];
+// precedent notes in the portal (design precedent-notes-portal, decision 19)
+export type PrecedentNoteView = S["PrecedentNoteViewOut"];
+export type PrecedentNoteItem = S["PrecedentNoteItemOut"];
+export type PrecedentNoteList = S["PrecedentNoteListOut"];
+export type PrecedentRequest = S["PrecedentRequestOut"];
+export type PrecedentEntry = S["PrecedentEntryOut"];
+export type PrecedentCitation = S["PrecedentCitationOut"];
+export type PrecedentLeftOut = S["PrecedentLeftOutOut"];
+export type PrecedentVersion = S["PrecedentVersionOut"];
+export type PrecedentVersionBrief = S["PrecedentVersionBriefOut"];
+export type PrecedentYearGroup = S["PrecedentYearGroupOut"];
+export type PrecedentFiltersBody = S["PrecedentFiltersIn"];
+export type PrecedentNotesHealth = S["PrecedentNotesHealthOut"];
+export type AssistantPrecedentState = S["AssistantPrecedentStateOut"];
 
 // State Insights (design state-insights, round 2 `state-insights-portal`)
 export type InsightsScopes = S["InsightsScopesOut"];

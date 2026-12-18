@@ -57,6 +57,11 @@
  * (decision 17); the chosen cases in the address (`cases`) and the thread: arriving with them opens a new
  * conversation, they are sent as the `cases` filter, shown as one chip naming their numbers while the browser tab holds
  * them, with their own example questions and their own `bad_filter` sentence (decisions 19 and 20).
+ *
+ * Design precedent-notes-portal: on All Court Orders, "Write a Precedent Note" in the research tools row beside Find
+ * Cases Like This while precedent notes are ready or the model is not ready yet (with its hint) (decisions 4 and 5), its
+ * dialog with the issue kept while the page is open (decision 6), and the "Precedent Notes" card under Conversations
+ * (decision 8).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -152,6 +157,8 @@ import {
   type ResearchFilters as Filters,
 } from "@/lib/research";
 
+import { NotesCard, NOTES_CARD_ID } from "@/components/precedent/NotesCard";
+import { WriteNoteDialog } from "@/components/precedent/WriteNoteDialog";
 import { FindCasesDialog, NO_SEARCH, type LastSearch } from "@/components/similar/FindCasesDialog";
 import { CASES_MAX, chosenNumbers, rememberChosen } from "@/lib/chosenCases";
 
@@ -1009,6 +1016,9 @@ function Workspace({
   // design similar-and-summaries-portal, decisions 15 to 17: Find Cases Like This and the page's last search
   const [findOpen, setFindOpen] = useState(false);
   const [lastSearch, setLastSearch] = useState<LastSearch>(NO_SEARCH);
+  // design precedent-notes-portal, decision 6: the Write dialog and the last issue typed (kept while the page is open)
+  const [writeOpen, setWriteOpen] = useState(false);
+  const [precedentIssue, setPrecedentIssue] = useState("");
   // decision 19: a `bad_filter` refusal of a question asked about chosen cases has its own sentence
   const [casesRefused, setCasesRefused] = useState(false);
   const tabKey = PAGE_TABS.find((t) => t.scope === scope)?.key ?? "my-cases";
@@ -1224,6 +1234,28 @@ function Workspace({
     </Button>
   ) : null;
   const findHint = findShown && similarState === "building" ? T.similar.findBuildingHint : null;
+  // design precedent-notes-portal, decisions 4 and 5: Write a Precedent Note on All Court Orders while notes are ready
+  // or the model is not ready yet (with its hint); never when they are off
+  const precedentState = status.data?.precedent?.state;
+  const writeShown = screen === "page" && scope === "research" && (precedentState === "ready" || precedentState === "unavailable");
+  const writeButton = writeShown ? (
+    <Button variant="secondary" onClick={() => setWriteOpen(true)}>
+      {T.precedent.write}
+    </Button>
+  ) : null;
+  const writeHint = writeShown && precedentState === "unavailable" ? T.precedent.unavailableHint : null;
+  const tools =
+    findButton || writeButton ? (
+      <>
+        {findButton}
+        {writeButton}
+      </>
+    ) : null;
+  const toolsHint = [findHint, writeHint].filter(Boolean).join(" ") || null;
+  function openMyNotes() {
+    setView("list");
+    if (typeof document !== "undefined") document.getElementById(NOTES_CARD_ID)?.scrollIntoView?.({ block: "start" });
+  }
   // decision 17: ask about the cases found, in a new conversation; the tab's other filters stay
   function askAboutFound(items: { case_id: string; case_no?: string | null; year?: number | null }[]) {
     const chosen = items.slice(0, CASES_MAX);
@@ -1316,16 +1348,16 @@ function Workspace({
           actLabels={actLabels}
           onActLabel={(key, label) => setActLabels((old) => new Map(old).set(key, label))}
           actError={actError}
-          tools={findButton}
-          toolsHint={findHint}
+          tools={tools}
+          toolsHint={toolsHint}
           caseNumbers={chosenNumbers}
         />
-      ) : findButton ? (
+      ) : tools ? (
         <div className={s.filters}>
           <div className={s.filtersRow} role="group" aria-label={A.filters.tools}>
-            {findButton}
+            {tools}
           </div>
-          {findHint ? <p className={s.hint}>{findHint}</p> : null}
+          {toolsHint ? <p className={s.hint}>{toolsHint}</p> : null}
         </div>
       ) : null}
       <Composer
@@ -1396,6 +1428,8 @@ function Workspace({
               )}
               <p className={s.lockline}>{A.private}</p>
             </Card>
+            {/* design precedent-notes-portal, decision 8: under Conversations, on All Court Orders only */}
+            {scope === "research" ? <NotesCard precedent={status.data?.precedent} /> : null}
           </aside>
           {threadColumn}
         </div>
@@ -1445,6 +1479,20 @@ function Workspace({
           last={lastSearch}
           onLast={setLastSearch}
           onAsk={askAboutFound}
+        />
+      ) : null}
+      {writeShown ? (
+        <WriteNoteDialog
+          open={writeOpen}
+          onClose={() => setWriteOpen(false)}
+          status={status.data}
+          statusKey={STATUS_KEY}
+          filters={filters}
+          actLabels={actLabels}
+          issue={precedentIssue}
+          onIssue={setPrecedentIssue}
+          onOpenMine={openMyNotes}
+          onActRefused={() => setActError(A.filters.actUnknown)}
         />
       ) : null}
       {mayInclude ? (

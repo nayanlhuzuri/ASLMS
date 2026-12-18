@@ -7093,6 +7093,7 @@ class PrecedentVersionOut(BaseModel):
     """One version: its state (`queued`, `searching`, `writing`, `written`, `no_match`, `failed`), the queue position
     while it waits, the progress, how it ended, the model and prompt, and counts only (`retrieval`, `checks`)."""
 
+    id: uuid.UUID = Field(description="the version's id: the court-record view's `precedent_version`")
     version: int
     state: str
     position: int | None = None

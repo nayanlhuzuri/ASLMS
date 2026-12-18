@@ -205,3 +205,35 @@ def test_runner_started_only_when_notes_are_on(world):
     assert asyncio.run(go(on)) is True
     assert asyncio.run(go(off)) is False
     assert asyncio.run(go(on, precedent_runner_off=True)) is False
+
+
+def test_note_view_carries_version_id(world, api, indexed):
+    """Design `precedent-notes-portal` decision 1: `version.id` on the note view, for the default and for
+    `?version=n`, is the stored version's id, and the court-record view opens a cited order with it."""
+    hdr = ds.login(api, "edu_off1")
+    note_id = api.post("/assistant/precedent-notes", json={"issue": ISSUE}, headers=hdr).json()["note"]["id"]
+    queued = api.get(f"/assistant/precedent-notes/{note_id}", headers=hdr).json()
+    _write(world, api)
+    with world.Session() as s:
+        vid = s.scalar(sa.text("SELECT id FROM precedent_note_versions WHERE note_id = :n"), {"n": note_id})
+    assert queued["version"]["id"] == str(vid)
+    view = api.get(f"/assistant/precedent-notes/{note_id}", headers=hdr).json()
+    assert view["version"]["id"] == str(vid)
+    assert api.get(f"/assistant/precedent-notes/{note_id}", params={"version": 1}, headers=hdr).json()[
+        "version"
+    ]["id"] == str(vid)
+    order = view["citations"][0]["order_id"]
+    r = api.get(
+        f"/assistant/court-orders/{order}", params={"precedent_version": view["version"]["id"]}, headers=hdr
+    )
+    assert r.status_code == 200, r.text
+    r2 = api.post(f"/assistant/precedent-notes/{note_id}/versions", headers=hdr)
+    assert r2.status_code == 202
+    with world.Session() as s:
+        v2 = s.scalar(
+            sa.text("SELECT id FROM precedent_note_versions WHERE note_id = :n AND version = 2"),
+            {"n": note_id},
+        )
+    assert api.get(f"/assistant/precedent-notes/{note_id}", params={"version": 2}, headers=hdr).json()[
+        "version"
+    ]["id"] == str(v2)

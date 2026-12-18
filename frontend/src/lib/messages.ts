@@ -974,6 +974,8 @@ export const T = {
     // design similar-and-summaries-portal, decisions 3 and 11
     summary: "AI Summary",
     similar: "Similar Cases",
+    // design precedent-notes-portal, decision 9: a level of the address with no page of its own
+    "precedent-notes": "Precedent Notes",
   } as Record<string, string>,
   crumbEntry: "Entry",
   // Government of Assam branding (decision 21): a marked placeholder until the official emblem file is supplied
@@ -3831,6 +3833,31 @@ export const T = {
       space: "Space",
       table: "Summaries Table",
     },
+    // design precedent-notes-portal, decision 18: the Precedent Notes section of the Overview (counts only)
+    precedent: {
+      title: "Precedent Notes",
+      unread: "The precedent notes status could not be read.",
+      switchedOff: "Precedent notes are switched off: none is written, and saved notes stay readable.",
+      waiting: "Waiting",
+      beingWritten: "Being Written",
+      recentTitle: "Last 7 Days",
+      versionsTitle: "Notes by State",
+      stoppedTitle: "Stopped Early",
+      noneStopped: "None stopped early.",
+      stoppedLine: (n: number, reason: string) => `${num(n)}: ${reason}`,
+      median: "Median Time Per Note",
+      seconds: (n: string) => `${n} s`,
+      noneWritten: "None Written",
+      medianEntries: "Median Orders Read",
+      entriesTitle: "Orders Read, by Result",
+      entries: {
+        written: "Written Up",
+        withheld: "Withheld by the Checks",
+        not_relevant: "Found Not to Decide the Issue",
+        failed: "Could Not Be Written Up",
+        stale: "Changed Since the Search",
+      } as Record<string, string>,
+    },
     scheduleFacts: {
       disposed: (eligible: string, due: string) => `${eligible} in their first year, ${due} due now`,
       purge: (n: string) => `last run removed ${n}`,
@@ -5831,6 +5858,182 @@ export const T = {
     courtNotFound: "No such court or forum.",
     backToList: "Back to Courts and Forums",
   },
+  // precedent notes in the portal (design precedent-notes-portal): the Write dialog, the list card on All Court Orders,
+  // the note page, its entries, citations, versions and Copy to Note; the state is never printed as its code
+  precedent: {
+    title: "Precedent Note",
+    write: "Write a Precedent Note",
+    unavailableHint:
+      "The local model is not ready right now. A note asked for now waits for it, and stops if it does not start.",
+    dialogLead:
+      "ASLMS finds the court's judgments and final orders on your issue, and the local model writes what each one decided, one order at a time. Each sentence is checked against its order and names its page. It takes a few minutes; you can leave the page.",
+    issueField: "Issue",
+    issueHint:
+      "Describe it in the court's terms, for example the post, the scheme or the act. Do not paste notes or internal remarks: the words go to the local model. ASLMS records that you asked, not your words.",
+    casesField: "Cases at Most",
+    casesHint: "One order of each case is read. Fewer cases give a shorter note that is ready sooner.",
+    filtersLine: "The Search Filters of this tab apply. To change them, close this and use Search Filters.",
+    leftToday: (n: number) => `You can ask for ${plural(n, "more precedent note", "more precedent notes")} today.`,
+    queueLine: (n: number) =>
+      n === 1 ? "1 note is waiting to be written; yours will follow it." : `${num(n)} notes are waiting to be written; yours will follow them.`,
+    inProgressNotice: "A precedent note of yours is being written. You can ask for another when it has finished.",
+    openMine: "Open My Precedent Notes",
+    limitNotice: "You have asked for the most precedent notes allowed today. The count starts again at midnight.",
+    limitAgain: (when: string) => `You have asked for the most precedent notes allowed today. You can ask again from ${when}.`,
+    writeButton: "Write the Note",
+    cancel: "Cancel",
+    queuedFlash: "Your precedent note is waiting to be written.",
+    // decision 7: what the chips show differs from the tab's in three places
+    chipSubstantive: "Substantive Orders Only",
+    substantiveNote: "A note always reads substantive orders only.",
+    defaultFormsNote: "Judgments and final orders unless you choose order kinds in Search Filters.",
+    casesNotUsedNote: "Chosen cases are not used: a note searches every court order.",
+    filtersChips: "Filters of This Note",
+    searchedLabel: "Searched",
+    // decision 8: the list card
+    listTitle: "Precedent Notes",
+    states: {
+      queued: "Waiting",
+      searching: "Finding the Orders",
+      writing: "Being Written",
+      written: "Written",
+      no_match: "Nothing Found",
+      failed: "Could Not Be Written",
+    } as Record<string, string>,
+    stoppedEarlyBadge: "Stopped Early",
+    writtenLine: (n: number, when: string) => `${plural(n, "Order Written Up", "Orders Written Up")} · ${when}`,
+    askedLine: (when: string) => `Asked ${when}`,
+    versionN: (n: number) => `Version ${num(n)}`,
+    showMore: "Show More",
+    emptyTitle: "No Precedent Notes Yet",
+    emptyText: "Write one with Write a Precedent Note, above the question box.",
+    lockline: "Precedent notes are private to you and cannot be deleted.",
+    openNoteAria: (issue: string, state: string) => `Open the precedent note: ${issue} (${state})`,
+    // decision 9: the note page
+    backToList: "Back to All Court Orders",
+    notYours: "This precedent note is not one of yours, or it does not exist.",
+    unknownVersion: "This version is not part of this note.",
+    backToLatest: "Back to the Latest Version",
+    stripLine:
+      "Written by the local model from the court's orders only, one order at a time. Each sentence names the page it comes from; check them against the orders.",
+    queuedNotice: (position: number | null | undefined) =>
+      position ? `This note is waiting to be written. It is number ${num(position)} in the queue.` : "This note is waiting to be written.",
+    leaveNote: "You can leave this page; the note is kept under Precedent Notes on All Court Orders.",
+    searchingNotice: "ASLMS is finding the court orders on this issue.",
+    progress: (done: number, planned: number) => `Reading ${num(done)} of ${num(planned)} ${planned === 1 ? "Order" : "Orders"}`,
+    progressLabel: "Orders Read for This Note",
+    noMatchTitle: "No Precedent Found",
+    noMatchText:
+      "No court order supported by the records was found to decide this issue. The orders read are listed below with the reason each was left out.",
+    failed: {
+      model_unavailable: "The local model did not start, so nothing was written.",
+      search: "The search for court orders did not finish, so nothing was written.",
+      interrupted: "ASLMS was restarted before anything was written.",
+      internal: "The note could not be written.",
+    } as Record<string, string>,
+    failedOther: "The note could not be written.",
+    failedEnd: "You can write it again.",
+    newerNotice: (n: number, words: string) => `Version ${num(n)} is being written: ${words}.`,
+    newerWaiting: (position: number | null | undefined) =>
+      position ? `waiting, number ${num(position)} in the queue` : "waiting to be written",
+    newerSearching: "finding the court orders",
+    newerReading: (done: number, planned: number) => `reading ${num(done)} of ${plural(planned, "order", "orders")}`,
+    readyToast: (n: number) => `Version ${num(n)} of this note is ready.`,
+    // decision 10: the head of the note
+    writtenFact: (when: string) => `Written ${when}`,
+    askedFact: (when: string) => `Asked ${when}`,
+    versionOf: (n: number, total: number) => `Version ${num(n)} of ${num(total)}`,
+    modelWord: "Model",
+    countRead: (n: number) => plural(n, "Order Read", "Orders Read"),
+    countParts: {
+      written: (n: number) => `${num(n)} written up`,
+      not_relevant: (n: number) => `${num(n)} found not to decide this issue`,
+      withheld: (n: number) => `${num(n)} withheld by the checks`,
+      failed: (n: number) => `${num(n)} could not be written up`,
+      stale: (n: number) => `${num(n)} changed since the search`,
+    },
+    stoppedNotice: (done: number, planned: number, reason: string) =>
+      `Stopped after ${num(done)} of ${plural(planned, "order", "orders")}: ${reason}. Write Again reads them all afresh.`,
+    stopReasons: {
+      time_limit: "the time allowed for one note ran out",
+      wall_limit: "the time allowed for one note ran out",
+      interrupted: "ASLMS was restarted",
+      model_unavailable: "the local model stopped answering",
+    } as Record<string, string>,
+    stopReasonOther: "it was stopped",
+    textChangedNotice:
+      "Some orders have changed since this note was written. The changed ones are marked; Write Again reads them afresh.",
+    // decision 11: the groups
+    contentsLabel: "Years in This Note",
+    contentsItem: (year: string, n: number) => `${year} (${num(n)})`,
+    dateNotKnown: "Date Not Known",
+    readByRule: "(Read by Rule)",
+    // decision 12: one entry
+    courtRecordOnly: "Court Record Only",
+    forms: { judgment: "Judgment", final: "Final Order", interim: "Interim Order" } as Record<string, string>,
+    formOf: (form: string, date: string) => `${form} of ${date}`,
+    againstStateBadge: "Against the State (Read by Rule)",
+    sameOrder: (n: number) => `The same order was also passed in ${plural(n, "other order", "other orders")}`,
+    fields: { holding: "Holding", reasoning: "Reasoning in Brief", directions: "Directions to the State" } as Record<string, string>,
+    ruleFactsHeading: "From the Order, Read by Rule",
+    outcomeFact: (text: string) => `Outcome: ${text}`,
+    pageN: (n: number) => `Page ${num(n)}`,
+    entryChangedLine: "This order's text has changed since the note was written.",
+    removedTitle: (n: number) => `ASLMS Removed ${num(n)} ${n === 1 ? "Sentence" : "Sentences"}`,
+    removedLine: (field: string, line: string) => `${field}: ${line}`,
+    removedFixed: "These checks cannot catch a wrong reading of correctly quoted text: check the sources.",
+    openOrder: "Open the Order",
+    openCase: "Open the Case",
+    viewCourtRecord: "View the Court Record",
+    entryAria: (caseNo: string) => `Precedent: ${caseNo}`,
+    // decision 13: the citations and the source dialog
+    markerPage: (page: number) => `Page ${num(page)}`,
+    markerPages: (from: number, to: number) => `Pages ${num(from)} to ${num(to)}`,
+    markerSource: "Source",
+    markerAria: (k: number, caseNo: string, page: string, changed: boolean) =>
+      `Source ${num(k)}: ${caseNo}, ${page}${changed ? ", Text Has Changed" : ""}`,
+    sourceTitle: (k: number, caseNo: string) => `Source ${num(k)}: ${caseNo}`,
+    kind: "Kind",
+    orderDated: "Order Dated",
+    pages: "Pages",
+    pagesValue: (from: number, to: number) => (from === to ? num(from) : `${num(from)} to ${num(to)}`),
+    passageHeading: "The Passage This Sentence Cites",
+    passageChangedLine:
+      "This order's stored text has changed since this note was written. The cited passage can no longer be marked; open the order and check it yourself.",
+    caseNotKnown: "Case Number Not Known",
+    close: "Close",
+    // decision 15: read and left out
+    leftOutButton: (n: number) => `Read and Left Out (${num(n)})`,
+    leftOutCaption: "Orders Read and Left Out",
+    leftOutCols: { case: "Case", order: "Order", why: "Why" },
+    // decision 16: the page's actions, Write Again and the versions
+    copyToNote: "Copy to Note",
+    writeAgain: "Write Again",
+    versionsButton: (n: number) => `Versions (${num(n)})`,
+    writeAgainTitle: "Write This Note Again?",
+    writeAgainText:
+      "ASLMS searches again with the same issue, filters and number of cases, using the orders, settings and model of today. The earlier versions are kept.",
+    versionsTitle: "Versions of This Note",
+    versionsCaption: "Versions",
+    versionCols: { version: "Version", state: "State", finished: "Finished", read: "Read" },
+    shownBadge: "Shown",
+    notYet: "Not Yet",
+    read: "Read",
+    readVersion: (n: number) => `Read Version ${num(n)}`,
+    olderNotice: (n: number, total: number) => `You are reading version ${num(n)} of ${num(total)}. It is not the latest.`,
+    // decision 17: Copy to Note
+    copyTitle: "Copy This Note to a Case",
+    findCaseField: "Find the Case",
+    findCaseRegion: "Case Search",
+    findCaseHint: "A case number, a CNR or words from the parties. Only cases you can open are listed.",
+    search: "Search",
+    resultsLegend: "Cases You Can Open",
+    noCasesText: "No case you can open matches these words.",
+    continueButton: "Continue",
+    noNoteHere: "You cannot write a note on this case.",
+    briefWarning: "The full note is longer than a case note may be. This brief copy leaves out the reasoning of each order.",
+    briefTooLongWarning: "Even the brief copy is longer than a case note may be. Shorten it before saving.",
+  },
 };
 
 /** The Case Assistant's refusals and failures in words (design assistant, decision 14). */
@@ -5871,6 +6074,23 @@ export const SIMILAR_ERRORS: ErrorTexts = {
   bad_question: () =>
     "The description could not be searched. Write 10 to 2,000 characters with specific words, such as the post, the scheme or the act.",
   similar_unavailable: () => "Find Cases Like This is not available right now: the meaning search is switched off.",
+};
+
+/** The precedent note request's refusals (design precedent-notes-portal, decision 6); the Assistant's sentences
+ * otherwise. */
+export const PRECEDENT_ERRORS: ErrorTexts = {
+  ...ASSISTANT_ERRORS,
+  bad_issue: (x) =>
+    x.reason === "control_characters"
+      ? "The issue holds characters that cannot be used. Type it again in plain words."
+      : "Write the issue in 3 to 300 characters.",
+  precedent_in_progress: () => "A precedent note of yours is being written. You can ask for another when it has finished.",
+  // `lib/precedent.ts` (`PRECEDENT_REFUSALS`) words `resets_at` with the portal's date format; this is the fallback
+  precedent_limit: () => "You have asked for the most precedent notes allowed today. The count starts again at midnight.",
+  precedent_busy: () => "Many notes are being written now. Try again in a few minutes.",
+  precedent_off: () => "Precedent notes are switched off.",
+  precedent_error: () => "The note could not be asked for. Check the issue and the number of cases.",
+  validation: () => "The note could not be asked for. Check the issue and the number of cases.",
 };
 
 /** The failure families of a stored answer in words (design assistant, decision 14). */

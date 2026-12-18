@@ -41,6 +41,7 @@ import type {
 
 import { entriesAnswer } from "./entries";
 import { importsAnswer } from "./imports";
+import { precedentAnswer } from "./precedent";
 import { requestAlert, requestsAnswer } from "./requests";
 import { researchAnswer } from "./research";
 import { summariesAnswer } from "./summaries";
@@ -2069,6 +2070,10 @@ export function answer(
   // would, without acting), every case-summary read and the variants' own status and data-health answers
   const summaries = summariesAnswer(method, apiPath, variant);
   if (summaries !== undefined) return summaries;
+  // design precedent-notes-portal, decision 22: every precedent note and cited-passage read, and the variants' own
+  // status, list, cases, note limit and data-health answers
+  const precedent = precedentAnswer(method, apiPath, url, variant);
+  if (precedent !== undefined) return precedent;
   if (method !== "GET") return { status: 405, body: { detail: "the browser check never acts" }, problem: `${method} ${apiPath}` };
   // design office-head-picker: New User's e-mail check for a new person answers 404, as the API does
   if (apiPath === "/admin/users/lookup" && (url.searchParams.get("email") ?? "").startsWith("new.")) {

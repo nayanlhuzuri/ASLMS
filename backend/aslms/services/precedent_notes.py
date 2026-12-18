@@ -701,6 +701,7 @@ def changed_seqs(session: Session, entries: list[PrecedentNoteEntry]) -> set[int
 
 def version_out(session: Session, v: PrecedentNoteVersion) -> dict[str, Any]:
     return {
+        "id": v.id,
         "version": v.version,
         "state": _v(v.state),
         "position": position(session, v),

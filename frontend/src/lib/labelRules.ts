@@ -67,6 +67,12 @@ export function looksLikeLabel(text: string): boolean {
  * must either be Title Case or declare itself here.
  */
 export const SENTENCE_EXCEPTIONS: Record<string, string> = {
+  // design precedent-notes-portal: sentence parts read inside a notice ("Stopped after 3 of 12 orders: …", "Version 2 is
+  // being written: …")
+  "precedent.newerSearching": "words read inside the newer-version notice",
+  "precedent.stopReasons.interrupted": "words read after the stopped-early notice's colon",
+  "precedent.stopReasons.model_unavailable": "words read after the stopped-early notice's colon",
+  "precedent.stopReasonOther": "words read after the stopped-early notice's colon",
   // design research-index-portal: a field error, a list note, and the removal reasons read after a number
   "assistant.filters.tooLong": "a field error, read as a sentence",
   "assistant.filters.minimum": "a note in the suggestions list, read as a sentence",

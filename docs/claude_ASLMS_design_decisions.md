@@ -5471,3 +5471,24 @@ at 0ba76dc, on the owner's go: `aslms-web` built from a clean worktree of `main`
 Checks: web `.next/BUILD_ID` `Gs60sB8h6yAEH_-SE6vYL` equal to the image's, `/` 307, `/login` 200, `NAPIX_ENABLED` true in
 api, worker and worker2, `aslms-backup-1` up. `SUMMARIES_ENABLED` stays off until the owner's step (design Verification
 6); with it off the AI Summary tab and the order summary block say summaries are not switched on.
+
+## Precedent notes in the portal (18 Dec 2026)
+
+**Built (row 285 `precedent-notes-portal`, round 2 of row 253; design `docs/design/precedent-notes-portal.md`, approved by the owner 17 Dec 2026 with the six recommendations).** Frontend, with one read-only server field. No table, column, reference code or migration.
+- **Write a Precedent Note dialog** on All Court Orders (issue, the tab's Search Filters shown read-only, Cases at Most), shown only when the server says notes are on.
+- **Precedent Notes card** on the Assistant page listing the officer's own notes with their states and the lock line.
+- **Note page** `/assistant/precedent-notes/[id]`: progress while queued, searching and writing (entries appear together when the version ends), entries grouped by year then outcome, citations opening the passage at its page, Copy to Note (full or brief copy), Write Again with the versions history, and the words for cut-short, no-match and failed versions.
+- **Court-record view** reached from a citation of any case with `precedent_version`.
+- **Precedent Notes section on Data Collection** (counts only, from round 1's data-health block).
+- **Read-only addition:** `version.id` on `GET /assistant/precedent-notes/{id}` (`PrecedentVersionOut.id`, `precedent_notes.version_out`), with its line in the API reference, regenerated `docs/api/` files and `schema.d.ts`; one backend test (`test_note_view_carries_version_id`).
+- Twenty uicheck states at four widths with fixtures in `frontend/e2e/fixtures/precedent.ts`; component tests in `precedent.test.tsx` and `lib/precedent.test.ts`.
+
+**Decisions and reasons.**
+- A note is the officer's own on every screen; another officer or the Super Administrator gets 404, drawn as "This precedent note is not one of yours, or it does not exist." The issue's words appear only on the list card and the note page, never in the address, tab title, breadcrumb, toast, storage or any other screen.
+- `version.id` was taken as open question 1 (a), so every citation reaches the court-record view as the parent design intends; it changes no behaviour.
+- The note has its own page, not the thread column (it needs an address for a version); entries are shown together when written, not as written, so they do not move above the reader.
+- A Data Collection section was added although the parent list did not name it, so the switch, queue and outcomes are visible without the command line.
+
+**Deviations from the note** are in its Deviations section (ten: "Cases at Most" and "Median Time Per Note" for the Title Case guard, list-card rows as links, breadcrumb with plain "Precedent Notes", the contents line always shown, `SummaryRemoved` taking `title` and `lines`, Copy to Note's Continue waiting for the note limit, the newer-version read under its own query key, the source dialog's footer in one wrapping group, twenty uicheck states).
+
+**Left for later (row 321).** The owner's browser checks (notes off, then on after row 317's live checks); the integrator's uicheck run and test-database check; the two wordings that follow row 318; the guides remain row 317. Deploy: rebuild `api` and `web` with the court-data switch on every `up`; `PRECEDENT_NOTES_ENABLED` stays false until the owner's step. Process Workflows and operations are unchanged while the switch is off; `schema.md`, `.env.example` and `docs/team/README.md` need no change (no table, variable or command).

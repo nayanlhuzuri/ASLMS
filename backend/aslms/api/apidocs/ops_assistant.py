@@ -215,7 +215,8 @@ OPS: dict[str, Op] = {
     "GET /assistant/precedent-notes/{note_id}": Op(
         "Read a Precedent Note",
         "One of the caller's notes: the version asked for (`version`; default the latest finished, else the "
-        "latest) with its state, queue position and progress, and the note put together by ASLMS: the AI label "
+        "latest) with its id (the court-record view's `precedent_version`), state, queue position and progress, "
+        "and the note put together by ASLMS: the AI label "
         "and heading, the entries grouped by year then outcome (each heading from held data, the checked holding, "
         "reasoning and directions with note-wide citation numbers, and the outcome and directions read by rule), "
         "the orders read and left out, the citations with page and passage, `text_changed` when an order's text "

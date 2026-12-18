@@ -13,6 +13,9 @@
  * Cases Like This) and `similar_of` (a case whose Similar Cases list the order's case), passed to the view and to the
  * file links, exactly one at a time in the order `m`, `search`, `similar_of`; "The Cited Passage" shows only with `m`
  * and `s`.
+ * Design precedent-notes-portal, decision 14: `precedent_version` (the version id of the reader's own precedent note
+ * that cites the order) is the fourth anchor, after `similar_of`; it shows no "Cited Passage" card (the passage was just
+ * read in the source dialog).
  */
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -35,11 +38,18 @@ function list(values: string[]): string {
   return values.length ? values.join("; ") : "—";
 }
 
-/** The one anchor of the view (decision 18): `message`, else `search`, else `similar_of`; null without any. */
-export function courtOrderAnchor(a: { messageId?: string | null; search?: string | null; similarOf?: string | null }): Record<string, string> | null {
+/** The one anchor of the view (decision 18): `message`, else `search`, else `similar_of`, else `precedent_version`
+ * (design precedent-notes-portal, decision 14); null without any. */
+export function courtOrderAnchor(a: {
+  messageId?: string | null;
+  search?: string | null;
+  similarOf?: string | null;
+  precedentVersion?: string | null;
+}): Record<string, string> | null {
   if (a.messageId) return { message: a.messageId };
   if (a.search) return { search: a.search };
   if (a.similarOf) return { similar_of: a.similarOf };
+  if (a.precedentVersion) return { precedent_version: a.precedentVersion };
   return null;
 }
 
@@ -49,14 +59,16 @@ export function CourtOrderView({
   sourceLabel = null,
   search = null,
   similarOf = null,
+  precedentVersion = null,
 }: {
   orderId: string;
   messageId: string | null;
   sourceLabel?: string | null;
   search?: string | null;
   similarOf?: string | null;
+  precedentVersion?: string | null;
 }) {
-  const anchor = courtOrderAnchor({ messageId, search, similarOf });
+  const anchor = courtOrderAnchor({ messageId, search, similarOf, precedentVersion });
   const anchorQuery = anchor ? new URLSearchParams(anchor).toString() : "";
   const query = useQuery({
     queryKey: ["assistant", "court-order", orderId, anchorQuery],

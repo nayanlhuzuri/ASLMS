@@ -612,6 +612,8 @@ export const AUDIT_ENTRY_CRUMB = T.crumbEntry;
 export function crumbLabel(path: string): string {
   if (/^\/audit\/[^/]+$/.test(path)) return AUDIT_ENTRY_CRUMB;
   if (/^\/assistant\/orders\/[^/]+$/.test(path)) return T.assistant.courtRecord;
+  // design precedent-notes-portal, decision 9: one precedent note (its issue is never put in the breadcrumb)
+  if (/^\/assistant\/precedent-notes\/[^/]+$/.test(path)) return T.precedent.title;
   // design case-workspace-admin, decision 25: one user type's page (its label is the page's own title)
   if (/^\/admin\/access\/[^/]+$/.test(path)) return T.access.typeCrumb;
   // design general-requests, decision 25: one request's page (its number is the page's own heading)
@@ -632,7 +634,7 @@ export const CRUMBS: Record<string, string> = T.crumbs;
  * link (a link to one answered 404 and its prefetch kept the court-record view from ever settling). Pinned against
  * `src/app` by `routes.test.ts`.
  */
-export const CRUMBS_WITHOUT_PAGE: readonly string[] = ["/assistant/orders", "/case-entries"];
+export const CRUMBS_WITHOUT_PAGE: readonly string[] = ["/assistant/orders", "/assistant/precedent-notes", "/case-entries"];
 
 /**
  * The Case inbox tabs (design case-inbox-simplify, decision 1: four tabs in the owner's order, each its own route):

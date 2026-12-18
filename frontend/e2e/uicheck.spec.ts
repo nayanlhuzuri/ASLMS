@@ -18,6 +18,7 @@ import { answer, CLOSE_CASES, SAMPLE, type ACTIVITY_DEFAULT } from "./fixtures";
 import { ENTRY_SAMPLE } from "./fixtures/entries";
 import { IMPORT_SAMPLE } from "./fixtures/imports";
 import { OLD_CASE_REF_PATH } from "./fixtures/legacy";
+import { PRECEDENT } from "./fixtures/precedent";
 import { CHOSEN } from "./fixtures/summaries";
 import { kept, runDir, slug, writeResult, type Finding } from "./results";
 
@@ -1196,6 +1197,207 @@ const STATES: State[] = [
     open: async (page) => {
       const section = page.getByRole("region", { name: "AI Summaries" });
       await section.getByText(/AI summaries are switched off: nothing is written/).waitFor();
+      await section.scrollIntoViewIfNeeded();
+    },
+  },
+  // design precedent-notes-portal, decision 22: the Precedent Notes card, the Write dialog, the note page in each state,
+  // its dialogs, Copy to Note, the court record from a precedent note and the Precedent Notes section of Data Collection
+  {
+    name: "/assistant?tab=court-orders (precedent notes list)",
+    path: "/assistant?tab=court-orders",
+    variant: "precedent-list",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Write a Precedent Note" }).waitFor();
+      await page.getByRole("button", { name: "Find Cases Like This" }).waitFor();
+      // below 900 px the conversations column, and the card under it, show in place of the thread
+      const back = page.getByRole("button", { name: "All Conversations" });
+      if (await back.isVisible()) await back.click();
+      const card = page.locator("[data-ui=precedent-notes]");
+      await card.getByRole("button", { name: "Show More" }).waitFor();
+      await card.getByText("Stopped Early").waitFor();
+    },
+  },
+  {
+    name: "/assistant?tab=court-orders (write a precedent note)",
+    path: `/assistant?tab=court-orders&forms=judgment&outcomes=allowed&from=2024-01-01&cases=${CHOSEN.one}`,
+    variant: "precedent-write",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Write a Precedent Note" }).click();
+      const dialog = page.getByRole("dialog", { name: "Write a Precedent Note" });
+      await dialog.getByLabel("Issue").fill("Regularisation of contractual teachers engaged under a State scheme");
+      await dialog.getByLabel("Cases at Most").selectOption("8");
+      await dialog.getByText("Substantive Orders Only", { exact: true }).waitFor();
+      await dialog.getByText("Chosen cases are not used: a note searches every court order.").waitFor();
+      await dialog.getByText("You can ask for 4 more precedent notes today.").waitFor();
+    },
+  },
+  {
+    name: "/assistant?tab=court-orders (write a precedent note, one in progress)",
+    path: "/assistant?tab=court-orders",
+    variant: "precedent-busy",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Write a Precedent Note" }).click();
+      const dialog = page.getByRole("dialog", { name: "Write a Precedent Note" });
+      await dialog.getByText("A precedent note of yours is being written. You can ask for another when it has finished.").waitFor();
+      await expect(dialog.getByRole("button", { name: "Write the Note" })).toBeDisabled();
+    },
+  },
+  {
+    name: "/assistant?tab=court-orders (precedent notes, model not ready)",
+    path: "/assistant?tab=court-orders",
+    variant: "precedent-unavailable",
+    open: async (page) => {
+      await page.getByText(/The local model is not ready right now/).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (waiting)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-queued",
+    open: async (page) => {
+      await page.getByText("This note is waiting to be written. It is number 2 in the queue.").waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (not yours)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-not-yours",
+    open: async (page) => {
+      await page.getByText("This precedent note is not one of yours, or it does not exist.").waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (being written)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-writing",
+    open: async (page) => {
+      await page.getByRole("progressbar", { name: "Orders Read for This Note" }).waitFor();
+      await page.getByText("Reading 4 of 12 Orders").first().waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (written)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    open: async (page) => {
+      await page.getByRole("navigation", { name: "Years in This Note" }).waitFor();
+      await page.getByText("ASLMS Removed 2 Sentences").first().waitFor();
+      await page.getByText("This order's text has changed since the note was written.").waitFor();
+      await page.getByRole("button", { name: "Read and Left Out (3)" }).click();
+      await page.getByRole("table", { name: "Orders Read and Left Out" }).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (written, stopped early, words only)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-cut-short",
+    open: async (page) => {
+      await page.getByText(/^Stopped after 10 of 13 orders/).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (nothing found)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-no-match",
+    open: async (page) => {
+      await page.getByText("No Precedent Found").waitFor();
+      await page.getByRole("table", { name: "Orders Read and Left Out" }).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (could not be written)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-failed",
+    open: async (page) => {
+      await page.getByText(/The local model did not start, so nothing was written\./).waitFor();
+      await page.getByRole("button", { name: "Write Again" }).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (source dialog, own case)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Source 1: / }).first().click();
+      const dialog = page.getByRole("dialog", { name: /^Source 1: / });
+      await dialog.locator("mark[data-kind=passage]").first().waitFor();
+      await dialog.getByRole("link", { name: "Open the Case" }).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (source dialog, court record only)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Source 4: / }).first().click();
+      const dialog = page.getByRole("dialog", { name: /^Source 4: / });
+      await dialog.getByRole("link", { name: "View the Court Record" }).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (versions open)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Versions (2)" }).click();
+      await page.getByRole("dialog", { name: "Versions of This Note" }).getByRole("table", { name: "Versions" }).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note}?version=1 (older version, newer being written)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}?version=1`,
+    variant: "precedent-older",
+    open: async (page) => {
+      await page.getByText(/You are reading version 1 of 2/).waitFor();
+      await page.getByText(/^Version 2 is being written/).waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (copy to note, choose a case)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-copy",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Copy to Note" }).click();
+      const dialog = page.getByRole("dialog", { name: "Copy This Note to a Case" });
+      await dialog.getByRole("textbox", { name: "Find the Case" }).fill("wp(c)");
+      await dialog.getByRole("button", { name: "Search", exact: true }).click();
+      await dialog.getByRole("radio").first().waitFor();
+    },
+  },
+  {
+    name: `/assistant/precedent-notes/${PRECEDENT.note} (copy to note, brief copy)`,
+    path: `/assistant/precedent-notes/${PRECEDENT.note}`,
+    variant: "precedent-copy-brief",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Copy to Note" }).click();
+      const dialog = page.getByRole("dialog", { name: "Copy This Note to a Case" });
+      await dialog.getByRole("textbox", { name: "Find the Case" }).fill("wp(c)");
+      await dialog.getByRole("button", { name: "Search", exact: true }).click();
+      await dialog.getByRole("radio").first().check();
+      await dialog.getByRole("button", { name: "Continue" }).click();
+      await page.getByText("The full note is longer than a case note may be. This brief copy leaves out the reasoning of each order.").waitFor();
+    },
+  },
+  {
+    name: `/assistant/orders/${SAMPLE.orderId}?precedent_version= (court record from a precedent note)`,
+    path: `/assistant/orders/${SAMPLE.orderId}?precedent_version=${PRECEDENT.version}`,
+    open: async (page) => {
+      await page.getByRole("link", { name: "Open the Order" }).first().waitFor();
+    },
+  },
+  {
+    name: "/data/overview#precedent-notes (precedent notes)",
+    path: "/data/overview#precedent-notes",
+    variant: "precedent-on",
+    open: async (page) => {
+      const section = page.getByRole("region", { name: "Precedent Notes" });
+      await section.getByText("Median Time Per Note").waitFor();
+      await section.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "/data/overview#precedent-notes (switched off, counts timed out)",
+    path: "/data/overview#precedent-notes",
+    variant: "precedent-off",
+    open: async (page) => {
+      const section = page.getByRole("region", { name: "Precedent Notes" });
+      await section.getByText(/Precedent notes are switched off/).waitFor();
       await section.scrollIntoViewIfNeeded();
     },
   },

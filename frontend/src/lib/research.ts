@@ -5,9 +5,18 @@
  *   (decision 9: omitted when none is set), the checks the server makes (decision 7), the chips (decisions 6 and 9) and
  *   the typed act's key by row 250's `_act_key` rule (decision 10);
  * - the removal note split off the answer and put into words (decision 16), the withheld reason (decision 17);
- * - the passage view's runs (decision 14).
+ * - the passage view's runs (decision 14);
+ * - design precedent-notes-portal, decision 7: the body `POST /assistant/precedent-notes` takes from the tab's filters,
+ *   and the chips a note shows with its three differences (substantive always, default order kinds, no chosen cases).
  */
-import type { AssistantChecks, AssistantFilters, AssistantFiltersBody, AssistantScope, AssistantStatus } from "./api/types";
+import type {
+  AssistantChecks,
+  AssistantFilters,
+  AssistantFiltersBody,
+  AssistantScope,
+  AssistantStatus,
+  PrecedentFiltersBody,
+} from "./api/types";
 import { readCaseIds } from "./chosenCases";
 import { formatDate } from "./format";
 import { T } from "./messages";
@@ -184,6 +193,51 @@ export function filtersBody(f: ResearchFilters): AssistantFiltersBody | undefine
   if (d.to) body.to = d.to;
   if (f.cases.length) body.cases = [...f.cases];
   return Object.keys(body).length ? body : undefined;
+}
+
+/**
+ * Design precedent-notes-portal, decision 7: the tab's filters in the shape the note route takes (`PrecedentFiltersIn`,
+ * `extra="forbid"`): `forms`, `outcomes`, `against_state`, `cites` (collapsed), `act`, `from` and `to` as `filtersBody`
+ * builds them, never `substantive_only` (a note always reads substantive orders) or `cases` (a note searches every court
+ * order); undefined when nothing is set.
+ */
+export function precedentFiltersBody(f: ResearchFilters): PrecedentFiltersBody | undefined {
+  const all = filtersBody({ ...f, substantive: false, cases: [] });
+  if (!all) return undefined;
+  const body: PrecedentFiltersBody = {};
+  if (all.forms) body.forms = all.forms;
+  if (all.outcomes) body.outcomes = all.outcomes;
+  if (all.against_state) body.against_state = true;
+  if (all.cites) body.cites = all.cites;
+  if (all.act) body.act = all.act;
+  if (all.from) body.from = all.from;
+  if (all.to) body.to = all.to;
+  return Object.keys(body).length ? body : undefined;
+}
+
+export interface PrecedentChips {
+  chips: FilterChip[];
+  /** the lines under the chips, one per difference from the tab's chips */
+  notes: string[];
+}
+
+/**
+ * Design precedent-notes-portal, decisions 7 and 10: the chips of a note's filters (the tab's in the Write dialog, the
+ * stored ones on the note page), read-only. The fixed "Substantive Orders Only" chip always shows; with no order kind
+ * chosen, "Judgment" and "Final Order" show with their line; chosen cases get no chip, only their line.
+ */
+export function precedentChips(f: ResearchFilters, actLabels?: ReadonlyMap<string, string>): PrecedentChips {
+  const P = T.precedent;
+  const defaultForms = f.forms.length === 0;
+  const forms = defaultForms ? ["judgment", "final"] : f.forms;
+  const rest = filterChips({ ...f, forms, substantive: false, cases: [] }, actLabels);
+  const formChips = rest.filter((c) => c.keys[0]!.startsWith("forms:"));
+  const others = rest.filter((c) => !c.keys[0]!.startsWith("forms:"));
+  const chips = [...formChips, { keys: ["substantive"], label: P.chipSubstantive }, ...others];
+  const notes = [P.substantiveNote];
+  if (defaultForms) notes.push(P.defaultFormsNote);
+  if (f.cases.length > 0) notes.push(P.casesNotUsedNote);
+  return { chips, notes };
 }
 
 /** The number of fields set (the button's "Search Filters (n)"). */

@@ -50,6 +50,8 @@ export const LABELLED: Record<string, { map: LabelMap; sentence?: true; extra?: 
   "ResearchIndexStatusOut.readiness": { map: T.dc.research.readiness },
   // design similar-and-summaries-portal, decisions 8 and 23: why a version was written, in the versions history
   SummaryTrigger: { map: T.summaries.triggers },
+  // design precedent-notes-portal, decisions 8 and 20: a note's state in the list card, the versions and Data Collection
+  PrecedentVersionState: { map: T.precedent.states },
   "CallOut.by": { map: T.system.by },
   "LastSendOut.by": { map: T.system.by },
   "LatestAnswerOut.by": { map: T.system.by },
@@ -214,10 +216,9 @@ export const NOT_SHOWN: Record<string, string> = {
   AiRequestState: "Stored with the writer's queue of summary requests; the request's notice is the server's sentence",
   SummaryOutcome: "Stored with each summary version; the portal shows the withheld words and badge in its place",
   SummarySubject: "Stored with each summary version (a case or an order); no screen shows it",
-  // design precedent-notes (row 253, round 1): states the portal round turns into sentences and badges
-  PrecedentEntryState: "Stored with each precedent note entry; the portal round words each state as a sentence of its own",
-  PrecedentVersionState: "Stored with each precedent note version; the portal round words each state as a sentence of its own",
-  "AssistantPrecedentStateOut.state": "Chooses whether precedent notes are offered; never printed",
+  // design precedent-notes-portal, decision 20: states the screens turn into sentences and badges
+  PrecedentEntryState: "Chooses the withheld line in place of an entry's fields, or the row of Read and Left Out; never printed",
+  "AssistantPrecedentStateOut.state": "Chooses whether Write a Precedent Note and its hint show; never printed",
   "PrecedentEntryOut.state": "Chooses the withheld line in place of an entry's fields; never printed as a word",
   "PrecedentLeftOutOut.state": "Chooses the left-out reason, a sentence the server writes; never printed as a word",
   "PrecedentNotesHealthOut.timed_out": "Chooses the muted line that some counts took too long",

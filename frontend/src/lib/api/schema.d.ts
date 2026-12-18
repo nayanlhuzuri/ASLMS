@@ -3595,7 +3595,7 @@ export interface paths {
         };
         /**
          * Read a Precedent Note
-         * @description One of the caller's notes: the version asked for (`version`; default the latest finished, else the latest) with its state, queue position and progress, and the note put together by ASLMS: the AI label and heading, the entries grouped by year then outcome (each heading from held data, the checked holding, reasoning and directions with note-wide citation numbers, and the outcome and directions read by rule), the orders read and left out, the citations with page and passage, `text_changed` when an order's text has changed since, the versions, and the copy texts for Copy to Note. Not audited.
+         * @description One of the caller's notes: the version asked for (`version`; default the latest finished, else the latest) with its id (the court-record view's `precedent_version`), state, queue position and progress, and the note put together by ASLMS: the AI label and heading, the entries grouped by year then outcome (each heading from held data, the checked holding, reasoning and directions with note-wide citation numbers, and the outcome and directions read by rule), the orders read and left out, the citations with page and passage, `text_changed` when an order's text has changed since, the versions, and the copy texts for Copy to Note. Not audited.
          *
          *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Precedent notes are private: only the officer who asked reads a note; anyone else, the Super Administrator included, gets 404 `not_found`.
          */
@@ -17800,6 +17800,12 @@ export interface components {
             error_family?: string | null;
             /** Finished At */
             finished_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             * @description the version's id: the court-record view's `precedent_version`
+             */
+            id: string;
             /** Model */
             model?: string | null;
             /** Position */

@@ -1,0 +1,366 @@
+/* Precedent notes (design precedent-notes-portal): the Write dialog, the list card on All Court Orders, the note page's
+   head, groups, entries, citation buttons, rule facts and the source dialog. Wrapped text everywhere, never a sideways
+   scroll. */
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.line {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-2);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.searched {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.searchedLabel {
+  margin: 0;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.contents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-sm);
+}
+
+.older {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+/* the groups: a year, then its outcomes, then the entries */
+.year {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  scroll-margin-top: var(--s5);
+}
+
+.year > h2 {
+  margin: 0;
+}
+
+.outcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.outcome > h3 {
+  margin: 0;
+}
+
+.readByRule {
+  font-weight: 400;
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.entryHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.entryHead h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+}
+
+.meta {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.fields dt {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.fields dd {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.leftOutLine {
+  color: var(--text-3);
+  font-size: var(--t-sm);
+}
+
+.ruleFacts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--t-sm);
+  color: var(--text-2);
+}
+
+.ruleFacts h5 {
+  margin: 0;
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.ruleFacts p,
+.ruleFacts ul {
+  margin: 0;
+}
+
+.ruleFacts ul {
+  padding-left: var(--s4);
+}
+
+.page {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+/* the source dialog's footer: Open the Case and Open the Order wrap together beside Close */
+.footActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* a citation: a small ghost button after the words it closes; its words (a page) never break */
+.cite {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: 0 2px;
+  padding: 0 var(--s1);
+  border: 1px solid var(--action);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--action);
+  font: inherit;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  vertical-align: 1px;
+  cursor: pointer;
+}
+
+.cite:hover {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.cite:focus-visible {
+  outline: 2px solid var(--focus-line);
+  outline-offset: 2px;
+}
+
+.changedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ochre);
+}
+
+/* the list card on All Court Orders */
+.list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.item:hover {
+  background: var(--slate-soft);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--focus-line);
+  outline-offset: 2px;
+}
+
+.issue {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.itemLine {
+  font-size: var(--t-xs);
+  color: var(--text-3);
+}
+
+.lockline {
+  margin: 0;
+  font-size: var(--t-xs);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+/* the dialogs */
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.chipLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.limits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--t-sm);
+  color: var(--text-2);
+}
+
+.sourceBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2);
+}
+
+.search > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.backLink {
+  align-self: flex-start;
+  font-size: var(--t-sm);
+}

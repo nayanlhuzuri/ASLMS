@@ -57,6 +57,7 @@ import { labelFor } from "@/lib/displayLabels";
 
 import { CollectionStateBadge } from "./CollectionStateBadge";
 import { ResearchIndexSection } from "./ResearchIndexSection";
+import { PrecedentSection } from "./PrecedentSection";
 import { SummariesSection } from "./SummariesSection";
 import ds from "./data.module.css";
 
@@ -124,6 +125,8 @@ export function Overview() {
       <ResearchIndexSection />
       {/* design similar-and-summaries-portal, decision 21: after Research Index, for the readers of data health */}
       <SummariesSection />
+      {/* design precedent-notes-portal, decision 18: after AI Summaries, for the readers of data health */}
+      <PrecedentSection />
     </div>
   );
 }

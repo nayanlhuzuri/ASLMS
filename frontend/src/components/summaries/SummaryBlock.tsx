@@ -84,8 +84,9 @@ export function useSummary(base: string, subject: Subject, { enabled = true, pol
   return { query, sending: request.isPending, requestError: refused };
 }
 
-/** The "AI" badge, the server's label, the state's badge, the fixed line; `extra` on the head line (Versions). */
-export function LabelStrip({ label, badge, extra }: { label: string; badge?: ReactNode; extra?: ReactNode }) {
+/** The "AI" badge, the server's label, the state's badge, the fixed line; `extra` on the head line (Versions).
+ * Design precedent-notes-portal, decision 10: `line` replaces the summaries' fixed line (a precedent note's own). */
+export function LabelStrip({ label, badge, extra, line }: { label: string; badge?: ReactNode; extra?: ReactNode; line?: string }) {
   return (
     <div className={s.strip} data-ui="ai-label-strip">
       <div className={s.stripHead}>
@@ -94,7 +95,7 @@ export function LabelStrip({ label, badge, extra }: { label: string; badge?: Rea
         {badge}
         {extra}
       </div>
-      <p className={s.stripLine}>{S.fixedLine}</p>
+      <p className={s.stripLine}>{line ?? S.fixedLine}</p>
     </div>
   );
 }
@@ -154,9 +155,11 @@ function Sentence({
   );
 }
 
-/** The removal block (decision 5): the title from the server's exact line, the line as written, the fixed line. */
-export function SummaryRemoved({ line }: { line: string }) {
-  const n = removedCount(line);
+/** The removal block (decision 5): the title from the server's exact line, the line as written, the fixed line.
+ * Design precedent-notes-portal, decision 12: with `title` and `lines` (a precedent entry's fields, each "{Field}: {the
+ * server's line}") the block shows them in place of the one line, then the fixed line. */
+export function SummaryRemoved({ line = "", title, lines }: { line?: string; title?: string; lines?: string[] }) {
+  const n = title ? null : removedCount(line);
   return (
     <div className={s.removed} role="note" data-ui="removed-sentences">
       <svg className={s.removedIcon} aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -164,9 +167,9 @@ export function SummaryRemoved({ line }: { line: string }) {
         <path d="M8 7.2v4M8 4.6v.2" strokeLinecap="round" />
       </svg>
       <div>
-        {n !== null ? <b>{T.assistant.removedTitle(n)}</b> : null}
-        <p>{line}</p>
-        {n !== null ? <p>{S.removedFixed}</p> : null}
+        {title ? <b>{title}</b> : n !== null ? <b>{T.assistant.removedTitle(n)}</b> : null}
+        {lines ? lines.map((l) => <p key={l}>{l}</p>) : <p>{line}</p>}
+        {title || n !== null ? <p>{S.removedFixed}</p> : null}
       </div>
     </div>
   );
