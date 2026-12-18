@@ -5519,3 +5519,14 @@ notes still switched off (`SUMMARIES_ENABLED` and `PRECEDENT_NOTES_ENABLED` fals
 Still open: the integrator's case-vector check (row 319, point 1), switching summaries on (row 319, point 3), the
 precedent notes live checks (row 317) and the browser check with notes on (row 321). The owner's remaining steps are
 gathered in `docs/owner-checklist.md`.
+
+## AI summaries no longer wait for the court work (owner, 2026-12-18)
+
+The owner decided on 18 Dec 2026 that AI summaries, written by the local model and used by many officers, run in
+parallel with the court work and never wait for it. This replaces their answer (a) to open question 1 of
+`docs/design/similar-and-summaries.md` (decision 20), under which the `ai-writer` waited while any `request`-lane row or
+any `daily`-lane row at priority 50 or ahead was running or due. The question arose the same day: after the court
+gateway stopped answering from 12:51 to about 14:22 IST, the urgent queue stayed long and the first summaries after
+`SUMMARIES_ENABLED` was switched on (14:23) waited for it. A person's Case Assistant question still comes first (the
+writer yields), and a summary is still marked out of date and rewritten when its case changes. Built as row 326
+`summaries-no-court-wait`, next after row 323.
