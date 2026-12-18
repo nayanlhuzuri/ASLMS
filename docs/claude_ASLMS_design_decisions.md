@@ -5492,3 +5492,15 @@ api, worker and worker2, `aslms-backup-1` up. `SUMMARIES_ENABLED` stays off unti
 **Deviations from the note** are in its Deviations section (ten: "Cases at Most" and "Median Time Per Note" for the Title Case guard, list-card rows as links, breadcrumb with plain "Precedent Notes", the contents line always shown, `SummaryRemoved` taking `title` and `lines`, Copy to Note's Continue waiting for the note limit, the newer-version read under its own query key, the source dialog's footer in one wrapping group, twenty uicheck states).
 
 **Left for later (row 321).** The owner's browser checks (notes off, then on after row 317's live checks); the integrator's uicheck run and test-database check; the two wordings that follow row 318; the guides remain row 317. Deploy: rebuild `api` and `web` with the court-data switch on every `up`; `PRECEDENT_NOTES_ENABLED` stays false until the owner's step. Process Workflows and operations are unchanged while the switch is off; `schema.md`, `.env.example` and `docs/team/README.md` need no change (no table, variable or command).
+
+## Row 285 deployed (2026-12-18)
+
+Row 285 `precedent-notes-portal` (merged as f763564, report 0fe4d4d) deployed 18 Dec 2026 at 14:09 IST from `main` at
+0fe4d4d, on the owner's go: `aslms-api` (tagged for worker, worker2, scheduler, init, migrate, ai-writer and backup) and
+`aslms-web` built from a clean worktree of `main`; `api worker worker2 scheduler web ai-writer` recreated with `--no-deps
+--force-recreate` and the court-data switch on; no migration; portal down 14:09:28 to 14:09:48. Checks: every app
+service on the new image, web `.next/BUILD_ID` `KSOfTZAcOtvQF-sgzHB7h` equal to the image's, `/` 307, `/login` 200, API
+`/health` 200, `/assistant/precedent-notes` 401 (present), `NAPIX_ENABLED` true in api, worker and worker2,
+`aslms-backup-1` up. `PRECEDENT_NOTES_ENABLED` stays false until the owner's live check (row 317); with it off the
+Write a Precedent Note button is hidden and Data Collection shows the section as switched off. The earlier CI failure on
+0ba76dc (`test_hostile_text_reads_quickly`, 1.6 s against its 1.0 s limit on a slow runner) passed on re-run.
