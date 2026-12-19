@@ -5603,3 +5603,7 @@ Built on `feature/summaries-no-court-wait` from the approved design `docs/design
 **Left for later.** The owner's `.env` step (`SUMMARY_NUM_PREDICT=1000` if it says 700), the deploy (rebuild, recreate
 the app services and `ai-writer` with the court-data switch), Verification 4 to 9 on the live stack, and the Word
 guides (row 324).
+
+## Rows 326 and 327 deployed (2026-12-19)
+
+Rows 326 `summaries-no-court-wait` and 327 deployed 19 Dec 2026 at 22:07 from `main` at cdb99ef, no migration: `aslms-api` and `aslms-web` built from a clean worktree of `main`, `api worker worker2 scheduler web ai-writer` recreated with `--no-deps --force-recreate --wait` and the court-data switch on (22:07:05 to 22:07:24). Checks: web build ID `Z-mcrajsy_DwvLi7GhwlU` equal to the image's; `NAPIX_ENABLED` true in api, worker and worker2; `SUMMARIES_ENABLED` true in api and ai-writer; `summary_num_predict` 1000 (the default; `.env` does not set it); `/` 307, `/login` 200, `/health` 200; `aslms-backup-1` up. Within two minutes the writer rewrote the 8 withheld version-1 summaries at prompt version 2 with trigger `rewrite`: no sentence removed as `uncited`; 4 written (2 case, 2 order) and shown, 4 still withheld as `first_sentence` by the `name` check, where the model cites a source that does not hold a name it uses. That is added to row 329 as point (5), and row 329 is built next, before row 324 (owner, 19 Dec 2026).
