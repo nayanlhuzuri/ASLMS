@@ -5569,3 +5569,11 @@ Deploy is a rebuild of `api` and `web` from a clean worktree of `main` with the 
 `aslms-backup-1`. `schema.md`, `.env.example`, `docs/team/README.md`, Process Workflows, operations and the two Word
 guides need no change (no table, variable, command, setting or behaviour); the API reference copies were regenerated
 by the developer. No follow-up rows added.
+
+## Row 323 deployed (2026-12-19)
+
+Row 323 `home-and-api-reference-followups` (rows 282 and 289 folded in) deployed 19 Dec 2026 at 14:52 from `main` at 099ef9f, no migration: `aslms-api` and `aslms-web` built from a clean worktree of `main` and tagged for the other app services, then `api worker worker2 scheduler web ai-writer` recreated with `--no-deps --force-recreate --wait` and the court-data switch on (14:52:12 to 14:52:31). Checks: web build ID `YtgibLLgt9ISxa0oKO8GM` equal to the image's; `NAPIX_ENABLED` true in api, worker and worker2; `/` 307, `/login` 200, `/health` 200, `/me/notification-preferences` 401 without a session; `aslms-backup-1` up. The review's three advisories are row 328.
+
+## Rows 326 and 327 designed and built as one cycle (owner, 2026-12-19)
+
+All 8 AI summaries written after the owner switched them on (18 Dec 2026) were withheld by the sentence check: the model `qwen3.5:4b` writes sound text but drops the [Sn] source marks (row 327). The owner chose to have row 327 designed together with row 326 `summaries-no-court-wait`, as one cycle under the slug `summaries-no-court-wait`, starting next, before row 324. The check is not relaxed: an uncited sentence is still removed.
