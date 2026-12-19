@@ -517,3 +517,41 @@ Frontend (`frontend/src/components/summaries/summaries.test.tsx`):
 None. The owner decided the court gate (18 Dec 2026) and folded row 327 in (19 Dec 2026). Decisions 3 and 6 answer
 the two questions the backlog row left to the architect. Decisions 11 and 12 are the architect's and are set out for
 the owner's approval with their reasons.
+
+## Deviations
+Written by the developer, 19 Dec 2026. None changes a rule, a field or an endpoint.
+
+1. **`ORDER_WAITING_SQL` is self-contained over `o`.** It reads `documents` and `document_text` through its own
+   `EXISTS` subqueries on `o.document_id` (aliases `wd`, `wt`, `ws`) rather than over outer aliases `d` and `t`. The
+   sources query joins `document_text` on the reading's document, so a fragment over `t` would have needed a second
+   join; the self-contained form is embedded unchanged in `CASE_WAITING_SQL` and in `summary_sources._ORDERS_SQL`
+   (the design's "or reuse the fragment's own aliases"). Same meaning as the old `CASE_WAITING_SQL`. `order_sources`
+   binds the shared query's `waiting` column as `NULL` (an order summary does not use it; `order_sources` is otherwise
+   unchanged).
+2. **Where a placed mark goes when a sentence ends inside a quotation.** `place_markers` puts the marks just before
+   the closing `.`, `?` or `!`; when the sentence's closing run holds a closing quote, the marks go right after the last
+   quote (`… "disposed of."[S2]`, `… "disposed of"[S2].`). A mark inside the quotation would become part of the quoted
+   words the quote check looks for and the sentence would be removed as `quote`. `split_sentences` already gives a mark
+   after closing quotes to its sentence (tested).
+3. **`parse_parts_counted`.** `labels_dropped` is counted by a second pure function, `parse_parts_counted(content,
+   schema, json_in_text)` returning `(parts, dropped)`; `parse_parts` returns its first value, so `parse_parts` stays
+   pure with its old signature. `OllamaConnector.write` puts the count in `Writing.info` (every writing, precedent notes
+   included, where it is 0 for string items), and it reaches `case_summaries.model_info`. A lone object as a part's value
+   is read as one item, as a lone string already is. An object item without a string `text` makes the reply
+   `invalid_reply`.
+4. **The `rewrite` trigger of a stale withheld subject** is decided by the queue's own fingerprint (`orders_sha256` of a
+   case, the order fingerprint of an order summary): equal gives `trigger="rewrite"`, different keeps `new_order` /
+   `source_changed` as before.
+5. **The API reference.** `SUMMARY_STATE` in `api/apidocs/ops_cases.py` names the states' meaning, so it now says that
+   a version withheld under an earlier prompt version is `refreshing` / `out_of_date` and names `not_read_yet`;
+   `docs/api/openapi.json`, the HTML and Word copies, `frontend/openapi.json` and `src/lib/api/schema.d.ts` were
+   regenerated (`export_openapi.py`, `npm run gen:api`).
+6. **Tests beyond the list.** `test_withheld_older_prompt_order_summary_offered` (decision 12 for an order summary),
+   `test_summary_written_from_string_reply_fallback` (the string-item fixture `STRING_CASE_REPLY`) and
+   `test_loop_writes_beside_court_work_and_counts_case_waiting` (Verification 2 in the test database through
+   `ai_writer.run`, with the 15-minute row interval set to 0). `test_request_not_held_by_case_wait` is parametrised for a
+   claimed and an unclaimed case. The frontend label is tested in `src/lib/summaries.test.ts` and in
+   `summaries.test.tsx`. `test_order_summary_request_still_waits_for_its_own_reading` is the existing
+   `test_waiting_order_put_aside_not_spun`, kept as it is.
+7. **Docstrings.** `ai_writer.py`, `cli/summaries.py` and `precedent_runner.py` said "no `fetch_queue` row"; the words
+   are now "no row in the court fetch queue", so the source scans of decisions 1 and 6 hold on the whole file.

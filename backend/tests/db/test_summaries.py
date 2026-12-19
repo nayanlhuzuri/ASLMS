@@ -15,7 +15,7 @@ from aslms.core.clock import today_ist
 from aslms.domain.cases import Case, NextHearingBasis
 from aslms.domain.documents import DocumentText
 from aslms.domain.events import AuditLog
-from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, SourceFailure
+from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, FetchStatus, SourceFailure
 from aslms.domain.summaries import AiRequest, CaseSummary
 from aslms.services import ai_writer, model_gate, source_failures, summary_queue
 from aslms.services import summaries as sm
@@ -67,12 +67,13 @@ def test_summary_written_versioned_and_audited(world, judged):
     r1 = su.write(world, conn, sm.Subject("case", case_id))
     assert r1.status == "written" and r1.version == 1
     body = f.chats[0]
-    assert body["format"] == sm.CASE_SCHEMA and body["think"] is False
+    assert body["format"] == sm.case_schema([c["label"] for c in _rows(world, case_id)[0].citations])
+    assert body["think"] is False
     assert (
         body["options"]["temperature"] == 0
         and body["options"]["num_ctx"] == conn.settings.assistant_ollama_num_ctx
     )
-    assert body["options"]["num_predict"] == 700 and body["keep_alive"] == conn.keep_alive()
+    assert body["options"]["num_predict"] == 1000 and body["keep_alive"] == conn.keep_alive()
     sent = json.dumps(body)
     assert "Case Details (Court Record)" in sent and "retiral benefits" in sent
     with world.Session() as s:
@@ -246,16 +247,90 @@ def test_writer_yields_when_question_asked(world, judged):
         assert s.scalar(sa.select(sa.func.count()).select_from(SourceFailure)) == 0
 
 
-def test_writer_waits_for_court_work(world, judged):
+def _court_busy(s, case_id) -> None:
+    """A running court request and a due daily item at priority 10: what held the writer before row 326."""
+    s.add(
+        FetchQueueItem(
+            kind=FetchKind.DOSSIER,
+            ref=f"case:{case_id}",
+            lane=FetchLane.REQUEST,
+            priority=10,
+            status=FetchStatus.RUNNING,
+        )
+    )
+    s.add(
+        FetchQueueItem(
+            kind=FetchKind.CAUSELIST_DAY, ref="causelist:2026-12-19", lane=FetchLane.DAILY, priority=10
+        )
+    )
+
+
+def test_writer_runs_while_court_busy(world, judged):
+    """Design summaries-no-court-wait, decision 1: the court work never holds the writer back."""
     case_id, _ = judged
     cfg = su.settings()
     with world.Session() as s:
-        assert ai_writer.pick(cfg, world.Session).case_id == case_id
-        s.add(
-            FetchQueueItem(kind=FetchKind.DOSSIER, ref=f"case:{case_id}", lane=FetchLane.REQUEST, priority=10)
-        )
+        _court_busy(s, case_id)
         s.commit()
-    assert ai_writer.pick(cfg, world.Session) is None
+    assert ai_writer.pick(cfg, world.Session).case_id == case_id
+    counters = ai_writer.Counters()
+    out = asyncio.run(
+        ai_writer.step(
+            cfg, world.Session, su.connector(world, su.fake()), counters, redis=None, token="t", poll=0.05
+        )
+    )
+    assert out == ("written", 0.0) and counters.written == 1 and counters.case_waiting == 0
+    with world.Session() as s:
+        assert s.scalar(sa.select(sa.func.count()).select_from(FetchQueueItem)) == 2  # untouched
+
+
+def test_loop_writes_beside_court_work_and_counts_case_waiting(world, judged, monkeypatch):
+    """Verification 2 in the test database: the service's loop with court rows running writes one version with its
+    sentences marked, and its `job_runs` rows carry `written` and `case_waiting`."""
+    case_id, _ = judged
+    cfg = su.settings(summary_order_background=False)
+    with world.Session() as s:
+        _court_busy(s, case_id)
+        other = w.claimed_case(s, world, case_no="WP(C)/670/2025")
+        rs.court_order(s, other, body=rs.PENSION_BODY, day=date(2025, 8, 1))  # text, no reading yet
+        s.commit()
+    monkeypatch.setattr(ai_writer, "RUN_EVERY_SECONDS", 0)
+    ai_writer.run(
+        cfg,
+        world.Session,
+        writer=su.connector(world, su.fake()),
+        redis=None,
+        max_steps=3,
+        sleep=lambda _s: None,
+    )
+    with world.Session() as s:
+        rows = [
+            r for (r,) in s.execute(sa.text("SELECT counters FROM job_runs WHERE job = 'ai_writer'")).all()
+        ]
+    assert rows and all("case_waiting" in r for r in rows)
+    assert sum(r["written"] for r in rows) == 1 and sum(r["case_waiting"] for r in rows) >= 2
+    (row,) = _rows(world, case_id)
+    assert row.outcome.value == "written" and all("[S" in i["text"] for p in row.sections for i in p["items"])
+
+
+def test_write_now_ignores_court_queue(world, judged):
+    """Decision 5: `aslms summaries write` is a request: no court gate, no per-case wait."""
+    case_id, _ = judged
+    cfg = su.settings()
+    with world.Session() as s:
+        _court_busy(s, case_id)
+        rs.court_order(s, s.get(Case, case_id), body=rs.PENSION_BODY, day=date(2025, 8, 1))  # not read yet
+        s.commit()
+    conn = su.connector(world, su.fake())
+    assert (
+        asyncio.run(ai_writer.write_now(cfg, world.Session, conn, sm.Subject("case", case_id))) == "written"
+    )
+    (row,) = _rows(world, case_id)
+    assert [o["left_out"] for o in row.sources["orders"]] == [None, "not_read_yet"]
+    from pathlib import Path
+
+    cli = Path(ai_writer.__file__).resolve().parents[1] / "cli" / "summaries.py"
+    assert "court_busy" not in cli.read_text("utf-8")
 
 
 def test_waiting_order_put_aside_not_spun(world, judged):
@@ -360,12 +435,34 @@ def test_order_no_longer_summarised_leaves_queue_not_spun(world, judged):
     assert turn() == ("nothing", ai_writer.EMPTY_SLEEP)
 
 
-def test_claimed_new_order_waits_for_text_then_no_text_after_wait(world, judged):
+def test_background_subject_waits_for_its_case_new_order(world, judged):
+    """Decision 3: a background subject is passed over while its case's own new order is being read (counted as
+    `case_waiting`), picked once it is read, and written with `no_text` after `SUMMARY_WAIT_HOURS`."""
     case_id, _ = judged
-    cfg = su.settings()
+    cfg = su.settings(summary_order_background=False)
     with world.Session() as s:
-        case = s.get(Case, case_id)
-        o = rs.court_order(s, case, body=rs.PENSION_BODY, day=date(2025, 8, 1))
+        rs.court_order(
+            s, s.get(Case, case_id), body=rs.PENSION_BODY, day=date(2025, 8, 1)
+        )  # text, no reading
+        s.commit()
+    with world.Session() as s:
+        assert model_gate.case_waiting(s, case_id, wait_hours=24) is True
+    counters = ai_writer.Counters()
+    assert ai_writer.pick(cfg, world.Session, counters=counters) is None
+    assert counters.case_waiting == 1
+    out = asyncio.run(
+        ai_writer.step(cfg, world.Session, su.connector(world, su.fake()), counters, redis=None, token="t")
+    )
+    assert out == ("nothing", ai_writer.EMPTY_SLEEP) and counters.case_waiting == 2
+    with world.Session() as s:
+        rs.read_orders(s)
+        s.commit()
+    with world.Session() as s:
+        assert model_gate.case_waiting(s, case_id, wait_hours=24) is False
+    assert ai_writer.pick(cfg, world.Session).case_id == case_id
+    # a later order with no document and no text: waited for at most SUMMARY_WAIT_HOURS, then left out as no_text
+    with world.Session() as s:
+        o = rs.court_order(s, s.get(Case, case_id), body=rs.PENSION_BODY, day=date(2025, 9, 1))
         s.execute(
             sa.update(DocumentText).where(DocumentText.document_id == o.document_id).values(full_text="   ")
         )
@@ -373,18 +470,199 @@ def test_claimed_new_order_waits_for_text_then_no_text_after_wait(world, judged)
         s.commit()
         oid = o.id
     with world.Session() as s:
-        assert model_gate.court_idle(s, case_id, wait_hours=24) is False
+        assert model_gate.case_waiting(s, case_id, wait_hours=24) is True
         s.execute(
             sa.text("UPDATE orders SET created_at = now() - interval '30 hours' WHERE id = :id"), {"id": oid}
         )
         s.commit()
     with world.Session() as s:
-        assert model_gate.court_idle(s, case_id, wait_hours=24) is True
-        srcs = ss.case_sources(s, case_id, 36_000)
+        assert model_gate.case_waiting(s, case_id, wait_hours=24) is False
+        srcs = ss.case_sources(s, case_id, 36_000, wait_hours=24)
     reasons = {o["order_id"]: o["left_out"] for o in srcs.sources["orders"]}
     assert reasons[str(oid)] == "no_text"
-    assert su.write_one(world, su.connector(world, su.fake()), sm.Subject("case", case_id)) == "written"
-    del cfg
+    subj = ai_writer.pick(cfg, world.Session)
+    assert subj is not None and subj.case_id == case_id
+    assert su.write_one(world, su.connector(world, su.fake()), subj) == "written"
+    (row,) = _rows(world, case_id)
+    assert {o["order_id"]: o["left_out"] for o in row.sources["orders"]}[str(oid)] == "no_text"
+
+
+@pytest.mark.parametrize("claimed", [True, False])
+def test_request_not_held_by_case_wait(world, claimed):
+    """Decision 3: a person's request is written at once from the orders already read; the order still being read is
+    listed as `not_read_yet`; once read, a claimed case shows Refreshing and the background writes it again, an
+    unclaimed one shows Out of Date."""
+    cfg = su.settings()
+    with world.Session() as s:
+        case, _ = su.judged_case(s, world, claimed=claimed, case_no=f"WP(C)/65{int(claimed)}/2025")
+        new = rs.court_order(s, case, body=rs.PENSION_BODY, day=date(2025, 8, 1))  # text, no reading yet
+        su.clear_court_work(s)
+        actor, user = world.actor(s, "edu_admin")
+        sm.request(s, actor, user, cfg, case)
+        s.commit()
+        case_id, new_id = case.id, new.id
+    counters = ai_writer.Counters()
+    subj = ai_writer.pick(cfg, world.Session, counters=counters)
+    assert subj is not None and subj.request_id is not None and subj.case_id == case_id
+    assert counters.case_waiting == 0
+    assert su.write_one(world, su.connector(world, su.fake()), subj) == "written"
+    (v1,) = _rows(world, case_id)
+    assert {o["order_id"]: o["left_out"] for o in v1.sources["orders"]}[str(new_id)] == "not_read_yet"
+    assert str(v1.trigger.value) == "requested"
+    with world.Session() as s:
+        out = sm.body(s, cfg, sm.Subject("case", case_id))
+        assert [o["reason"] for o in out["summary"]["left_out"]] == ["not_read_yet"]
+        rs.read_orders(s)
+        s.commit()
+    with world.Session() as s:
+        state = sm.body(s, cfg, sm.Subject("case", case_id))["state"]
+    if not claimed:
+        assert state == "out_of_date"
+        return
+    assert state == "refreshing"
+    subj = ai_writer.pick(cfg, world.Session)
+    assert subj is not None and subj.request_id is None and subj.subject == "case" and subj.case_id == case_id
+    assert su.write_one(world, su.connector(world, su.fake()), subj) == "written"
+    v1, v2 = _rows(world, case_id)
+    assert str(v2.trigger.value) == "new_order" and all(o["given"] for o in v2.sources["orders"])
+
+
+def _write_v1(world, monkeypatch, conn, subj) -> sm.WriteResult:
+    """A version written under prompt version 1 (as on 18 Dec 2026)."""
+    monkeypatch.setattr(sm, "SUMMARY_PROMPT_VERSION", 1)
+    try:
+        return su.write(world, conn, subj)
+    finally:
+        monkeypatch.setattr(sm, "SUMMARY_PROMPT_VERSION", 2)
+
+
+BAD_REPLY = {**su.CASE_REPLY, "about": ['The court "quashed the termination order" on 01.01.1999 [S2].']}
+
+
+def test_withheld_older_prompt_is_out_of_date(world, judged, monkeypatch):
+    """Decision 12: a withheld version under an older prompt version is out of date: Refreshing and offered for a
+    claimed case (as a rewrite), Out of Date and a request accepted for an unclaimed one; withheld again under the
+    current prompt, it stays withheld and nothing is queued."""
+    case_id, _ = judged
+    cfg = su.settings(summary_order_background=False)
+    assert (
+        _write_v1(
+            world, monkeypatch, su.connector(world, su.fake(BAD_REPLY)), sm.Subject("case", case_id)
+        ).status
+        == "withheld"
+    )
+    (v1,) = _rows(world, case_id)
+    assert v1.prompt_version == 1
+    with world.Session() as s:
+        assert sm.body(s, cfg, sm.Subject("case", case_id))["state"] == "refreshing"
+        got = summary_queue.next_subjects(s, cfg, limit=10)
+    assert [(g.case_id, g.trigger) for g in got if g.subject == "case"] == [(case_id, "rewrite")]
+    out = asyncio.run(
+        ai_writer.step(
+            cfg,
+            world.Session,
+            su.connector(world, su.fake(BAD_REPLY)),
+            ai_writer.Counters(),
+            redis=None,
+            token="t",
+        )
+    )
+    assert out[0] == "withheld"
+    _v1, v2 = _rows(world, case_id)
+    assert v2.prompt_version == 2 and str(v2.trigger.value) == "rewrite"
+    with world.Session() as s:
+        assert sm.body(s, cfg, sm.Subject("case", case_id))["state"] == "withheld"
+        assert all(g.case_id != case_id for g in summary_queue.next_subjects(s, cfg, limit=10))
+    # an unclaimed case: Out of Date, and a person's request is accepted and queued
+    with world.Session() as s:
+        other, _ = su.judged_case(s, world, claimed=False, case_no="WP(C)/660/2025")
+        s.commit()
+        other_id = other.id
+    _write_v1(world, monkeypatch, su.connector(world, su.fake(BAD_REPLY)), sm.Subject("case", other_id))
+    with world.Session() as s:
+        assert sm.body(s, cfg, sm.Subject("case", other_id))["state"] == "out_of_date"
+        assert all(g.case_id != other_id for g in summary_queue.next_subjects(s, cfg, limit=10))
+        actor, user = world.actor(s, "edu_admin")
+        out = sm.request(s, actor, user, cfg, s.get(Case, other_id))
+        s.commit()
+        assert out["state"] == "refreshing" and out["request"]["state"] == "waiting"
+        assert s.scalar(sa.select(sa.func.count()).select_from(AiRequest)) == 1
+    subj = summary_queue.next_subject(world.Session(), cfg)
+    assert subj.request_id is not None and subj.case_id == other_id
+    assert su.write_one(world, su.connector(world, su.fake()), subj) == "written"
+    with world.Session() as s:
+        assert sm.body(s, cfg, sm.Subject("case", other_id))["state"] == "current"
+    assert str(_rows(world, other_id)[-1].trigger.value) == "requested"
+
+
+def test_withheld_older_prompt_order_summary_offered(world, judged, monkeypatch):
+    """Decision 12 for an order summary: the queue's order step offers a stale withheld version as a rewrite."""
+    case_id, order_id = judged
+    cfg = su.settings()
+    bad = {**su.ORDER_REPLY, "decided": ['The court "quashed the termination order" on 01.01.1999 [S2].']}
+    got = _write_v1(
+        world, monkeypatch, su.connector(world, su.fake(bad)), sm.Subject("order", case_id, order_id)
+    )
+    assert got.status == "withheld"
+    with world.Session() as s:
+        offered = [g for g in summary_queue.next_subjects(s, cfg, limit=10) if g.subject == "order"]
+    assert [(g.order_id, g.trigger) for g in offered] == [(order_id, "rewrite")]
+
+
+def test_written_older_prompt_not_requeued(world, judged, monkeypatch):
+    """Decision 12: a written version under an older prompt stays current and is not offered."""
+    case_id, _ = judged
+    cfg = su.settings(summary_order_background=False)
+    assert (
+        _write_v1(world, monkeypatch, su.connector(world, su.fake()), sm.Subject("case", case_id)).status
+        == "written"
+    )
+    with world.Session() as s:
+        assert sm.body(s, cfg, sm.Subject("case", case_id))["state"] == "current"
+        assert all(g.case_id != case_id for g in summary_queue.next_subjects(s, cfg, limit=10))
+        assert summary_queue.due_counts(s)["claimed_current"] == 1
+
+
+def test_due_counts_include_stale_withheld(world, monkeypatch):
+    """Decision 12: `COUNTS_SQL` counts a stale withheld version as out of date, a current-prompt one as current."""
+    with world.Session() as s:
+        a, _ = su.judged_case(s, world, case_no="WP(C)/661/2025")
+        b, _ = su.judged_case(s, world, case_no="WP(C)/662/2025")
+        s.commit()
+        a_id, b_id = a.id, b.id
+    _write_v1(world, monkeypatch, su.connector(world, su.fake(BAD_REPLY)), sm.Subject("case", a_id))
+    su.write(world, su.connector(world, su.fake(BAD_REPLY)), sm.Subject("case", b_id))
+    with world.Session() as s:
+        got = summary_queue.due_counts(s)
+    assert got["claimed_out_of_date"] == 1 and got["claimed_current"] == 1 and got["claimed_none"] == 0
+
+
+def test_summary_written_from_object_reply(world, judged):
+    """Decisions 7, 8 and 10: the `format` is the request's schema, the marks are placed from each sentence's
+    sources, the reply is kept verbatim and the version is prompt version 2."""
+    case_id, _ = judged
+    f = su.fake()
+    assert su.write(world, su.connector(world, f), sm.Subject("case", case_id)).status == "written"
+    (row,) = _rows(world, case_id)
+    labels = [c["label"] for c in row.citations]
+    assert f.chats[0]["format"] == sm.case_schema(labels)
+    assert row.prompt_version == 2 and row.outcome.value == "written"
+    items = [i for p in row.sections for i in p["items"]]
+    assert len(items) == 4
+    for item in items:
+        assert item["labels"] == ["S2"] and item["refs"] and item["text"].endswith("[S2].")
+    assert "withheld[S2]." in row.text
+    assert json.loads(row.response["message"]["content"]) == su.CASE_REPLY
+    assert row.model_info["labels_dropped"] == 0 and row.checks["invalid_markers"] == 0
+
+
+def test_summary_written_from_string_reply_fallback(world, judged):
+    """Decision 8: a model that ignores `format` and writes plain strings with inline marks is still read."""
+    case_id, _ = judged
+    r = su.write(world, su.connector(world, su.fake(su.STRING_CASE_REPLY)), sm.Subject("case", case_id))
+    assert r.status == "written"
+    (row,) = _rows(world, case_id)
+    assert all(i["labels"] == ["S2"] for p in row.sections for i in p["items"])
 
 
 def test_writer_lock_one_at_a_time(world, judged):
@@ -571,7 +849,8 @@ def test_order_summary_only_judgment_or_final(world):
     f = su.fake(su.ORDER_REPLY)
     r = su.write(world, su.connector(world, f), sm.Subject("order", ids[0], ids[1]))
     assert r.status == "written"
-    assert f.chats[0]["format"] == sm.ORDER_SCHEMA
+    labels = [c["label"] for c in _rows(world, ids[0])[0].citations]
+    assert f.chats[0]["format"] == sm.order_schema(labels) and labels == ["S1", "S2"]
     with world.Session() as s:
         got = sm.read(s, cfg, world.user(s, "edu_admin"), s.get(Case, ids[0]), ids[1])
         assert got["state"] == "current"

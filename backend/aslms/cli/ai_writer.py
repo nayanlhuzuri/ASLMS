@@ -1,6 +1,6 @@
 """`aslms ai-writer run` (design `similar-and-summaries`, decision 25): the Compose service `ai-writer`'s loop. One
-subject at a time, only while no question is being answered and the court work is idle; it sleeps while summaries are
-off. No NAPIX call."""
+subject at a time, only while no question is being answered; it never waits for the court work (design
+`summaries-no-court-wait`, decision 1) and sleeps while summaries are off. No NAPIX call."""
 
 from __future__ import annotations
 

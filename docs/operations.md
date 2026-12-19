@@ -1296,6 +1296,47 @@ within about two minutes as `written` with `cut_short` and `interrupted`, or `fa
 
 **Roll-back.** Downgrading 0048 refuses while any note exists; restore the `pre-migrate` backup instead (section 6).
 
+## 33. The summary writer (`ai-writer`) (rows 252 and 326)
+
+The Compose service `ai-writer` (`aslms ai-writer run`) writes the AI case and order summaries with the local model,
+one subject at a time, only while `SUMMARIES_ENABLED=true` and `ASSISTANT_MODE=ollama`. It makes no court call and no
+row in the court fetch queue (design `summaries-no-court-wait`).
+
+**What it waits for.**
+- A person first: it starts a subject only when no Case Assistant question holds a slot and none was asked in the last
+  `SUMMARY_IDLE_SECONDS` (60), and no precedent note is being written; a summary under way is cancelled within about
+  0.5 s when a question or a precedent note starts (counted `yielded`, taken again later, not a failure).
+- One subject at a time: the Redis lock `aslms:ai:writer` (5 minutes, renewed) also covers `aslms summaries write`.
+- Background writing only (claimed cases, their judgments and final orders, rewrites): a subject whose case has a new
+  order still waiting for its PDF, text or reading is passed over, at most `SUMMARY_WAIT_HOURS` (24) from the order's
+  arrival (counted `case_waiting`); after that the order is left out as `no_text`. A person's request and
+  `aslms summaries write` never wait for it: they are written at once from the orders already read, and the order still
+  being read is listed as "Its text has not been read yet" (`not_read_yet`); the summary then shows Out of Date and is
+  refreshed (in the background for a claimed case, on the next opening otherwise).
+
+**What it does not wait for.** The court work: the request and daily lanes, the nightly refresh, the backdated load
+and the order PDF downloads all run beside it (owner, 18 Dec 2026). The court workers do not use the GPU.
+
+**Counters.** One `job_runs` row `ai_writer` every 15 minutes: `written`, `withheld`, `skipped`, `yielded`, `failed`,
+`waiting` (an order summary whose order is not yet read again), `case_waiting` (background subjects passed over for a
+case's new order), `model_unready`, `waiting_idle_s`, `model_s` and `queue`. `aslms summaries status` and the
+`summaries` block of `GET /admin/data-health` show the last row.
+
+**`SUMMARY_NUM_PREDICT`.** The reply's token limit is 1000 from row 326 (each sentence comes back as `{text, sources}`;
+a reply cut at the limit is not valid JSON). If the environment file sets `SUMMARY_NUM_PREDICT=700`, the owner changes
+it to 1000 before the deploy. `ASSISTANT_OLLAMA_NUM_CTX` is unchanged, so the model is not reloaded.
+
+**Withheld summaries and the prompt version.** A summary withheld under an older prompt version (for example the
+version 1 summaries of 18 Dec 2026) counts as out of date once the prompt version changes: a claimed case's is written
+again in the background, an unclaimed case's when it is next opened. A version withheld again under the current prompt
+stays withheld (nothing loops). A written summary is not rewritten by a prompt change; `aslms summaries rewrite
+--claimed|--all --yes` does that when wanted.
+
+**Deploy (row 326).** No migration. The `.env` step above first; then `docker compose build` from a clean worktree of
+`main`, and `NAPIX_ENABLED=<as now> docker compose up -d --no-deps --force-recreate api worker worker2 scheduler web
+ai-writer` with the court-data switch carried. Check the switch in `api`, `worker` and `worker2`, the web build ID, and
+that `aslms-backup-1` is up.
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.

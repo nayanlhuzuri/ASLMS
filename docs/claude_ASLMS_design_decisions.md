@@ -5577,3 +5577,29 @@ Row 323 `home-and-api-reference-followups` (rows 282 and 289 folded in) deployed
 ## Rows 326 and 327 designed and built as one cycle (owner, 2026-12-19)
 
 All 8 AI summaries written after the owner switched them on (18 Dec 2026) were withheld by the sentence check: the model `qwen3.5:4b` writes sound text but drops the [Sn] source marks (row 327). The owner chose to have row 327 designed together with row 326 `summaries-no-court-wait`, as one cycle under the slug `summaries-no-court-wait`, starting next, before row 324. The check is not relaxed: an uncited sentence is still removed.
+
+## Rows 326 and 327 built: summaries beside the court work, every sentence with its sources (2026-12-19)
+
+Built on `feature/summaries-no-court-wait` from the approved design `docs/design/summaries-no-court-wait.md` (owner,
+19 Dec 2026). No migration, table, column, enum, endpoint, error code, function or Compose change.
+
+**Built.**
+- Row 326: the court gate is gone (`COURT_BUSY_SQL`, `DAILY_PRIORITY_MAX` and `model_gate.court_idle` deleted).
+  `ai_writer.pick` reads no court queue; `write_now` (`aslms summaries write`) no longer answers `court_busy`. The
+  per-case wait for a case's own new orders stays for background writing only (`model_gate.case_waiting`, one shared
+  per-order predicate `ORDER_WAITING_SQL`, counter `case_waiting` on the `ai_writer` `job_runs` row). A person's
+  request and the CLI write at once; an order still being read is left out with the new reason `not_read_yet`
+  ("Its text has not been read yet" in the portal). Precedent notes never had a court gate; source scans pin it.
+- Row 327: each summary sentence is an object `{text, sources}` under a schema built per request
+  (`case_schema(labels)` / `order_schema(labels)`, sources an enum of the labels given, one to four); `parse_parts`
+  reads object items and `answer_checks.place_markers` places the `[Sn]` marks; non-label values are dropped and
+  counted `labels_dropped`. Prompt version 2 (rule 1 names the "sources" list, the about part may cite S1).
+  `SUMMARY_NUM_PREDICT` default 1,000. A withheld version under an older prompt version is out of date, so the 8
+  withheld version 1 summaries are written again without a hand step. The sentence check is unchanged.
+
+**Deviations** are listed in the design note (the self-contained per-order predicate, marks after a closing quote,
+`parse_parts_counted`, the rewrite trigger by the queue's fingerprint, the API reference's state text regenerated).
+
+**Left for later.** The owner's `.env` step (`SUMMARY_NUM_PREDICT=1000` if it says 700), the deploy (rebuild, recreate
+the app services and `ai-writer` with the court-data switch), Verification 4 to 9 on the live stack, and the Word
+guides (row 324).

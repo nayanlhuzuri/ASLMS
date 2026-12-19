@@ -150,6 +150,7 @@ describe("left out (decision 5)", () => {
     expect(leftOutReason("did_not_fit")).toBe("Did not fit in what the model can read at once");
     expect(leftOutReason("no_text")).toBe("No text could be read from the order");
     expect(leftOutReason("text_changed")).toBe("Its text changed and has not been read again yet");
+    expect(leftOutReason("not_read_yet")).toBe("Its text has not been read yet");
     expect(leftOutReason("too_old_to_read")).toBe("Too Old to Read");
     expect(leftOutDate(null)).toBe("Date Not Known");
   });

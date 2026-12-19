@@ -19,16 +19,29 @@ from tests.db import workflow_support as w
 from tests.db.world import make_case
 from tests.fakes.ollama import FakeOllama, chat_reply
 
+
+def item(text: str, *sources) -> dict:
+    """One sentence as the model now writes it (design `summaries-no-court-wait`, decision 7)."""
+    return {"text": text, "sources": list(sources or ["S2"])}
+
+
 CASE_REPLY = {
+    "about": [item("The petitioner retired as a teacher and his retiral benefits were withheld.")],
+    "history": [item("The court heard learned counsel for the parties.")],
+    "position": [item("The respondents are directed to release the retiral benefits of the petitioner.")],
+    "directions": [item("The retiral benefits are to be released within 60 (sixty) days.")],
+}
+ORDER_REPLY = {
+    "decided": [item("The respondents are directed to release the retiral benefits of the petitioner.")],
+    "reasons": [item("The retiral benefits were withheld for want of a vigilance clearance.")],
+    "directions": [],
+}
+# the fallback of a model that ignores `format`: plain strings with inline marks (prompt version 1's shape)
+STRING_CASE_REPLY = {
     "about": ["The petitioner retired as a teacher and his retiral benefits were withheld [S2]."],
     "history": ["The court heard learned counsel for the parties [S2]."],
     "position": ["The respondents are directed to release the retiral benefits of the petitioner [S2]."],
     "directions": ["The retiral benefits are to be released within 60 (sixty) days [S2]."],
-}
-ORDER_REPLY = {
-    "decided": ["The respondents are directed to release the retiral benefits of the petitioner [S2]."],
-    "reasons": ["The retiral benefits were withheld for want of a vigilance clearance [S2]."],
-    "directions": [],
 }
 
 
@@ -75,7 +88,8 @@ def judged_case(
 
 
 def clear_court_work(s) -> None:
-    """A claim queues a court refresh in the request lane (row 120), which holds the writer (decision 20)."""
+    """A claim queues a court refresh in the request lane (row 120). The writer no longer waits for it (design
+    `summaries-no-court-wait`, decision 1); cleared so the tests start from an empty court queue."""
     s.execute(sa.text("DELETE FROM fetch_queue"))
 
 

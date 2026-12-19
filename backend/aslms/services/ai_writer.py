@@ -1,13 +1,15 @@
-"""The `ai-writer` service (design `similar-and-summaries`, decisions 19 to 22 and 25): one subject at a time, only
-when the Case Assistant and the court work are idle, never ahead of a person's question.
+"""The `ai-writer` service (design `similar-and-summaries`, decisions 19 to 22 and 25; design
+`summaries-no-court-wait`, decisions 1 to 3): one subject at a time, only when the Case Assistant is idle, never ahead
+of a person's question; it never waits for the court work.
 
-The loop: with summaries switched off or not in ollama mode, sleep 60 s; otherwise wait for idle (no question holds
-a slot and none was asked in `SUMMARY_IDLE_SECONDS`; the court work idle as the owner answered open question 1), take
-the next subject (`summary_queue`), gather, write through the connector, check, store and audit, then repeat; with
-nothing to do, sleep 30 s. A Redis lock `aslms:ai:writer` (5 minutes, renewed) keeps a second process or the CLI from
+The loop: with summaries switched off or not in ollama mode, sleep 60 s; otherwise wait for the Assistant to be idle
+(no question holds a slot, none was asked in `SUMMARY_IDLE_SECONDS`, no precedent note is being written), take the
+next subject (`summary_queue`; a background subject is passed over while its case has a new order still being read,
+at most `SUMMARY_WAIT_HOURS`, counted as `case_waiting`; a person's request never is), gather, write through the
+connector, check, store and audit, then repeat; with nothing to do, sleep 30 s. A Redis lock `aslms:ai:writer` (5 minutes, renewed) keeps a second process or the CLI from
 writing at the same moment; a heartbeat `aslms:ai:writer:alive` feeds System Health; one `job_runs` row `ai_writer`
-every 15 minutes with the counters `written`, `withheld`, `skipped`, `yielded`, `failed`, `waiting_idle_s`,
-`model_s`, `model_unready` and `queue`.
+every 15 minutes with the counters `written`, `withheld`, `skipped`, `yielded`, `failed`, `waiting`, `case_waiting`,
+`waiting_idle_s`, `model_s`, `model_unready` and `queue`.
 
 A subject that answers `waiting` (an order summary whose order's present text has no current reading yet) is put
 aside so the writer never spins on it: a person's request gets `not_before` 10 minutes on (the 5-minute reading job
@@ -24,7 +26,7 @@ A request left `running` by a writer stopped partway through a writing (a deploy
 
 A failed writing (`timeout`, `unavailable`, `invalid_reply`, `too_long`, `prompt_too_long`) goes to `source_failures`
 (kind `ai_summary`) and is retried after 10 minutes, 1 hour, 6 hours, then daily; a request failing three times is
-`failed`. An unreachable or loading model is not a failure. No NAPIX call and no `fetch_queue` row."""
+`failed`. An unreachable or loading model is not a failure. No NAPIX call and no row in the court fetch queue."""
 
 from __future__ import annotations
 
@@ -76,6 +78,7 @@ class Counters:
     yielded: int = 0
     failed: int = 0
     waiting: int = 0
+    case_waiting: int = 0  # design summaries-no-court-wait, decision 3: background subjects passed over
     model_unready: int = 0
     waiting_idle_s: float = 0.0
     model_s: float = 0.0
@@ -359,10 +362,15 @@ def defer(deferred: dict[str, float] | None, subj: sm.Subject) -> None:
 
 
 def pick(
-    cfg: Any, session_factory: sessionmaker, deferred: dict[str, float] | None = None
+    cfg: Any,
+    session_factory: sessionmaker,
+    deferred: dict[str, float] | None = None,
+    counters: Counters | None = None,
 ) -> sm.Subject | None:
-    """The first subject in the queue's order whose case's court work is idle (decision 20) and that is not put aside
-    after a `waiting` answer; None when the court work is busy or nothing waits."""
+    """The first subject in the queue's order that is not put aside after a `waiting` answer and, for a background
+    subject, whose case has no new order still being read (design `summaries-no-court-wait`, decision 3; each one
+    passed over counted as `case_waiting`); a person's request is never held by that wait. Only when the Case
+    Assistant is idle (the caller's check); never waits for the court work. None when nothing is due."""
     wait_hours = int(getattr(cfg, "summary_wait_hours", 24))
     aside: dict[str, float] = {}
     if deferred is not None:
@@ -371,13 +379,14 @@ def pick(
             del deferred[ref]
         aside = deferred
     with session_factory() as s:
-        if not model_gate.court_idle(s):
-            return None
         for subj in summary_queue.next_subjects(s, cfg, limit=CANDIDATES + len(aside)):
             if subj.ref in aside:
                 continue
-            if model_gate.court_idle(s, subj.case_id, wait_hours=wait_hours):
-                return subj
+            if subj.request_id is None and model_gate.case_waiting(s, subj.case_id, wait_hours=wait_hours):
+                if counters is not None:
+                    counters.case_waiting += 1
+                continue
+            return subj
     return None
 
 
@@ -401,7 +410,7 @@ async def step(
         return "assistant_busy", BUSY_SLEEP
     if not await _lock_and_recover(session_factory, redis, token):
         return "locked", BUSY_SLEEP
-    subj = await asyncio.to_thread(pick, cfg, session_factory, deferred)
+    subj = await asyncio.to_thread(pick, cfg, session_factory, deferred, counters)
     if subj is None:
         return "nothing", EMPTY_SLEEP
     what = await write_one(cfg, session_factory, writer, subj, counters, redis=redis, poll=poll)
@@ -494,17 +503,15 @@ async def write_now(
     *,
     redis: Any | None = None,
 ) -> str:
-    """`aslms summaries write`: one subject now, through the same lock and gate as the writer (the court and
-    Assistant idle checks), without yielding the queue's order."""
+    """`aslms summaries write`: one subject now, through the same lock as the writer and the Assistant idle check,
+    without yielding the queue's order. Treated as a request (design `summaries-no-court-wait`, decision 5): no court
+    gate and no per-case wait; an order still being read is left out as `not_read_yet`."""
     token = uuid.uuid4().hex
     if not await _lock_and_recover(session_factory, redis, token):
         return "locked"
     try:
         if not await asyncio.to_thread(model_gate.assistant_idle, redis, 0):
             return "assistant_busy"
-        with session_factory() as s:
-            if not model_gate.court_idle(s, subj.case_id, wait_hours=int(cfg.summary_wait_hours)):
-                return "court_busy"
         return await write_one(cfg, session_factory, writer, subj, Counters(), redis=redis)
     finally:
         release_lock(redis, token)

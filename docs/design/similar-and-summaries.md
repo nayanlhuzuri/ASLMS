@@ -418,6 +418,11 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       - free text with headings written by the model (rejected: a heading would be removed by the uncited rule or would
         pass as a sentence);
       - one paragraph (rejected: hard to read for a 27-order case).
+    - **Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`), decisions 7 to 10:** each sentence is an object `{text, sources}` whose
+      `sources` is a required list of one to four of the labels given (`S1..Sn`, an enum in the schema built for each
+      request, `case_schema(labels)` / `order_schema(labels)`); ASLMS places the `[Sn]` marks from that list
+      (`answer_checks.place_markers`); `SUMMARY_PROMPT_VERSION = 2`, rule 1 asks for the "sources" list and no numbers
+      in the text, and the case instructions let the about part cite S1, the Case Details. The checks are unchanged.
 
 15. **Through the connector interface, never around it.**
     - `integration/sourcetrace/connector.py` gains the writing contract beside `AskRequest`:
@@ -488,6 +493,9 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       `text_changed`.
     - A model or prompt change does not make summaries out of date (the sources did not change). `aslms summaries
       rewrite` (decision 29) writes new versions when the owner wants them.
+    - **Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`), decision 12:** a *withheld* current version written under an older prompt
+      version counts as out of date (`refreshing` or `out_of_date`; offered by the queue, as a `rewrite` when its
+      fingerprint is unchanged, and counted out of date). A written version under an older prompt is untouched.
 
 18. **Versions are kept and never deleted.**
     - Each writing is a new row with `version` = previous + 1.
@@ -514,6 +522,10 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
     - **A claimed case whose new order has no reading yet waits.** Its text may still be coming. It waits at most
       `SUMMARY_WAIT_HOURS` (24) from the order's arrival. After that, an order known to have no text (no text layer, a
       failed download) is left out with the reason `no_text`, and the summary is written.
+    - **Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`), decision 3:** that wait holds background writing only. A person's request (and
+      `aslms summaries write`) is written at once from the orders already read, and an order still being read is
+      listed as left out with the new reason `not_read_yet`; the summary then goes out of date when the reading
+      arrives.
     - **A request for a subject that is already current** is answered at once with the version, and nothing is queued.
     - **Requests are limited** to `SUMMARY_REQUESTS_PER_HOUR` (20) per person. Over the limit the answer is 429
       `too_many_requests`.
@@ -546,6 +558,11 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       - Verification 4 confirms on Ollama 0.40.11 that a closed request stops generation.
     - *Alternative:* waiting for the summary to finish (rejected: a question could wait up to 15 s, which is ahead of a
       person in effect).
+    - **Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`), decisions 1 to 3 (owner, 18 Dec 2026):** the court condition is removed for
+      people's requests and background writing alike; the writer never waits for the court work (`COURT_BUSY_SQL`,
+      `DAILY_PRIORITY_MAX` and `court_idle` are deleted). The per-case wait for the case's own new orders is kept for
+      background writing only (`model_gate.case_waiting`, counted `case_waiting`). The Assistant rule, the yielding and
+      the one-at-a-time lock are unchanged.
 
 21. **The cost in time, measured and estimated.**
     - **Assumptions:** the live model's speeds (Context: about 2,800 prompt tokens a second, 67 written tokens a
@@ -647,6 +664,7 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
     - `SUMMARIES_ENABLED` (default `false`): the master switch for the writer and the request endpoints. Preflight warns
       when it is true and `ASSISTANT_MODE` is not `ollama`.
     - `SUMMARY_SOURCE_CHARS` (36,000), `SUMMARY_NUM_PREDICT` (700), `SUMMARY_TIMEOUT_SECONDS` (90).
+      - **Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`), decision 11:** `SUMMARY_NUM_PREDICT` default 1,000.
     - `SUMMARY_IDLE_SECONDS` (60), `SUMMARY_WAIT_HOURS` (24), `SUMMARY_REQUESTS_PER_HOUR` (20).
     - `SUMMARY_ORDER_BACKGROUND` (default per open question 2).
     - `SIMILAR_CASES_TOP` (10).
@@ -721,6 +739,9 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       - the asking registry (`take`, `release`, `busy`, `recent`);
       - `assistant_idle(seconds)` and `court_idle()` (decision 20, as the owner answers open question 1);
       - `run_yielding(coro)`, which cancels a background model call when a person asks.
+      - **Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`), decision 6:** `court_idle` is gone; `case_waiting` and
+        `ORDER_WAITING_SQL` are shared with `summary_sources`, and `answer_checks.place_markers` (with
+        `parse_parts` reading `{text, sources}` items) is shared for any later reply shape.
 
       A precedent note is a person's request. If 253 writes notes synchronously it holds an assistant slot like a
       question. If it queues them, it uses the queue below at the people's priority.
@@ -877,6 +898,8 @@ No new `Permission`.
 
 No `fetch_queue` row and no NAPIX call from any of them.
 
+Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`): the `ai-writer` row's "only when idle" now means only when the Case Assistant is idle; it never waits for the court work, and its `job_runs` row gains the counter `case_waiting`.
+
 ## Tests
 
 **Unit (no database):**
@@ -898,6 +921,8 @@ No `fetch_queue` row and no NAPIX call from any of them.
 - `test_model_gate_registry_own_member_only`: one slot's release leaves another's member (row 277 point 12).
 - `test_run_yielding_cancels_on_question`.
 - `test_court_idle_query_text` (per the owner's answer to open question 1).
+  Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`): replaced by `test_case_waiting_query_text`,
+  `test_model_gate_has_no_court_gate` and `test_precedent_notes_hold_no_court_gate`.
 - `test_summary_readers_touch_only_court_tables`; `test_similar_readers_touch_only_court_tables`;
   `test_summary_queue_passes_no_text`.
 - `test_no_summary_module_writes_records`: no import of or write to cases, next dates, ownership, recommendations,
@@ -1008,6 +1033,8 @@ No `fetch_queue` row and no NAPIX call from any of them.
      then grows with every summary ever opened.
 
 **Answered by the owner on 26 Nov 2026** ("approve both as recommended"): question 1 (a), question 2 (a) and question 3 (a). None remain open. The owner also confirmed decision 1 (built locally, ahead of SourceTrace, a recorded deviation from plan §5.9) and the two-round split of decision 3; the portal row `similar-and-summaries-portal` is added to the backlog when this note merges into main.
+
+**Changed by row 326 (19 Dec 2026, design `summaries-no-court-wait`):** the owner's decision of 18 Dec 2026 replaces answer (a) to question 1. Summaries run beside the court work and never wait for it; only the summarised case's own new orders still hold background writing (at most `SUMMARY_WAIT_HOURS`).
 
 ## Deviations
 

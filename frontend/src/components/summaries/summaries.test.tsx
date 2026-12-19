@@ -392,6 +392,26 @@ describe("markers become citation buttons, the source dialog, the removal block 
     expect(within(details).getByText(/Date Not Known: Too Old to Read/)).toBeInTheDocument();
   });
 
+  it("an order still being read: `not_read_yet` in words, an unknown reason still in Title Case (row 326)", async () => {
+    browserApi({
+      "GET /me": me(),
+      [`GET ${BASE}`]: summary("current", {
+        summary: version({
+          orders_given: 3,
+          orders_total: 5,
+          left_out: [
+            { order_id: "o-4", order_date: "2025-01-02", reason: "not_read_yet" },
+            { order_id: "o-5", order_date: null, reason: "too_old_to_read" },
+          ],
+        }),
+      }),
+    });
+    renderWithClient(<SummaryTab caseRef={REF} />);
+    const details = (await screen.findByText("Orders Not Read for This Summary (2)")).closest("details")!;
+    expect(within(details).getByText(/Its text has not been read yet/)).toBeInTheDocument();
+    expect(within(details).getByText(/Date Not Known: Too Old to Read/)).toBeInTheDocument();
+  });
+
   it("no disclosure when every order was read", async () => {
     browserApi({ "GET /me": me(), [`GET ${BASE}`]: summary("current", { summary: version({ orders_given: 5, left_out: [] }) }) });
     renderWithClient(<SummaryTab caseRef={REF} />);

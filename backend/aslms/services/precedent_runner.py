@@ -17,8 +17,8 @@ that writes queued note versions one at a time, people's questions first.
   `PRECEDENT_CALL_SECONDS` + 60 s is ended (`written` + `cut_short` `interrupted` when it holds a written entry, else
   `failed` `interrupted`). It never resumes on its own.
 
-No transaction stays open across a model call; database work runs in threads (`asyncio.to_thread`). No `fetch_queue`
-row, no NAPIX call, no Celery task. Log lines carry ids, states, counts and milliseconds, never the issue or a text."""
+No transaction stays open across a model call; database work runs in threads (`asyncio.to_thread`). No row in
+the court fetch queue, no court gate (design `summaries-no-court-wait`, decision 6), no NAPIX call, no Celery task. Log lines carry ids, states, counts and milliseconds, never the issue or a text."""
 
 from __future__ import annotations
 

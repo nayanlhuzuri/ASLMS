@@ -5,10 +5,11 @@
   release, so one slot's release never clears another's (row 277, point 12). "Busy" means a member that has not
   expired. `aslms:assistant:recent` holds the time of the last slot taken or released.
 - **`assistant_idle(redis, seconds)`**: no member holds a slot and none was taken or released in the last `seconds`.
-- **`court_idle(session, case_id)`**: the owner's answer to open question 1 (26 Nov 2026, (a)): no person's court
-  request is running or waiting (`request` lane), no time-critical daily work is running or due (`daily` lane at
-  priority 50 or ahead), and the case's own orders have their text and their reading. The backdated load, the nightly
-  routine refresh and the order PDF downloads do not hold it back.
+- **`case_waiting(session, case_id, wait_hours=...)`**: one of the case's own orders that arrived in the last
+  `wait_hours` (`SUMMARY_WAIT_HOURS`) still waits for its PDF, its text or its reading (`ORDER_WAITING_SQL`, shared
+  with `summary_sources`). The writer passes over a background subject while it holds (design
+  `summaries-no-court-wait`, decision 3); a person's request is never held by it. The court work itself (the fetch
+  queue's lanes) never holds the writer back: summaries run beside it (row 326, owner 18 Dec 2026).
 - **`run_yielding(coro, redis)`**: runs a background model call and cancels it (closing the HTTP request, so Ollama
   stops generating) as soon as a person's question holds a slot; raises `Yielded`.
 
@@ -37,9 +38,6 @@ ASKING_SECONDS = 30
 PERSON_WRITING_KEY = "aslms:research:person_writing"
 PERSON_WRITING_SECONDS = 60
 POLL_SECONDS = 0.5
-DAILY_PRIORITY_MAX = (
-    50  # cause lists, rechecks, status checks and hearing follow-ups run at 50 or ahead (lower)
-)
 
 T = TypeVar("T")
 
@@ -163,41 +161,33 @@ def assistant_idle(r: Any | None, seconds: float) -> bool:
     return not busy(r) and not recent(r, seconds) and not person_writing(r)
 
 
-# ------------------------------------------------------------------------------------------------ the court work
+# ------------------------------------------------------------------------------------------------ a case's new orders
 
-# open question 1, answer (a): one indexed query on `fetch_queue` and, for a case, its orders and readings
-COURT_BUSY_SQL = """
-    SELECT EXISTS (
-        SELECT 1 FROM fetch_queue q
-        WHERE (q.status = 'running' OR (q.status = 'pending' AND (q.not_before IS NULL OR q.not_before <= now())))
-          AND (q.lane = 'request' OR (q.lane = 'daily' AND q.priority <= :daily_max))
-    )
+# design `summaries-no-court-wait`, decisions 3 and 4: one order (alias `o`) that arrived in the last `:wait_hours` and
+# still has no document, a pending text, or a non-empty text with no current reading. Self-contained over `o`, so the
+# writer's case test and the sources query (`summary_sources`, reason `not_read_yet`) read the same definition.
+ORDER_WAITING_SQL = """
+    o.created_at > now() - make_interval(hours => :wait_hours)
+    AND (o.document_id IS NULL
+         OR EXISTS (SELECT 1 FROM documents wd WHERE wd.id = o.document_id AND wd.text_status::text = 'pending')
+         OR EXISTS (SELECT 1 FROM document_text wt
+                    WHERE wt.document_id = o.document_id AND btrim(coalesce(wt.full_text, '')) <> ''
+                      AND NOT EXISTS (SELECT 1 FROM order_sections ws
+                                      WHERE ws.order_id = o.id AND ws.replaced_at IS NULL)))
 """
-CASE_WAITING_SQL = """
+CASE_WAITING_SQL = f"""
     SELECT EXISTS (
         SELECT 1 FROM orders o
-        LEFT JOIN documents d ON d.id = o.document_id
-        LEFT JOIN document_text t ON t.document_id = o.document_id
         WHERE o.case_id = :case_id
-          AND (o.document_id IS NULL OR d.text_status::text = 'pending'
-               OR (t.document_id IS NOT NULL AND btrim(coalesce(t.full_text, '')) <> ''
-                   AND NOT EXISTS (SELECT 1 FROM order_sections s
-                                   WHERE s.order_id = o.id AND s.replaced_at IS NULL)))
-          AND o.created_at > now() - make_interval(hours => :wait_hours)
+          AND ({ORDER_WAITING_SQL})
     )
 """
 
 
-def court_idle(session: Session, case_id: uuid.UUID | None = None, *, wait_hours: int = 24) -> bool:
-    """Decision 20 as the owner answered (open question 1 (a)). With `case_id`, also: none of the case's orders that
-    arrived in the last `wait_hours` (`SUMMARY_WAIT_HOURS`) is still waiting for its PDF, its text or its reading."""
-    if session.scalar(text(COURT_BUSY_SQL), {"daily_max": DAILY_PRIORITY_MAX}):
-        return False
-    if case_id is not None and session.scalar(
-        text(CASE_WAITING_SQL), {"case_id": case_id, "wait_hours": int(wait_hours)}
-    ):
-        return False
-    return True
+def case_waiting(session: Session, case_id: uuid.UUID, *, wait_hours: int) -> bool:
+    """Decision 3: one of the case's orders that arrived in the last `wait_hours` (`SUMMARY_WAIT_HOURS`) is still
+    waiting for its PDF, its text or its reading. Used for background writing only."""
+    return bool(session.scalar(text(CASE_WAITING_SQL), {"case_id": case_id, "wait_hours": int(wait_hours)}))
 
 
 # ------------------------------------------------------------------------------------------------ yielding
@@ -231,13 +221,15 @@ async def run_yielding(coro: Awaitable[T], r: Any | None, *, poll: float = POLL_
 
 __all__ = [
     "ASKING_KEY",
+    "CASE_WAITING_SQL",
+    "ORDER_WAITING_SQL",
     "PERSON_WRITING_KEY",
     "RECENT_KEY",
     "Yielded",
     "assistant_idle",
     "busy",
+    "case_waiting",
     "clear_person_writing",
-    "court_idle",
     "person_writing",
     "recent",
     "release",

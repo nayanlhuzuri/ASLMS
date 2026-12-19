@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from aslms.services import answer_check_rules as K
@@ -110,6 +111,51 @@ def split_sentences(text: str) -> list[Sentence]:
     if start < n:
         emit(start, n)
     return out
+
+
+# ------------------------------------------------------------------------------------------------ placing marks
+
+_OWN_MARK = re.compile(r"\[\s*S\s*\d+", re.IGNORECASE)
+_CLOSING = ".?!\"”’'"
+_QUOTE_CLOSE = "\"”’'"
+
+
+def _mark_at(sentence: str) -> int:
+    """Where a sentence's marks go: just before its closing punctuation (`.`, `?`, `!`), or right after its closing
+    quotes when the sentence ends inside a quotation, so a quote is never cut by a mark; at its end when it has
+    none."""
+    end = len(sentence)
+    i = end
+    while i > 0 and sentence[i - 1] in _CLOSING:
+        i -= 1
+    run = sentence[i:end]
+    last_quote = max((k for k, c in enumerate(run) if c in _QUOTE_CLOSE), default=-1)
+    return i + last_quote + 1 if last_quote >= 0 else i
+
+
+def place_markers(text: str, labels: Sequence[str]) -> str:
+    """Design `summaries-no-court-wait`, decision 8 (pure): the item `text` split by `split_sentences`; every sentence
+    that carries no `[Sn]` mark of its own gets `[S..]` for each of `labels` (`S2` or `2`, in order, once each) placed
+    by `_mark_at`; a sentence that already carries marks keeps its own. No labels: the text unchanged."""
+    marks = "".join(
+        dict.fromkeys(
+            f"[S{str(lab).strip().upper().removeprefix('S')}]" for lab in labels if str(lab).strip()
+        )
+    )
+    if not marks or not text:
+        return text or ""
+    out: list[str] = []
+    pos = 0
+    for s in split_sentences(text):
+        out.append(text[pos : s.start])
+        if _OWN_MARK.search(s.text):
+            out.append(s.text)
+        else:
+            at = _mark_at(s.text)
+            out.append(s.text[:at] + marks + s.text[at:])
+        pos = s.end
+    out.append(text[pos:])
+    return "".join(out)
 
 
 # ------------------------------------------------------------------------------------------------ normalising
@@ -409,4 +455,14 @@ def check(
     return out
 
 
-__all__ = ["Checked", "Sentence", "check", "compact", "dates", "normalise", "numbers", "split_sentences"]
+__all__ = [
+    "Checked",
+    "Sentence",
+    "check",
+    "compact",
+    "dates",
+    "normalise",
+    "numbers",
+    "place_markers",
+    "split_sentences",
+]

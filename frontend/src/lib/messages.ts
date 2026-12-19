@@ -5214,6 +5214,7 @@ export const T = {
       did_not_fit: "Did not fit in what the model can read at once",
       no_text: "No text could be read from the order",
       text_changed: "Its text changed and has not been read again yet",
+      not_read_yet: "Its text has not been read yet",
     } as Record<string, string>,
     removedFixed: "These checks cannot catch a wrong reading of correctly quoted text: check the sources.",
     versionsButton: (n: number) => `Versions (${num(n)})`,

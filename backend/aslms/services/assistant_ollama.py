@@ -486,40 +486,92 @@ def _object_in(content: str) -> Any:
         return None
 
 
+_LABEL = re.compile(r"^S?(\d+)$", re.IGNORECASE)
+
+
+def _label(value: Any) -> str | None:
+    """Design `summaries-no-court-wait`, decision 8: `"S4"`, `"4"` and `4` all read as `S4`; anything else is None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return f"S{value}"
+    if isinstance(value, str):
+        m = _LABEL.match(value.strip())
+        return f"S{int(m.group(1))}" if m else None
+    return None
+
+
+def _sentence_item(item: dict[str, Any]) -> tuple[str, int] | None:
+    """One `{"text", "sources"}` item as its text with the marks placed (`answer_checks.place_markers`) and the number
+    of labels dropped; None when it has no string `text`. A list left empty after normalising places no mark, so the
+    sentence check removes a checkable sentence as `uncited`, as for any unmarked sentence."""
+    body = item.get("text")
+    if not isinstance(body, str):
+        return None
+    raw = item.get("sources")
+    values = raw if isinstance(raw, list) else ([] if raw is None else [raw])
+    labels = [lab for lab in (_label(v) for v in values) if lab is not None]
+    dropped = len(values) - len(labels)
+    return answer_checks.place_markers(body.strip(), labels), dropped
+
+
+def parse_parts_counted(
+    content: str, schema: dict[str, Any], *, json_in_text: bool = False
+) -> tuple[dict[str, list[str]] | None, int]:
+    """`parse_parts` and the number of source labels dropped (not a source label) from object items. Pure."""
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        data = _object_in(content) if json_in_text else None
+    if not isinstance(data, dict):
+        return None, 0
+    props = (schema or {}).get("properties") or {}
+    names = list(props)
+    required = set((schema or {}).get("required") or names)
+    out: dict[str, list[str]] = {}
+    dropped = 0
+    for name in names:
+        value = data.get(name)
+        if value is None:
+            if name in required:
+                return None, dropped
+            out[name] = []
+            continue
+        if (props.get(name) or {}).get("type") == "boolean":
+            if not isinstance(value, bool):
+                return None, dropped
+            out[name] = ["true" if value else "false"]
+            continue
+        items = [value] if isinstance(value, str | dict) else value
+        if not isinstance(items, list):
+            return None, dropped
+        texts: list[str] = []
+        for item in items:
+            if isinstance(item, str):
+                texts.append(item)
+            elif isinstance(item, dict):
+                got = _sentence_item(item)
+                if got is None:
+                    return None, dropped
+                texts.append(got[0])
+                dropped += got[1]
+            else:
+                return None, dropped
+        out[name] = [i.strip() for i in texts if i and i.strip()]
+    return out, dropped
+
+
 def parse_parts(
     content: str, schema: dict[str, Any], *, json_in_text: bool = False
 ) -> dict[str, list[str]] | None:
     """Design `similar-and-summaries`, decision 14: the reply as the schema's named parts, each a list of non-empty
     strings (a lone string is read as one item); None when it is not a JSON object holding every required part. A part
     the schema types `boolean` must be a JSON boolean and is read as `["true"]` or `["false"]` (design
-    `precedent-notes`, decision 10); with `json_in_text` an object inside other text is read too. Pure."""
-    try:
-        data = json.loads(content)
-    except (TypeError, ValueError):
-        data = _object_in(content) if json_in_text else None
-    if not isinstance(data, dict):
-        return None
-    props = (schema or {}).get("properties") or {}
-    names = list(props)
-    required = set((schema or {}).get("required") or names)
-    out: dict[str, list[str]] = {}
-    for name in names:
-        value = data.get(name)
-        if value is None:
-            if name in required:
-                return None
-            out[name] = []
-            continue
-        if (props.get(name) or {}).get("type") == "boolean":
-            if not isinstance(value, bool):
-                return None
-            out[name] = ["true" if value else "false"]
-            continue
-        items = [value] if isinstance(value, str) else value
-        if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
-            return None
-        out[name] = [i.strip() for i in items if i and i.strip()]
-    return out
+    `precedent-notes`, decision 10); with `json_in_text` an object inside other text is read too. An item that is an
+    object `{"text", "sources"}` (design `summaries-no-court-wait`, decision 8) is read as its text with `[Sn]` marks
+    placed from its sources (`"S4"`, `"4"` and `4` read as `S4`; any other value dropped); a string item is read as it
+    is, with any inline marks. Pure."""
+    return parse_parts_counted(content, schema, json_in_text=json_in_text)[0]
 
 
 # ------------------------------------------------------------------------------------------------ the connector
@@ -877,7 +929,7 @@ class OllamaConnector:
             raise SourceTraceProtocolError(
                 "the prompt did not fit the model's context", response=reply.raw, family="prompt_too_long"
             )
-        parts = parse_parts(
+        parts, labels_dropped = parse_parts_counted(
             _THINK.sub("", reply.content or ""), request.schema, json_in_text=bool(limits.get("json_in_text"))
         )
         if parts is None:
@@ -896,6 +948,7 @@ class OllamaConnector:
             "load_ms": (reply.load_duration or 0) // 1_000_000 if reply.load_duration else None,
             "eval_ms": (reply.eval_duration or 0) // 1_000_000 if reply.eval_duration else None,
             "seconds": round(time.monotonic() - started, 2),
+            "labels_dropped": labels_dropped,
         }
         log.info(
             "ollama writing: %s, model %s, %d ms, prompt %s tokens, reply %s tokens",

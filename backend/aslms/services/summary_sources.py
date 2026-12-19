@@ -10,7 +10,9 @@ owner, custody, stage, the next hearing or a `ref_no`.
   an off-template reading as one passage, a judgment's or final order's passages by part; left out one at a time when
   the whole does not fit (procedural orders oldest first, then the parts of judgments beyond their conclusion and
   issues, then substantive interim orders oldest first; the latest order never), each left-out order recorded with its
-  reason (`procedural_left_out`, `did_not_fit`, `no_text`, `text_changed`).
+  reason (`procedural_left_out`, `did_not_fit`, `no_text`, `text_changed`, or `not_read_yet` for an order with no
+  reading that arrived within `SUMMARY_WAIT_HOURS` and whose PDF, text or reading is still coming: design
+  `summaries-no-court-wait`, decision 4, by `model_gate.ORDER_WAITING_SQL`).
 - `order_sources`: S1 Case Details and one judgment's or final order's passages with the whole budget.
 - `fingerprint`: decision 17's `orders_sha256`, `details_sha256` and `sources_sha256`, one indexed query."""
 
@@ -27,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from aslms.services import cited_writing as cw
 from aslms.services import research_search as rsearch
+from aslms.services.model_gate import ORDER_WAITING_SQL
 
 PARTIES_PER_SIDE = 20
 CHARS_PER_TOKEN = 3  # the assistant's ratio
@@ -166,7 +169,8 @@ _ORDERS_SQL = """
            s.text_sha256, s.parser_version, s.outcome::text AS outcome,
            (t.document_id IS NOT NULL AND encode(sha256(convert_to(t.full_text, 'UTF8')), 'hex') = s.text_sha256)
                AS fresh,
-           k.case_no_text, k.cnr, k.coram, k.case_type_text, k.category, k.sub_category
+           k.case_no_text, k.cnr, k.coram, k.case_type_text, k.category, k.sub_category,
+           ({waiting}) AS waiting
     FROM orders o
     JOIN cases k ON k.id = o.case_id
     LEFT JOIN documents d ON d.id = o.document_id
@@ -231,7 +235,7 @@ def budget_chars(cfg: Any, prompt_chars: int) -> int:
     """Decision 13: `SUMMARY_SOURCE_CHARS`, capped by the context: (num_ctx − 600 − `SUMMARY_NUM_PREDICT` − the
     prompt's own tokens) × 3 characters a token."""
     num_ctx = int(getattr(cfg, "assistant_ollama_num_ctx", 16384))
-    predict = int(getattr(cfg, "summary_num_predict", 700))
+    predict = int(getattr(cfg, "summary_num_predict", 1000))
     cap = (num_ctx - CONTEXT_MARGIN_TOKENS - predict - prompt_chars // CHARS_PER_TOKEN) * CHARS_PER_TOKEN
     return max(2_000, min(int(getattr(cfg, "summary_source_chars", 36_000)), cap))
 
@@ -337,15 +341,19 @@ def _record(o: _Order) -> dict[str, Any]:
 
 
 def case_sources(
-    session: Session, case_id: uuid.UUID, budget: int, *, cap: int = cw.DEFAULT_CAP
+    session: Session, case_id: uuid.UUID, budget: int, *, wait_hours: int, cap: int = cw.DEFAULT_CAP
 ) -> SourceSet:
-    """Decision 13 for one case: S1 Case Details, then the orders oldest first within `budget` characters."""
+    """Decision 13 for one case: S1 Case Details, then the orders oldest first within `budget` characters. An order
+    with no reading is left out as `not_read_yet` while it is still arriving (within `wait_hours`), else `no_text`."""
     details, details_sha = details_meta(session, case_id)
-    rows = session.execute(text(_ORDERS_SQL.format(where="o.case_id = :case_id")), {"case_id": case_id}).all()
+    rows = session.execute(
+        text(_ORDERS_SQL.format(where="o.case_id = :case_id", waiting=ORDER_WAITING_SQL)),
+        {"case_id": case_id, "wait_hours": int(wait_hours)},
+    ).all()
     orders = [_Order(r, _classify(r)) for r in rows]
     for o in orders:
         if o.kind == "none":
-            o.left_out = "no_text"
+            o.left_out = "not_read_yet" if o.row.waiting else "no_text"
         elif not o.row.fresh:
             o.left_out = "text_changed"
     judgments = [o for o in orders if o.left_out is None and o.kind == "judgment"]
@@ -380,7 +388,9 @@ def order_sources(
 ) -> SourceSet:
     """Decision 13 for one judgment or final order: S1 Case Details and the order's passages with the whole budget.
     `NotSummarised` for an interim order or an order with no current reading."""
-    rows = session.execute(text(_ORDERS_SQL.format(where="o.id = :order_id")), {"order_id": order_id}).all()
+    rows = session.execute(
+        text(_ORDERS_SQL.format(where="o.id = :order_id", waiting="NULL::boolean")), {"order_id": order_id}
+    ).all()
     if not rows or rows[0].reading_id is None or rows[0].form not in ("judgment", "final"):
         raise NotSummarised("only a judgment or a final order is summarised")
     r = rows[0]

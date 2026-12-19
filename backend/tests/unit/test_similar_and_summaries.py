@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import json
 import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -16,11 +17,11 @@ from types import SimpleNamespace
 import pytest
 
 from aslms.core.config import Settings
-from aslms.services import case_vectors, model_gate, similar_cases
+from aslms.services import answer_checks, case_vectors, model_gate, similar_cases
 from aslms.services import cited_writing as cw
 from aslms.services import summaries as sm
 from aslms.services import summary_sources as ss
-from aslms.services.assistant_ollama import OllamaConnector
+from aslms.services.assistant_ollama import OllamaConnector, parse_parts, parse_parts_counted
 from tests.redis_stub import RedisStub
 
 ASLMS = Path(__file__).resolve().parents[2] / "aslms"
@@ -208,15 +209,24 @@ def test_budget_chars_bounds():
 # ------------------------------------------------------------------------------------------------ prompt and options
 
 
-def test_prompt_version_and_rules():
-    assert sm.SUMMARY_PROMPT_VERSION == 1
+def test_prompt_version_2_and_rules():
+    """Design summaries-no-court-wait, decision 10."""
+    assert sm.SUMMARY_PROMPT_VERSION == 2
     assert (sm.CASE_WORDS, sm.ORDER_WORDS) == (250, 150)
     assert sm.CASE_PARTS == ("about", "history", "position", "directions")
     assert sm.ORDER_PARTS == ("decided", "reasons", "directions")
     assert set(sm.HEADINGS["case"]) == set(sm.CASE_PARTS) and set(sm.HEADINGS["order"]) == set(sm.ORDER_PARTS)
     assert sm.CASE_LABEL == "AI Summary: Check Against the Orders"
     for words in (sm.CASE_INSTRUCTIONS, sm.ORDER_INSTRUCTIONS):
-        assert "[S" in words  # every sentence cites its source by label
+        rule1 = next(line for line in words.splitlines() if line.startswith("1. "))
+        assert '"sources" list' in rule1 and "Do not write source numbers in the text." in rule1
+        rule8 = next(line for line in words.splitlines() if line.startswith("8. "))
+        assert '"text"' in rule8 and '"sources"' in rule8 and "at least one" in rule8
+        assert (
+            "ending with its [Sn] markers" not in words and "End every sentence with the number" not in words
+        )
+    assert 'The "about" sentences may cite S1, the Case Details' in sm.CASE_INSTRUCTIONS
+    assert "S1, the Case Details" not in sm.ORDER_INSTRUCTIONS
     assert sm.SYSTEM_ACTOR == "ai-writer" and sm.FAILURE_KIND == "ai_summary"
 
 
@@ -237,15 +247,165 @@ def test_summary_options_match_assistant():
     assert '"keep_alive": self.keep_alive()' in write_src
 
 
-def test_json_schema_parts():
-    for schema, parts in ((sm.CASE_SCHEMA, sm.CASE_PARTS), (sm.ORDER_SCHEMA, sm.ORDER_PARTS)):
+def test_schema_items_are_objects_with_required_sources():
+    """Design summaries-no-court-wait, decision 7: every part's items are objects requiring `text` and `sources`, the
+    sources an enum of the labels given, at least one and at most four; the parts' bounds as before."""
+    labels = ["S1", "S2", "S3"]
+    bounds = {
+        "case": {"about": (1, 2), "history": (0, 8), "position": (1, 2), "directions": (0, 10)},
+        "order": {"decided": (1, 2), "reasons": (0, 3), "directions": (0, 10)},
+    }
+    for kind, schema, parts in (
+        ("case", sm.case_schema(labels), sm.CASE_PARTS),
+        ("order", sm.order_schema(labels), sm.ORDER_PARTS),
+    ):
         assert schema["type"] == "object" and tuple(schema["properties"]) == parts
         assert schema["required"] == list(parts)
-        for spec in schema["properties"].values():
-            assert spec["type"] == "array" and spec["items"] == {"type": "string"}
-            assert 0 <= spec["minItems"] <= spec["maxItems"] <= 10
-    assert sm.CASE_SCHEMA["properties"]["about"]["minItems"] == 1
-    assert sm.ORDER_SCHEMA["properties"]["decided"]["minItems"] == 1
+        for name, spec in schema["properties"].items():
+            assert spec["type"] == "array"
+            assert (spec["minItems"], spec["maxItems"]) == bounds[kind][name]
+            item = spec["items"]
+            assert item["type"] == "object" and item["required"] == ["text", "sources"]
+            assert list(item["properties"]) == [
+                "text",
+                "sources",
+            ]  # text first: the model cites what it wrote
+            assert item["properties"]["text"] == {"type": "string"}
+            src = item["properties"]["sources"]
+            assert src["type"] == "array" and src["minItems"] == 1 and src["maxItems"] == 4
+            assert src["items"] == {"type": "string", "enum": labels}
+    assert not hasattr(sm, "CASE_SCHEMA") and not hasattr(sm, "ORDER_SCHEMA")
+    assert sm.case_schema(["S1"])["properties"]["about"]["items"]["properties"]["sources"]["items"][
+        "enum"
+    ] == ["S1"]
+
+
+def test_parse_parts_object_items_place_markers():
+    """Decision 8: object items read as their text with the marks placed from `sources`."""
+    schema = sm.case_schema(["S1", "S2", "S3", "S4"])
+    reply = {
+        "about": [{"text": "A happened on 2.3.2024. B followed.", "sources": ["S2", "S4"]}],
+        "history": [
+            {"text": "The order of 12.03.2025 was passed.", "sources": ["4", 4]},
+            {"text": "The court heard counsel [S3].", "sources": ["S2"]},
+        ],
+        "position": [{"text": "It stands disposed of.", "sources": ["Case Details", "S1"]}],
+        "directions": [{"text": "Release the benefits on 2.3.2024.", "sources": ["Case Details"]}],
+    }
+    got, dropped = parse_parts_counted(json.dumps(reply), schema)
+    assert got["about"] == ["A happened on 2.3.2024[S2][S4]. B followed[S2][S4]."]
+    assert got["history"][0] == "The order of 12.03.2025 was passed[S4]."  # "4" and 4 both read as S4, once
+    assert got["history"][1] == "The court heard counsel [S3]."  # its own mark kept, nothing widened
+    assert got["position"] == ["It stands disposed of[S1]."]
+    assert got["directions"] == ["Release the benefits on 2.3.2024."]  # an empty list after dropping: no mark
+    assert dropped == 2
+    assert parse_parts(json.dumps(reply), schema) == got
+    # an object item without a string text is not the parts asked for
+    assert parse_parts(json.dumps({**reply, "about": [{"sources": ["S2"]}]}), schema) is None
+
+
+def test_parse_parts_string_and_boolean_items_unchanged():
+    """Decision 8: string items as today (old fixtures, a model that ignores `format`); a boolean part (precedent
+    notes) as `["true"]` / `["false"]`."""
+    old = {
+        "type": "object",
+        "properties": {"a": {"type": "array", "items": {"type": "string"}}},
+        "required": ["a"],
+    }
+    assert parse_parts(json.dumps({"a": ["One [S2].", " ", "Two."]}), old) == {"a": ["One [S2].", "Two."]}
+    assert parse_parts(json.dumps({"a": "Lone [S1]."}), old) == {"a": ["Lone [S1]."]}
+    assert parse_parts(json.dumps({"a": [1]}), old) is None
+    assert parse_parts("not json", old) is None
+    assert parse_parts(json.dumps({"b": []}), old) is None
+    boolean = {"type": "object", "properties": {"helps": {"type": "boolean"}, "a": {"type": "array"}}}
+    assert parse_parts(json.dumps({"helps": True, "a": ["x [S1]."]}), boolean) == {
+        "helps": ["true"],
+        "a": ["x [S1]."],
+    }
+    assert parse_parts(json.dumps({"helps": "yes", "a": []}), boolean) is None
+    wrapped = 'Here it is: {"a": ["Inside [S1]."]} done'
+    assert parse_parts(wrapped, old) is None and parse_parts(wrapped, old, json_in_text=True) == {
+        "a": ["Inside [S1]."]
+    }
+    assert parse_parts_counted(json.dumps({"a": ["x"]}), old) == ({"a": ["x"]}, 0)
+
+
+def test_place_markers_sentence_ends():
+    """Decision 8: the marks just before a sentence's closing punctuation, never inside a quotation; a case number,
+    an abbreviation and an initial are not split; `split_sentences` assigns each placed mark to its sentence."""
+    pm = answer_checks.place_markers
+    assert pm("It ended.", ["S2"]) == "It ended[S2]."
+    assert pm("It ended", ["S2"]) == "It ended[S2]"
+    assert pm("Is it over?", ["S2"]) == "Is it over[S2]?"
+    assert pm('The court said "the petition stands disposed of."', ["S2"]) == (
+        'The court said "the petition stands disposed of."[S2]'
+    )
+    assert pm('The court said "disposed of".', ["S2"]) == 'The court said "disposed of"[S2].'
+    text = (
+        "W.P.(C) No. 7013/2024 was filed by A. K. Das against the Govt. of Assam etc. on 2.3.2024. "
+        'It was "disposed of." The rest followed'
+    )
+    out = pm(text, ["S2", "3"])
+    sents = answer_checks.split_sentences(out)
+    assert [s.text for s in sents] == [
+        "W.P.(C) No. 7013/2024 was filed by A. K. Das against the Govt. of Assam etc. on 2.3.2024[S2][S3].",
+        'It was "disposed of."[S2][S3]',
+        "The rest followed[S2][S3]",
+    ]
+    assert pm("Mine [S4]. Not mine.", ["S2"]) == "Mine [S4]. Not mine[S2]."
+    assert pm("Nothing to place.", []) == "Nothing to place."
+    assert pm("", ["S2"]) == ""
+
+
+def test_check_not_relaxed_for_object_items():
+    """Decision 8: object items go through the same checks: no mark and a date is `uncited`, a cited source without
+    the date is `date`, and a first `about` sentence removed still withholds."""
+    metas = _metas()
+    schema = sm.case_schema([m.label for m in metas])
+
+    def run(reply: dict) -> cw.CheckedWriting:
+        parts = parse_parts(json.dumps(reply), schema)
+        assert parts is not None
+        return cw.check_parts(parts, sm.CASE_PARTS, metas, word_limit=250)
+
+    good = {"text": "The respondents are directed to release the retiral benefits within 60 (sixty) days.",
+            "sources": ["S2"]}  # fmt: skip
+    out = run(
+        {
+            "about": [good],
+            "history": [
+                {"text": "Heard learned counsel for the parties.", "sources": ["S2"]},
+                {"text": "The petition was filed on 2.3.2024.", "sources": ["Case Details"]},
+            ],
+            "position": [{"text": "The benefits were due on 5.6.2023.", "sources": ["S2"]}],
+            "directions": [],
+        }
+    )
+    assert out.withheld is None
+    removed = {k: v for k, v in out.checks["removed"].items() if v}
+    assert removed == {"uncited": 1, "date": 1}
+    assert out.parts[0]["items"][0]["text"].endswith("(sixty) days[S2].")
+    assert out.parts[0]["items"][0]["labels"] == ["S2"]
+    first = run(
+        {
+            "about": [{"text": "The benefits were due on 5.6.2023.", "sources": ["S2"]}],
+            "history": [good],
+            "position": [],
+            "directions": [],
+        }
+    )
+    assert first.withheld == "first_sentence"
+
+
+def test_num_predict_default_and_budget():
+    """Decision 11: `SUMMARY_NUM_PREDICT` 1,000 by default; the budget at num_ctx 16,384 with the real prompt still
+    holds `SUMMARY_SOURCE_CHARS` 36,000."""
+    cfg = Settings(_env_file=None)
+    assert cfg.summary_num_predict == 1000
+    assert Settings.model_fields["summary_num_predict"].default == 1000
+    assert cfg.assistant_ollama_num_ctx == 16384 and cfg.summary_source_chars == 36_000
+    for instructions, task in ((sm.CASE_INSTRUCTIONS, sm.CASE_TASK), (sm.ORDER_INSTRUCTIONS, sm.ORDER_TASK)):
+        assert ss.budget_chars(cfg, len(instructions) + len(task)) == 36_000
 
 
 # ------------------------------------------------------------------------------------------------ the checks
@@ -390,15 +550,29 @@ def test_run_yielding_cancels_on_question():
     assert asyncio.run(model_gate.run_yielding(quick(), r, poll=0.05)) == "ok"
 
 
-def test_court_idle_query_text():
-    busy_sql = " ".join(model_gate.COURT_BUSY_SQL.split())
-    assert "q.lane = 'request'" in busy_sql
-    assert "q.lane = 'daily' AND q.priority <= :daily_max" in busy_sql
-    assert "'load'" not in busy_sql  # the backdated load never holds it back
-    assert model_gate.DAILY_PRIORITY_MAX == 50
+def test_case_waiting_query_text():
+    """Design summaries-no-court-wait, decisions 3 and 4: one per-order predicate, embedded in the case test."""
+    one = " ".join(model_gate.ORDER_WAITING_SQL.split())
+    assert "o.document_id IS NULL" in one and "text_status::text = 'pending'" in one
+    assert "order_sections" in one and "make_interval(hours => :wait_hours)" in one
     waiting = " ".join(model_gate.CASE_WAITING_SQL.split())
-    assert "o.document_id IS NULL" in waiting and "text_status::text = 'pending'" in waiting
-    assert "order_sections" in waiting and "make_interval(hours => :wait_hours)" in waiting
+    assert one in waiting and "o.case_id = :case_id" in waiting
+    assert callable(model_gate.case_waiting)
+
+
+def test_model_gate_has_no_court_gate():
+    """Decision 1: the court-busy condition is gone from the writer, for requests and background writing alike."""
+    for name in ("COURT_BUSY_SQL", "DAILY_PRIORITY_MAX", "court_idle"):
+        assert not hasattr(model_gate, name), name
+    for name in ("model_gate.py", "ai_writer.py", "summary_queue.py"):
+        assert "fetch_queue" not in (SERVICES / name).read_text("utf-8"), name
+
+
+def test_precedent_notes_hold_no_court_gate():
+    """Decision 6: precedent notes never shared a court gate; nothing adds one back."""
+    for name in ("precedent_runner.py", "precedent_notes.py"):
+        src = (SERVICES / name).read_text("utf-8")
+        assert "fetch_queue" not in src and "court_idle" not in src, name
 
 
 # ------------------------------------------------------------------------------------------------ source scans
@@ -518,10 +692,7 @@ def test_no_napix_in_writer_modules():
     for name in WRITER_MODULES:
         imports = _imports(SERVICES / name)
         assert not any("napix" in i for i in imports), name
-        assert (
-            "fetch_queue" not in _code(SERVICES / name).replace("FROM fetch_queue q", "")
-            or name == "model_gate.py"
-        )
+        assert "fetch_queue" not in _code(SERVICES / name), name
 
 
 def test_summary_passage_ref_is_item_index_in_parts_order(monkeypatch):

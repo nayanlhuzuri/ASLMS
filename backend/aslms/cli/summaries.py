@@ -2,12 +2,14 @@
 and final orders.
 
 - `status`: the data-health block `summaries` (counts only).
-- `write --case <ref> [--order <id>] [--dry-run]`: one subject now, through the writer's lock and gate (no question
-  being answered, the court work idle). `--dry-run` prints the sources and the budget and calls no model.
+- `write --case <ref> [--order <id>] [--dry-run]`: one subject now, through the writer's lock and with no question
+  being answered; treated as a request, so it never waits for the court work or for the case's new orders (an order
+  still being read is left out as `not_read_yet`; design `summaries-no-court-wait`, decision 5). Exits 1 on `locked`,
+  `assistant_busy` or `failed`. `--dry-run` prints the sources and the budget and calls no model.
 - `rewrite --all|--claimed [--yes]`: queues a new version of every current summary (or the claimed cases' only) as the
   writer's last step; audited `summary.rewrite_requested`.
 
-No NAPIX call and no `fetch_queue` row. Only court information is ever given to the model."""
+No NAPIX call and no row in the court fetch queue. Only court information is ever given to the model."""
 
 from __future__ import annotations
 
@@ -99,7 +101,7 @@ def write(
     writer = OllamaConnector(Session, cfg)
     outcome = asyncio.run(ai_writer.write_now(cfg, Session, writer, subj, redis=remb.redis_client(cfg)))
     rprint(outcome)
-    if outcome in ("locked", "assistant_busy", "court_busy", "failed"):
+    if outcome in ("locked", "assistant_busy", "failed"):
         raise typer.Exit(1)
 
 

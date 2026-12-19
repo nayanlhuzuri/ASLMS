@@ -245,14 +245,16 @@ class Settings(BaseSettings):
     summary_source_chars: int = Field(
         36_000, ge=2_000, le=200_000
     )  # the sources' budget, capped by the context
-    summary_num_predict: int = Field(700, ge=100, le=4000)  # the reply's token limit
+    summary_num_predict: int = Field(
+        1000, ge=100, le=4000
+    )  # the reply's token limit (design summaries-no-court-wait, decision 11)
     summary_timeout_seconds: int = Field(90, ge=10, le=900)  # one writing's model call
     summary_idle_seconds: int = Field(
         60, ge=0, le=3600
     )  # no question asked in this many seconds before a writing
     summary_wait_hours: int = Field(
         24, ge=0, le=720
-    )  # a new order's text and reading are waited for this long
+    )  # background writing only: a case's new order's text and reading are waited for this long
     summary_requests_per_hour: int = Field(20, ge=1, le=500)  # per person (429 too_many_requests)
     summary_order_background: bool = (
         True  # claimed cases' judgments and final orders written in the background

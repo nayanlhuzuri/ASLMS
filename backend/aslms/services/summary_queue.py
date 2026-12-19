@@ -5,10 +5,12 @@ and never passes any to the model (a unit test checks it).
 The writer's order, one at a time:
 1. people's requests (`ai_requests` waiting and due), oldest first;
 2. subjects whose writing failed and whose back-off (10 minutes, 1 hour, 6 hours, then daily) has passed;
-3. claimed cases whose summary is out of date (the orders' fingerprint differs), newest order first;
+3. claimed cases whose summary is out of date (the orders' fingerprint differs, or the current version was withheld
+   under an older prompt version: design `summaries-no-court-wait`, decision 12, offered as a `rewrite` when the
+   fingerprint is unchanged), newest order first;
 4. claimed cases with no summary, next hearing soonest first (none last), then the latest claim first;
 5. with `SUMMARY_ORDER_BACKGROUND`, the judgments, then final orders, of claimed cases with no current order summary
-   (or one whose order's reading changed), newest first;
+   (or one whose order's reading changed, or one withheld under an older prompt version), newest first;
 6. after `aslms summaries rewrite`, the current versions written before its cut-off, in its scope.
 
 A change in Case Details alone is refreshed when someone opens the summary (the portal's request; Deviations)."""
@@ -21,7 +23,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from aslms.services.summaries import FAILURE_KIND, REWRITE_JOB, Subject
+from aslms.services.summaries import FAILURE_KIND, REWRITE_JOB, SUMMARY_PROMPT_VERSION, Subject
 
 ORDERS_DIGEST_SQL = (
     "encode(sha256(convert_to(coalesce(string_agg(o.id::text || ':' || coalesce(s.text_sha256, 'none'), '|' "
@@ -35,6 +37,8 @@ BACKOFF_SQL = (
     "CASE WHEN f.attempts <= 1 THEN interval '10 minutes' WHEN f.attempts = 2 THEN interval '1 hour' "
     "WHEN f.attempts = 3 THEN interval '6 hours' ELSE interval '1 day' END"
 )
+# decision 12 of `summaries-no-court-wait`: a withheld current version written under an older prompt version
+STALE_WITHHELD_SQL = "(cs.outcome = 'withheld' AND cs.prompt_version < :prompt_version)"
 CLAIMED_CTE = (
     "claimed AS (SELECT k.case_id, k.claimed_at FROM case_ownership k WHERE k.status = 'active' "
     "AND k.role = 'primary')"
@@ -60,14 +64,15 @@ FAILURES_SQL = f"""
 """
 OUT_OF_DATE_SQL = f"""
     WITH {CLAIMED_CTE}
-    SELECT cs.case_id FROM case_summaries cs
+    SELECT cs.case_id, (x.digest = cs.orders_sha256) AS same_orders FROM case_summaries cs
     JOIN claimed c ON c.case_id = cs.case_id
     JOIN LATERAL (
         SELECT {ORDERS_DIGEST_SQL} AS digest, max(o.created_at) AS newest
         FROM orders o LEFT JOIN order_sections s ON s.order_id = o.id AND s.replaced_at IS NULL
         WHERE o.case_id = cs.case_id
     ) x ON true
-    WHERE cs.subject = 'case' AND cs.superseded_at IS NULL AND x.digest <> cs.orders_sha256
+    WHERE cs.subject = 'case' AND cs.superseded_at IS NULL
+      AND (x.digest <> cs.orders_sha256 OR {STALE_WITHHELD_SQL})
       AND {_no_pending_failure("'case:' || cs.case_id::text")}
     ORDER BY x.newest DESC NULLS LAST LIMIT :n
 """
@@ -83,12 +88,13 @@ NONE_SQL = f"""
 """
 ORDERS_SQL = f"""
     WITH {CLAIMED_CTE}
-    SELECT o.id AS order_id, o.case_id FROM claimed c
+    SELECT o.id AS order_id, o.case_id, (cs.id IS NOT NULL AND cs.orders_sha256 = {ORDER_FP_SQL}) AS same_order
+    FROM claimed c
     JOIN orders o ON o.case_id = c.case_id
     JOIN order_sections s ON s.order_id = o.id AND s.replaced_at IS NULL
     LEFT JOIN case_summaries cs ON cs.subject = 'order' AND cs.order_id = o.id AND cs.superseded_at IS NULL
     WHERE s.form IN ('judgment', 'final')
-      AND (cs.id IS NULL OR cs.orders_sha256 <> {ORDER_FP_SQL})
+      AND (cs.id IS NULL OR cs.orders_sha256 <> {ORDER_FP_SQL} OR {STALE_WITHHELD_SQL})
       AND {_no_pending_failure("'order:' || o.id::text")}
     ORDER BY (s.form = 'judgment') DESC, o.order_date DESC, o.id
     LIMIT :n
@@ -147,15 +153,17 @@ def next_subjects(session: Session, cfg: Any, *, limit: int = 20) -> list[Subjec
     for (ref,) in session.execute(text(FAILURES_SQL), {"n": limit}).all():
         if add(_from_ref(session, ref)):
             return out
-    for (case_id,) in session.execute(text(OUT_OF_DATE_SQL), {"n": limit}).all():
-        if add(Subject("case", case_id)):
+    pv = {"prompt_version": SUMMARY_PROMPT_VERSION}
+    for r in session.execute(text(OUT_OF_DATE_SQL), {"n": limit, **pv}).all():
+        # a stale withheld version whose orders are unchanged is written again as a `rewrite` (decision 12)
+        if add(Subject("case", r.case_id, trigger="rewrite" if r.same_orders else None)):
             return out
     for (case_id,) in session.execute(text(NONE_SQL), {"n": limit}).all():
         if add(Subject("case", case_id)):
             return out
     if bool(getattr(cfg, "summary_order_background", True)):
-        for r in session.execute(text(ORDERS_SQL), {"n": limit}).all():
-            if add(Subject("order", r.case_id, r.order_id)):
+        for r in session.execute(text(ORDERS_SQL), {"n": limit, **pv}).all():
+            if add(Subject("order", r.case_id, r.order_id, trigger="rewrite" if r.same_order else None)):
                 return out
     cut = _rewrite_cut(session)
     if cut is not None:
@@ -173,15 +181,15 @@ def next_subject(session: Session, cfg: Any) -> Subject | None:
 COUNTS_SQL = f"""
     WITH {CLAIMED_CTE},
     per AS (
-        SELECT c.case_id, cs.orders_sha256 AS stored,
+        SELECT c.case_id, cs.orders_sha256 AS stored, coalesce({STALE_WITHHELD_SQL}, false) AS stale,
                (SELECT {ORDERS_DIGEST_SQL} FROM orders o
                 LEFT JOIN order_sections s ON s.order_id = o.id AND s.replaced_at IS NULL
                 WHERE o.case_id = c.case_id) AS digest
         FROM claimed c
         LEFT JOIN case_summaries cs ON cs.subject = 'case' AND cs.case_id = c.case_id AND cs.superseded_at IS NULL
     )
-    SELECT count(*) FILTER (WHERE stored IS NOT NULL AND stored = digest) AS current,
-           count(*) FILTER (WHERE stored IS NOT NULL AND stored <> digest) AS out_of_date,
+    SELECT count(*) FILTER (WHERE stored IS NOT NULL AND stored = digest AND NOT stale) AS current,
+           count(*) FILTER (WHERE stored IS NOT NULL AND (stored <> digest OR stale)) AS out_of_date,
            count(*) FILTER (WHERE stored IS NULL) AS none,
            (SELECT count(*) FROM ai_requests WHERE state = 'waiting') AS requests_waiting
     FROM per
@@ -190,7 +198,7 @@ COUNTS_SQL = f"""
 
 def due_counts(session: Session) -> dict[str, int]:
     """Claimed cases with a current summary, out of date and with none, and requests waiting (counts only)."""
-    r = session.execute(text(COUNTS_SQL)).one()
+    r = session.execute(text(COUNTS_SQL), {"prompt_version": SUMMARY_PROMPT_VERSION}).one()
     return {
         "claimed_current": int(r.current or 0),
         "claimed_out_of_date": int(r.out_of_date or 0),
