@@ -1,27 +1,33 @@
 """Design `api-reference`: every operation of the OpenAPI document reads as documentation. Each has a tag listed in
 `tags`, a written summary (not FastAPI's function-name default), a description of at least a sentence with no
 design-decision or design-slug references, and `x-aslms-access`; routes guarded by `require` / `require_any` name
-exactly the dependency's functions; the court-call marks are exactly the routes that open the NAPIX layer
-(`napix_request`); every listed error answer carries the shared error schema and its codes. The wording follows the
-portal's rules (no custody-sense "file", no "allot", no agency names)."""
+exactly the dependency's functions; `before_gate` follows the route's sign-in dependency; the court-call marks are
+exactly the routes whose calls reach a NAPIX client (a static walk of the package, `tests/call_graph.py`); every
+listed error answer carries the shared error schema and its codes. The wording follows the portal's rules (no
+custody-sense "file", no "allot", no agency names)."""
 
 from __future__ import annotations
 
 import inspect
 import json
 import re
+from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
 
 import pytest
 from fastapi.routing import APIRoute
 
-from aslms.api import apidocs
+from aslms.api import apidocs, deps
 from aslms.api.apidocs import conventions, groups
 from aslms.domain.reference import Permission
 from aslms.services.access_seed import PERMISSION_LABELS
+from tests.call_graph import CallGraph
 
 ROOT = Path(__file__).resolve().parents[3]
+PACKAGE = Path(__file__).resolve().parents[2] / "aslms"
+NAPIX_CLIENT = "aslms.integration.napix.client.NapixClient"
+NAPIX_LAYER = "aslms.integration.napix"
 METHODS = {"get", "post", "put", "patch", "delete"}
 DECISION = re.compile(r"\bdecisions? \d+|\bdesign\b|\brow \d+|\(owner, \d+", re.IGNORECASE)
 SLUG = re.compile(r"`[a-z]+(?:-[a-z]+){1,}`")  # a backticked design slug such as `portal-shell`
@@ -140,10 +146,90 @@ def test_guarded_routes_name_their_functions(key):
             Permission(code)
 
 
+def _dependency_calls(dependant) -> Iterator:
+    for sub in dependant.dependencies:
+        yield sub.call
+        yield from _dependency_calls(sub)
+
+
+@pytest.mark.parametrize("key", sorted(groups.ALL))
+def test_before_gate_matches_the_sign_in_dependency(key):
+    """`current_user` anywhere in the dependency tree (also under every `require` / `require_any`): the gate applies;
+    `current_user_pending` alone: reachable before the first-sign-in steps; neither: public."""
+    calls = list(_dependency_calls(routes()[key].dependant))
+    gated = any(c is deps.current_user for c in calls)
+    pending = any(c is deps.current_user_pending for c in calls)
+    entry = groups.ALL[key]
+    if gated:
+        assert entry.before_gate is False, key
+    elif pending:
+        assert entry.before_gate is True and entry.access == apidocs.SIGNED_IN, key
+    else:
+        assert entry.access == apidocs.PUBLIC and entry.before_gate is False, key
+
+
+def test_notification_preferences_are_documented_before_the_gate():
+    for key in ("GET /me/notification-preferences", "PUT /me/notification-preferences"):
+        op = dict(operations())[key]
+        assert op["x-aslms-access"] == apidocs.SIGNED_IN, key
+        assert "also before the first-sign-in steps are done" in op["description"], key
+        assert "403" not in op["responses"], key
+        for response in op["responses"].values():
+            assert not set(response.get("x-aslms-codes") or ()) & set(apidocs.GATE_CODES), key
+
+
+@cache
+def call_graph() -> CallGraph:
+    return CallGraph(PACKAGE, "aslms", sinks=[NAPIX_CLIENT], stop=[NAPIX_LAYER])
+
+
+def _starts(route: APIRoute) -> tuple[list[str], list[object]]:
+    """The walk's starting points of a route: its endpoint and every dependency callable of the package; and the
+    callables of the package the walker has not indexed."""
+    graph = call_graph()
+    starts: list[str] = []
+    missing: list[object] = []
+    for call in [route.endpoint, *_dependency_calls(route.dependant)]:
+        key = graph.key_of(call)
+        if key is None:
+            assert call is not route.endpoint, route.path  # every endpoint is of the package
+            continue
+        if key in graph.funcs or key in graph.classes:
+            starts.append(key)
+        else:
+            missing.append(call)
+    return starts, missing
+
+
+# Operations whose walk reaches a NAPIX client but which make no court call in the request, each with its reason.
+# Empty on 18 Dec 2026.
+NOT_A_COURT_CALL: dict[str, str] = {}
+
+
 def test_court_call_marks_match_the_routes_that_reach_napix():
-    reach = {key for key, route in routes().items() if "napix_request(" in inspect.getsource(route.endpoint)}
+    """The court-call marks are the operations whose endpoint or dependencies reach the making of a NAPIX client
+    (`NapixClient` or `NapixClient.from_settings`) through the package's calls, helpers and services, stopping at Celery
+    tasks (they run in the worker) and the integration layer. The walk's limits are in `tests/call_graph.py`; a
+    client made elsewhere and reached dynamically is caught by `test_every_function_reaching_a_napix_client_is_known`.
+    What remains to review: a listed function newly called by a route through a dynamic path (a method of a
+    parameter, `getattr`, a dispatch table)."""
+    graph = call_graph()
+    reach: set[str] = set()
+    for key, route in routes().items():
+        starts, missing = _starts(route)
+        assert not missing, (key, missing)  # no route escapes the walk silently
+        if graph.reaches(*starts):
+            reach.add(key)
     marked = {key for key, op in operations() if op.get("x-aslms-court-call")}
-    assert reach and marked == reach
+    expected = reach - set(NOT_A_COURT_CALL)
+    chains = {key: graph.chain(*_starts(routes()[key])[0]) for key in expected ^ marked if key in routes()}
+    assert reach and marked == expected, chains
+    text_rule = {
+        key for key, route in routes().items() if "napix_request(" in inspect.getsource(route.endpoint)
+    }
+    assert text_rule <= reach, sorted(text_rule - reach)
+    for key, reason in NOT_A_COURT_CALL.items():
+        assert key in reach and reason.strip(), key
     for key in marked:
         op = dict(operations())[key]
         assert "**Court call.**" in op["description"] and "napix_busy" in op["description"]
@@ -152,6 +238,57 @@ def test_court_call_marks_match_the_routes_that_reach_napix():
             assert "503" not in op["responses"], key
             continue
         assert "napix_busy" in op["responses"]["503"]["x-aslms-codes"], key
+
+
+# Every function of the package (outside the integration layer) whose calls reach the making of a NAPIX client, by
+# kind. A new one fails the test until it is listed here; its reviewer asks who calls it.
+KNOWN_CLIENT_REACHERS: dict[str, tuple[str, ...]] = {
+    "dependency helper": (
+        "aslms.api.deps.napix_client",
+        "aslms.api.deps.napix_request",
+    ),
+    "route": (
+        "aslms.api.routers.case_entries.lookup",
+        "aslms.api.routers.cases.fetch_court",
+        "aslms.api.routers.cases.search_court",
+        "aslms.api.routers.data_load.fetch",
+        "aslms.api.routers.napix_admin.health_check",
+        "aslms.api.routers.system_health.check_token",
+        "aslms.api.routers.system_health.test_api",
+    ),
+    "CLI command": (
+        "aslms.cli.courts.masters_sync",
+        "aslms.cli.napix_check._client_from_settings",
+        "aslms.cli.napix_check.napix_check",
+        "aslms.cli.napix_check.run",
+        "aslms.cli.napix_probe._client_from_settings",
+        "aslms.cli.napix_probe.napix_probe_rate",
+        "aslms.cli.napix_probe.run",
+        "aslms.cli.pipeline.queue_run",
+        "aslms.cli.pipeline.queue_worker",
+        "aslms.cli.pipeline.sync_masters_cmd",
+    ),
+    "worker": (
+        "aslms.services.runner.open_hc",
+        "aslms.services.runner.run_queue",
+        "aslms.services.runner.run_queue_once",
+    ),
+}
+
+
+def test_every_function_reaching_a_napix_client_is_known():
+    """The cover of the walk's limits: every function and method of the package outside the integration layer, Celery
+    tasks included as starting points, whose calls reach the making of a NAPIX client is in `KNOWN_CLIENT_REACHERS`.
+    A client made somewhere new (for example at start-up and kept on `app.state`) fails here until it is listed."""
+    graph = call_graph()
+    found = {
+        key
+        for key in graph.functions()
+        if not (key == NAPIX_LAYER or key.startswith(NAPIX_LAYER + ".")) and graph.reaches(key)
+    }
+    known = {key for keys in KNOWN_CLIENT_REACHERS.values() for key in keys}
+    assert found == known, {"new": sorted(found - known), "gone": sorted(known - found)}
+    assert not found & graph.tasks  # the tasks only enqueue
 
 
 @pytest.mark.parametrize("key", sorted(groups.ALL))

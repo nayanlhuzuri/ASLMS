@@ -15,7 +15,7 @@ import { resetNav } from "@/test/nav";
 import { primaryActions, renderWithClient } from "@/test/render";
 
 import { HomePage } from "./HomePage";
-import { SAMPLE_ROWS } from "./sampleData";
+import { SAMPLE_CHAT, SAMPLE_ROWS } from "./sampleData";
 
 const E2E = join(process.cwd(), "e2e", "fixtures");
 
@@ -137,15 +137,27 @@ describe("the sample pictures are the real screens with sample data (refinements
     screen.getByRole("img", { name: T.home.samples.assistantAria }),
   ];
 
-  it("both are role=img with a label around an inert, aria-hidden window with no link, field, button or heading", () => {
+  it("both are role=img with a label around inert, aria-hidden windows with no link, field, button or heading", () => {
     renderWithClient(<HomePage />);
+    const [inbox, assistant] = pictures();
+    expect(inbox!.children).toHaveLength(1);
+    // the Assistant picture holds the still copy and the live copy; CSS shows one (followups, decision 2)
+    expect([...assistant!.children].map((c) => c.getAttribute("data-copy"))).toEqual(["still", "live"]);
     for (const picture of pictures()) {
-      expect(picture.children).toHaveLength(1);
-      const window = picture.firstElementChild as HTMLElement;
-      expect(window).toHaveAttribute("inert");
-      expect(window).toHaveAttribute("aria-hidden", "true");
-      expect(window.querySelectorAll("a, button, input, select, textarea, [tabindex], h1, h2, h3")).toHaveLength(0);
+      for (const window of [...picture.children] as HTMLElement[]) {
+        expect(window).toHaveAttribute("inert");
+        expect(window).toHaveAttribute("aria-hidden", "true");
+        expect(window.querySelectorAll("a, button, input, select, textarea, [tabindex], h1, h2, h3")).toHaveLength(0);
+      }
     }
+  });
+
+  it("the Assistant picture's label names every source kind the sample cites and no cause list (followups, decision 1)", () => {
+    const label = T.home.samples.assistantAria.toLowerCase();
+    const kinds = new Set(SAMPLE_CHAT.flatMap((m) => (m.who === "a" ? m.sources.map((src) => src.kind.toLowerCase()) : [])));
+    expect([...kinds].sort()).toEqual(["case details", "court order"]);
+    for (const kind of kinds) expect(label, kind).toContain(kind);
+    expect(label).not.toContain("cause list");
   });
 
   it("each picture shows Sample Data in its caption bar", () => {
@@ -185,7 +197,7 @@ describe("the sample pictures are the real screens with sample data (refinements
   it("the finished Assistant picture draws the answers as the Assistant does: the AI label, markers and Sources", () => {
     motion(true);
     renderWithClient(<HomePage />);
-    const window = pictures()[1]!.firstElementChild as HTMLElement;
+    const window = pictures()[1]!.querySelector("[data-copy='still']") as HTMLElement;
     expect(within(window).getAllByText(T.assistant.localModel)).toHaveLength(2);
     expect(within(window).getAllByText("S1").length).toBeGreaterThan(0);
     expect(within(window).getAllByText("S2").length).toBeGreaterThan(0);

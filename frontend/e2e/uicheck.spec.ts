@@ -530,6 +530,23 @@ const ENTRY_STATES: State[] = [
   },
 ];
 
+/** What the hydration state's init script keeps on `window`. */
+interface HydrationWatch {
+  __assistantChanges: number;
+  __assistantWatched: boolean;
+  __assistantHydratedEarly: boolean;
+}
+
+/**
+ * The page as its server HTML with its CSS and nothing hydrated (design home-and-api-reference-followups, Tests): every
+ * script of the build answers as an empty script, status 200, so no failed load reaches the console.
+ */
+async function serverHtmlOnly(page: Page): Promise<void> {
+  await page.route(/\/_next\/static\/.*\.js(\?.*)?$/, (route) =>
+    route.fulfill({ status: 200, contentType: "application/javascript", body: "" }),
+  );
+}
+
 const STATES: State[] = [
   {
     // design signin-gold-emblem, decisions 7, 8 and 11: the motion on, the Pause button beside the emblem, icon only on
@@ -613,6 +630,99 @@ const STATES: State[] = [
       expect(Math.abs(inbox.y - assistant.y) <= 1, "the pictures' tops are level").toBe(true);
       await expect(page.getByRole("link", { name: "Sign In" })).toHaveCount(0);
       await expect(page.locator("header")).toHaveCount(0);
+    },
+  },
+  {
+    // design home-and-api-reference-followups, decisions 2 and 3: with no script run, the server HTML under reduced
+    // motion already shows the still copy of the Assistant picture, hides the live copy, and hides both Pause buttons
+    // (the conversation's and, the precedent, the emblem's) by CSS
+    name: "/login (reduced motion, server HTML)",
+    path: "/login",
+    public: true,
+    init: serverHtmlOnly,
+    open: async (page) => {
+      const shot = page.locator("[data-shot='assistant']");
+      await shot.waitFor();
+      const still = shot.locator("[data-copy='still']");
+      await expect(still).toBeVisible();
+      await expect(still.locator("[data-chat]")).toHaveCount(4);
+      await expect(still.locator("[data-chat-sources]")).toHaveCount(2);
+      await expect(shot.locator("[data-copy='live']")).toBeHidden();
+      const pause = page.locator("button[aria-label='Pause the Sample Conversation']");
+      await expect(pause).toHaveCount(1);
+      await expect(pause).toBeHidden();
+      await expect(page.locator("button[aria-label=\"Pause the Emblem's Movement\"]")).toBeHidden();
+    },
+  },
+  {
+    // the same server HTML with motion on: the live copy at its first frame, the still copy hidden, the button shown
+    name: "/login (motion on, server HTML)",
+    path: "/login",
+    public: true,
+    widths: [375, 1280],
+    init: async (page) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await serverHtmlOnly(page);
+    },
+    open: async (page) => {
+      const shot = page.locator("[data-shot='assistant']");
+      await shot.waitFor();
+      const live = shot.locator("[data-copy='live']");
+      await expect(live).toBeVisible();
+      await expect(live.locator("[data-chat]")).toHaveCount(0);
+      await expect(shot.locator("[data-copy='still']")).toBeHidden();
+      await expect(page.locator("button[aria-label='Pause the Sample Conversation']")).toBeVisible();
+    },
+  },
+  {
+    // decision 2: under reduced motion nothing in the Assistant picture changes at hydration or after the first
+    // frame's 400 ms (the regression of the flash, row 282 point 2). The watch starts once the parser has passed the
+    // picture (an element after it exists), so the parser's own insertions are not counted, and the state checks that
+    // React had not yet hydrated the picture at that moment.
+    name: "/login (reduced motion, no change at hydration)",
+    path: "/login",
+    public: true,
+    widths: [375, 1280],
+    init: async (page) => {
+      await page.addInitScript(() => {
+        const w = window as unknown as HydrationWatch;
+        w.__assistantChanges = 0;
+        w.__assistantWatched = false;
+        w.__assistantHydratedEarly = false;
+        const hydrated = (el: Element) => Object.keys(el).some((k) => k.startsWith("__reactFiber$"));
+        const parsedPast = (el: Element) => {
+          for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
+            if (n.nextElementSibling) return true;
+          }
+          return false;
+        };
+        const doc = new MutationObserver(() => {
+          const picture = document.querySelector("[data-shot='assistant']");
+          if (!picture || !parsedPast(picture)) return;
+          doc.disconnect();
+          w.__assistantWatched = true;
+          w.__assistantHydratedEarly = hydrated(picture);
+          new MutationObserver((records) => {
+            w.__assistantChanges += records.length;
+          }).observe(picture, { childList: true, attributes: true, characterData: true, subtree: true });
+        });
+        doc.observe(document, { childList: true, subtree: true });
+      });
+    },
+    open: async (page) => {
+      const shot = page.locator("[data-shot='assistant']");
+      await shot.waitFor();
+      await page.waitForFunction(() => {
+        const el = document.querySelector("[data-shot='assistant']");
+        return !!el && Object.keys(el).some((k) => k.startsWith("__reactFiber$"));
+      });
+      await page.waitForTimeout(1_000);
+      const watch = await page.evaluate(() => {
+        const w = window as unknown as HydrationWatch;
+        return { watched: w.__assistantWatched, early: w.__assistantHydratedEarly, changes: w.__assistantChanges };
+      });
+      expect(watch).toEqual({ watched: true, early: false, changes: 0 });
+      await expect(shot.locator("[data-copy='still']")).toBeVisible();
     },
   },
   {

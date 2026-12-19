@@ -8,9 +8,11 @@
  * starts again, in a loop until paused (about 17 s a round).
  *
  * `useSampleChat` plays it: one timer for the current frame, and none while paused, while the picture is less than a
- * third in view (IntersectionObserver; it holds and resumes where it was) or under reduced motion, where the finished
- * conversation shows at once and no button is offered. A browser without IntersectionObserver plays it whenever it is
- * shown. Nothing here makes a request.
+ * third in view (IntersectionObserver; it holds and resumes where it was) or under reduced motion. Reduced motion only
+ * stops the timer: the picture holds a still copy of the finished conversation beside the playing one, and CSS shows
+ * the still copy and hides the Pause / Play button under `prefers-reduced-motion: reduce` (design
+ * home-and-api-reference-followups, decisions 2 to 4), so the page's first paint is already right. A browser without
+ * IntersectionObserver plays it whenever it is shown. Nothing here makes a request.
  */
 import { useEffect, useState, type RefObject } from "react";
 
@@ -113,21 +115,20 @@ function useInView(ref: RefObject<Element | null>): boolean {
 }
 
 export interface SampleChat {
+  /** The timeline's current frame (the live copy). */
   frame: ChatFrame;
   paused: boolean;
-  /** Reduced motion: the finished conversation, no button. */
-  still: boolean;
   toggle: () => void;
 }
 
 export function useSampleChat(chat: readonly SampleMessage[], ref: RefObject<Element | null>): SampleChat {
-  const still = usePrefersReducedMotion();
+  const reduced = usePrefersReducedMotion();
   const inView = useInView(ref);
   const [timeline] = useState(() => chatTimeline(chat));
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const step = timeline[index] ?? timeline[0]!;
-  const playing = !still && !paused && inView;
+  const playing = !reduced && !paused && inView;
 
   useEffect(() => {
     if (!playing) return;
@@ -136,9 +137,8 @@ export function useSampleChat(chat: readonly SampleMessage[], ref: RefObject<Ele
   }, [playing, index, step.ms, timeline.length]);
 
   return {
-    frame: still ? finishedFrame(chat) : step.frame,
+    frame: step.frame,
     paused,
-    still,
     toggle: () => setPaused((p) => !p),
   };
 }

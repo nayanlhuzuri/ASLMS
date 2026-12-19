@@ -78252,7 +78252,7 @@
     },
     "/me/notification-preferences": {
       "get": {
-        "description": "For each alert kind, which channels (in-app, e-mail, daily digest) the caller receives it on.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "description": "For each alert kind, which channels (in-app, e-mail, daily digest) the caller receives it on.\n\n**Who may call it.** Any signed-in login, also before the first-sign-in steps are done.",
         "operationId": "get_preferences_me_notification_preferences_get",
         "responses": {
           "200": {
@@ -78279,20 +78279,6 @@
               "session_limit"
             ],
             "x-aslms-plain-message": true
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorAnswer"
-                }
-              }
-            },
-            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
-            "x-aslms-codes": [
-              "password_change_required",
-              "profile_confirmation_required"
-            ]
           }
         },
         "security": [
@@ -78307,7 +78293,7 @@
         "x-aslms-access": "signed-in"
       },
       "put": {
-        "description": "Sets the channels for each alert kind. In-app delivery cannot be turned off (422 `in_app_required`), and a channel not offered for a kind is refused (422 `channel_not_available`). Audited.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "description": "Sets the channels for each alert kind. In-app delivery cannot be turned off (422 `in_app_required`), and a channel not offered for a kind is refused (422 `channel_not_available`). Audited.\n\n**Who may call it.** Any signed-in login, also before the first-sign-in steps are done.",
         "operationId": "set_preferences_me_notification_preferences_put",
         "requestBody": {
           "content": {
@@ -78344,20 +78330,6 @@
               "session_limit"
             ],
             "x-aslms-plain-message": true
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorAnswer"
-                }
-              }
-            },
-            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
-            "x-aslms-codes": [
-              "password_change_required",
-              "profile_confirmation_required"
-            ]
           },
           "422": {
             "content": {

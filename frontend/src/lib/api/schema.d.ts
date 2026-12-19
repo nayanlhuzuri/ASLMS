@@ -6115,14 +6115,14 @@ export interface paths {
          * Read My Notification Preferences
          * @description For each alert kind, which channels (in-app, e-mail, daily digest) the caller receives it on.
          *
-         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         get: operations["get_preferences_me_notification_preferences_get"];
         /**
          * Save My Notification Preferences
          * @description Sets the channels for each alert kind. In-app delivery cannot be turned off (422 `in_app_required`), and a channel not offered for a kind is refused (422 `channel_not_available`). Audited.
          *
-         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         put: operations["set_preferences_me_notification_preferences_put"];
         post?: never;
@@ -40147,15 +40147,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorAnswer"];
-                };
-            };
         };
     };
     set_preferences_me_notification_preferences_put: {
@@ -40182,15 +40173,6 @@ export interface operations {
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorAnswer"];
-                };
-            };
-            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

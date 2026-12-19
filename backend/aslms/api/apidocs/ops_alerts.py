@@ -85,12 +85,14 @@ OPS: dict[str, Op] = {
         "Read My Notification Preferences",
         "For each alert kind, which channels (in-app, e-mail, daily digest) the caller receives it on.",
         SIGNED_IN,
+        before_gate=True,
     ),
     "PUT /me/notification-preferences": Op(
         "Save My Notification Preferences",
         "Sets the channels for each alert kind. In-app delivery cannot be turned off (422 `in_app_required`), "
         "and a channel not offered for a kind is refused (422 `channel_not_available`). Audited.",
         SIGNED_IN,
+        before_gate=True,
         errors={422: "in_app_required channel_not_available invalid"},
     ),
 }

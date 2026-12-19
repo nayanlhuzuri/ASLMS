@@ -7,14 +7,14 @@
  * `ActionDueCell`, the shell's icons and the Assistant's own styles and marker reader) fed with the static sample data
  * of `sampleData.ts`. Each picture's window is `inert` and `aria-hidden` inside one `role="img"` whose label says what
  * it shows; it holds no link, field or button and makes no request. The caption bar above each window says "Sample
- * Data"; the Assistant's caption bar also holds the Pause / Play button of its playing conversation (WCAG 2.2.2), not
- * offered under reduced motion, where the finished conversation shows.
+ * Data"; the Assistant's caption bar also holds the Pause / Play button of its playing conversation (WCAG 2.2.2), hidden
+ * by CSS under reduced motion, where CSS shows the finished conversation in place of the playing one.
  *
  * The side menu is narrower than the live one, and the From column is left out when the picture is narrower than about
  * 860 px (a container query), so every column fits beside the Assistant; on a phone the table is cards, as the real
  * `DataTable` draws it.
  */
-import { Fragment, useRef } from "react";
+import { Fragment, memo, useRef } from "react";
 
 import a from "@/components/assistant/assistant.module.css";
 import { ActionDueCell, CaseCell, Chevron, closureMark } from "@/components/inbox/rows";
@@ -24,7 +24,7 @@ import uiLayout from "@/components/ui/layout.module.css";
 import { markers } from "@/lib/assistant";
 import { T } from "@/lib/messages";
 
-import { useSampleChat, wordsOf, type ChatFrame } from "./homeChat";
+import { finishedFrame, useSampleChat, wordsOf, type ChatFrame } from "./homeChat";
 import s from "./home.module.css";
 import { SAMPLE_CHAT, SAMPLE_NOW, SAMPLE_ROWS, type SampleMessage, type SampleRow, type SampleSource } from "./sampleData";
 
@@ -249,48 +249,66 @@ function ChatThread({ frame }: { frame: ChatFrame }) {
   );
 }
 
+/** The finished conversation, the still copy's one frame: it never changes after the first render. */
+const STILL_FRAME = finishedFrame(SAMPLE_CHAT);
+
+/**
+ * One copy of the conversation window: the crumb, the case tabs, the thread and the ask box at `frame`. Memoised, so
+ * the still copy (constant props) is not rendered again on every frame of the live one.
+ */
+const ChatWindow = memo(function ChatWindow({ frame, copy }: { frame: ChatFrame; copy: "still" | "live" }) {
+  return (
+    <div className={`${s.window} ${s.chat}`} inert aria-hidden="true" data-copy={copy} data-frame={frame.shown}>
+      <span className={s.appCrumb}>
+        {SAMPLE_ROWS[0]!.caseNo} / {T.tabs.case.assistant}
+      </span>
+      <div className={`${uiLayout.tabs} ${s.appTabs}`} data-scroll-x="">
+        {CASE_TABS.map((label, i) => (
+          <span key={label} className={uiLayout.tab} data-current={i === CASE_TABS.length - 1 ? "" : undefined}>
+            {label}
+          </span>
+        ))}
+      </div>
+      <ChatThread frame={frame} />
+      <div className={s.askBox}>
+        <span className={s.askText} data-typed={frame.ask ? "" : undefined}>
+          {frame.ask || A.questionPlaceholder}
+          {frame.ask ? <span className={s.caret} /> : null}
+        </span>
+        <span className={s.askButton}>
+          <AssistantIcon />
+          {A.ask}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+/**
+ * The Assistant picture. Its body holds two copies of the window and CSS shows the one the computer asks for (design
+ * home-and-api-reference-followups, decisions 2 to 5): the still copy (the finished conversation) under reduced motion,
+ * the live copy (the playing conversation) otherwise. The Pause / Play button is always rendered and hidden by CSS
+ * under reduced motion. Neither copy depends on the motion preference, so the server HTML, the first client render and
+ * every later render agree, and nothing is swapped at hydration.
+ */
 function SampleAssistant() {
   const body = useRef<HTMLDivElement>(null);
   const chat = useSampleChat(SAMPLE_CHAT, body);
-  const { frame } = chat;
   return (
     <div className={`${s.shot} ${s.chatShot}`} data-shot="assistant">
       <div className={s.shotCap}>
         <span className={s.shotTitle}>{S.assistantTitle}</span>
         <span className={s.shotTools}>
-          {chat.still ? null : (
-            <button type="button" className={s.playBtn} aria-label={chat.paused ? S.playLabel : S.pauseLabel} onClick={chat.toggle}>
-              {chat.paused ? <PlayIcon /> : <PauseIcon />}
-              <span>{chat.paused ? S.play : S.pause}</span>
-            </button>
-          )}
+          <button type="button" className={s.playBtn} aria-label={chat.paused ? S.playLabel : S.pauseLabel} onClick={chat.toggle}>
+            {chat.paused ? <PlayIcon /> : <PauseIcon />}
+            <span>{chat.paused ? S.play : S.pause}</span>
+          </button>
           <SampleLabel />
         </span>
       </div>
       <div className={s.shotBody} role="img" aria-label={S.assistantAria} ref={body}>
-        <div className={`${s.window} ${s.chat}`} inert aria-hidden="true" data-frame={frame.shown}>
-          <span className={s.appCrumb}>
-            {SAMPLE_ROWS[0]!.caseNo} / {T.tabs.case.assistant}
-          </span>
-          <div className={`${uiLayout.tabs} ${s.appTabs}`} data-scroll-x="">
-            {CASE_TABS.map((label, i) => (
-              <span key={label} className={uiLayout.tab} data-current={i === CASE_TABS.length - 1 ? "" : undefined}>
-                {label}
-              </span>
-            ))}
-          </div>
-          <ChatThread frame={frame} />
-          <div className={s.askBox}>
-            <span className={s.askText} data-typed={frame.ask ? "" : undefined}>
-              {frame.ask || A.questionPlaceholder}
-              {frame.ask ? <span className={s.caret} /> : null}
-            </span>
-            <span className={s.askButton}>
-              <AssistantIcon />
-              {A.ask}
-            </span>
-          </div>
-        </div>
+        <ChatWindow frame={STILL_FRAME} copy="still" />
+        <ChatWindow frame={chat.frame} copy="live" />
       </div>
     </div>
   );

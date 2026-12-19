@@ -745,6 +745,12 @@
   padding: var(--s4) var(--s5) var(--s5);
 }
 
+/* the picture holds two copies of the window: the live one plays, the still one (the finished conversation) shows
+   only under reduced motion, by the block at the end of this file */
+.chat[data-copy="still"] {
+  display: none;
+}
+
 .chatThread {
   display: flex;
   flex: 1;
@@ -1040,5 +1046,22 @@
     flex: 1;
     height: auto;
     min-height: 0;
+  }
+}
+
+/* reduced motion: the still copy in place of the live one and no Pause / Play button, read by CSS before any script
+   runs, so the first paint is already right and nothing changes at hydration (the same pattern as the emblem's
+   .motionBtn in auth.module.css); the hook only stops the timer */
+@media (prefers-reduced-motion: reduce) {
+  .chat[data-copy="live"] {
+    display: none;
+  }
+
+  .chat[data-copy="still"] {
+    display: flex;
+  }
+
+  .playBtn {
+    display: none;
   }
 }

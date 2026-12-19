@@ -124,3 +124,41 @@ describe("the pictures' motion (refinements, decision 3)", () => {
     expect(rule(wide, ".chatShot")).toMatch(/height:\s*0;\s*min-height:\s*100%/);
   });
 });
+
+/** The body of the first `@media` block whose query is exactly `query`, and where it starts. */
+function media(css: string, query: string): { body: string; at: number } {
+  const at = css.indexOf(`@media ${query}`);
+  if (at < 0) throw new Error(`no @media ${query}`);
+  let depth = 0;
+  for (let i = css.indexOf("{", at); i < css.length; i += 1) {
+    if (css[i] === "{") depth += 1;
+    else if (css[i] === "}" && --depth === 0) return { body: css.slice(css.indexOf("{", at) + 1, i), at };
+  }
+  throw new Error(`unclosed @media ${query}`);
+}
+
+/** The declarations of `selector` inside a block body (its rules are siblings, so the first one follows the `{`). */
+function inner(body: string, selector: string): string {
+  return rule(`}${body}`, selector);
+}
+
+describe("the Assistant picture under reduced motion (followups, decisions 2 and 3)", () => {
+  const REDUCE = "(prefers-reduced-motion: reduce)";
+
+  it("outside any media block the still copy is hidden", () => {
+    expect(rule(home, '.chat[data-copy="still"]')).toMatch(/display:\s*none/);
+    expect(home.indexOf('.chat[data-copy="still"]')).toBeLessThan(home.indexOf("@media"));
+  });
+
+  it("the reduced-motion block hides the live copy and the button and shows the still copy, after the base rules", () => {
+    const block = media(home, REDUCE);
+    expect(inner(block.body, '.chat[data-copy="live"]')).toMatch(/display:\s*none/);
+    expect(inner(block.body, '.chat[data-copy="still"]')).toMatch(/display:\s*flex/);
+    expect(inner(block.body, ".playBtn")).toMatch(/display:\s*none/);
+    for (const base of [".playBtn {", ".chat {", '.chat[data-copy="still"] {']) {
+      expect(home.indexOf(base), base).toBeGreaterThanOrEqual(0);
+      expect(home.indexOf(base), base).toBeLessThan(block.at);
+    }
+    expect(home.lastIndexOf("@media")).toBe(block.at);
+  });
+});

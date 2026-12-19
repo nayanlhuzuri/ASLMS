@@ -5530,3 +5530,42 @@ gateway stopped answering from 12:51 to about 14:22 IST, the urgent queue stayed
 `SUMMARIES_ENABLED` was switched on (14:23) waited for it. A person's Case Assistant question still comes first (the
 writer yields), and a summary is still marked out of date and rewritten when its case changes. Built as row 326
 `summaries-no-court-wait`, next after row 323.
+
+## Home page and API reference follow-ups, row 323 (2026-12-18)
+
+Rows 282 and 289 (advisories of rows 281 and 283) built as one small cycle on `feature/home-and-api-reference-followups`
+(design `docs/design/home-and-api-reference-followups.md`, approved by the owner 18 Dec 2026). No migration, endpoint,
+field, error code or behaviour change.
+
+**Built.**
+- Home page: the Assistant picture's label now says it cites "the court order or the case details it comes from, with
+  the order's page" (`T.home.samples.assistantAria`). The picture holds a still copy (the finished conversation) and a
+  live copy; CSS `prefers-reduced-motion` shows one and hides the other and the Pause button from the first paint, the
+  emblem's pattern. Neither copy depends on the preference in script, so server and client renders agree and nothing
+  changes at hydration; reduced motion only stops the timer. Tests: a hydration test with a MutationObserver, a CSS
+  test, a label test, and uicheck states for `/login` server HTML under reduced motion and with motion on.
+- API reference: `GET` and `PUT /me/notification-preferences` are documented with `before_gate=True` (their 403 gate
+  rows go); a test compares every operation's `before_gate` with its route's sign-in dependency. The court-call test now
+  rests on a static call-graph walk over the `aslms` package (`backend/tests/call_graph.py`: the sink is a `NapixClient`
+  being made; edges through imports, aliases, `self` and callbacks; Celery tasks are a boundary) with a reviewed list
+  of the 22 functions that reach a client (`KNOWN_CLIENT_REACHERS`) as the check on the walker's blind spots. It newly
+  flags no route (the same seven). `docs/api/openapi.json`, the offline HTML, `frontend/openapi.json` and the Word copy
+  were regenerated.
+
+**Decisions and reasons.** A still copy plus a live copy chosen by CSS, rather than reading the preference in script,
+because the server cannot know the preference and any script choice flashes at hydration. A static walk rather than
+a source-text search, so a route reaching the court through a helper cannot lack `x-aslms-court-call`.
+
+**Deviations (developer, in the design note).** The hydration state's watch starts once the parser has passed the
+picture (an earlier observer counted the parser's own insertions; against `main` it fails with 6 changes, against the
+branch it passes); `react-dom/server` resolves to the Node build under vitest; a class attribute that is not a method
+resolves to nothing in the walker; two extra assertions (no Celery task among the reachers; a still copy that never
+changes while the live copy plays); the layout-signature snapshot regenerated for four new rules; the screen check
+run by the developer for `/login` states only (30 passed, 6 skipped by width, no findings), the full run is the
+integrator's.
+
+**Left for later.** The integrator's full uicheck run and the owner's browser check (design Verification 4 to 6).
+Deploy is a rebuild of `api` and `web` from a clean worktree of `main` with the court-data switch on every `up`; check
+`aslms-backup-1`. `schema.md`, `.env.example`, `docs/team/README.md`, Process Workflows, operations and the two Word
+guides need no change (no table, variable, command, setting or behaviour); the API reference copies were regenerated
+by the developer. No follow-up rows added.

@@ -457,7 +457,7 @@ export const T = {
       inboxAria:
         "A sample of the Case Inbox, With Me tab: six cases with their next hearing, the action needed and who sent each. The cases shown are not real.",
       assistantAria:
-        "A sample Case Assistant conversation about one case: two questions and two answers, each citing the court order or cause list and the page it comes from. The case is not real.",
+        "A sample Case Assistant conversation about one case: two questions and two answers, each citing the court order or the case details it comes from, with the order's page. The case is not real.",
       pause: "Pause",
       play: "Play",
       pauseLabel: "Pause the Sample Conversation",

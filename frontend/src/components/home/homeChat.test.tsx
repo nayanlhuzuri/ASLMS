@@ -1,8 +1,10 @@
 /**
  * The Assistant picture's playing conversation (design home-page-refinements, decision 3): it plays in order (the
  * question typed into the ask box, its bubble, the typing indicator, the answer word by word, its Sources), Pause stops
- * it and Play resumes it, it begins again after the last answer, it holds while the picture is out of view, and under
- * reduced motion all four messages show at once with no button.
+ * it and Play resumes it, it begins again after the last answer, and it holds while the picture is out of view. The
+ * playing tests read the live copy. Under reduced motion only the timer stops: the still copy holds all four messages,
+ * the live copy stays at its first frame, and the button stays rendered for CSS to hide (design
+ * home-and-api-reference-followups, decisions 2 to 4; the CSS is checked in home.css.test.ts).
  */
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,7 +58,9 @@ function play(ms: number, step = 2) {
   }
 }
 
-const chatWindow = () => screen.getByRole("img", { name: S.assistantAria }).firstElementChild as HTMLElement;
+const copyOf = (copy: "still" | "live") =>
+  screen.getByRole("img", { name: S.assistantAria }).querySelector(`[data-copy='${copy}']`) as HTMLElement;
+const chatWindow = () => copyOf("live");
 const messages = () => [...chatWindow().querySelectorAll("[data-chat]")].map((m) => m.getAttribute("data-chat"));
 const askText = () => chatWindow().querySelector("[data-typed]")?.textContent ?? "";
 const answerText = (i: number) => chatWindow().querySelectorAll("[data-chat='answer'] p")[i]?.textContent ?? "";
@@ -179,17 +183,33 @@ describe("the conversation plays (decision 3)", () => {
   });
 });
 
-describe("under reduced motion (decision 3)", () => {
-  it("shows the finished conversation at once, with every answer's Sources and no button", () => {
+describe("under reduced motion (refinements, decision 3; followups, decisions 2 to 4)", () => {
+  it("the still copy holds the finished conversation; the live copy stays blank, no timer runs, and the button is rendered for CSS to hide", () => {
     motion(true);
     renderWithClient(<HomeSamples />);
-    expect(messages()).toEqual(["question", "answer", "question", "answer"]);
-    expect(sources()).toBe(2);
-    expect(askText()).toBe("");
-    expect(screen.queryByRole("button", { name: S.pauseLabel })).toBeNull();
-    expect(screen.queryByRole("button", { name: S.playLabel })).toBeNull();
+    view(1);
+    const still = copyOf("still");
+    const stillMessages = () => [...still.querySelectorAll("[data-chat]")].map((m) => m.getAttribute("data-chat"));
+    expect(stillMessages()).toEqual(["question", "answer", "question", "answer"]);
+    expect(still.querySelectorAll("[data-chat-sources]")).toHaveLength(2);
+    expect(still.querySelector("[data-typed]")).toBeNull();
+    expect(still).toHaveTextContent(T.assistant.questionPlaceholder);
+    expect(messages()).toEqual([]);
+    const live = chatWindow().innerHTML;
     play(5_000);
-    expect(messages()).toEqual(["question", "answer", "question", "answer"]);
+    expect(chatWindow().innerHTML).toBe(live);
+    expect(messages()).toEqual([]);
+    expect(stillMessages()).toEqual(["question", "answer", "question", "answer"]);
+    expect(screen.getByRole("button", { name: S.pauseLabel })).toBeInTheDocument();
     expect(finishedFrame(SAMPLE_CHAT)).toMatchObject({ shown: 4, words: null, sources: true, typing: false, fading: false });
+  });
+
+  it("with motion on, the still copy is there too and never changes while the live copy plays", () => {
+    renderWithClient(<HomeSamples />);
+    view(1);
+    const still = copyOf("still").innerHTML;
+    play(CHAT_TIMING.start + CHAT_TIMING.letter * SAMPLE_CHAT[0]!.text.length + CHAT_TIMING.afterTyped + 50);
+    expect(messages()).toEqual(["question"]);
+    expect(copyOf("still").innerHTML).toBe(still);
   });
 });

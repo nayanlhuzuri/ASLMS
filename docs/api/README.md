@@ -22,8 +22,10 @@ parameters, schemas and checks stay exactly as the routers define them.
 
 A new or changed endpoint needs its entry there: `backend/tests/unit/test_openapi_docs.py` fails for a route with no
 entry, a summary left at FastAPI's default, a missing access mark, a `require` / `require_any` route whose access
-mark differs from its dependency, a court-call mark that does not match the routes reaching the NAPIX layer, or an
-error answer without codes.
+mark differs from its dependency, an operation whose `before_gate` differs from its sign-in dependency, a court-call
+mark that does not match the routes whose calls reach a NAPIX client, or an error answer without codes. The court-call
+check walks the package's calls statically (`backend/tests/call_graph.py`), and every function that reaches a NAPIX
+client is listed in the test's `KNOWN_CLIENT_REACHERS`.
 
 ## Regenerating
 
