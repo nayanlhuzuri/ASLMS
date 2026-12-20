@@ -209,9 +209,11 @@ def test_budget_chars_bounds():
 # ------------------------------------------------------------------------------------------------ prompt and options
 
 
-def test_prompt_version_2_and_rules():
-    """Design summaries-no-court-wait, decision 10."""
-    assert sm.SUMMARY_PROMPT_VERSION == 2
+def test_prompt_version_3_lines():
+    """Design summaries-no-court-wait, decision 10, and summaries-no-court-wait-followups, decision 9: version 3 asks for
+    names as the source spells them, every source a name, date, number or case number comes from, and the order a
+    named school or office comes from beside S1."""
+    assert sm.SUMMARY_PROMPT_VERSION == 3
     assert (sm.CASE_WORDS, sm.ORDER_WORDS) == (250, 150)
     assert sm.CASE_PARTS == ("about", "history", "position", "directions")
     assert sm.ORDER_PARTS == ("decided", "reasons", "directions")
@@ -220,12 +222,22 @@ def test_prompt_version_2_and_rules():
     for words in (sm.CASE_INSTRUCTIONS, sm.ORDER_INSTRUCTIONS):
         rule1 = next(line for line in words.splitlines() if line.startswith("1. "))
         assert '"sources" list' in rule1 and "Do not write source numbers in the text." in rule1
-        rule8 = next(line for line in words.splitlines() if line.startswith("8. "))
-        assert '"text"' in rule8 and '"sources"' in rule8 and "at least one" in rule8
+        rule2 = next(line for line in words.splitlines() if line.startswith("2. "))
+        assert 'List in "sources" every source that a name, date, number or case number' in rule2
+        rule3 = next(line for line in words.splitlines() if line.startswith("3. "))
+        assert "Do not guess names, numbers or dates." in rule3
+        assert "Write every name exactly as the source spells it." in rule3
+        reply = next(line for line in words.splitlines() if line.startswith("9. "))
+        assert '"text"' in reply and '"sources"' in reply and "at least one" in reply
+        assert any(line.startswith("10. Write at most") for line in words.splitlines())
         assert (
             "ending with its [Sn] markers" not in words and "End every sentence with the number" not in words
         )
     assert 'The "about" sentences may cite S1, the Case Details' in sm.CASE_INSTRUCTIONS
+    assert (
+        "when they name anything else (a school, an office, a post, a scheme), cite the order it comes from too."
+        in sm.CASE_INSTRUCTIONS
+    )
     assert "S1, the Case Details" not in sm.ORDER_INSTRUCTIONS
     assert sm.SYSTEM_ACTOR == "ai-writer" and sm.FAILURE_KIND == "ai_summary"
 
@@ -333,7 +345,10 @@ def test_parse_parts_string_and_boolean_items_unchanged():
 def test_place_markers_sentence_ends():
     """Decision 8: the marks just before a sentence's closing punctuation, never inside a quotation; a case number,
     an abbreviation and an initial are not split; `split_sentences` assigns each placed mark to its sentence."""
-    pm = answer_checks.place_markers
+
+    def pm(text, labels):
+        return answer_checks.place_markers(text, labels)[0]
+
     assert pm("It ended.", ["S2"]) == "It ended[S2]."
     assert pm("It ended", ["S2"]) == "It ended[S2]"
     assert pm("Is it over?", ["S2"]) == "Is it over[S2]?"
@@ -736,3 +751,178 @@ def test_summary_passage_ref_is_item_index_in_parts_order(monkeypatch):
     assert shown[3]["text"] == "d [S1]."
     with pytest.raises(sm.VersionNotFound):
         sm.passage(None, None, None, None, row.id, "S1", ref=4)
+
+
+# ------------------------------------------------------------------------------------------------ row 329
+# design summaries-no-court-wait-followups
+
+
+def test_case_held_fragment_embeds_order_waiting():
+    """Decision 1: one fragment, `ORDER_WAITING_SQL` over the outer query's case; `CASE_WAITING_SQL` built from it."""
+    frag = model_gate.case_held_sql("cs.case_id")
+    assert model_gate.ORDER_WAITING_SQL in frag and "o.case_id = cs.case_id" in frag
+    assert frag.startswith("EXISTS (SELECT 1 FROM orders o")
+    assert model_gate.case_held_sql(":case_id") in model_gate.CASE_WAITING_SQL
+
+
+def test_queue_background_steps_filter_held_cases():
+    """Decision 1: steps 2 to 6 leave held cases out in SQL, before `LIMIT`; people's requests are never filtered."""
+    from aslms.services import summary_queue as q
+
+    for name in ("FAILURES_SQL", "OUT_OF_DATE_SQL", "NONE_SQL", "ORDERS_SQL", "REWRITE_SQL"):
+        sql = getattr(q, name)
+        assert model_gate.ORDER_WAITING_SQL in sql, name
+        assert sql.index(model_gate.ORDER_WAITING_SQL) < sql.index("LIMIT :n"), name
+    assert model_gate.ORDER_WAITING_SQL not in q.REQUESTS_SQL
+    assert "case_held_sql" not in q.REQUESTS_SQL and "orders o" not in q.REQUESTS_SQL
+    assert model_gate.ORDER_WAITING_SQL not in q.COUNTS_SQL  # held_count is kept out of due_counts
+    assert model_gate.ORDER_WAITING_SQL in q.HELD_SQL
+    src = (SERVICES / "ai_writer.py").read_text("utf-8")
+    pick_src = src[src.index("def pick(") : src.index("async def step(")]
+    assert "case_waiting(" not in pick_src  # no per-candidate query
+
+
+def test_place_markers_unreadable_marks():
+    """Decision 5: unreadable marks removed and counted, readable groups rewritten, own marks only when valid."""
+    pm = answer_checks.place_markers
+    for bad in ("[S2-S3]", "[S2 and S3]", "[S2: p. 4]", "[S2 p.4]"):
+        got, removed = pm(f"The order was passed {bad}.", ["S4"])
+        assert (got, removed) == ("The order was passed[S4].", 1), bad
+    assert pm("It was heard [s2].", ["S4"]) == ("It was heard [S2].", 0)
+    assert pm("It was heard [S2, S3].", ["S4"]) == ("It was heard [S2][S3].", 0)
+    assert pm("It was heard [S 2; 3].", ["S4"]) == ("It was heard [S2][S3].", 0)
+    # with valid labels, an own [S9] alone does not stop the listed marks, and stays for check_citations
+    got, removed = pm("It was heard [S9].", ["S2"], valid={"S1", "S2"})
+    assert (got, removed) == ("It was heard [S9][S2].", 0)
+    from aslms.services.assistant_ollama import check_citations
+
+    clean, cited, invalid = check_citations(got, 2)
+    assert clean == "It was heard [S2]." and cited == {2} and invalid == 1
+    assert pm("It was heard [S2].", ["S1"], valid={"S1", "S2"}) == ("It was heard [S2].", 0)
+    assert pm("No marks here.", []) == ("No marks here.", 0)
+    assert pm("Gone [S2 to S3].", []) == ("Gone.", 1)
+
+
+def test_place_markers_keeps_words_inside_a_bracket():
+    """Row 329 review advisory 1: a bracket's own words stay in the sentence for the check to read; an unclosed `[S2`
+    never takes the words up to a later `]`; a bracket never spans more than 40 characters after its number."""
+    pm = answer_checks.place_markers
+    got, removed = pm("The writ petition was not [S2 allowed].", ["S2"])
+    assert (got, removed) == ("The writ petition was not allowed[S2].", 1)
+    got, _ = pm("The court [S2 held that the order stands [S3].", ["S3"])
+    assert "held that the order stands" in got and got.endswith("[S3].")
+    long = "[S2 " + "word " * 12 + "]"
+    got, removed = pm(f"Kept {long}.", ["S2"])
+    assert removed == 0 and "word word" in got
+
+
+def test_parse_parts_counts_unreadable_marks():
+    """Decision 5: `labels_dropped` includes the brackets removed; string items are unchanged."""
+    schema = sm.case_schema(["S1", "S2", "S3"])
+    reply = {
+        "about": [{"text": "The school was named [S2-S3].", "sources": ["S2"]}],
+        "history": [{"text": "It was heard [S9].", "sources": ["S3", "Case Details"]}],
+        "position": [{"text": "It stands [S2 and S3].", "sources": ["S1"]}],
+        "directions": [],
+    }
+    got, dropped = parse_parts_counted(json.dumps(reply), schema)
+    assert got["about"] == ["The school was named[S2]."]
+    assert got["history"] == ["It was heard [S9][S3]."]  # [S9] names no source given: the listed S3 placed
+    assert got["position"] == ["It stands[S1]."]
+    assert dropped == 3  # two unreadable brackets and one label that is not a source
+    old = {
+        "type": "object",
+        "properties": {"a": {"type": "array", "items": {"type": "string"}}},
+        "required": ["a"],
+    }
+    assert parse_parts_counted(json.dumps({"a": ["Kept [S2-S3]."]}), old) == ({"a": ["Kept [S2-S3]."]}, 0)
+
+
+def test_trigger_rewrite_when_sources_unchanged():
+    """Decision 6: no request with unchanged sources is a `rewrite`; with a request `requested`; changed details
+    `source_changed`; new orders `new_order`; a forced trigger and a first version as before."""
+    fp = ss.Fingerprint(orders_sha256="o1", details_sha256="d1", sources_sha256="s1")
+    cur = SimpleNamespace(orders_sha256="o1", sources_sha256="s1")
+    case = uuid.uuid4()
+    req = uuid.uuid4()
+    assert sm._trigger(sm.Subject("case", case), cur, fp) == "rewrite"
+    assert sm._trigger(sm.Subject("case", case, request_id=req), cur, fp) == "requested"
+    changed = ss.Fingerprint(orders_sha256="o1", details_sha256="d2", sources_sha256="s2")
+    assert sm._trigger(sm.Subject("case", case), cur, changed) == "source_changed"
+    new = ss.Fingerprint(orders_sha256="o2", details_sha256="d1", sources_sha256="s3")
+    assert sm._trigger(sm.Subject("case", case), cur, new) == "new_order"
+    assert sm._trigger(sm.Subject("case", case), None, fp) == "claimed"
+    assert sm._trigger(sm.Subject("case", case, request_id=req), None, fp) == "requested"
+    assert sm._trigger(sm.Subject("case", case, trigger="rewrite"), cur, new) == "rewrite"
+    order = sm.Subject("order", case, uuid.uuid4())
+    assert sm._trigger(order, cur, fp) == "rewrite"
+    assert sm._trigger(order, cur, changed) == "source_changed"
+
+
+def test_next_subjects_docstring_has_no_court_idle():
+    from aslms.services import summary_queue
+
+    doc = summary_queue.next_subjects.__doc__ or ""
+    assert "court work is idle" not in doc and "never waited for" in doc
+
+
+def test_summary_first_sentence_removed_not_withheld():
+    """Open question 1 (b): a summary whose only failing sentence is the first is shown without it, with the note;
+    the Case Assistant's rule is unchanged."""
+    parts = {
+        "about": ["The benefits are due within 90 days [S2]."],
+        "history": [GOOD, "Heard learned counsel for the parties [S2]."],
+        "position": ["The petition stands disposed of [S2]."],
+        "directions": [],
+    }
+    out = cw.check_parts(parts, sm.CASE_PARTS, _metas(), word_limit=250, withhold_first=False)
+    assert out.withheld is None and out.checks["withheld"] is None
+    assert [b["key"] for b in out.parts] == ["history", "position"]
+    assert out.removed_note and "1 sentence" in out.removed_note
+    assert cw.check_parts(parts, sm.CASE_PARTS, _metas(), word_limit=250).withheld == "first_sentence"
+    assert answer_checks.check("Within 90 days [S2]. " + GOOD, {2: _metas()[1].checked_text}).withheld == (
+        "first_sentence"
+    )
+
+
+def test_order_summary_without_decided_withheld():
+    """Open question 1 (b): an order summary is still withheld when no sentence of "decided" remains."""
+    parts = {
+        "decided": ["The benefits are due within 90 days [S2]."],
+        "reasons": [GOOD, "Heard learned counsel for the parties [S2]."],
+        "directions": ["The petition stands disposed of [S2]."],
+    }
+    out = cw.check_parts(parts, sm.ORDER_PARTS, _metas(), word_limit=150, withhold_first=False)
+    assert out.withheld == "no_decision" and out.checks["withheld"] == "no_decision"
+    assert out.parts == [] and out.text == "" and out.removed_note is None
+    kept = {**parts, "decided": [GOOD]}
+    assert (
+        cw.check_parts(kept, sm.ORDER_PARTS, _metas(), word_limit=150, withhold_first=False).withheld is None
+    )
+
+
+def test_check_parts_stores_added_labels():
+    """Decision 8: a cited sentence whose source lacks a fact another given source holds keeps an added label, stored
+    as `added` and counted; never with the default."""
+    details = cw.SourceMeta(kind="case_details", header="Case Details", text="Petitioner: Ramen Kalita")
+    p = cw.interim_passage(BODY, _paras(BODY))
+    order = cw.SourceMeta(
+        kind="court_order", header="Court Order (Court Record): 12-03-2025", text=p.text, passage=p
+    )
+    school = cw.SourceMeta(kind="court_order", header="Court Order (Court Record): 01-04-2025",
+                           text="The petitioner taught at Dispur Higher Secondary School.")  # fmt: skip
+    metas = cw.number_sources([details, order, school])
+    parts = {
+        "about": ["Ramen Kalita taught at Dispur Higher Secondary School[S1]."],
+        "history": [GOOD],
+        "position": [],
+        "directions": [],
+    }
+    out = cw.check_parts(parts, sm.CASE_PARTS, metas, word_limit=250, supplement=2, withhold_first=False)
+    item = out.parts[0]["items"][0]
+    assert item["labels"] == ["S1", "S3"] and item["added"] == ["S3"]
+    assert item["text"] == "Ramen Kalita taught at Dispur Higher Secondary School[S1][S3]."
+    assert out.checks["supplemented"] == 1 and out.checks["sources_added"] == 1
+    assert "added" not in out.parts[1]["items"][0]
+    off = cw.check_parts(parts, sm.CASE_PARTS, metas, word_limit=250)
+    assert off.withheld == "first_sentence" and off.checks["supplemented"] == 0

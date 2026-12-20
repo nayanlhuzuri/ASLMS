@@ -5,7 +5,9 @@ and final orders.
 - `write --case <ref> [--order <id>] [--dry-run]`: one subject now, through the writer's lock and with no question
   being answered; treated as a request, so it never waits for the court work or for the case's new orders (an order
   still being read is left out as `not_read_yet`; design `summaries-no-court-wait`, decision 5). Exits 1 on `locked`,
-  `assistant_busy` or `failed`. `--dry-run` prints the sources and the budget and calls no model.
+  `assistant_busy` or `failed`. `--dry-run` prints the sources and the budget and calls no model. A writing whose
+  sources are unchanged (let through only after a model or prompt change) is stored and audited with the trigger
+  `rewrite` (design `summaries-no-court-wait-followups`, decision 6).
 - `rewrite --all|--claimed [--yes]`: queues a new version of every current summary (or the claimed cases' only) as the
   writer's last step; audited `summary.rewrite_requested`.
 

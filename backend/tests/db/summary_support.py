@@ -36,6 +36,14 @@ ORDER_REPLY = {
     "reasons": [item("The retiral benefits were withheld for want of a vigilance clearance.")],
     "directions": [],
 }
+# withheld by "more than half removed" (three of four sentences state what no source holds); since row 329 a summary's
+# first sentence alone no longer withholds it (design summaries-no-court-wait-followups, open question 1 (b))
+BAD_CASE_REPLY = {
+    "about": [item('The court "quashed the termination order" on 01.01.1999.')],
+    "history": [item("The petition was filed on 02.02.1998.")],
+    "position": [item("The respondents paid 98765 rupees.")],
+    "directions": [item("The retiral benefits are to be released within 60 (sixty) days.")],
+}
 # the fallback of a model that ignores `format`: plain strings with inline marks (prompt version 1's shape)
 STRING_CASE_REPLY = {
     "about": ["The petitioner retired as a teacher and his retiral benefits were withheld [S2]."],

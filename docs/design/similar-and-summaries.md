@@ -423,6 +423,13 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       request, `case_schema(labels)` / `order_schema(labels)`); ASLMS places the `[Sn]` marks from that list
       (`answer_checks.place_markers`); `SUMMARY_PROMPT_VERSION = 2`, rule 1 asks for the "sources" list and no numbers
       in the text, and the case instructions let the about part cite S1, the Case Details. The checks are unchanged.
+    - **Changed by row 329 (20 Dec 2026, design `summaries-no-court-wait-followups`), decisions 8 and 9:** for summaries only, a sentence that cites at
+      least one source and whose quote, date, number, case number or name its own sources lack is given the lowest
+      single source, else the lowest pair, among those given that holds them (never an uncited sentence, never an
+      outcome word, which stays on the model's own sources), recorded as `added` on the item and counted as
+      `supplemented` and `sources_added`; prompt version 3 asks for every source a name, date, number or case number
+      comes from and for names spelt as the source spells them. A summary's first sentence is removed like any other
+      (owner, open question 1 (b)); an order summary is withheld when no "decided" sentence remains.
 
 15. **Through the connector interface, never around it.**
     - `integration/sourcetrace/connector.py` gains the writing contract beside `AskRequest`:
@@ -526,6 +533,9 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       `aslms summaries write`) is written at once from the orders already read, and an order still being read is
       listed as left out with the new reason `not_read_yet`; the summary then goes out of date when the reading
       arrives.
+    - **Changed by row 329 (20 Dec 2026, design `summaries-no-court-wait-followups`), decision 1:** held cases are left out by the queue's own queries
+      (`model_gate.case_held_sql`, steps 2 to 6, before `LIMIT`), so a held case never fills the writer's window; a
+      person's request is never held.
     - **A request for a subject that is already current** is answered at once with the version, and nothing is queued.
     - **Requests are limited** to `SUMMARY_REQUESTS_PER_HOUR` (20) per person. Over the limit the answer is 429
       `too_many_requests`.

@@ -23,6 +23,7 @@ from aslms.services import summary_sources as ss
 from tests.db import research_support as rs
 from tests.db import summary_support as su
 from tests.db import workflow_support as w
+from tests.db.world import make_case
 from tests.fakes.ollama import Delay, chat_reply
 from tests.redis_stub import RedisStub
 
@@ -436,8 +437,9 @@ def test_order_no_longer_summarised_leaves_queue_not_spun(world, judged):
 
 
 def test_background_subject_waits_for_its_case_new_order(world, judged):
-    """Decision 3: a background subject is passed over while its case's own new order is being read (counted as
-    `case_waiting`), picked once it is read, and written with `no_text` after `SUMMARY_WAIT_HOURS`."""
+    """Decision 3: a background subject is passed over while its case's own new order is being read (left out by the
+    queue's query since row 329, counted by `held_count`), picked once it is read, and written with `no_text` after
+    `SUMMARY_WAIT_HOURS`."""
     case_id, _ = judged
     cfg = su.settings(summary_order_background=False)
     with world.Session() as s:
@@ -448,12 +450,14 @@ def test_background_subject_waits_for_its_case_new_order(world, judged):
     with world.Session() as s:
         assert model_gate.case_waiting(s, case_id, wait_hours=24) is True
     counters = ai_writer.Counters()
-    assert ai_writer.pick(cfg, world.Session, counters=counters) is None
-    assert counters.case_waiting == 1
+    assert ai_writer.pick(cfg, world.Session, counters=counters) is None  # left out by the queue's query
+    with world.Session() as s:
+        assert summary_queue.next_subjects(s, cfg, limit=20) == []
+        assert summary_queue.held_count(s, 24) == 1
     out = asyncio.run(
         ai_writer.step(cfg, world.Session, su.connector(world, su.fake()), counters, redis=None, token="t")
     )
-    assert out == ("nothing", ai_writer.EMPTY_SLEEP) and counters.case_waiting == 2
+    assert out == ("nothing", ai_writer.EMPTY_SLEEP)
     with world.Session() as s:
         rs.read_orders(s)
         s.commit()
@@ -527,22 +531,29 @@ def test_request_not_held_by_case_wait(world, claimed):
     assert str(v2.trigger.value) == "new_order" and all(o["given"] for o in v2.sources["orders"])
 
 
+PROMPT_NOW = sm.SUMMARY_PROMPT_VERSION
+PROMPT_BEFORE = PROMPT_NOW - 1
+
+
 def _write_v1(world, monkeypatch, conn, subj) -> sm.WriteResult:
-    """A version written under prompt version 1 (as on 18 Dec 2026)."""
-    monkeypatch.setattr(sm, "SUMMARY_PROMPT_VERSION", 1)
+    """A version written under the previous prompt version (2 since row 329, as on 19 Dec 2026)."""
+    monkeypatch.setattr(sm, "SUMMARY_PROMPT_VERSION", PROMPT_BEFORE)
     try:
         return su.write(world, conn, subj)
     finally:
-        monkeypatch.setattr(sm, "SUMMARY_PROMPT_VERSION", 2)
+        monkeypatch.setattr(sm, "SUMMARY_PROMPT_VERSION", PROMPT_NOW)
 
 
-BAD_REPLY = {**su.CASE_REPLY, "about": ['The court "quashed the termination order" on 01.01.1999 [S2].']}
+# withheld by "more than half removed": since row 329 (open question 1 (b)) a summary's first sentence alone no longer
+# withholds it
+BAD_REPLY = su.BAD_CASE_REPLY
 
 
-def test_withheld_older_prompt_is_out_of_date(world, judged, monkeypatch):
-    """Decision 12: a withheld version under an older prompt version is out of date: Refreshing and offered for a
-    claimed case (as a rewrite), Out of Date and a request accepted for an unclaimed one; withheld again under the
-    current prompt, it stays withheld and nothing is queued."""
+def test_withheld_v2_requeued_under_v3(world, judged, monkeypatch):
+    """Decision 12 of row 326, with version 2 in place of 1 (row 329, decision 9): a withheld version under an older
+    prompt version is out of date: Refreshing and offered for a claimed case (as a rewrite), Out of Date and a request
+    accepted for an unclaimed one; withheld again under the current prompt, it stays withheld and nothing is
+    queued."""
     case_id, _ = judged
     cfg = su.settings(summary_order_background=False)
     assert (
@@ -552,7 +563,7 @@ def test_withheld_older_prompt_is_out_of_date(world, judged, monkeypatch):
         == "withheld"
     )
     (v1,) = _rows(world, case_id)
-    assert v1.prompt_version == 1
+    assert v1.prompt_version == PROMPT_BEFORE
     with world.Session() as s:
         assert sm.body(s, cfg, sm.Subject("case", case_id))["state"] == "refreshing"
         got = summary_queue.next_subjects(s, cfg, limit=10)
@@ -569,7 +580,7 @@ def test_withheld_older_prompt_is_out_of_date(world, judged, monkeypatch):
     )
     assert out[0] == "withheld"
     _v1, v2 = _rows(world, case_id)
-    assert v2.prompt_version == 2 and str(v2.trigger.value) == "rewrite"
+    assert v2.prompt_version == PROMPT_NOW and str(v2.trigger.value) == "rewrite"
     with world.Session() as s:
         assert sm.body(s, cfg, sm.Subject("case", case_id))["state"] == "withheld"
         assert all(g.case_id != case_id for g in summary_queue.next_subjects(s, cfg, limit=10))
@@ -646,7 +657,7 @@ def test_summary_written_from_object_reply(world, judged):
     (row,) = _rows(world, case_id)
     labels = [c["label"] for c in row.citations]
     assert f.chats[0]["format"] == sm.case_schema(labels)
-    assert row.prompt_version == 2 and row.outcome.value == "written"
+    assert row.prompt_version == sm.SUMMARY_PROMPT_VERSION and row.outcome.value == "written"
     items = [i for p in row.sections for i in p["items"]]
     assert len(items) == 4
     for item in items:
@@ -806,8 +817,7 @@ def test_too_long_reply_refused(world, judged):
 
 def test_withheld_version_stored_with_response_unshown(world, judged):
     case_id, _ = judged
-    bad = {**su.CASE_REPLY, "about": ['The court "quashed the termination order" on 01.01.1999 [S2].']}
-    conn = su.connector(world, su.fake(bad))
+    conn = su.connector(world, su.fake(su.BAD_CASE_REPLY))
     r = su.write(world, conn, sm.Subject("case", case_id))
     assert r.status == "withheld"
     (row,) = _rows(world, case_id)
@@ -903,3 +913,244 @@ def test_no_napix_no_fetch_queue(world, judged):
     with world.Session() as s:
         assert s.scalar(sa.select(sa.func.count()).select_from(FetchQueueItem)) == before
         assert s.scalar(sa.text("SELECT count(*) FROM napix_call_log")) == 0
+
+
+# ------------------------------------------------------------------------------------------------ row 329
+# design summaries-no-court-wait-followups
+
+
+def _held_order(s, case_id, day: date) -> None:
+    """A new order of the case with its text and no reading yet: the case is held for `SUMMARY_WAIT_HOURS`."""
+    rs.court_order(s, s.get(Case, case_id), body=rs.PENSION_BODY, day=day)
+
+
+def test_pick_reaches_past_twenty_held_cases(world):
+    """Decision 1: 25 held out-of-date cases, newest first, no longer fill the window: the writer reaches the unheld
+    out-of-date case and the claimed case with no summary, and writes both."""
+    cfg = su.settings()
+    conn = su.connector(world, su.fake())
+    with world.Session() as s:
+        free, _ = su.judged_case(s, world, case_no="WP(C)/700/2025")
+        s.commit()
+        free_id = free.id
+    assert su.write(world, conn, sm.Subject("case", free_id)).status == "written"
+    with world.Session() as s:
+        rs.court_order(s, s.get(Case, free_id), body=rs.PENSION_BODY, day=date(2025, 6, 1))
+        rs.read_orders(s)  # read: out of date and not held
+        s.commit()
+    held: list = []
+    for n in range(25):
+        with world.Session() as s:
+            case, _ = su.judged_case(s, world, case_no=f"WP(C)/{710 + n}/2025")
+            s.commit()
+            held.append(case.id)
+        assert su.write(world, conn, sm.Subject("case", held[-1])).status == "written"
+    with world.Session() as s:
+        for n, case_id in enumerate(held):
+            _held_order(s, case_id, date(2025, 9, 1) + timedelta(days=n))  # newer than the free case's order
+        none = w.claimed_case(s, world, case_no="WP(C)/799/2025")
+        su.clear_court_work(s)
+        s.commit()
+        none_id = none.id
+    with world.Session() as s:
+        assert summary_queue.held_count(s, 24) == 25
+        got = summary_queue.next_subjects(s, cfg, limit=ai_writer.CANDIDATES)
+    assert all(g.case_id not in held for g in got)
+    assert [g.case_id for g in got[:2]] == [free_id, none_id]
+    subj = ai_writer.pick(cfg, world.Session)
+    assert subj is not None and subj.case_id == free_id
+    ai_writer.run(cfg, world.Session, writer=conn, redis=None, max_steps=2, sleep=lambda _s: None)
+    assert [r.version for r in _rows(world, free_id)] == [1, 2]
+    assert str(_rows(world, free_id)[-1].trigger.value) == "new_order"
+    assert len(_rows(world, none_id)) == 1
+    assert all(len(_rows(world, c)) == 1 for c in held)
+
+
+def test_failure_and_order_subjects_held_in_query(world, judged):
+    """Decision 1: a failure ref `order:<id>` and a judgment whose case is held are not offered; once the new order
+    is read, both are. A malformed failure ref is simply not matched."""
+    case_id, order_id = judged
+    cfg = su.settings()
+    assert su.write(world, su.connector(world, su.fake()), sm.Subject("case", case_id)).status == "written"
+    ref = f"order:{order_id}"
+    with world.Session() as s:
+        _held_order(s, case_id, date(2025, 8, 1))
+        source_failures.record(s, sm.FAILURE_KIND, ref, "TimeoutError: slow", "timeout")
+        source_failures.record(s, sm.FAILURE_KIND, "case:not-a-uuid", "bad", "timeout")
+        s.execute(sa.text("UPDATE source_failures SET last_seen = now() - interval '2 days'"))
+        s.commit()
+    with world.Session() as s:
+        got = summary_queue.next_subjects(s, cfg, limit=20)
+        assert got == []
+        assert s.execute(sa.text(summary_queue.FAILURES_SQL), {"n": 20, "wait_hours": 24}).all() == [
+            ("case:not-a-uuid",)
+        ]
+    with world.Session() as s:
+        rs.read_orders(s)
+        s.commit()
+    with world.Session() as s:
+        got = summary_queue.next_subjects(s, cfg, limit=20)
+    refs = [g.ref for g in got]
+    assert ref in refs and f"case:{case_id}" in refs
+    assert refs.index(ref) < refs.index(f"case:{case_id}")  # the failure step comes first
+
+
+def test_job_row_case_waiting_is_held_gauge(world):
+    """Decision 2: the 15-minute row's `case_waiting` is the number of claimed cases held now; `queue` is the due
+    counts alone."""
+    with world.Session() as s:
+        for n in range(3):
+            case = w.claimed_case(s, world, case_no=f"WP(C)/{680 + n}/2025")
+            rs.court_order(s, case, body=rs.PENSION_BODY, day=date(2025, 8, 1))  # text, no reading
+        unclaimed = make_case(s, case_no="WP(C)/689/2025")
+        rs.court_order(s, unclaimed, body=rs.PENSION_BODY, day=date(2025, 8, 1))  # held, but not claimed
+        s.commit()
+        due = sum(summary_queue.due_counts(s).values())
+    started = time.time()
+    from datetime import UTC, datetime
+
+    ai_writer._job_row(
+        world.Session, datetime.fromtimestamp(started, UTC), ai_writer.Counters(), wait_hours=24
+    )
+    with world.Session() as s:
+        (row,) = s.execute(sa.text("SELECT counters FROM job_runs WHERE job = 'ai_writer'")).all()
+    assert row.counters["case_waiting"] == 3 and row.counters["queue"] == due
+
+
+def test_job_row_written_when_a_count_fails(world, monkeypatch):
+    """Row 329 review advisory 2: a count that fails inside the database rolls back only its savepoint, so the
+    15-minute row is still written with -1 and the writer does not stop."""
+    from datetime import UTC, datetime
+
+    def failing(s, wait_hours):
+        s.execute(sa.text("SELECT 1/0"))
+
+    monkeypatch.setattr(summary_queue, "held_count", failing)
+    ai_writer._job_row(world.Session, datetime.now(UTC), ai_writer.Counters(), wait_hours=24)
+    with world.Session() as s:
+        (row,) = s.execute(sa.text("SELECT counters FROM job_runs WHERE job = 'ai_writer'")).all()
+    assert row.counters["case_waiting"] == -1 and row.counters["queue"] == -1
+
+
+def test_not_read_yet_answered_no_text_after_wait(world):
+    """Decision 3: a stored `not_read_yet` is answered `no_text` once the order is past the wait with no reading;
+    the stored row is unchanged; with a reading instead it stays `not_read_yet` and the state moves on."""
+    cfg = su.settings()
+    with world.Session() as s:
+        case, _ = su.judged_case(s, world, case_no="WP(C)/690/2025")
+        new = rs.court_order(s, case, body=rs.PENSION_BODY, day=date(2025, 8, 1))  # text, no reading yet
+        su.clear_court_work(s)
+        actor, user = world.actor(s, "edu_admin")
+        sm.request(s, actor, user, cfg, case)
+        s.commit()
+        case_id, new_id = case.id, new.id
+    subj = ai_writer.pick(cfg, world.Session)
+    assert subj is not None and subj.request_id is not None
+    assert su.write_one(world, su.connector(world, su.fake()), subj) == "written"
+    (v1,) = _rows(world, case_id)
+    stored = json.dumps(v1.sources, sort_keys=True)
+
+    def reasons(s) -> list[str]:
+        return [o["reason"] for o in sm.body(s, cfg, sm.Subject("case", case_id))["summary"]["left_out"]]
+
+    with world.Session() as s:
+        assert reasons(s) == ["not_read_yet"]
+        s.execute(
+            sa.text("UPDATE orders SET created_at = now() - interval '30 hours' WHERE id = :id"),
+            {"id": new_id},
+        )
+        s.commit()
+    with world.Session() as s:
+        assert reasons(s) == ["no_text"]
+        _actor, user = world.actor(s, "edu_admin")
+        got = sm.version(s, user, s.get(Case, case_id), None, v1.id, wait_hours=24)
+        assert [o["reason"] for o in got["left_out"]] == ["no_text"]
+        assert [o["reason"] for o in sm.version(s, user, s.get(Case, case_id), None, v1.id, wait_hours=48)[
+            "left_out"]] == ["not_read_yet"]  # fmt: skip
+    (again,) = _rows(world, case_id)
+    assert json.dumps(again.sources, sort_keys=True) == stored  # never edited
+    with world.Session() as s:
+        rs.read_orders(s)
+        s.commit()
+    with world.Session() as s:
+        assert reasons(s) == ["not_read_yet"]
+        assert sm.body(s, cfg, sm.Subject("case", case_id))["state"] in ("refreshing", "out_of_date")
+
+
+def test_cli_write_unchanged_sources_audited_rewrite(world, judged, monkeypatch):
+    """Decision 6: `aslms summaries write` (`write_now`) on a withheld version of the previous prompt version with
+    unchanged sources is stored and audited as `rewrite`."""
+    case_id, _ = judged
+    cfg = su.settings()
+    old = _write_v1(world, monkeypatch, su.connector(world, su.fake(BAD_REPLY)), sm.Subject("case", case_id))
+    assert old.status == "withheld"
+    conn = su.connector(world, su.fake())
+    assert (
+        asyncio.run(ai_writer.write_now(cfg, world.Session, conn, sm.Subject("case", case_id))) == "written"
+    )
+    _v1, v2 = _rows(world, case_id)
+    assert str(v2.trigger.value) == "rewrite" and v2.prompt_version == PROMPT_NOW
+    audits = sorted(_audit(world, "summary.written"), key=lambda a: a.after["version"])
+    assert audits[-1].after["trigger"] == "rewrite"
+
+
+SCHOOL_BODY = rs.PENSION_BODY.replace(
+    "retired as a teacher", "retired as a teacher of Dispur Higher Secondary School"
+)
+
+
+def test_summary_written_with_supplemented_source(world):
+    """Decision 8: the first "about" sentence cites S1, the Case Details, for a school only the order (S2) holds: the
+    version is written with S2 added, stored as `added` and counted; the GET's item has no `added`."""
+    from aslms.api import schemas
+
+    with world.Session() as s:
+        case, _ = su.judged_case(s, world, case_no="WP(C)/691/2025", body=SCHOOL_BODY)
+        s.commit()
+        case_id = case.id
+    reply = {
+        **su.CASE_REPLY,
+        "about": [su.item("The petitioner retired as a teacher of Dispur Higher Secondary School.", "S1")],
+        "directions": [],
+    }
+    assert (
+        su.write(world, su.connector(world, su.fake(reply)), sm.Subject("case", case_id)).status == "written"
+    )
+    (row,) = _rows(world, case_id)
+    about = row.sections[0]
+    assert about["key"] == "about"
+    (first,) = about["items"]
+    assert first["labels"] == ["S1", "S2"] and first["added"] == ["S2"]
+    assert first["text"].endswith("School[S1][S2].")
+    assert row.checks["supplemented"] == 1 and row.checks["sources_added"] == 1
+    with world.Session() as s:
+        out = schemas.SummaryOut(**sm.body(s, su.settings(), sm.Subject("case", case_id))).model_dump()
+    item = out["summary"]["parts"][0]["items"][0]
+    assert "added" not in item and item["labels"] == ["S1", "S2"]
+    audit = _audit(world, "summary.written")[-1]
+    assert audit.after["checks"]["supplemented"] == 1
+
+
+def test_first_sentence_removed_alone_still_writes_case_summary(world, judged):
+    """Row 329 open question 1 (b): a case summary whose only failing sentence is the first is written, with the note."""
+    case_id, _ = judged
+    reply = {k: list(v) for k, v in su.CASE_REPLY.items()}
+    reply["about"] = [su.item('The court "quashed the termination order" on 01.01.1999.')]
+    r = su.write(world, su.connector(world, su.fake(reply)), sm.Subject("case", case_id))
+    assert r.status == "written"
+    row = _rows(world, case_id)[-1]
+    assert row.sections and (row.checks or {}).get("withheld") is None
+    assert sum((row.checks or {}).get("removed", {}).values()) >= 1
+
+
+def test_order_summary_without_decided_sentence_withheld(world, judged):
+    """Row 329 (b): an order summary is still withheld when no 'decided' sentence is kept."""
+    case_id, order_id = judged
+    reply = {k: list(v) for k, v in su.ORDER_REPLY.items()}
+    reply["decided"] = [su.item('The court "quashed the termination order" on 01.01.1999.')]
+    r = su.write(
+        world,
+        su.connector(world, su.fake(reply), summary_wait_hours=0),
+        sm.Subject("order", case_id, order_id),
+    )
+    assert r.status == "withheld"

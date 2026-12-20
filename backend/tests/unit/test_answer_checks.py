@@ -161,3 +161,127 @@ def test_checks_pure_imports():
             "aslms.services.answer_check_rules",
             "aslms.services.order_parse_rules",
         }, name
+
+
+# ------------------------------------------------------------------------------------------------ supplemented sources
+# design summaries-no-court-wait-followups, decision 8 (summaries only)
+
+SUP = {
+    1: "Case Details (Court Record)\nPetitioner: Ramen Kalita; Respondent: State of Assam; Case type: WP(C)",
+    2: "Court Order (Court Record) dated 1 Mar 2024\nHeard counsel. The benefits are to be paid within 45 days.",
+    3: "Court Order (Court Record) dated 2 Apr 2024\nThe petitioner teaches at Dispur Higher Secondary School.",
+    4: "Court Order (Court Record) dated 3 May 2024\nRule 14 applies here. The writ petition is dismissed.",
+}
+NAMED = "Ramen Kalita teaches at Dispur Higher Secondary School [S1]."
+
+
+def test_supplement_adds_one_source_for_a_name():
+    r = C.check(NAMED, SUP, supplement=2)
+    assert r.removed == [] and r.added == {0: [3]}
+    assert r.text == "Ramen Kalita teaches at Dispur Higher Secondary School [S1][S3]."
+    assert r.cited == {1, 3} and r.withheld is None
+    off = C.check(NAMED, SUP, supplement=0)
+    assert off.removed == [(0, "name")] and off.added == {}
+
+
+def test_supplement_prefers_single_then_lowest_pair():
+    both = "Ramen Kalita of Dispur Higher Secondary School was heard on 3 May 2024 [S1]."
+    r = C.check(both, SUP, supplement=2)
+    assert r.removed == [] and r.added == {0: [3, 4]}  # no single source holds the name and the date
+    assert r.text.endswith("[S1][S3][S4].")
+    # a source holding both is preferred to the pair, and the lowest pair wins over a later one
+    five = {**SUP, 5: "Court Order dated 3 May 2024\nDispur Higher Secondary School was heard."}
+    assert C.check(both, five, supplement=2).added == {0: [5]}
+    six = {**SUP, 5: "Court Order dated 3 May 2024\nNothing else."}
+    assert C.check(both, six, supplement=2).added == {0: [3, 4]}
+    # with one allowed, no pair is tried
+    assert C.check(both, SUP, supplement=1).removed == [(0, "date")]
+
+
+def test_supplement_at_most_two():
+    three = "Kalita of Dispur Higher Secondary School was heard on 3 May 2024 and paid within 45 days [S1]."
+    r = C.check(three, SUP, supplement=2)
+    assert r.removed == [(0, "date")] and r.added == {}  # the reason it had
+
+
+def test_supplement_never_for_uncited():
+    r = C.check("Ramen Kalita teaches at Dispur Higher Secondary School.", SUP, supplement=2)
+    assert r.removed == [(0, "uncited")] and r.added == {}
+
+
+def test_supplement_never_for_outcome():
+    # the outcome word is in S4 only; the sentence cites S1 alone: removed as `outcome`
+    r = C.check("The petition of Ramen Kalita was dismissed [S1].", SUP, supplement=2)
+    assert r.removed == [(0, "outcome")] and r.added == {}
+    # its name facts could be supplemented from S3, but the outcome fails on its own sources: the sentence goes
+    r = C.check("The petition of Dispur Higher Secondary School was dismissed [S1].", SUP, supplement=2)
+    assert r.removed == [(0, "name")] and r.added == {}
+    # the outcome stays on the model's own sources even when an added source holds the word
+    r = C.check("The petition of Dispur Higher Secondary School was dismissed [S4].", SUP, supplement=2)
+    assert r.removed == [] and r.added == {0: [3]}
+
+
+def test_supplement_misspelt_name_still_removed():
+    r = C.check("Ramen Kalitaa teaches at Dispur Higher Secondary School [S1].", SUP, supplement=2)
+    assert r.removed == [(0, "name")] and r.added == {}
+
+
+def test_supplement_off_for_assistant_and_precedent():
+    """The default (`supplement=0`, `withhold_first=True`) is today's check, unchanged on the existing fixtures."""
+    for answer in (
+        "The petition was allowed [S1]. It is pending [S2]. Benefits within 9 weeks [S1].",
+        "Benefits within 9 weeks [S1]. The petition was allowed [S1].",
+        "First [S1]. Bipin Saikia is the petitioner [S1].",
+        "It was allowed [S9].",
+        NAMED,
+    ):
+        for src in (SRC, SUP):
+            a = C.check(answer, src)
+            b = C.check(answer, src, supplement=0, withhold_first=True)
+            assert (a.text, a.removed, a.withheld, a.cited, a.added) == (
+                b.text,
+                b.removed,
+                b.withheld,
+                b.cited,
+                {},
+            )
+    assert (
+        C.check("Benefits within 9 weeks [S1]. The petition was allowed [S1].", SRC).withheld
+        == "first_sentence"
+    )
+
+
+def test_withhold_first_off_removes_the_first_like_any_other():
+    """Open question 1, the owner's answer (b): for summaries only, the first sentence is removed with the note."""
+    answer = "Benefits within 9 weeks [S1]. The petition was allowed [S1]. It is pending [S2]."
+    r = C.check(answer, SRC, withhold_first=False)
+    assert r.withheld is None and r.removed == [(0, "number")]
+    assert r.text.startswith(
+        "The petition was allowed [S1]. It is pending [S2].\n[Removed by ASLMS: 1 sentence"
+    )
+    assert C.check(
+        "Within 9 weeks [S1]. Within 8 weeks [S1]. Allowed [S1].", SRC, withhold_first=False
+    ).withheld == ("majority")
+
+
+def test_supplement_speed():
+    """Each source's facts are indexed once: 40 sources of 1,000 characters and 20 failing sentences under 200 ms."""
+    import time
+
+    filler = "The matter of {w} Barua was heard and the order was passed on 1{d}.0{m}.2024 for {n} days. "
+    sources = {}
+    for k in range(1, 41):
+        body = ""
+        while len(body) < 1_000:
+            body += filler.format(w=("Alpha", "Bravo", "Delta")[k % 3], d=k % 9, m=k % 9 + 1, n=10 + k)
+        sources[k] = f"Court Order (Court Record) {k}\n{body[:1_000]}"
+    # each sentence lacks a name word most sources hold and one no source holds: the full pair search, then removed
+    answer = " ".join(
+        f"The petition of Bravo Barua and Nowhere{chr(65 + j)}x Person was heard [S3]." for j in range(20)
+    )
+    C.check(answer, sources, supplement=2)  # warm the patterns
+    started = time.perf_counter()
+    r = C.check(answer, sources, supplement=2)
+    took = time.perf_counter() - started
+    assert len(r.removed) == 20 and all(reason == "name" for _i, reason in r.removed)
+    assert took < 0.2, took

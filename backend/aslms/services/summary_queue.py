@@ -13,6 +13,11 @@ The writer's order, one at a time:
    (or one whose order's reading changed, or one withheld under an older prompt version), newest first;
 6. after `aslms summaries rewrite`, the current versions written before its cut-off, in its scope.
 
+Steps 2 to 6 leave out, in their own queries and so before `LIMIT`, a subject whose case has a new order still being
+read (`model_gate.case_held_sql`, at most `SUMMARY_WAIT_HOURS`; design `summaries-no-court-wait-followups`, decision
+1): a held case never fills the writer's window. People's requests are never held. `held_count` is the number of
+claimed cases held now, the `case_waiting` gauge of the writer's `job_runs` row (decision 2).
+
 A change in Case Details alone is refreshed when someone opens the summary (the portal's request; Deviations)."""
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from aslms.services.model_gate import case_held_sql
 from aslms.services.summaries import FAILURE_KIND, REWRITE_JOB, SUMMARY_PROMPT_VERSION, Subject
 
 ORDERS_DIGEST_SQL = (
@@ -57,9 +63,19 @@ REQUESTS_SQL = """
     WHERE r.state = 'waiting' AND r.not_before <= now()
     ORDER BY r.created_at LIMIT :n
 """
+# decision 1 of `summaries-no-court-wait-followups`: the case of a failure's ref (`case:<id>`, or the order's case for
+# `order:<id>`), by a guarded cast so a malformed ref is simply not matched
+_UUID_RX = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+FAILURE_CASE_SQL = (
+    f"CASE WHEN f.ref ~ '^case:{_UUID_RX}$' THEN CAST(substr(f.ref, 6) AS uuid) "
+    f"WHEN f.ref ~ '^order:{_UUID_RX}$' THEN (SELECT fo.case_id FROM orders fo "
+    "WHERE fo.id = CAST(substr(f.ref, 7) AS uuid)) END"
+)
 FAILURES_SQL = f"""
     SELECT f.ref FROM source_failures f
+    CROSS JOIN LATERAL (SELECT {FAILURE_CASE_SQL} AS case_id) fc
     WHERE f.kind = '{FAILURE_KIND}' AND f.resolved_at IS NULL AND f.last_seen <= now() - ({BACKOFF_SQL})
+      AND NOT {case_held_sql("fc.case_id")}
     ORDER BY f.last_seen LIMIT :n
 """
 OUT_OF_DATE_SQL = f"""
@@ -74,6 +90,7 @@ OUT_OF_DATE_SQL = f"""
     WHERE cs.subject = 'case' AND cs.superseded_at IS NULL
       AND (x.digest <> cs.orders_sha256 OR {STALE_WITHHELD_SQL})
       AND {_no_pending_failure("'case:' || cs.case_id::text")}
+      AND NOT {case_held_sql("cs.case_id")}
     ORDER BY x.newest DESC NULLS LAST LIMIT :n
 """
 NONE_SQL = f"""
@@ -82,6 +99,7 @@ NONE_SQL = f"""
     WHERE k.merged_into_case_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM case_summaries cs WHERE cs.subject = 'case' AND cs.case_id = c.case_id)
       AND {_no_pending_failure("'case:' || c.case_id::text")}
+      AND NOT {case_held_sql("c.case_id")}
     ORDER BY (CASE WHEN k.next_hearing_on >= current_date THEN k.next_hearing_on END) ASC NULLS LAST,
              c.claimed_at DESC
     LIMIT :n
@@ -96,6 +114,7 @@ ORDERS_SQL = f"""
     WHERE s.form IN ('judgment', 'final')
       AND (cs.id IS NULL OR cs.orders_sha256 <> {ORDER_FP_SQL} OR {STALE_WITHHELD_SQL})
       AND {_no_pending_failure("'order:' || o.id::text")}
+      AND NOT {case_held_sql("c.case_id")}
     ORDER BY (s.form = 'judgment') DESC, o.order_date DESC, o.id
     LIMIT :n
 """
@@ -107,6 +126,7 @@ REWRITE_SQL = f"""
       AND (cs.subject = 'case' OR EXISTS (SELECT 1 FROM order_sections s WHERE s.order_id = cs.order_id
                                           AND s.replaced_at IS NULL AND s.form IN ('judgment', 'final')))
       AND {_no_pending_failure("cs.subject::text || ':' || coalesce(cs.order_id, cs.case_id)::text")}
+      AND NOT {case_held_sql("cs.case_id")}
     ORDER BY cs.created_at LIMIT :n
 """
 
@@ -135,8 +155,14 @@ def _from_ref(session: Session, ref: str) -> Subject | None:
     return None
 
 
+def _wait_hours(cfg: Any) -> int:
+    return int(getattr(cfg, "summary_wait_hours", 24))
+
+
 def next_subjects(session: Session, cfg: Any, *, limit: int = 20) -> list[Subject]:
-    """Up to `limit` subjects in decision 19's order (the writer takes the first whose case's court work is idle)."""
+    """Up to `limit` subjects in decision 19's order; the writer takes the first not put aside after a `waiting`
+    answer. A held case (a new order still being read) is left out of the background steps by the queries themselves
+    (design `summaries-no-court-wait-followups`, decision 1), and the court work is never waited for."""
     out: list[Subject] = []
     seen: set[str] = set()
 
@@ -150,15 +176,16 @@ def next_subjects(session: Session, cfg: Any, *, limit: int = 20) -> list[Subjec
         subject = "order" if r.kind == "order_summary" else "case"
         if add(Subject(subject, r.case_id, r.order_id, request_id=r.id)):
             return out
-    for (ref,) in session.execute(text(FAILURES_SQL), {"n": limit}).all():
+    wait = {"wait_hours": _wait_hours(cfg)}
+    for (ref,) in session.execute(text(FAILURES_SQL), {"n": limit, **wait}).all():
         if add(_from_ref(session, ref)):
             return out
-    pv = {"prompt_version": SUMMARY_PROMPT_VERSION}
+    pv = {"prompt_version": SUMMARY_PROMPT_VERSION, **wait}
     for r in session.execute(text(OUT_OF_DATE_SQL), {"n": limit, **pv}).all():
         # a stale withheld version whose orders are unchanged is written again as a `rewrite` (decision 12)
         if add(Subject("case", r.case_id, trigger="rewrite" if r.same_orders else None)):
             return out
-    for (case_id,) in session.execute(text(NONE_SQL), {"n": limit}).all():
+    for (case_id,) in session.execute(text(NONE_SQL), {"n": limit, **wait}).all():
         if add(Subject("case", case_id)):
             return out
     if bool(getattr(cfg, "summary_order_background", True)):
@@ -167,7 +194,9 @@ def next_subjects(session: Session, cfg: Any, *, limit: int = 20) -> list[Subjec
                 return out
     cut = _rewrite_cut(session)
     if cut is not None:
-        for r in session.execute(text(REWRITE_SQL), {"cutoff": cut[0], "scope": cut[1], "n": limit}).all():
+        for r in session.execute(
+            text(REWRITE_SQL), {"cutoff": cut[0], "scope": cut[1], "n": limit, **wait}
+        ).all():
             if add(Subject(r.subject, r.case_id, r.order_id, trigger="rewrite")):
                 return out
     return out
@@ -207,4 +236,16 @@ def due_counts(session: Session) -> dict[str, int]:
     }
 
 
-__all__ = ["due_counts", "next_subject", "next_subjects"]
+HELD_SQL = f"""
+    WITH {CLAIMED_CTE}
+    SELECT count(*) FROM claimed c WHERE {case_held_sql("c.case_id")}
+"""
+
+
+def held_count(session: Session, wait_hours: int) -> int:
+    """Design `summaries-no-court-wait-followups`, decision 2: the claimed cases held now by the per-case wait (the
+    `case_waiting` gauge). Kept out of `due_counts`, so the writer's `queue` is not inflated."""
+    return int(session.scalar(text(HELD_SQL), {"wait_hours": int(wait_hours)}) or 0)
+
+
+__all__ = ["due_counts", "held_count", "next_subject", "next_subjects"]

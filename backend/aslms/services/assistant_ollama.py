@@ -54,6 +54,7 @@ from aslms.integration.sourcetrace.connector import (
     WriteRequest,
     Writing,
 )
+from aslms.services import answer_check_rules as K
 from aslms.services import answer_checks, next_hearing
 from aslms.services import assistant_sources as src
 from aslms.services import research_embed as remb
@@ -120,9 +121,9 @@ LOAD_EVERY_SECONDS = 150.0
 LOAD_TIMEOUT_SECONDS = 300.0
 MODEL_TIMEOUT_CAP = 30.0
 SEARCH_MARGIN_SECONDS = 2.0
-_MARKERS = re.compile(r"\[\s*S\s*\d+(?:\s*[,;]\s*S?\s*\d+)*\s*\]", re.IGNORECASE)
+_MARKERS = K.MARKER_GROUP  # design summaries-no-court-wait-followups, decision 4: one grammar of marks
 _THINK = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
-_ANY_MARKER = re.compile(r"\[\s*S\s*\d+[^\]]*\]", re.IGNORECASE)
+_ANY_MARKER = K.MARKER_LIKE
 # design similar-and-summaries, decision 20: this question's member of the asking registry, renewed for the model's share
 _ASKING_TOKEN: contextvars.ContextVar[str | None] = contextvars.ContextVar("aslms_asking_token", default=None)
 
@@ -501,10 +502,12 @@ def _label(value: Any) -> str | None:
     return None
 
 
-def _sentence_item(item: dict[str, Any]) -> tuple[str, int] | None:
-    """One `{"text", "sources"}` item as its text with the marks placed (`answer_checks.place_markers`) and the number
-    of labels dropped; None when it has no string `text`. A list left empty after normalising places no mark, so the
-    sentence check removes a checkable sentence as `uncited`, as for any unmarked sentence."""
+def _sentence_item(item: dict[str, Any], valid: list[str] | None = None) -> tuple[str, int] | None:
+    """One `{"text", "sources"}` item as its text with the marks placed (`answer_checks.place_markers`, own marks
+    counted only when in `valid`) and the number of labels dropped plus the unreadable inline marks removed (design
+    `summaries-no-court-wait-followups`, decision 5); None when it has no string `text`. A list left empty after
+    normalising places no mark, so the sentence check removes a checkable sentence as `uncited`, as for any unmarked
+    sentence."""
     body = item.get("text")
     if not isinstance(body, str):
         return None
@@ -512,13 +515,25 @@ def _sentence_item(item: dict[str, Any]) -> tuple[str, int] | None:
     values = raw if isinstance(raw, list) else ([] if raw is None else [raw])
     labels = [lab for lab in (_label(v) for v in values) if lab is not None]
     dropped = len(values) - len(labels)
-    return answer_checks.place_markers(body.strip(), labels), dropped
+    placed, unreadable = answer_checks.place_markers(body.strip(), labels, valid=valid)
+    return placed, dropped + unreadable
+
+
+def _valid_labels(spec: dict[str, Any]) -> list[str] | None:
+    """The labels a part's sentence may cite: its schema's `items.properties.sources.items.enum` (the request's own
+    `S1..Sn`), or None when the schema names none."""
+    try:
+        enum = spec["items"]["properties"]["sources"]["items"]["enum"]
+    except (KeyError, TypeError):
+        return None
+    return [str(v) for v in enum] if isinstance(enum, list) else None
 
 
 def parse_parts_counted(
     content: str, schema: dict[str, Any], *, json_in_text: bool = False
 ) -> tuple[dict[str, list[str]] | None, int]:
-    """`parse_parts` and the number of source labels dropped (not a source label) from object items. Pure."""
+    """`parse_parts` and the number of source labels dropped (not a source label) and unreadable inline marks removed
+    from object items. Pure."""
     try:
         data = json.loads(content)
     except (TypeError, ValueError):
@@ -546,11 +561,12 @@ def parse_parts_counted(
         if not isinstance(items, list):
             return None, dropped
         texts: list[str] = []
+        valid = _valid_labels(props.get(name) or {})
         for item in items:
             if isinstance(item, str):
                 texts.append(item)
             elif isinstance(item, dict):
-                got = _sentence_item(item)
+                got = _sentence_item(item, valid)
                 if got is None:
                     return None, dropped
                 texts.append(got[0])

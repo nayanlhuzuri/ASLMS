@@ -5607,3 +5607,36 @@ guides (row 324).
 ## Rows 326 and 327 deployed (2026-12-19)
 
 Rows 326 `summaries-no-court-wait` and 327 deployed 19 Dec 2026 at 22:07 from `main` at cdb99ef, no migration: `aslms-api` and `aslms-web` built from a clean worktree of `main`, `api worker worker2 scheduler web ai-writer` recreated with `--no-deps --force-recreate --wait` and the court-data switch on (22:07:05 to 22:07:24). Checks: web build ID `Z-mcrajsy_DwvLi7GhwlU` equal to the image's; `NAPIX_ENABLED` true in api, worker and worker2; `SUMMARIES_ENABLED` true in api and ai-writer; `summary_num_predict` 1000 (the default; `.env` does not set it); `/` 307, `/login` 200, `/health` 200; `aslms-backup-1` up. Within two minutes the writer rewrote the 8 withheld version-1 summaries at prompt version 2 with trigger `rewrite`: no sentence removed as `uncited`; 4 written (2 case, 2 order) and shown, 4 still withheld as `first_sentence` by the `name` check, where the model cites a source that does not hold a name it uses. That is added to row 329 as point (5), and row 329 is built next, before row 324 (owner, 19 Dec 2026).
+
+## Row 329 built: the writer's queue past held cases, a lasting "not read yet", unreadable marks, the rewrite trigger, sources that hold the facts (2026-12-20)
+
+Built on `feature/summaries-no-court-wait-followups` from the approved design
+`docs/design/summaries-no-court-wait-followups.md` (owner, 20 Dec 2026, open question 1 answered (b)). No migration,
+table, column, enum, endpoint, field, permission, error code, setting, job or Compose change.
+
+**Built.**
+- The per-case wait is applied in the queue's own SQL (`model_gate.case_held_sql`, steps 2 to 6, before `LIMIT`), so
+  held cases after the nightly refresh no longer fill the writer's 20-subject window; `pick` makes no per-candidate
+  query. `case_waiting` on the `ai_writer` `job_runs` row is now a gauge (`summary_queue.held_count`).
+- A stored `not_read_yet` is answered `no_text` on read once the order is past `SUMMARY_WAIT_HOURS` with no reading;
+  the stored version is never edited.
+- The mark grammar moves to `answer_check_rules` (`MARKER_GROUP`, `MARKER_LIKE`); `place_markers` tidies an item's
+  inline marks first (unreadable brackets removed and counted in `labels_dropped`) and counts an own mark only when it
+  names one of the request's sources.
+- `aslms summaries write` on unchanged sources is stored and audited with the trigger `rewrite`.
+- For summaries only, a cited sentence whose own sources lack a quote, date, number, case number or name gets at most
+  two added sources among those given that hold them (never an uncited sentence or an outcome word); stored as
+  `added` on the item and counted `supplemented` and `sources_added`. Prompt version 3 asks for every source a fact
+  comes from and names spelt as the source spells them.
+- Owner's answer (b): for summaries only, the first sentence is removed like any other; "more than half" and "none
+  cited" stay, and an order summary is withheld when no "What the Court Decided" sentence remains (`no_decision`).
+  Case Assistant answers and precedent notes keep today's checks.
+
+**Plan.** Nothing departs from the plan; summaries are still written only from court information.
+
+**Deviations** are listed in the design note (rule numbering, the `no_decision` reason, the outcome-first reason, the
+re-check of added sources, the `wait_hours` arguments, the failure step's guarded cast, two pure helpers, the test
+fixtures).
+
+**Left for later.** The deploy (a rebuild, then `api worker worker2 scheduler web ai-writer` recreated with the
+court-data switch), Verification 3 to 7 on the live stack, and the Word guides (row 324).

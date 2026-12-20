@@ -4,12 +4,14 @@ of a person's question; it never waits for the court work.
 
 The loop: with summaries switched off or not in ollama mode, sleep 60 s; otherwise wait for the Assistant to be idle
 (no question holds a slot, none was asked in `SUMMARY_IDLE_SECONDS`, no precedent note is being written), take the
-next subject (`summary_queue`; a background subject is passed over while its case has a new order still being read,
-at most `SUMMARY_WAIT_HOURS`, counted as `case_waiting`; a person's request never is), gather, write through the
-connector, check, store and audit, then repeat; with nothing to do, sleep 30 s. A Redis lock `aslms:ai:writer` (5 minutes, renewed) keeps a second process or the CLI from
-writing at the same moment; a heartbeat `aslms:ai:writer:alive` feeds System Health; one `job_runs` row `ai_writer`
-every 15 minutes with the counters `written`, `withheld`, `skipped`, `yielded`, `failed`, `waiting`, `case_waiting`,
-`waiting_idle_s`, `model_s`, `model_unready` and `queue`.
+next subject (`summary_queue`; a background subject whose case has a new order still being read, at most
+`SUMMARY_WAIT_HOURS`, is left out by the queue's own queries; a person's request never is), gather, write through
+the connector, check, store and audit, then repeat; with nothing to do, sleep 30 s. A Redis lock `aslms:ai:writer`
+(5 minutes, renewed) keeps a second process or the CLI from writing at the same moment; a heartbeat
+`aslms:ai:writer:alive` feeds System Health; one `job_runs` row `ai_writer` every 15 minutes with the counters
+`written`, `withheld`, `skipped`, `yielded`, `failed`, `waiting`, `waiting_idle_s`, `model_s`, `model_unready`,
+`queue` and the gauge `case_waiting`: the claimed cases held by the per-case wait at the row's time (design
+`summaries-no-court-wait-followups`, decision 2).
 
 A subject that answers `waiting` (an order summary whose order's present text has no current reading yet) is put
 aside so the writer never spins on it: a person's request gets `not_before` 10 minutes on (the 5-minute reading job
@@ -78,7 +80,9 @@ class Counters:
     yielded: int = 0
     failed: int = 0
     waiting: int = 0
-    case_waiting: int = 0  # design summaries-no-court-wait, decision 3: background subjects passed over
+    case_waiting: int = (
+        0  # design summaries-no-court-wait-followups, decision 2: claimed cases held at the row's time
+    )
     model_unready: int = 0
     waiting_idle_s: float = 0.0
     model_s: float = 0.0
@@ -367,11 +371,13 @@ def pick(
     deferred: dict[str, float] | None = None,
     counters: Counters | None = None,
 ) -> sm.Subject | None:
-    """The first subject in the queue's order that is not put aside after a `waiting` answer and, for a background
-    subject, whose case has no new order still being read (design `summaries-no-court-wait`, decision 3; each one
-    passed over counted as `case_waiting`); a person's request is never held by that wait. Only when the Case
-    Assistant is idle (the caller's check); never waits for the court work. None when nothing is due."""
-    wait_hours = int(getattr(cfg, "summary_wait_hours", 24))
+    """The first subject in the queue's order that is not put aside after a `waiting` answer. A background subject
+    whose case has a new order still being read is left out by the queue's own queries (design
+    `summaries-no-court-wait-followups`, decision 1), so a held case never fills the window; a person's request is
+    never held by that wait. Only when the Case Assistant is idle (the caller's check); never waits for the court
+    work. None when nothing is due. `counters` is kept for the signature (`case_waiting` is now the job row's
+    gauge)."""
+    del counters
     aside: dict[str, float] = {}
     if deferred is not None:
         now = time.monotonic()
@@ -381,10 +387,6 @@ def pick(
     with session_factory() as s:
         for subj in summary_queue.next_subjects(s, cfg, limit=CANDIDATES + len(aside)):
             if subj.ref in aside:
-                continue
-            if subj.request_id is None and model_gate.case_waiting(s, subj.case_id, wait_hours=wait_hours):
-                if counters is not None:
-                    counters.case_waiting += 1
                 continue
             return subj
     return None
@@ -421,12 +423,21 @@ async def step(
     return what, 0.0
 
 
-def _job_row(session_factory: sessionmaker, started: datetime, counters: Counters) -> None:
+def _job_row(
+    session_factory: sessionmaker, started: datetime, counters: Counters, *, wait_hours: int = 24
+) -> None:
+    """The 15-minute `job_runs` row: the turn counters, `queue` (the due counts) and the gauge `case_waiting` (the
+    claimed cases held now by the per-case wait; design `summaries-no-court-wait-followups`, decision 2)."""
     with session_factory() as s, s.begin():
         try:
-            counters.queue = sum(summary_queue.due_counts(s).values())
+            # a savepoint (row 329 review advisory 2): a count that fails (a statement timeout during the nightly
+            # refresh) rolls back only itself, so the row below is still written and the writer keeps running
+            with s.begin_nested():
+                counters.queue = sum(summary_queue.due_counts(s).values())
+                counters.case_waiting = summary_queue.held_count(s, wait_hours)
         except Exception:  # noqa: BLE001
             counters.queue = -1
+            counters.case_waiting = -1
         s.add(
             JobRun(
                 job=JOB,
@@ -483,7 +494,9 @@ def run(
                 release_lock(redis, token)
             steps += 1
             if time.monotonic() - last_row >= RUN_EVERY_SECONDS:
-                _job_row(session_factory, started, counters)
+                _job_row(
+                    session_factory, started, counters, wait_hours=int(getattr(cfg, "summary_wait_hours", 24))
+                )
                 counters, started, last_row = Counters(), datetime.now(UTC), time.monotonic()
             if max_steps is not None and steps >= max_steps:
                 break

@@ -6,13 +6,22 @@ number, the exact text given to the model (header and text). Every sentence is s
 is removed when it states a fact without a valid marker (decision 26), or when a quote, a date, a number, a case
 number or citation, a name or an outcome word in it is not in the text of the sources it cites (decisions 25 and 27).
 The answer is withheld when its first sentence is removed, when more than half are removed, or when no cited sentence
-remains (decision 28). Negation is not checked; rules cannot catch a wrong reading of correctly quoted text."""
+remains (decision 28); a summary passes `withhold_first=False` (design `summaries-no-court-wait-followups`, open
+question 1, the owner's answer (b)) and its first sentence is removed like any other. Negation is not checked; rules
+cannot catch a wrong reading of correctly quoted text.
+
+With `supplement=n` (summaries only, design `summaries-no-court-wait-followups`, decision 8), a sentence that cites at
+least one source and would be removed for a quote, a date, a number, a case number or a name is checked again with
+the lowest single source, else the lowest pair (when `n` is 2), among those given, that together with its own sources
+holds every one of them; its outcome words are still checked against its own cited sources only. An uncited sentence
+and an outcome word are never supplemented. The added labels are placed after the sentence's own marks and recorded
+in `Checked.added`."""
 
 from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
 from aslms.services import answer_check_rules as K
@@ -115,7 +124,6 @@ def split_sentences(text: str) -> list[Sentence]:
 
 # ------------------------------------------------------------------------------------------------ placing marks
 
-_OWN_MARK = re.compile(r"\[\s*S\s*\d+", re.IGNORECASE)
 _CLOSING = ".?!\"”’'"
 _QUOTE_CLOSE = "\"”’'"
 
@@ -133,29 +141,64 @@ def _mark_at(sentence: str) -> int:
     return i + last_quote + 1 if last_quote >= 0 else i
 
 
-def place_markers(text: str, labels: Sequence[str]) -> str:
-    """Design `summaries-no-court-wait`, decision 8 (pure): the item `text` split by `split_sentences`; every sentence
-    that carries no `[Sn]` mark of its own gets `[S..]` for each of `labels` (`S2` or `2`, in order, once each) placed
-    by `_mark_at`; a sentence that already carries marks keeps its own. No labels: the text unchanged."""
+def tidy_marks(text: str) -> tuple[str, int]:
+    """Design `summaries-no-court-wait-followups`, decision 5 (pure): every group `K.MARKER_GROUP` reads (`[s2]`,
+    `[S 2]`, `[S2, S3]`, `[S1; 3]`) rewritten as separate `[Sn]` marks, as `check_citations` would (numbers out of
+    range are kept for it to remove and count); every other `K.MARKER_LIKE` bracket (`[S2-S3]`, `[S2 and S3]`,
+    `[S2: p. 4]`), which no check can read, removed. Returns the text and the number of brackets removed."""
+    removed = 0
+
+    def fix(m: re.Match) -> str:
+        nonlocal removed
+        if K.MARKER_GROUP.fullmatch(m.group(0)):
+            return "".join(dict.fromkeys(f"[S{int(x)}]" for x in re.findall(r"\d+", m.group(0))))
+        removed += 1
+        # row 329 review advisory 1: words of the sentence the model put inside the bracket (`not [S2 allowed]`) stay
+        # in the sentence, so the check reads them; only the mark and its citation words go
+        inner = re.sub(r"S\s*\d+", " ", m.group(0)[1:-1], flags=re.IGNORECASE)
+        words = [w for w in re.findall(r"[A-Za-z][A-Za-z'’]*", inner) if w.lower() not in K.MARKER_WORDS]
+        return f" {' '.join(words)} " if words else ""
+
+    out = K.MARKER_LIKE.sub(fix, text or "")
+    if removed:
+        out = re.sub(r"[ \t]{2,}", " ", out)
+        out = re.sub(r" +([.,;:])", r"\1", out).strip()
+    return out, removed
+
+
+def _own_mark(sentence: str, valid: set[str] | None) -> bool:
+    return any(valid is None or f"S{int(x)}" in valid for x in K.MARKER.findall(sentence))
+
+
+def place_markers(
+    text: str, labels: Sequence[str], *, valid: Collection[str] | None = None
+) -> tuple[str, int]:
+    """Design `summaries-no-court-wait`, decision 8, and `summaries-no-court-wait-followups`, decision 5 (pure): the
+    item's inline marks tidied first (`tidy_marks`); then the text split by `split_sentences`, and every sentence that
+    carries no `[Sn]` mark of its own naming a label in `valid` (any label when `valid` is None) gets `[S..]` for each
+    of `labels` (`S2` or `2`, in order, once each) placed by `_mark_at`. An own mark outside `valid` is left in place
+    for `check_citations` to remove and count. Returns the text and the number of unreadable brackets removed."""
+    tidy, removed = tidy_marks(text or "")
     marks = "".join(
         dict.fromkeys(
             f"[S{str(lab).strip().upper().removeprefix('S')}]" for lab in labels if str(lab).strip()
         )
     )
-    if not marks or not text:
-        return text or ""
+    if not marks or not tidy:
+        return tidy, removed
+    ok = None if valid is None else {str(v).strip().upper() for v in valid}
     out: list[str] = []
     pos = 0
-    for s in split_sentences(text):
-        out.append(text[pos : s.start])
-        if _OWN_MARK.search(s.text):
+    for s in split_sentences(tidy):
+        out.append(tidy[pos : s.start])
+        if _own_mark(s.text, ok):
             out.append(s.text)
         else:
             at = _mark_at(s.text)
             out.append(s.text[:at] + marks + s.text[at:])
         pos = s.end
-    out.append(text[pos:])
-    return "".join(out)
+    out.append(tidy[pos:])
+    return "".join(out), removed
 
 
 # ------------------------------------------------------------------------------------------------ normalising
@@ -331,6 +374,7 @@ class Checked:
     quotes: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     sentences: int = 0
     cited: set[int] = field(default_factory=set)
+    added: dict[int, list[int]] = field(default_factory=dict)  # sentence index -> source numbers ASLMS added
 
     @property
     def counts(self) -> dict:
@@ -363,7 +407,9 @@ def _quote_ok(
 
 
 def _reason(sentence: str, cited: list[int], sources: dict[int, str], rule_outcomes: dict[int, str | None],
-            found: dict[str, list[tuple[int, int]]]) -> str | None:  # fmt: skip
+            found: dict[str, list[tuple[int, int]]], outcome_from: list[int] | None = None) -> str | None:  # fmt: skip
+    """The first reason the sentence fails on `cited`, or None. Outcome words are checked on `outcome_from` (default
+    `cited`): a supplemented sentence's outcome stays on the model's own sources (decision 8)."""
     body = K.MARKER.sub(" ", sentence)
     joined = "\n".join(sources[k] for k in cited)
     for m in K.QUOTED.finditer(body):
@@ -386,7 +432,13 @@ def _reason(sentence: str, cited: list[int], sources: dict[int, str], rule_outco
             parts = [p.lower() for p in re.findall(r"[A-Za-z0-9]+", w)]
             if any(p not in src_words for p in parts):
                 return "name"
-    low = joined.lower()
+    return _outcome_reason(body, cited if outcome_from is None else outcome_from, sources, rule_outcomes)
+
+
+def _outcome_reason(
+    body: str, cited: list[int], sources: dict[int, str], rule_outcomes: dict[int, str | None]
+) -> str | None:
+    low = "\n".join(sources[k] for k in cited).lower()
     rules = {rule_outcomes.get(k) for k in cited} - {None}
     for word in outcome_words(body):
         forms = K.OUTCOME_WORDS.get(word, (word,))
@@ -398,18 +450,115 @@ def _reason(sentence: str, cited: list[int], sources: dict[int, str], rule_outco
     return None
 
 
+# ------------------------------------------------------------------------------------------------ supplemented sources
+
+SUPPLEMENTABLE = frozenset({"quote", "date", "number", "case_no", "name"})
+
+
+@dataclass
+class _Facts:
+    """One source's facts, indexed once per check (design `summaries-no-court-wait-followups`, decision 8)."""
+
+    dates: set[tuple[int, int, int]]
+    nums: set[int | float]
+    squashed: str
+    cnrs: set[str]
+    words: set[str]
+    norm: str
+
+    @classmethod
+    def of(cls, text: str) -> _Facts:
+        return cls(
+            dates=dates(text),
+            nums=source_numbers(text),
+            squashed=compact(text),
+            cnrs={m.group(0).upper() for m in K.CNR_RE.finditer(text)},
+            words={w.lower() for w in re.findall(r"[A-Za-z0-9]+", text)},
+            norm=normalise(text)[0],
+        )
+
+    def holds(self, fact: tuple[str, object]) -> bool:
+        kind, value = fact
+        if kind == "q":
+            return str(value) in self.norm
+        if kind == "d":
+            return value in self.dates
+        if kind == "n":
+            return value in self.nums
+        if kind == "c":
+            return contains_compact(str(value), self.squashed) or value in self.cnrs
+        return value in self.words
+
+
+def _sentence_facts(body: str) -> list[tuple[str, object]]:
+    """The quotes, dates, numbers, case numbers and name words a sentence states, as `_reason` reads them."""
+    out: list[tuple[str, object]] = []
+    for m in K.QUOTED.finditer(body):
+        if len(_words(m.group(1))) >= K.QUOTE_MIN_WORDS:
+            q = normalise(m.group(1))[0].strip()
+            if q:
+                out.append(("q", q))
+    out += [("d", d) for d in dates(body)]
+    out += [("n", n) for n in numbers(body)]
+    out += [("c", c) for c in case_numbers(body)]
+    for run in names(body):
+        for w in run:
+            out += [("w", p.lower()) for p in re.findall(r"[A-Za-z0-9]+", w)]
+    return list(dict.fromkeys(out))
+
+
+def _supplement_for(body: str, cited: list[int], index: dict[int, _Facts], limit: int) -> list[int] | None:
+    """The lowest single source, else (with `limit` 2) the lowest pair, outside `cited`, that together with `cited`
+    holds every fact of the sentence; None when none does."""
+    facts = _sentence_facts(body)
+    lacking = [f for f in facts if not any(index[k].holds(f) for k in cited)]
+    if not lacking:
+        return None
+    want = set(range(len(lacking)))
+    cover: list[tuple[int, set[int]]] = []
+    for k in sorted(index):
+        if k in cited:
+            continue
+        got = {i for i, f in enumerate(lacking) if index[k].holds(f)}
+        if got == want:
+            return [k]
+        if got:
+            cover.append((k, got))
+    if limit < 2:
+        return None
+    for a in range(len(cover)):
+        for b in range(a + 1, len(cover)):
+            if cover[a][1] | cover[b][1] == want:
+                return [cover[a][0], cover[b][0]]
+    return None
+
+
+def with_added(sentence: str, added: list[int]) -> str:
+    """The sentence with `[Sn]` for each added source placed right after its own last mark (or at its mark place when
+    it has none)."""
+    marks = "".join(f"[S{k}]" for k in added)
+    ends = [m.end() for m in K.MARKER.finditer(sentence)]
+    at = ends[-1] if ends else _mark_at(sentence)
+    return sentence[:at] + marks + sentence[at:]
+
+
 def check(
     answer: str,
     sources: dict[int, str],
     *,
     rule_outcomes: dict[int, str | None] | None = None,
+    supplement: int = 0,
+    withhold_first: bool = True,
 ) -> Checked:
     """Decisions 23 to 28. `sources` maps each source number to the exact text the model was given (header included);
-    `rule_outcomes` maps a court order's source number to its rule-read outcome (row 250), when it has one."""
+    `rule_outcomes` maps a court order's source number to its rule-read outcome (row 250), when it has one.
+    `supplement` (summaries only: at most 2) and `withhold_first` (summaries: False) as the module says; the
+    defaults are the Case Assistant's and precedent notes' checks, unchanged."""
     rule_outcomes = rule_outcomes or {}
     sents = split_sentences(answer or "")
     out = Checked(text="", sentences=len(sents))
     kept: list[Sentence] = []
+    index: dict[int, _Facts] | None = None
     for i, s in enumerate(sents):
         cited = [int(x) for x in K.MARKER.findall(s.text) if int(x) in sources]
         cited = list(dict.fromkeys(cited))
@@ -423,6 +572,25 @@ def check(
             continue
         found: dict[str, list[tuple[int, int]]] = {}
         reason = _reason(s.text, cited, sources, rule_outcomes, found)
+        if reason in SUPPLEMENTABLE and supplement > 0:
+            if index is None:
+                index = {k: _Facts.of(t) for k, t in sources.items()}
+            extra = (
+                _supplement_for(body, cited, index, supplement)
+                if _outcome_reason(body, cited, sources, rule_outcomes) is None
+                else None
+            )
+            found = {}
+            if (
+                extra
+                and _reason(s.text, cited + extra, sources, rule_outcomes, found, outcome_from=cited) is None
+            ):
+                out.added[i] = extra
+                s = Sentence(with_added(s.text, extra), s.start, s.end)
+                cited = cited + extra
+                reason = None
+            else:
+                found = {}
         if reason is not None:
             out.removed.append((i, reason))
             continue
@@ -431,7 +599,7 @@ def check(
         out.cited.update(cited)
         kept.append(s)
     removed_idx = {i for i, _r in out.removed}
-    if sents and 0 in removed_idx:
+    if withhold_first and sents and 0 in removed_idx:
         out.withheld = "first_sentence"
     elif len(out.removed) * 2 > len(sents):
         out.withheld = "majority"
@@ -465,4 +633,6 @@ __all__ = [
     "numbers",
     "place_markers",
     "split_sentences",
+    "tidy_marks",
+    "with_added",
 ]

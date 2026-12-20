@@ -213,7 +213,9 @@ SUMMARY_STATE = (
     "orders changed, or the version was withheld under an earlier prompt version, and a new version is being "
     "written), `out_of_date` (the same and nothing waits), `withheld` (no supported summary could be written under "
     "the current prompt version) or `paused` (summaries switched off; stored versions stay readable). An order "
-    "still being read when a summary is written is listed as left out with the reason `not_read_yet`."
+    "still being read when a summary is written is listed as left out with the reason `not_read_yet`; once that "
+    "order is past the wait (`SUMMARY_WAIT_HOURS`) and still has no reading, the same entry is answered `no_text` "
+    "(the stored version is not changed)."
 )
 OPS.update(
     {

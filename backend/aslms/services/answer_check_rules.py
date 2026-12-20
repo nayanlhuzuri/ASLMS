@@ -47,6 +47,15 @@ ABBREVIATIONS = frozenset(
 QUOTES_OPEN = '"“'
 QUOTES_ANY = "\"“”'‘’"
 MARKER = re.compile(r"\[S(\d+)\]")
+# design summaries-no-court-wait-followups, decision 4: the mark grammar in one place. `MARKER_GROUP` is a group the
+# checks can read (`[S2]`, `[s2]`, `[S 2]`, `[S2, S3]`, `[S1; 3]`); `MARKER_LIKE` is anything that opens like a mark
+# (`[S2-S3]`, `[S2 and S3]`, `[S2: p. 4]` too)
+MARKER_GROUP = re.compile(r"\[\s*S\s*\d+(?:\s*[,;]\s*S?\s*\d+)*\s*\]", re.IGNORECASE)
+# bounded and never across another bracket or a line (row 329 review advisory 1): an unclosed `[S2` must not reach a
+# later `]` and take the words between with it
+MARKER_LIKE = re.compile(r"\[\s*S\s*\d+[^\]\[\n]{0,40}\]", re.IGNORECASE)
+# the words a mark-like bracket may hold that are not the sentence's own (`[S2 and S3]`, `[S2: p. 4]`, `[S2, para 3]`)
+MARKER_WORDS = frozenset({"and", "p", "pp", "page", "pages", "para", "paras", "paragraph", "to", "of", "see"})
 MARKERS_AT = re.compile(r"(?:[ \t]*\[S\d+\])+")
 QUOTED = re.compile(r"[\"“]([^\"“”]{1,2000}?)[\"”]")
 WORD = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z]+)?")

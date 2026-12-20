@@ -151,10 +151,20 @@ def _versions(session: Session, user: User, ref: str, order_id: uuid.UUID | None
         raise _http(exc) from exc
 
 
-def _version(session: Session, user: User, ref: str, order_id: uuid.UUID | None, version_id: uuid.UUID):
+def _version(
+    session: Session,
+    request: Request,
+    user: User,
+    ref: str,
+    order_id: uuid.UUID | None,
+    version_id: uuid.UUID,
+):
     case = _case(session, ref)
+    wait_hours = int(getattr(request.app.state.settings, "summary_wait_hours", 24))
     try:
-        return schemas.SummaryVersionOut(**sm.version(session, user, case, order_id, version_id))
+        return schemas.SummaryVersionOut(
+            **sm.version(session, user, case, order_id, version_id, wait_hours=wait_hours)
+        )
     except HANDLED as exc:
         raise _http(exc) from exc
 
@@ -222,12 +232,13 @@ def case_summary_versions(
 def case_summary_version(
     ref: str,
     version_id: uuid.UUID,
+    request: Request,
     session: Session = Depends(get_session),
     user: User = Depends(read),
     _use: User = Depends(use),
 ) -> schemas.SummaryVersionOut:
     """One version of the case's summary in full."""
-    return _version(session, user, ref, None, version_id)
+    return _version(session, request, user, ref, None, version_id)
 
 
 @router.get(
@@ -299,12 +310,13 @@ def order_summary_version(
     ref: str,
     order_id: uuid.UUID,
     version_id: uuid.UUID,
+    request: Request,
     session: Session = Depends(get_session),
     user: User = Depends(read),
     _use: User = Depends(use),
 ) -> schemas.SummaryVersionOut:
     """One version of an order's summary in full."""
-    return _version(session, user, ref, order_id, version_id)
+    return _version(session, request, user, ref, order_id, version_id)
 
 
 @router.get(

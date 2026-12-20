@@ -483,3 +483,39 @@ because the regenerated `schema.d.ts` is checked in.
        sentence with the note; an order summary with no "decided" sentence withheld; answers unchanged. The schema
        clause and the runbook name the rule.
      - **(c):** the same shape with a first-part guard.
+
+## Deviations
+Recorded by the developer (20 Dec 2026) where the note was silent.
+
+1. **Prompt rule numbers.** The new rule "List in "sources" every source …" is numbered 2, right after rule 1, so the
+   old rule 2 (now carrying "Write every name exactly as the source spells it.") is rule 3, and the rules after it
+   move up by one: the reply rule is 9 and the word limit 10. `test_prompt_version_3_lines` checks the lines by number.
+2. **The "decided" guard (open question 1 (b)).** It lives in `cited_writing.check_parts` and applies whenever the
+   parts include `decided` (order summaries only) and no `decided` sentence is kept. Its withheld reason is the new
+   value `no_decision` in `checks.withheld` and `model_info.withheld` (JSON only; `SummaryVersionBriefOut.checks` is
+   a free dict, and the portal reads only `checks.removed`). With `withhold_first` true it changes nothing that the
+   first-sentence rule did not already withhold.
+3. **An outcome that fails on the sentence's own sources.** No source is added and the sentence keeps the reason it
+   had, as decision 8 says, so a sentence whose name is checked first is removed as `name`.
+   `test_supplement_never_for_outcome` asserts `outcome` for a sentence whose only failing fact is the outcome word,
+   and `name` for one that also lacks a name. The supplement search is skipped when the outcome already fails.
+4. **The added sources are checked again** with today's `_reason` over the sentence's own and added sources (outcome
+   words on its own sources only) before the sentence is kept, so a kept sentence passes exactly the same rules.
+5. **`summary_out(session, row, *, wait_hours=24)` and `version(..., *, wait_hours=24)`** default to 24; `body` and
+   the two version routes pass `SUMMARY_WAIT_HOURS` (the routes take the `Request` to read the settings; the OpenAPI
+   document is unchanged by it).
+6. **`ai_writer._job_row(..., *, wait_hours=24)`** reads the gauge in the same `try` as `queue`; on a failure both are
+   -1. `pick` keeps its `counters` argument and no longer touches it.
+7. **The failure step's case** is found by a `LATERAL` expression with a regular-expression guard on the UUID form
+   before the cast (`case:<uuid>`, or the order's `case_id` for `order:<uuid>`); a malformed ref gives NULL, is never
+   held, and `_from_ref` still drops it.
+8. **Two small pure helpers** in `answer_checks`: `tidy_marks(text)` (the tidying step of `place_markers`) and
+   `with_added(sentence, added)` (the added marks after the sentence's last own mark), used by `check` and
+   `check_parts`. After an unreadable bracket is removed, doubled spaces and a space before `.,;:` are closed, as
+   `check_citations` does.
+9. **Test fixtures.** The withheld fixtures of the row 326 tests (`BAD_REPLY`, the withheld-version test) withheld a
+   summary by its first sentence alone; under the owner's answer (b) they now use `summary_support.BAD_CASE_REPLY`,
+   withheld by "more than half removed". `test_withheld_older_prompt_is_out_of_date` is renamed
+   `test_withheld_v2_requeued_under_v3` and writes the old version at prompt version 2.
+
+- Review advisories fixed before the merge (21 Dec 2026): (1) `MARKER_LIKE` bounded to 40 characters after the number and never across another bracket or a line, and a mark-like bracket's own words (`not [S2 allowed]`) kept in the sentence for the check to read, only the mark and its citation words (`MARKER_WORDS`) removed; (2) `ai_writer._job_row` runs its counts under a savepoint, so a failed count leaves the row written with -1 and the writer running. Tests `test_place_markers_keeps_words_inside_a_bracket` and `test_job_row_written_when_a_count_fails`.

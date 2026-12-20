@@ -137,6 +137,11 @@ already recorded and approved in row 252, decision 1. **Nothing here departs fro
      - `pick` counts each background subject it passes over in a new counter `case_waiting` on the writer's `job_runs`
        row. It is additive JSON, so no migration.
      - With every candidate waiting, the turn answers `nothing` and sleeps 30 s, as today.
+   - **Changed by row 329 (20 Dec 2026, design `summaries-no-court-wait-followups`), decision 1:** the wait is applied in the queue's SQL (`case_held_sql`,
+     steps 2 to 6, before `LIMIT`); `pick` no longer calls `case_waiting`, so held cases can never fill the 20-subject
+     window.
+   - **Changed by row 329 (20 Dec 2026, design `summaries-no-court-wait-followups`), decision 2:** `case_waiting` on the writer's `job_runs` row is now a
+     gauge: the claimed cases held at the row's time (`summary_queue.held_count`), not the subjects passed over.
 
 4. **A new left-out reason, `not_read_yet`.**
    - **When it applies.** `case_sources` gives it to an order that has no current reading and still meets the per-order
@@ -150,6 +155,8 @@ already recorded and approved in row 252, decision 1. **Nothing here departs fro
      field `left_out[].reason` is already a free string (`SummaryLeftOutOut.reason`), so there is no API change.
    - *Alternative:* reuse `no_text` (rejected: the portal would tell the officer that no text could be read from an
      order that is simply still arriving).
+   - **Changed by row 329 (20 Dec 2026, design `summaries-no-court-wait-followups`), decision 3:** a stored `not_read_yet` is answered `no_text` on read once
+     the order no longer meets `ORDER_WAITING_SQL` and still has no current reading; the stored version is not changed.
 
 5. **`aslms summaries write`** is the operator's deliberate one-subject write and is treated as a request: no court
    gate and no per-case wait. It exits 1 on `locked`, `assistant_busy` or `failed`. The `court_busy` outcome and its
@@ -211,6 +218,10 @@ already recorded and approved in row 252, decision 1. **Nothing here departs fro
    - **The limit, stated as row 251 states it.** A label that the grammar forces on a sentence with nothing checkable
      in it can still be the wrong source; the rules cannot catch that. The label beside every summary and the sources
      stay.
+   - **Changed by row 329 (20 Dec 2026, design `summaries-no-court-wait-followups`), decisions 4 and 5:** the mark grammar lives in `answer_check_rules`
+     (`MARKER_GROUP`, `MARKER_LIKE`); `place_markers(text, labels, *, valid=None)` first rewrites readable groups as
+     `[Sn]` marks and removes unreadable brackets (counted in `labels_dropped`), and a sentence has its own mark only
+     when it holds an `[Sn]` whose label is among the request's sources.
 
 9. **Precedent notes keep their own schema in this cycle.** Their schema and prompt live in
    `services/precedent_notes.py`, and they are not live (`PRECEDENT_NOTES_ENABLED` false). Row 317's live check
@@ -228,6 +239,10 @@ already recorded and approved in row 252, decision 1. **Nothing here departs fro
       the case is about." S1 was always citable. The live case summaries lost their first sentence because the model
       did not see that the about part can rest on the Case Details.
     - The other rules, the headings, the word limits (250 and 150) and the model options are unchanged.
+    - **Changed by row 329 (20 Dec 2026, design `summaries-no-court-wait-followups`), decision 9:** prompt version 3: a new rule 2 lists in "sources" every
+      source a name, date, number or case number comes from; the old rule 2 (now 3) adds "Write every name exactly as
+      the source spells it."; the S1 line asks for the order too when an about sentence names a school, an office, a
+      post or a scheme.
 
 11. **`SUMMARY_NUM_PREDICT` default 700 → 1,000.**
     - **Why.** An object item costs about 15 tokens of JSON, against about 4 for an inline mark. A case summary of 22

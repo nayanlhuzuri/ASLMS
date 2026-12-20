@@ -5,11 +5,13 @@
   release, so one slot's release never clears another's (row 277, point 12). "Busy" means a member that has not
   expired. `aslms:assistant:recent` holds the time of the last slot taken or released.
 - **`assistant_idle(redis, seconds)`**: no member holds a slot and none was taken or released in the last `seconds`.
-- **`case_waiting(session, case_id, wait_hours=...)`**: one of the case's own orders that arrived in the last
-  `wait_hours` (`SUMMARY_WAIT_HOURS`) still waits for its PDF, its text or its reading (`ORDER_WAITING_SQL`, shared
-  with `summary_sources`). The writer passes over a background subject while it holds (design
-  `summaries-no-court-wait`, decision 3); a person's request is never held by it. The court work itself (the fetch
-  queue's lanes) never holds the writer back: summaries run beside it (row 326, owner 18 Dec 2026).
+- **`case_held_sql(case_expr)`**: the SQL fragment true while one of the case's own orders that arrived in the last
+  `:wait_hours` (`SUMMARY_WAIT_HOURS`) still waits for its PDF, its text or its reading (`ORDER_WAITING_SQL`, shared
+  with `summary_sources`). The queue's background steps leave such a case out in their own queries, before `LIMIT`
+  (design `summaries-no-court-wait`, decision 3; design `summaries-no-court-wait-followups`, decision 1), so a held
+  case never fills the writer's window; a person's request is never held by it. `case_waiting(session, case_id,
+  wait_hours=...)` asks the same of one case. The court work itself (the fetch queue's lanes) never holds the writer
+  back: summaries run beside it (row 326, owner 18 Dec 2026).
 - **`run_yielding(coro, redis)`**: runs a background model call and cancels it (closing the HTTP request, so Ollama
   stops generating) as soon as a person's question holds a slot; raises `Yielded`.
 
@@ -175,18 +177,22 @@ ORDER_WAITING_SQL = """
                       AND NOT EXISTS (SELECT 1 FROM order_sections ws
                                       WHERE ws.order_id = o.id AND ws.replaced_at IS NULL)))
 """
-CASE_WAITING_SQL = f"""
-    SELECT EXISTS (
-        SELECT 1 FROM orders o
-        WHERE o.case_id = :case_id
-          AND ({ORDER_WAITING_SQL})
-    )
-"""
+
+
+def case_held_sql(case_expr: str) -> str:
+    """Design `summaries-no-court-wait-followups`, decision 1: true while the case `case_expr` (an SQL expression of
+    the outer query, never one over an alias `o`) has an order still waiting (`ORDER_WAITING_SQL`, bound to
+    `:wait_hours`). Uses `ix_orders_case_id`."""
+    return f"EXISTS (SELECT 1 FROM orders o WHERE o.case_id = {case_expr} AND ({ORDER_WAITING_SQL}))"
+
+
+CASE_WAITING_SQL = f"SELECT {case_held_sql(':case_id')}"
 
 
 def case_waiting(session: Session, case_id: uuid.UUID, *, wait_hours: int) -> bool:
     """Decision 3: one of the case's orders that arrived in the last `wait_hours` (`SUMMARY_WAIT_HOURS`) is still
-    waiting for its PDF, its text or its reading. Used for background writing only."""
+    waiting for its PDF, its text or its reading (`case_held_sql` for one case; the queue applies the same fragment in
+    its own queries)."""
     return bool(session.scalar(text(CASE_WAITING_SQL), {"case_id": case_id, "wait_hours": int(wait_hours)}))
 
 
@@ -228,6 +234,7 @@ __all__ = [
     "Yielded",
     "assistant_idle",
     "busy",
+    "case_held_sql",
     "case_waiting",
     "clear_person_writing",
     "person_writing",

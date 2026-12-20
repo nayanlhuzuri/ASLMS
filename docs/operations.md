@@ -1296,7 +1296,7 @@ within about two minutes as `written` with `cut_short` and `interrupted`, or `fa
 
 **Roll-back.** Downgrading 0048 refuses while any note exists; restore the `pre-migrate` backup instead (section 6).
 
-## 33. The summary writer (`ai-writer`) (rows 252 and 326)
+## 33. The summary writer (`ai-writer`) (rows 252, 326 and 329)
 
 The Compose service `ai-writer` (`aslms ai-writer run`) writes the AI case and order summaries with the local model,
 one subject at a time, only while `SUMMARIES_ENABLED=true` and `ASSISTANT_MODE=ollama`. It makes no court call and no
@@ -1307,27 +1307,52 @@ row in the court fetch queue (design `summaries-no-court-wait`).
   `SUMMARY_IDLE_SECONDS` (60), and no precedent note is being written; a summary under way is cancelled within about
   0.5 s when a question or a precedent note starts (counted `yielded`, taken again later, not a failure).
 - One subject at a time: the Redis lock `aslms:ai:writer` (5 minutes, renewed) also covers `aslms summaries write`.
-- Background writing only (claimed cases, their judgments and final orders, rewrites): a subject whose case has a new
-  order still waiting for its PDF, text or reading is passed over, at most `SUMMARY_WAIT_HOURS` (24) from the order's
-  arrival (counted `case_waiting`); after that the order is left out as `no_text`. A person's request and
-  `aslms summaries write` never wait for it: they are written at once from the orders already read, and the order still
-  being read is listed as "Its text has not been read yet" (`not_read_yet`); the summary then shows Out of Date and is
-  refreshed (in the background for a claimed case, on the next opening otherwise).
+- Background writing only (claimed cases, their judgments and final orders, failures, rewrites): a subject whose case
+  has a new order still waiting for its PDF, text or reading is left out by the queue's own queries, at most
+  `SUMMARY_WAIT_HOURS` (24) from the order's arrival; after that the order is left out as `no_text`. From row 329 the
+  wait is applied in SQL before the queue's limit, so after the 22:00 nightly refresh the held cases never fill the
+  writer's window and every subject that is not held goes on. A person's request and `aslms summaries write` never
+  wait for it: they are written at once from the orders already read, and the order still being read is listed as
+  "Its text has not been read yet" (`not_read_yet`); the summary then shows Out of Date and is refreshed (in the
+  background for a claimed case, on the next opening otherwise). If the order is still unread after the wait, the same
+  version answers "No text could be read from the order" (`no_text`) on every read; the stored version is not
+  changed and no model call is made for it.
 
 **What it does not wait for.** The court work: the request and daily lanes, the nightly refresh, the backdated load
 and the order PDF downloads all run beside it (owner, 18 Dec 2026). The court workers do not use the GPU.
 
 **Counters.** One `job_runs` row `ai_writer` every 15 minutes: `written`, `withheld`, `skipped`, `yielded`, `failed`,
-`waiting` (an order summary whose order is not yet read again), `case_waiting` (background subjects passed over for a
-case's new order), `model_unready`, `waiting_idle_s`, `model_s` and `queue`. `aslms summaries status` and the
-`summaries` block of `GET /admin/data-health` show the last row.
+`waiting` (an order summary whose order is not yet read again), `case_waiting`, `model_unready`, `waiting_idle_s`,
+`model_s` and `queue`. From row 329 `case_waiting` is a gauge: the claimed cases held by the per-case wait at the
+row's time (it was "background subjects passed over this quarter hour"); it is not part of `queue`. `aslms summaries
+status` and the `summaries` block of `GET /admin/data-health` show the last row.
+
+**The checks' counts of a version** (`checks`, also on the `summary.written` audit row): besides the removed
+sentences by reason and `invalid_markers`, `supplemented` (sentences given added sources) and `sources_added` (labels
+added). From row 329, when a sentence cites at least one source and its quote, date, number, case number or name is
+missing from those sources, ASLMS adds the lowest single source, else the lowest pair, among those given that holds
+them (never for an uncited sentence or an outcome word, which stay on the model's own sources); the added labels are
+shown as ordinary source chips. `model_info.labels_dropped` counts the listed labels and inline marks that name no
+source (an unreadable mark such as `[S2-S3]` is removed and the sentence gets its listed sources).
+
+**When a summary is withheld (row 329, owner 20 Dec 2026).** More than half of the sentences removed, no cited
+sentence left, or (an order summary) no sentence of "What the Court Decided" left (`checks.withheld` `no_decision`).
+A summary's first sentence is removed like any other, with the "sentences removed" note; Case Assistant answers keep
+the first-sentence rule.
+
+**`aslms summaries write`.** A writing whose sources are unchanged (let through only after a model or prompt change)
+is stored and audited with the trigger `rewrite`; after new orders or changed Case Details it says `new_order` or
+`source_changed`.
 
 **`SUMMARY_NUM_PREDICT`.** The reply's token limit is 1000 from row 326 (each sentence comes back as `{text, sources}`;
 a reply cut at the limit is not valid JSON). If the environment file sets `SUMMARY_NUM_PREDICT=700`, the owner changes
 it to 1000 before the deploy. `ASSISTANT_OLLAMA_NUM_CTX` is unchanged, so the model is not reloaded.
 
-**Withheld summaries and the prompt version.** A summary withheld under an older prompt version (for example the
-version 1 summaries of 18 Dec 2026) counts as out of date once the prompt version changes: a claimed case's is written
+**Withheld summaries and the prompt version.** The prompt is version 3 from row 329 (every source a name, date, number
+or case number comes from is listed, names are spelt as the source spells them, and an "about" sentence naming a
+school, office, post or scheme cites the order too). A summary withheld under an older prompt version (for example the
+version 1 summaries of 18 Dec 2026, or the version 2 summaries withheld on 19 Dec 2026) counts as out of date once the
+prompt version changes: a claimed case's is written
 again in the background, an unclaimed case's when it is next opened. A version withheld again under the current prompt
 stays withheld (nothing loops). A written summary is not rewritten by a prompt change; `aslms summaries rewrite
 --claimed|--all --yes` does that when wanted.
@@ -1336,6 +1361,10 @@ stays withheld (nothing loops). A written summary is not rewritten by a prompt c
 `main`, and `NAPIX_ENABLED=<as now> docker compose up -d --no-deps --force-recreate api worker worker2 scheduler web
 ai-writer` with the court-data switch carried. Check the switch in `api`, `worker` and `worker2`, the web build ID, and
 that `aslms-backup-1` is up.
+
+**Deploy (row 329).** No migration and no `.env` step: `docker compose build` from a clean worktree of `main`, then the
+same `up -d --no-deps --force-recreate api worker worker2 scheduler web ai-writer` with the court-data switch carried,
+and the same checks. The claimed version-2 withheld summaries are then rewritten at prompt version 3 in the background.
 
 ## Pilot go-live checklist
 

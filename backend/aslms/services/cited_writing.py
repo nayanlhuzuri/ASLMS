@@ -424,14 +424,25 @@ def words_in(parts: dict[str, list[str]]) -> int:
     return sum(len(K.WORD.findall(K.MARKER.sub(" ", item))) for items in parts.values() for item in items)
 
 
+DECIDED_PART = "decided"
+
+
 def check_parts(
     parts: dict[str, list[str]],
     order: tuple[str, ...],
     metas: list[SourceMeta],
     *,
     word_limit: int,
+    supplement: int = 0,
+    withhold_first: bool = True,
 ) -> CheckedWriting:
-    """Decision 16 on a reply's parts (pure; `write_checked` calls it after the writer). Raises `TooLong`."""
+    """Decision 16 on a reply's parts (pure; `write_checked` calls it after the writer). Raises `TooLong`.
+
+    Design `summaries-no-court-wait-followups`: `supplement` is passed to `answer_checks.check` (decision 8); each
+    kept item's added labels are stored as `added` and counted in `checks` as `supplemented` and `sources_added`.
+    With `withhold_first` false (summaries; open question 1, the owner's answer (b)) the first sentence is removed
+    like any other, and an order summary is still withheld (`no_decision`) when no sentence of its "decided" part
+    remains."""
     from aslms.services.assistant_ollama import check_citations
 
     if words_in(parts) > word_limit * TOO_LONG_RATIO:
@@ -455,22 +466,38 @@ def check_parts(
     joined = "\n".join(joined_parts)
     texts = {i: m.checked_text for i, m in enumerate(metas, start=1)}
     outcomes = {i: m.outcome for i, m in enumerate(metas, start=1) if m.outcome}
-    checked = answer_checks.check(joined, texts, rule_outcomes=outcomes)
+    checked = answer_checks.check(
+        joined, texts, rule_outcomes=outcomes, supplement=supplement, withhold_first=withhold_first
+    )
     sentences = answer_checks.split_sentences(joined)
     removed = {i for i, _r in checked.removed}
     kept_by_item: dict[int, list[str]] = {}
+    added_by_item: dict[int, list[str]] = {}
     for si, s in enumerate(sentences):
         if si in removed:
             continue
         owner = next((k for k, (a, b) in enumerate(spans) if a <= s.start < b + 1), None)
         if owner is not None:
-            kept_by_item.setdefault(owner, []).append(s.text)
+            extra = checked.added.get(si)
+            kept_by_item.setdefault(owner, []).append(
+                answer_checks.with_added(s.text, extra) if extra else s.text
+            )
+            if extra:
+                got = added_by_item.setdefault(owner, [])
+                got.extend(f"S{k}" for k in extra if f"S{k}" not in got)
+    withheld = checked.withheld
+    if (
+        withheld is None
+        and DECIDED_PART in order
+        and not any(kept_by_item.get(k) for k, (key, _item) in enumerate(items) if key == DECIDED_PART)
+    ):
+        withheld = "no_decision"
     by_label = {m.label: m for m in metas}
     out_parts: list[dict[str, Any]] = []
     lines: list[str] = []
     cited: set[str] = set()
     quotes: dict[str, list[dict[str, Any]]] = {}
-    if not checked.withheld:
+    if not withheld:
         for k, (key, _item) in enumerate(items):
             kept = kept_by_item.get(k)
             if not kept:
@@ -492,12 +519,15 @@ def check_parts(
             if block is None:
                 block = {"key": key, "items": []}
                 out_parts.append(block)
-            block["items"].append({"text": text_, "labels": labels, "refs": refs})
+            entry: dict[str, Any] = {"text": text_, "labels": labels, "refs": refs}
+            if added_by_item.get(k):
+                entry["added"] = added_by_item[k]  # stored for the trace, never returned by the API
+            block["items"].append(entry)
             lines.append(text_)
     n_removed = len(checked.removed)
     note = (
         REMOVED_LINE.format(n=n_removed, sentences="sentence" if n_removed == 1 else "sentences")
-        if n_removed and not checked.withheld
+        if n_removed and not withheld
         else None
     )
     citations = [citation_record(m, cited=m.label in cited, quotes=quotes.get(m.label)) for m in metas]
@@ -506,8 +536,14 @@ def check_parts(
         text="\n".join(lines),
         removed_note=note,
         cited=cited,
-        checks={**checked.counts, "invalid_markers": invalid},
-        withheld=checked.withheld,
+        checks={
+            **checked.counts,
+            "withheld": withheld,
+            "invalid_markers": invalid,
+            "supplemented": len(checked.added),
+            "sources_added": sum(len(v) for v in checked.added.values()),
+        },
+        withheld=withheld,
         citations=citations,
         invalid_markers=invalid,
     )
@@ -520,10 +556,20 @@ async def write_checked(
     *,
     order: tuple[str, ...],
     word_limit: int,
+    supplement: int = 0,
+    withhold_first: bool = True,
 ) -> CheckedWriting:
-    """The writer's call (decision 15), then `check_parts`. Raises the connector's errors and `TooLong`."""
+    """The writer's call (decision 15), then `check_parts` (with `supplement` and `withhold_first` passed through).
+    Raises the connector's errors and `TooLong`."""
     writing = await writer.write(request)
-    out = check_parts(writing.parts, order, metas, word_limit=word_limit)
+    out = check_parts(
+        writing.parts,
+        order,
+        metas,
+        word_limit=word_limit,
+        supplement=supplement,
+        withhold_first=withhold_first,
+    )
     out.raw = writing.raw
     out.info = dict(writing.info or {})
     return out
