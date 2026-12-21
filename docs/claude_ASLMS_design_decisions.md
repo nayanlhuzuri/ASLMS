@@ -5640,3 +5640,7 @@ fixtures).
 
 **Left for later.** The deploy (a rebuild, then `api worker worker2 scheduler web ai-writer` recreated with the
 court-data switch), Verification 3 to 7 on the live stack, and the Word guides (row 324).
+
+## Row 329 deployed (2026-12-21)
+
+Row 329 `summaries-no-court-wait-followups` deployed 21 Dec 2026 at 08:13 from `main` at 25176bd, no migration: `aslms-api` and `aslms-web` built from a clean worktree of `main`, `api worker worker2 scheduler web ai-writer` recreated with `--no-deps --force-recreate --wait` and the court-data switch on (08:13:04 to 08:13:23). Checks: web build ID `MNP75OvNt0ie8dAEB9MvG` equal to the image's; `NAPIX_ENABLED` true in api, worker and worker2; `SUMMARIES_ENABLED` true in api and ai-writer; `/` 307, `/login` 200, `/health` 200; `aslms-backup-1` up. Within a minute the writer rewrote the summaries withheld at prompt version 2 at version 3: two case summaries written (one with a source added by the server, one with its misspelt name sentence removed), the order summary that says "dismissed" with no source saying so withheld as `no_decision`, as the design expected. Six of the eight current summaries of the five claimed cases are shown. The eighth, a case with many orders, failed as `too_long`: the reply reached the `SUMMARY_NUM_PREDICT` cap of 1000 tokens (985) in the object format, so it stays withheld at version 2 until the cap is raised or the retry succeeds.
