@@ -158,7 +158,7 @@ Written 18 Dec 2026 from the open backlog rows, their design notes' Verification
 
 Do these in order. Each switch is one line in `.env` and one recreate; nothing else changes.
 
-- [ ] **B1. Switch on AI summaries (row 319, point 3), about 30 min.** First ask Claude to confirm that the case
+- [x] **B1. Switch on AI summaries (row 319, point 3), about 30 min.** Done 18 Dec 2026 (switched on at 14:23). First ask Claude to confirm that the case
   vectors are ready (row 319, point 1).
   - In `.env` set: `SUMMARIES_ENABLED=true`
   - Run: `NAPIX_ENABLED=true docker compose up -d --no-build --no-deps --force-recreate api ai-writer`

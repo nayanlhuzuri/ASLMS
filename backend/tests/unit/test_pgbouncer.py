@@ -353,7 +353,7 @@ def test_pgbouncer_entrypoint_settings_and_secrets():
 
 def test_runbook_stops_pgbouncer_before_migrate_and_restore():
     runbook = (ROOT / "docs" / "operations.md").read_text("utf-8")
-    assert "docker compose stop api worker worker2 scheduler web pgbouncer`" in runbook
+    assert "docker compose stop api worker worker2 scheduler web ai-writer pgbouncer`" in runbook
     assert "docker compose stop api worker worker2 scheduler web pgbouncer backup`" in runbook
     assert "## 18. PgBouncer" in runbook
     assert "**PgBouncerClientsWaiting**" in runbook

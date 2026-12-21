@@ -765,11 +765,11 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
     - **Order summaries of judgments.** Their kept sentences carry citations to court text that have already been
       checked. Row 253 may show or reuse them, provided it keeps their original citations and never treats AI text as a
       source to check against.
-    - **Migration numbers.** This row takes **0043**. Row 253, built after it, takes 0044.
+    - **Migration numbers.** This row takes **0043** (built as 0044; Deviations 1). Row 253, built after it, takes 0044.
 
 ## Data
 
-**Migration 0043 `similar_and_summaries`.** A new migration; 0001 to 0042 are applied and untouched. It does the
+**Migration 0043 `similar_and_summaries` (built as 0044; Deviations 1).** A new migration; 0001 to 0042 are applied and untouched. It does the
 following:
 
 1. **Enum types:**

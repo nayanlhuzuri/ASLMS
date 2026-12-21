@@ -322,3 +322,27 @@ None. Two recommendations for the owner to confirm or strike at approval: foldin
 the Similar Cases list out of Annexure E (decision 6).
 
 Owner, 21 Dec 2026: approved with row 314 folded in; both recommendations stand as written.
+
+## Deviations
+
+1. **Runbook section 34 does not read `masters-dc-weekly` from a `job_runs` row** (decision 8 said "reading the result
+   in the job's `job_runs` row"). The job (`jobs/celery_app.py`, Sunday 04:45, `schedules.enqueue_dc_masters`) only
+   queues `fetch_queue` rows of kind `masters` and writes no `job_runs` row of its own. Section 34 tells the operator to
+   read the queue and Failed Fetches on Data Collection, the court call log and `aslms courts list --family dc` instead.
+   No code was changed.
+2. **Annexure E omits the Similar Cases list of a masked case**, as decision 6 recommended and the owner approved on
+   21 Dec 2026 (a departure from `similar-and-summaries` decision 30). Annexure E.16 says so in one sentence and points
+   to section 6.5.
+3. **Software Documentation 13.2: the approval date of the "Similar cases and summaries" variation corrected** from
+   "5 Dec 2026" to "26 Nov 2026", the day the owner approved `similar-and-summaries` (and `precedent-notes`); the new
+   "Precedent notes through SourceTrace" row gives the same date.
+4. **Two stale lines outside the listed sections were corrected in the Process Workflows**: the "How ASLMS reads an
+   order" note said row 250 was "not yet deployed" (deployed 17 Nov 2026), and the section 4.6 table said System
+   health watches "ten ASLMS services" (ten, and three more when switched on). Both are facts from the decisions log
+   and `services/system_health.py`.
+5. **Annexure E's scripted run.** The scratch test (`test_annexe_summary.py` under the scratchpad, not committed) ran
+   against a throwaway container of the project's `aslms/postgres:16.15-pgvector0.8.7` image on port 7433, migrated to
+   0048 by the test fixtures; the dev database was not touched. The case was set Disposed (10.03.2025, DISPOSED OF) as
+   the masked order says, and the order read into Facts (S2), Reasoning (S3) and Conclusion (S4) by the order reader.
+   The scripted reply's wrong date (12.08.2023 for 12.08.2024) is the summary's first sentence, so the run also shows
+   the summary's own first-sentence rule.

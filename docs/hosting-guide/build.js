@@ -132,8 +132,8 @@ function cover() {
     ["Title", "ASLMS Hosting Guide"],
     ["Owner", "Government of Assam"],
     ["Audience", "System administrators of the data centre that hosts ASLMS"],
-    ["Version", "1.9"],
-    ["Date", "13 December 2026"],
+    ["Version", "1.10"],
+    ["Date", "21 December 2026"],
     ["Status", "Draft for review with the data centre"],
     ["Classification", "For official use"],
   ], [2600, CW - 2600], { boldFirst: true });
@@ -181,6 +181,7 @@ function documentControl() {
     ["1.7", "18 November 2026", "State Insights readings (backlog row 258): the `insights-refresh` job every 10 minutes and the `insights-rebuild` job at 04:45 in the scheduled jobs (9.6), both by rules, with no court call and no model; the five settings `INSIGHTS_*` in the settings table; after migration 0039 (five new tables) the one-time `aslms insights refresh --all`, expected to take under two minutes, runnable while the system is in use."],
     ["1.8", "9 December 2026", "Brought up to date with the system deployed on 9 December 2026. The database server is now the project's own image `aslms/postgres:16.15-pgvector0.8.7` (PostgreSQL 16.15 with the pgvector extension), which a restore also needs (sections 2.1, 5.5, 8.1 and 9.3). The research index for the Case Assistant's meaning search: a second, small model `embeddinggemma:300m` on the same Ollama, the ten `RESEARCH_*` settings, the one-time chunk cut and backfill with the times measured on 24 November 2026 (new section 6.9, sizes in 2.2). The summary writer service `ai-writer`, switched off by `SUMMARIES_ENABLED` until its screens are built, added to the services table and every stop list (new section 6.10). One hourly allowance for each court family: the District Court APIs come through the same gateway with a separate allowance of 1,000 calls an hour, and their reference lists are collected every Sunday at 04:45 (sections 3.3 and 5.10). General requests and their 05:20 job, courts and forums, and cases entered by hand (scheduled jobs in 9.6, settings in Annexure B, commands in Annexure C). After every deployment, check that the backup service is running, with its image built from the deployed code (sections 8.1, 8.5 and 10.3). A release with a database change now stops the portal for about an hour; the backup taken before the upgrade alone took about 27 minutes on 9 December 2026 (sections 8.3 and 8.4). A new section 8.8 lists every database version, 0001 to 0046, with the one-off steps that went with it."],
     ["1.9", "13 December 2026", "Cases entered by hand for every court, as built (backlog rows 296 to 298): the re-check of cases entered by hand and the District Court branch of the status check and the nightly refresh (runbook section 30), and cases entered from an Excel sheet (runbook section 31), in the new section 9.10; three jobs in 9.6 (05:40 re-checks, 07:30 reminders, 03:50 sheets not applied); database version 0047 in 8.8; the settings `ENTRY_RECHECK_DAILY_MAX_HC`, `ENTRY_RECHECK_DAILY_MAX_DC`, `ROLLING_REFRESH_DAILY_MAX_DC` and the four `CASE_IMPORT_*` in Annexure B; `aslms case-entries status | recheck | import` in Annexure C; two common problems in 9.9."],
+    ["1.10", "21 December 2026", "Brought up to date with the system of 21 December 2026 (backlog row 324). AI summaries switched on by the owner on 18 December 2026: the summary writer `ai-writer` works beside the court work and gives way to people's questions and to precedent notes (sections 2.1, 2.3 and 9.6); section 6.10 rewritten with every default read again from the code (`SUMMARY_NUM_PREDICT` is 1000), switching on and off, prompt versions and withheld summaries, and the commands. Precedent notes, deployed on 15 and 18 December 2026 and switched off until the owner's check: new section 6.11, their eight settings in Annexure B and `aslms precedent-notes` in Annexure C. Database version 0048 in 8.8 (0047 applied on 15 December 2026). The connection budget of the two model writers in 9.4; withheld summaries and the two precedent-note refusals in 9.9; the exit codes of a sheet of cases corrected in 9.10; the summary writer in 10.2 and 10.3."],
   ], [1400, 2200, CW - 3600]));
   add(table(["Source in the ASLMS repository (branch main)", "Used for"], [
     ["`docs/operations.md` (the operations runbook)", "Installation, upgrades, backups, restore, certificates, monitoring, PgBouncer, troubleshooting"],
@@ -189,9 +190,10 @@ function documentControl() {
     ["`docs/design/deployment-checklist.md` (Parts A, B and C)", "The closed-network pilot, monitoring and PgBouncer decisions"],
     ["`docs/design/assistant-ollama.md`", "The local AI model (built and in service; backlog row 188)"],
     ["`docs/design/session-timeout.md`", "Session settings (built and in service; backlog row 169)"],
-    ["`docs/design/research-index.md`, `docs/design/similar-and-summaries.md`", "The research index, similar cases and the summary writer (built and in service; summaries switched off)"],
-    ["`docs/design/napix-window-per-family.md`, `docs/design/manual-case-entry.md`", "One allowance per court family; the District Court client, courts and forums and cases entered by hand (built; cases entered from a sheet go into service with database version 0047)"],
-    ["`docs/operations.md` sections 30 and 31", "The re-check of cases entered by hand and the District Court refresh; cases entered from a sheet"],
+    ["`docs/design/research-index.md`, `docs/design/similar-and-summaries.md`, `docs/design/similar-and-summaries-portal.md`, `docs/design/summaries-no-court-wait.md`, `docs/design/summaries-no-court-wait-followups.md`", "The research index, similar cases and the summary writer (built and in service; summaries switched on 18 December 2026)"],
+    ["`docs/design/precedent-notes.md`, `docs/design/precedent-notes-portal.md`", "Precedent notes (built and deployed; switched off until the owner's check)"],
+    ["`docs/design/napix-window-per-family.md`, `docs/design/manual-case-entry.md`", "One allowance per court family; the District Court client, courts and forums and cases entered by hand (built and in service, cases entered from a sheet since 15 December 2026)"],
+    ["`docs/operations.md` sections 30 to 34", "The re-check of cases entered by hand and the District Court refresh; cases entered from a sheet; precedent notes; the summary writer; courts, forums and the District Court masters"],
     ["`docs/design/general-requests.md`", "General requests (built and in service)"],
     ["`backend/migrations/versions/`", "The database versions (section 8.8)"],
     ["`docs/backlog.md` rows 192, 193 and 194", "Multi-server layout, releases and the move (192); the one-VM installer (193); the multi-VM installer (194). All planned, not built"],
@@ -273,11 +275,11 @@ function s2() {
   add(table(["Service", "Role", "Published"], [
     ["`proxy`", "nginx 1.28: TLS, host-name check, body limits, per-address throttling", "443 and 80 (80 only redirects)"],
     ["`web`", "The portal (Next.js backend-for-frontend), one process only", "none"],
-    ["`api`", "The HTTP API, as database role `aslms_app`", "none"],
+    ["`api`", "The HTTP API, as database role `aslms_app`, and the precedent note runner inside it (section 6.11; idle while `PRECEDENT_NOTES_ENABLED` is false)", "none"],
     ["`worker`", "The court-data load-and-refresh queue (`aslms queue-worker`, slot `main`: every kind of item)", "none"],
     ["`worker2`", "The second slot of the queue (`aslms queue-worker --slot second`: every kind except Current Status, so order documents keep moving while `worker` waits on a slow status answer)", "none"],
     ["`scheduler`", "Celery beat and its jobs", "none"],
-    ["`ai-writer`", "The summary writer: one process writing one AI summary at a time through Ollama, only while the court work and the Case Assistant are idle. No court call. Idle while `SUMMARIES_ENABLED` is false (the setting today)", "none"],
+    ["`ai-writer`", "The summary writer: one process writing one AI summary at a time through Ollama, beside the court work and never waiting for it, giving way to a Case Assistant question or a precedent note. No court call. Idle only while `SUMMARIES_ENABLED` is false (on since 18 December 2026)", "none"],
     ["`init`", "Preflight, document-store check, migration guard, role passwords, seed; then exits", "none"],
     ["`backup`", "Dumps, store mirror, retention, weekly restore check", "none"],
     ["`migrate`", "Profile `ops`: the explicit upgrade and `aslms ops restore`; never started by `up`", "none"],
@@ -308,7 +310,7 @@ function s2() {
     ["SourceTrace later", "The intended AI, once its connector is built (row 36).", "Waiting for SourceTrace's API documentation."],
     ["Off", "No Case Assistant.", "The default."],
   ], [2400, 4400, CW - 6800]));
-  add(P("**The research index** (section 6.9) uses a second, small model on the same Ollama, `embeddinggemma:300m`, which turns passages of court orders into vectors for the meaning search. It is held beside the chat model; on a GPU too small for both, `RESEARCH_EMBED_ON_CPU=true` keeps it on the processor. The first build of the index over every stored order is long: on 24 November 2026 it took 5 hours 23 minutes for 446,349 passages on a laptop GPU (NVIDIA RTX 4070 Laptop), about 27 passages a second; on processors alone it takes several times longer. After that, new orders are indexed within minutes. The **summary writer** (section 6.10) uses the chat model only while nobody is waiting for an answer."));
+  add(P("**The research index** (section 6.9) uses a second, small model on the same Ollama, `embeddinggemma:300m`, which turns passages of court orders into vectors for the meaning search. It is held beside the chat model; on a GPU too small for both, `RESEARCH_EMBED_ON_CPU=true` keeps it on the processor. The first build of the index over every stored order is long: on 24 November 2026 it took 5 hours 23 minutes for 446,349 passages on a laptop GPU (NVIDIA RTX 4070 Laptop), about 27 passages a second; on processors alone it takes several times longer. After that, new orders are indexed within minutes. The chat model is shared by the Case Assistant's questions, the AI summaries (section 6.10) and the precedent notes (section 6.11), in that order of precedence: a summary or a note gives way to a question, and a summary gives way to a note. One GPU serves all three; the court work does not use it."));
 
   add(H2("2.4 Trade-offs of one VM"));
   add(table(["Trade-off", "What it means", "How the pilot copes"], [
@@ -814,22 +816,43 @@ function s6() {
   add(P("**Every 5 minutes** (at :04) the `research-index` job indexes new and changed orders, and at **01:45** a daily check finds passages whose text has changed or gone. **Changing the embedding model:** pull the new model, set `RESEARCH_EMBED_MODEL`, recreate the app services; questions use words only until the new vectors are written, then `aslms research-index rebuild --embeddings --yes` removes the old ones."));
 
   add(H2("6.10 Similar cases and the summary writer"));
-  add(P("**Similar cases** are found from one vector per case, worked out inside the database from vectors already held; no model is called and there is nothing to run. **AI summaries** of a case, and of a judgment or final order, are written by the chat model and checked like an answer. They are written by a separate service, `ai-writer`, one at a time and only while the court work and the Case Assistant are idle, so a person's question never waits for a summary."));
-  add(LATER("Switched off until the screens are built (backlog row 284)", [
-    "`SUMMARIES_ENABLED` is `false`: the owner left it off when the service was deployed on 6 December 2026, until the screens for similar cases and summaries are built. The `ai-writer` service runs and stays idle (it sleeps and checks again every minute). Keep it running like the other services; it is in every stop list.",
-  ]));
+  add(P("**Similar cases** are found from one vector per case, worked out inside the database from vectors already held; no model is called and there is nothing to run. **AI summaries** of a case, and of a judgment or final order, are written by the chat model and checked sentence by sentence like an answer. They are written by a separate service, `ai-writer`, one subject at a time and a person's request first. It works beside the court work and never waits for it (the court workers do not use the GPU), but it starts a subject only when no Case Assistant question has been asked for `SUMMARY_IDLE_SECONDS` and no precedent note is being written, and a summary under way stops within about half a second when a question or a note starts, to be taken again later. So a person's question never waits for a summary (runbook section 33)."));
+  add(P("**In service.** The owner switched summaries on on 18 December 2026. A case whose newest order is still waiting for its PDF, text or reading is held back from the background writing for at most `SUMMARY_WAIT_HOURS`; a person's request is written at once from the orders already read, listing the newest as \"Its text has not been read yet\"."));
   add(table(["Variable (`.env`)", "Default", "Meaning"], [
-    ["`SUMMARIES_ENABLED`", "`false`", "The summary writer on or off (needs `ASSISTANT_MODE=ollama`)"],
+    ["`SUMMARIES_ENABLED`", "`false`", "The summary writer on or off (needs `ASSISTANT_MODE=ollama`); `true` on the development system since 18 December 2026"],
     ["`SUMMARY_SOURCE_CHARS`", "`36000`", "Most court text given to the model for one summary"],
-    ["`SUMMARY_NUM_PREDICT`", "`700`", "Longest summary the model may write (in tokens)"],
+    ["`SUMMARY_NUM_PREDICT`", "`1000`", "Longest reply the model may write (in tokens). Each sentence comes back with its own list of sources, and a reply cut at the limit cannot be read, so keep it at 1000; a `.env` that still says 700 is changed to 1000"],
     ["`SUMMARY_TIMEOUT_SECONDS`", "`90`", "Time limit of one summary's model call"],
-    ["`SUMMARY_IDLE_SECONDS`", "`60`", "How long the Case Assistant must have been quiet before a summary is written"],
-    ["`SUMMARY_WAIT_HOURS`", "`24`", "How long ASLMS waits for a new order's text and reading to be ready for its summary"],
+    ["`SUMMARY_IDLE_SECONDS`", "`60`", "How long the Case Assistant must have been quiet before a summary is started"],
+    ["`SUMMARY_WAIT_HOURS`", "`24`", "How long background writing waits for a new order's text and reading; after it the order is left out as having no text"],
     ["`SUMMARY_REQUESTS_PER_HOUR`", "`20`", "Summary requests per person per hour"],
-    ["`SUMMARY_ORDER_BACKGROUND`", "`true`", "Summaries of claimed cases' new judgments and final orders written in the background"],
+    ["`SUMMARY_ORDER_BACKGROUND`", "`true`", "Summaries of claimed cases' judgments and final orders written in the background"],
     ["`SIMILAR_CASES_TOP`", "`10`", "Cases listed as similar"],
   ], [3300, 2200, CW - 5500]));
-  add(P("System Health shows a Summary Writer check (from the service's heartbeat). Commands: `aslms summaries status`, `aslms summaries write --case <reference> [--dry-run]`, `aslms summaries rewrite --all | --claimed [--yes]` and `aslms similar --case <reference>`. The service stops cleanly within two minutes (`stop_grace_period`), letting a summary under way finish."));
+  add(P("**Switching on and off.** Set `SUMMARIES_ENABLED=true` (or `false`) in `.env` and recreate `api` and `ai-writer` with the court-data switch carried:"));
+  add(code([
+    "{ON} docker compose up -d --no-build --no-deps --force-recreate api ai-writer",
+  ]));
+  add(P("Then the AI Summaries section of Data Collection shows On or Off, and System Health shows the Summary Writer check. Switched off, the service only sleeps and checks again every minute, and saved summaries stay readable (shown as Switched Off)."));
+  add(P("**Prompt versions and withheld summaries.** The instructions given to the model carry a version (version 3 since 21 December 2026). A summary is withheld when the checks remove more than half its sentences, leave no cited sentence or, for an order summary, leave nothing of What the Court Decided. A summary withheld under an older prompt version counts as out of date once the version changes: a claimed case's is written again in the background, any other case's when it is next opened; one withheld again under the current version stays withheld, so nothing loops. A written summary is not rewritten by a prompt change; `aslms summaries rewrite` does that when wanted."));
+  add(P("Commands: `aslms summaries status` (the counts of the AI Summaries section of Data Collection), `aslms summaries write --case <reference> [--order <id>] [--dry-run]` (one summary now; `--dry-run` prints the sources and calls no model), `aslms summaries rewrite --all | --claimed [--yes]` (without `--yes` only the count) and `aslms similar --case <reference> | --describe \"<description>\"`. The service stops cleanly within two minutes (`stop_grace_period`), letting a summary under way finish."));
+
+  add(H2("6.11 Precedent notes"));
+  add(P("An officer states an issue on the Case Assistant's All Court Orders tab and ASLMS writes a private, cited note from the court orders the meaning and word search finds: one local-model call per order, every sentence checked on the server, grouped by year and outcome (Software Documentation, section 6.5; runbook section 32). Notes are built and deployed (15 and 18 December 2026) and **switched off until the owner's check** of the local model."));
+  add(table(["Variable (`.env`)", "Default", "Meaning"], [
+    ["`PRECEDENT_NOTES_ENABLED`", "`false`", "The runner and new notes on or off; saved notes stay readable"],
+    ["`PRECEDENT_NOTE_CASES`", "`12`", "The most cases (one order each) a note may carry; 3 to 25"],
+    ["`PRECEDENT_NOTE_SECONDS`", "`300`", "A note's own working time; waiting for people's questions does not count; 60 to 1,800"],
+    ["`PRECEDENT_CALL_SECONDS`", "`60`", "Time limit of one order's model call"],
+    ["`PRECEDENT_ENTRY_TOKENS`", "`600`", "Longest entry the model may write for one order (in tokens)"],
+    ["`PRECEDENT_ORDER_CHARS`", "`12000`", "Most text of one order given to the model; 4,000 to 30,000"],
+    ["`PRECEDENT_NOTES_PER_DAY`", "`10`", "Notes one officer may ask for in a day (IST)"],
+    ["`PRECEDENT_QUEUE_MAX`", "`5`", "Notes waiting in all; beyond it the officer is asked to try again in a few minutes"],
+  ], [3300, 2200, CW - 5500]));
+  add(P("**Conditions.** Notes are written only with `ASSISTANT_MODE=ollama` and `RESEARCH_INDEX_ENABLED=true`; `aslms ops preflight` warns otherwise, and refuses an order size that does not fit the model's context: `PRECEDENT_ORDER_CHARS` / 3 + 1,000 + `PRECEDENT_ENTRY_TOKENS` must not pass `ASSISTANT_OLLAMA_NUM_CTX` (16,384 by default; with the defaults a call needs about 5,600). No call changes the context size, so the chat model is never reloaded for a note."));
+  add(P("**The runner** is a task inside the `api` process: no separate service, no scheduled job and no court call. It writes one note at a time and gives way to people's questions before every order. **A restart** of `api` while a note is being written ends that version within about two minutes, as written and cut short when it holds an entry, otherwise as failed; it is never resumed on its own, and the officer uses Write Again."));
+  add(P("**Switching on and off.** Set `PRECEDENT_NOTES_ENABLED=true` (or `false`) in `.env` and recreate `api` with the switch carried: `{ON} docker compose up -d --no-build --no-deps --force-recreate api`. The owner switches it on only after the checks of the owner checklist (items B2 to B4)."));
+  add(P("Commands: `aslms precedent-notes status` (the switch, the queue and the last seven days, counts only), `aslms precedent-notes search \"<issue>\" [--cases <n>] [--forms judgment,final,interim] [--explain]` (the orders a note would use, read-only, no chat model) and `aslms precedent-notes check` (consistency counts that should all be 0; exit 1 when one is not). The audit log records each note with counts only, never the issue's words."));
 }
 
 // ===== 7 =====
@@ -971,7 +994,7 @@ function s8() {
   ]));
 
   add(H2("8.8 Database versions and one-off steps"));
-  add(P("The latest database version is 0047, merged on 13 December 2026 and applied with the next release (the development system was then at 0046). On a new, empty database `init` applies every version at the first start and the catch-up steps below have nothing to do. They matter when an existing database is upgraded: each is run once, after the `migrate` step and the start, as the release notes say. The `migrate` step also loads the reference data (the seed) itself."));
+  add(P("The latest database version is 0048, applied on the development system on 15 December 2026 together with 0047. On a new, empty database `init` applies every version at the first start and the catch-up steps below have nothing to do. They matter when an existing database is upgraded: each is run once, after the `migrate` step and the start, as the release notes say. The `migrate` step also loads the reference data (the seed) itself."));
   add(table(["Version", "What it adds", "One-off step after it"], [
     ["0001", "The core tables: reference codes, offices and logins, court masters, cases, cause lists, the court call log and answers", "—"],
     ["0002", "Acts keyed on the court's own code", "—"],
@@ -1016,6 +1039,7 @@ function s8() {
     ["0045", "Courts and forums, District Court masters", "`aslms masters sync --dc` and `aslms masters sync --hc-case-types GAHC02,GAHC03,GAHC04`, with court data on, only to have the lists before the first Sunday 04:45 run (section 5.10)"],
     ["0046", "Cases entered by hand", "—"],
     ["0047", "Cases entered from a sheet (the sheets checked and their rows; the sheet file itself is never stored)", "— (the downgrade refuses while any sheet exists; restore the `pre-migrate` backup instead)"],
+    ["0048", "Precedent notes: the notes, their versions and their entries", "— (the downgrade refuses while any note exists; restore the `pre-migrate` backup instead)"],
   ], [1300, 4400, CW - 5700]));
 }
 
@@ -1079,7 +1103,7 @@ function s9() {
     ["NapixErrorsHigh", "Data-health screen's court-data block; pause the load if the gateway fails. Never change the switch in a file."],
     ["MailFailing", "Sign-in codes may not arrive: `aslms alerts test-mail --to <address>`; check the relay."],
   ], [2800, CW - 2800]));
-  add(P("**PgBouncer and the connection budget.** `api`, `worker`, `worker2` and `scheduler` reach PostgreSQL through PgBouncer (transaction mode, 6432, never published). The preflight checks `NAPIX_REQUEST_SLOTS` + 2 + 1 + `DB_APART_POOL_SIZE` + 4 ≤ `PGBOUNCER_DEFAULT_POOL_SIZE` (defaults 6 + 2 + 1 + 3 + 4 = 16 ≤ 20). Checks: `docker compose exec api psql -h pgbouncer -p 6432 -U aslms_readonly pgbouncer -c \"SHOW POOLS\"` (asks for `ASLMS_READONLY_PASSWORD`) and `docker compose exec api aslms ops pool-check --holders 9 --pages 20 --apart 200 --seconds 30`. The `ai-writer` also goes through PgBouncer; it works on one item at a time, so it adds about one connection, which the preflight's sum does not yet count (17 of 20 with the defaults)."));
+  add(P("**PgBouncer and the connection budget.** `api`, `worker`, `worker2` and `scheduler` reach PostgreSQL through PgBouncer (transaction mode, 6432, never published). The preflight checks `NAPIX_REQUEST_SLOTS` + 2 + 1 + `DB_APART_POOL_SIZE` + 4 ≤ `PGBOUNCER_DEFAULT_POOL_SIZE` (defaults 6 + 2 + 1 + 3 + 4 = 16 ≤ 20). Checks: `docker compose exec api psql -h pgbouncer -p 6432 -U aslms_readonly pgbouncer -c \"SHOW POOLS\"` (asks for `ASLMS_READONLY_PASSWORD`) and `docker compose exec api aslms ops pool-check --holders 9 --pages 20 --apart 200 --seconds 30`. **The local model's writers.** The `ai-writer` (through PgBouncer) and the precedent note runner (inside `api`) are not in the preflight's sum. Both use short transactions and give the connection back before every model call, so each holds at most one server connection at a time, briefly, inside the reserve of 4: the busiest real use with the defaults is 17 of 20. The check itself is unchanged."));
 
   add(H2("9.5 Logs"));
   add(code([
@@ -1107,7 +1131,8 @@ function s9() {
     ["07:30 daily", "\"Enter What Happened\" alerts for cases entered by hand whose hearing passed with nothing recorded; no court call"],
     ["03:50 daily", "Sheets of cases not applied within 7 days closed; no court call"],
     ["Sunday 04:45", "District Court reference lists (counted against the District Court allowance) and the case types of the High Court benches GAHC02 to GAHC04 (against the High Court allowance); the worker fetches"],
-    ["Continuous (`ai-writer`)", "AI summaries, one at a time, only when idle; idle while `SUMMARIES_ENABLED` is false"],
+    ["Continuous (`ai-writer`)", "AI summaries, one at a time, beside the court work, giving way to Case Assistant questions and to a precedent note; idle while `SUMMARIES_ENABLED` is false"],
+    ["Continuous (in `api`)", "Precedent notes, one at a time, giving way to Case Assistant questions; no court call; idle while `PRECEDENT_NOTES_ENABLED` is false"],
     ["Every 10 minutes at :04; 04:45 daily", "State Insights readings of changed cases; every case's readings rebuilt (backlog row 258)"],
     ["Every 15 minutes / hourly at :10", "Rescoring after rule changes / alert date sweep"],
     ["Every 6 hours at :30; Sunday 04:30", "Backup; restore check (`backup` service)"],
@@ -1149,6 +1174,8 @@ function s9() {
     ["Case Assistant answers 503 or times out", "`aslms assistant status`; `systemctl status ollama`; on a CPU, section 6.7."],
     ["Answers found by words only; the Research Index Model check is red", "`ollama list` shows `embeddinggemma:300m`; `aslms research-index status`; the model may be loading. The Assistant still answers by words meanwhile (section 6.9)."],
     ["The Summary Writer check on System Health is red", "`docker compose ps ai-writer`, `docker compose logs ai-writer`; restart it with the switch carried. While summaries are switched off the service only sleeps."],
+    ["A case's AI Summary shows Withheld", "The checks removed too many sentences (section 6.10). `aslms summaries status` shows the withheld count. The officers read the orders themselves; the summary is written again after a new order or a new prompt version. Never relax the checks to make it appear."],
+    ["Officers see \"Many notes are being written\" (503 `precedent_busy`) or a daily limit (429 `precedent_limit`)", "The queue holds `PRECEDENT_QUEUE_MAX` notes, or the officer has asked for `PRECEDENT_NOTES_PER_DAY` today; `aslms precedent-notes status`. The queue empties as notes are written; the daily count resets at midnight IST."],
     ["No recent backup; BackupMissing", "`docker compose ps backup`: if it is not running, `NAPIX_ENABLED=<as now> docker compose up -d backup`, then `aslms ops backup-status` (section 8.1)."],
     ["A District Court search is refused with \"try again shortly\"", "Fewer than `NAPIX_DC_SEARCH_FLOOR` District Court calls left in the hour; System Health shows the District Court Allowance."],
     ["Officers say \"The Court System Could Not Be Checked\" when entering cases", "Court data is off, the allowance is nearly spent or the gateway is slow; the case is saved as a manual entry and re-checked later (section 9.10). Check the switch and System Health."],
@@ -1175,7 +1202,7 @@ function s9() {
     "docker compose exec -T api aslms case-entries import - --as <e-mail> \\",
     "    --apply --expect <fingerprint> < sheet.xlsx",
   ]));
-  add(P("A re-run with the same sheet for the same department reads the open check again, so the three steps use the same file; it never has to be copied into a container. Add `--office <code>` for a login of several departments; `--confirm all_exact|none|3,7,12` chooses the rows to confirm (all exact matches by default). The exit codes: 1 the sheet was refused (virus, size, unreadable) or still has look-ups waiting, 2 bad input, 3 the fingerprint changed (review again), 4 the login may not."));
+  add(P("A re-run with the same sheet for the same department reads the open check again, so the three steps use the same file; it never has to be copied into a container. Add `--office <code>` for a login of several departments; `--confirm all_exact|none|3,7,12` chooses the rows to confirm (all exact matches by default). The exit codes: 1 the sheet still has look-ups waiting or rows not checked, a step the workflow refuses, or `--apply` with no open check for the sheet; 2 the sheet was refused (infected, too large, unreadable, the scanner unavailable) or bad input (no active login by that e-mail); 3 the fingerprint changed (review again); 4 the login may not."));
 }
 
 // ===== 10 =====
@@ -1205,14 +1232,14 @@ function s10() {
     "The government mail relay checked with a real sign-in. Super Administrator signed in; `ASLMS_SUPERADMIN_PASSWORD` cleared; `ca.key` off the VM.",
     "Court data on with the owner's authority; the backdated collection started if wanted.",
     "Case Assistant: the Case Assistant Model card green, or the Assistant off; with the research index on, the Research Index Model check green and `aslms research-index status` near full coverage.",
-    "`ai-writer` running (idle while `SUMMARIES_ENABLED` is false) and `backup` running.",
+    "`ai-writer` running and `backup` running; the AI summaries and precedent notes switches as the owner has set them (with summaries on, the Summary Writer check green).",
     "The mapping data for the pilot department entered (owner).",
   ]));
   add(H2("10.3 After every update"));
   add(box([
     "Release notes read; users notified; snapshot and manual backup taken; previous release at hand.",
     "Code and images from the same release (checksums or signature verified; `migrate` did not exit 5); a `pre-migrate` backup exists.",
-    "Started with the switch as before; `docker compose ps` all healthy; `init` exited 0; the `backup` service (`aslms-backup-1`) running and `aslms ops backup-status` recent.",
+    "Started with the switch as before; `docker compose ps` all healthy; `init` exited 0; the `backup` service (`aslms-backup-1`) running and `aslms ops backup-status` recent; `ai-writer` running and, with summaries on, the Summary Writer check green.",
     "A test sign-in; the portal page, System Health and the data-health screen load; `aslms data-load status` shows the queue moving.",
     "New settings and one-off steps from the release notes done (for example everyone signing in again).",
     "No new SELinux denials; alert silences removed; users told the window is over.",
@@ -1414,7 +1441,8 @@ function annexB() {
     ["SourceTrace", "`SOURCETRACE_ENABLED`, `SOURCETRACE_BASE_URL`, `SOURCETRACE_API_KEY` (secret), `SOURCETRACE_BATCH`, `SOURCETRACE_RUN_SECONDS`, `SOURCETRACE_TIMEOUT_SECONDS`, `SOURCETRACE_MAX_ATTEMPTS`", "Off until the connector exists"],
     ["Case Assistant", "`ASSISTANT_MODE`, `ASSISTANT_TIMEOUT_SECONDS`, `ASSISTANT_*` limits; `ASSISTANT_OLLAMA_URL`, `ASSISTANT_OLLAMA_MODEL`, `ASSISTANT_OLLAMA_NUM_CTX`, `ASSISTANT_OLLAMA_NUM_PREDICT`, `ASSISTANT_OLLAMA_KEEP_ALIVE`, `ASSISTANT_OLLAMA_TIMEOUT_SECONDS`, `ASSISTANT_OLLAMA_SLOTS`, `ASSISTANT_OLLAMA_SLOT_WAIT_SECONDS`, `ASSISTANT_OLLAMA_SOURCES`, `ASSISTANT_OLLAMA_SOURCE_CHARS`, `ASSISTANT_OLLAMA_HISTORY_TURNS`, `ASSISTANT_OLLAMA_INTERNAL_CHARS`, `ASSISTANT_OLLAMA_HEARINGS`", "Engine and limits; no API key for the local model"],
     ["Research index", "`RESEARCH_INDEX_ENABLED`, `RESEARCH_EMBED_MODEL`, `RESEARCH_EMBED_KEEP_ALIVE`, `RESEARCH_EMBED_ON_CPU`, `RESEARCH_EMBED_BATCH`, `RESEARCH_JOB_SECONDS`, `RESEARCH_QUERY_EMBED_SECONDS`, `RESEARCH_CANDIDATES`, `RESEARCH_EXACT_MAX`, `RESEARCH_EF_SEARCH`", "The meaning search (section 6.9)"],
-    ["Summaries and similar cases", "`SUMMARIES_ENABLED`, `SUMMARY_SOURCE_CHARS`, `SUMMARY_NUM_PREDICT`, `SUMMARY_TIMEOUT_SECONDS`, `SUMMARY_IDLE_SECONDS`, `SUMMARY_WAIT_HOURS`, `SUMMARY_REQUESTS_PER_HOUR`, `SUMMARY_ORDER_BACKGROUND`, `SIMILAR_CASES_TOP`", "The summary writer, off until its screens (section 6.10)"],
+    ["Summaries and similar cases", "`SUMMARIES_ENABLED`, `SUMMARY_SOURCE_CHARS`, `SUMMARY_NUM_PREDICT`, `SUMMARY_TIMEOUT_SECONDS`, `SUMMARY_IDLE_SECONDS`, `SUMMARY_WAIT_HOURS`, `SUMMARY_REQUESTS_PER_HOUR`, `SUMMARY_ORDER_BACKGROUND`, `SIMILAR_CASES_TOP`", "The summary writer and similar cases (section 6.10)"],
+    ["Precedent notes", "`PRECEDENT_NOTES_ENABLED`, `PRECEDENT_NOTE_CASES`, `PRECEDENT_NOTE_SECONDS`, `PRECEDENT_CALL_SECONDS`, `PRECEDENT_ENTRY_TOKENS`, `PRECEDENT_ORDER_CHARS`, `PRECEDENT_NOTES_PER_DAY`, `PRECEDENT_QUEUE_MAX`", "Precedent notes, off until the owner's check (section 6.11)"],
     ["Cases entered by hand", "`ENTRY_LOOKUP_TTL_MINUTES` (30), `ENTRY_RECHECK_DAILY_DAYS` (30), `ENTRY_RECHECK_WEEKLY_DAYS` (7), `ENTRY_RECHECK_DAILY_MAX_HC` (200), `ENTRY_RECHECK_DAILY_MAX_DC` (500), `ROLLING_REFRESH_DAILY_MAX_DC` (300)", "How long a look-up stays valid; the re-check periods and daily numbers; the District Court branch of the nightly refresh (section 9.10)"],
     ["Cases from a sheet", "`CASE_IMPORT_MAX_ROWS` (500), `CASE_IMPORT_MAX_BYTES` (5,242,880), `CASE_IMPORT_LOOKUPS_PER_HOUR_HC` (150), `CASE_IMPORT_LOOKUPS_PER_HOUR_DC` (400)", "Size of a sheet; its court look-ups an hour per court family (section 9.10)"],
     ["General requests", "`GENERAL_REQUEST_REOPEN_DAYS` (14), `GENERAL_REQUEST_HEAD_ALERT_DAYS` (30)", "Reopen window; the Head of Department's alert"],
@@ -1450,10 +1478,11 @@ function annexC() {
     ["`docker compose exec api aslms users sign-out --email <address>`", "Sign a login out everywhere"],
     ["`docker compose exec api aslms assistant warm | status | check`", "Load the local model; show the engine; the Case Assistant's consistency counts (each 0)"],
     ["`docker compose exec api aslms research-index status | run [--backfill] [--chunks-only] | rebuild --chunks|--embeddings --yes | search \"<question>\"`", "The research index: coverage, the first build, a rebuild, a read-only test search"],
-    ["`docker compose exec api aslms summaries status | write --case <ref> [--dry-run] | rewrite --all|--claimed [--yes]`; `aslms similar --case <ref>`", "AI summaries and similar cases"],
+    ["`docker compose exec api aslms summaries status | write --case <ref> [--order <id>] [--dry-run] | rewrite --all|--claimed [--yes]`; `aslms similar --case <ref> | --describe \"<text>\"`", "AI summaries and similar cases"],
+    ["`docker compose exec api aslms precedent-notes status | search \"<issue>\" [--cases <n>] [--forms …] [--explain] | check`", "Precedent notes: counts, the orders a note would use (read-only), consistency counts (each 0)"],
     ["`docker compose ps ai-writer` / `docker compose logs ai-writer`", "The summary writer service (`aslms ai-writer run` is its command)"],
     ["`docker compose exec api aslms masters sync --dc [--dry-run]` / `--hc-case-types GAHC02,GAHC03,GAHC04`", "District Court reference lists now; the outlying benches' case types (court data on)"],
-    ["`docker compose exec api aslms courts list`", "The courts and forums held"],
+    ["`docker compose exec api aslms courts list [--level hc|dc|sc|tribunal|other] [--family hc|dc|none] [--q <text>] [--inactive]`", "The courts and forums held"],
     ["`docker compose exec api aslms case-entries status | recheck [--dry-run] | recheck --entry <ref>`", "Cases entered by hand: counts, the re-checks due, one case's re-check now (section 9.10)"],
     ["`docker compose exec -T api aslms case-entries import - --as <e-mail> [--office <code>] [--lookups] [--apply --expect <fingerprint> [--confirm …]] < <sheet>.xlsx`", "Check, look up and apply a sheet of cases (section 9.10)"],
     ["`docker compose exec api aslms general-requests list --waiting | close-resolved [--dry-run] | head-alerts [--dry-run]`", "General requests waiting; the daily job's two steps by hand"],

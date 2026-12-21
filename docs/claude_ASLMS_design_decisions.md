@@ -5644,3 +5644,68 @@ court-data switch), Verification 3 to 7 on the live stack, and the Word guides (
 ## Row 329 deployed (2026-12-21)
 
 Row 329 `summaries-no-court-wait-followups` deployed 21 Dec 2026 at 08:13 from `main` at 25176bd, no migration: `aslms-api` and `aslms-web` built from a clean worktree of `main`, `api worker worker2 scheduler web ai-writer` recreated with `--no-deps --force-recreate --wait` and the court-data switch on (08:13:04 to 08:13:23). Checks: web build ID `MNP75OvNt0ie8dAEB9MvG` equal to the image's; `NAPIX_ENABLED` true in api, worker and worker2; `SUMMARIES_ENABLED` true in api and ai-writer; `/` 307, `/login` 200, `/health` 200; `aslms-backup-1` up. Within a minute the writer rewrote the summaries withheld at prompt version 2 at version 3: two case summaries written (one with a source added by the server, one with its misspelt name sentence removed), the order summary that says "dismissed" with no source saying so withheld as `no_decision`, as the design expected. Six of the eight current summaries of the five claimed cases are shown. The eighth, a case with many orders, failed as `too_long`: the reply reached the `SUMMARY_NUM_PREDICT` cap of 1000 tokens (985) in the object format, so it stays withheld at version 2 until the cap is raised or the retry succeeds.
+
+## Row 324 built: the guides brought up to date with 21 December 2026, rows 308 and 314 folded in (2026-12-21)
+
+Row 324 `guides-catch-up-2` (design approved by the owner on 21 Dec 2026 with row 314 folded in; documents only, no code,
+no migration, branch `feature/guides-catch-up-2`).
+
+**Built.**
+- `docs/ASLMS_Software_Documentation.docx` 1.17: AI summaries in service since 18 Dec 2026 (the AI Summary tab and the
+  order summary block in 4.5; written beside the court work, a person's question and a precedent note first; each
+  sentence with its own sources, added sources, the withheld rules and the summary's own first-sentence rule in 6.5),
+  Similar Cases and Find Cases Like This (4.5, 4.11, 6.5), precedent notes built and deployed and switched off until
+  the owner's check (4.11, new 6.5 "Precedent notes", 7.3, 9.7, 13.1, 13.2, Annexures A and D), Enter From a Sheet in
+  service since 15 Dec 2026, the row 315 Insights behaviour, the AI Summaries and Precedent Notes sections of Data
+  Collection and the thirteen service checks (4.14), the forum deactivation refusal (F.3), and Annexure E.14 to E.16:
+  a case summary through the real checks of prompt version 3 from a scripted reply (one sentence removed for a date,
+  one source added).
+- `docs/ASLMS_Hosting_Guide.docx` 1.10: 6.10 rewritten (summaries on, `SUMMARY_NUM_PREDICT` 1000, switching on and
+  off, prompt versions and withheld summaries), new 6.11 Precedent notes, 0048 in 8.8, the model writers' connection
+  use in 9.4, 9.6, 9.9, the refused-sheet exit codes in 9.10, 10.2, 10.3, Annexures B and C.
+- `docs/operations.md`: sections 1, 6, 18, 30, 31 and 32, the new section 34 (courts, forums and the District Court
+  masters) and the go-live checklist (row 308). `docs/ASLMS_Process_Workflows.md`: 2.2, three new parts of 4.9, the
+  Insights note, 4.11 and 5.
+- Amendment lines in `docs/design/assistant-ollama.md` (similar-and-summaries and precedent-notes) and the two
+  "built as 0044" markers in `docs/design/similar-and-summaries.md`.
+
+**Connection budget (row 308 point 4): documented, check unchanged.** The `ai-writer` and the precedent runner give the
+connection back before every model call (`services/summaries.py` `write`: read-only gather session, model call outside
+any session, a short store session; `services/precedent_runner.py`: sessions only in `search`, `start_writing`,
+`order_input`, `insert_entry`, `heartbeat` and `claim_next`, the connector's `write` outside them), so each holds at
+most one server connection briefly, inside the reserve of 4: 17 of 20 at the busiest with the defaults. The preflight
+formula is unchanged.
+
+**Correction.** Every current document lists ten `RESEARCH_*` settings; the "nine" of the 23 Nov 2026 entry and of row
+276 is wrong (history, not edited).
+
+**Plan.** No new deviation from the plan; the guides record the two variations already approved (summaries and similar
+cases, and precedent notes, written by the local model). The one departure from an approved note is Annexure E without
+a Similar Cases list (design decision 6, owner 21 Dec 2026).
+
+**Left for later.** Row 317 keeps the precedent notes' live checks, the worked precedent note in Annexure E and the
+"switched on" wording once owner checklist B4 passes. The owner reads the sections named in the design note's
+Verification 7.
+
+## Precedent notes: model check and search check (row 317, owner checklist B2 and B3), 2026-12-21
+
+**Model check (B2), passed.** One entry call on the masked fixture `tests/fixtures/orders/judgment_parts.txt` with the
+issue "arrears of revised pay denied to State employees on the ground of financial burden": the structured format was
+honoured (the reply parsed), `qwen3.5:4b`, 14.4 s of which 11.3 s loading and 2.7 s writing, 821 prompt tokens and 188
+reply tokens. The checks wrote the entry: holding (2 sentences) and directions kept, reasoning withheld for its first
+sentence, which cited a party name to a source that does not hold it (the same wrong-source pattern row 329 corrected
+for summaries).
+
+**Search check (B3), passed.** Five issues each returned 12 orders from 12 distinct cases in 4 to 10 s. Relevance by
+key words in the order text: compassionate appointment all counted orders; contempt 10 of 12; recovery from salary 11
+of 12; pension of provincialised teachers most; regularisation of contractual teachers weakest (2 of 12 mention
+"contract"). Five orders could not be counted because their shared body is stored under another order.
+
+**Owner decisions (21 Dec 2026).** Row 330 `summaries-long-cases` comes next after the guides and also gives precedent
+notes the source corrections summaries got in row 329 (an added source of the same order that holds a quoted name,
+date or number, badly written marks tidied, never for an uncited sentence, the check not relaxed). Precedent notes are
+switched on (B4) after row 330 is deployed. Row 325 also gains a Data Collection tab "AI and Search" holding the
+Research Index, AI Summaries and Precedent Notes sections, each compact (a status line, one row of figures, Show
+Details, one line when switched off), side by side on wide screens (three columns, two on a tablet, stacked on a
+phone), details in columns, the latest summaries and notes and the items that could not be written listed with their
+reason, Research Index coverage, and uicheck at 375, 768, 1024 and 1280 px.

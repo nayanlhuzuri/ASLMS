@@ -16,15 +16,16 @@ One Docker Compose stack on one host. The same files serve the owner's machine a
 |---|---|---|---|
 | `proxy` | `nginx:1.28-alpine` | TLS, the host-name check, body limits, per-address throttling, `X-Forwarded-For` | 443 and 80 (80 only redirects) |
 | `web` | built from `frontend/` | the portal (Next.js backend-for-frontend), one process | none |
-| `api` | built from `backend/` | the HTTP API, as `aslms_app` | none |
+| `api` | built from `backend/` | the HTTP API, as `aslms_app`; also the precedent note runner, an asyncio task of the api process (section 32) | none |
 | `worker` | built from `backend/` | the NAPIX load-and-refresh queue (`aslms queue-worker`, slot `main`: every kind), as `aslms_app` | none |
 | `worker2` | built from `backend/` | the second worker slot (`aslms queue-worker --slot second`: every NAPIX kind except Current Status batches, so order PDFs and short calls keep moving while `worker` waits on Current Status; design `rolling-case-refresh`), as `aslms_app` | none |
 | `scheduler` | built from `backend/` | Celery beat and its jobs (including the Insights readings, section 26), as `aslms_app` | none |
+| `ai-writer` | built from `backend/` | the summary writer, `aslms ai-writer run`, as `aslms_app` through PgBouncer; one AI summary at a time through the local model, idle while `SUMMARIES_ENABLED` is false (section 33) | none |
 | `init` | built from `backend/` | preflight, the migration guard, role passwords, seed; then exits | none |
 | `backup` | built from `backend/` | dumps, the store mirror, retention, the weekly restore check | none |
 | `migrate` | built from `backend/` | profile `ops`: the explicit upgrade (and `aslms ops restore`) | none |
-| `postgres` | `postgres:16.15` | the database | none |
-| `pgbouncer` | built from `infra/pgbouncer/` (Alpine 3.23.3, PgBouncer 1.25.1 pinned; 1.22+ required) | connection pooling in transaction mode for `api`, `worker`, `worker2` and `scheduler` (section 18) | none |
+| `postgres` | `aslms/postgres:16.15-pgvector0.8.7`, built from `infra/postgres` (PostgreSQL 16.15 with pgvector 0.8.7 for the research index, section 28) | the database; a restore needs this image | none |
+| `pgbouncer` | built from `infra/pgbouncer/` (Alpine 3.23.3, PgBouncer 1.25.1 pinned; 1.22+ required) | connection pooling in transaction mode for `api`, `worker`, `worker2`, `scheduler` and `ai-writer` (section 18) | none |
 | `redis` | `redis:7.4.10-alpine` | the NAPIX token and Celery messages; password, memory only | none |
 | `clamav` | `clamav/clamav:1.5.4` | virus scan of every upload | none |
 | `prometheus` | `prom/prometheus:v3.7.2` | profile `monitoring`: scrapes, keeps 30 days, evaluates the alert rules | `127.0.0.1:9090` |
@@ -152,12 +153,14 @@ code 3 and the message "The database is at X; this build needs Y". Nothing else 
 1. `git pull` (or copy the new release), then `docker compose build` **and** `docker compose --profile ops build migrate`.
    A plain `docker compose build` skips services in a profile, so without the second command the upgrade runs an
    old `migrate` image that knows neither the new migration nor new functions (it happened on 22 Oct 2026; row 133).
-2. `docker compose stop api worker worker2 scheduler web pgbouncer`. PgBouncer keeps its own `aslms_app` server connections
-   open after the clients stop, so it is stopped too.
+2. `docker compose stop api worker worker2 scheduler web ai-writer pgbouncer`. The `ai-writer` holds an `aslms_app`
+   session like the other app services, and PgBouncer keeps its own `aslms_app` server connections open after the
+   clients stop, so both are stopped too.
 3. `docker compose --profile ops run --rm migrate`. It runs preflight and refuses while an `aslms_app` session is
    connected. It writes a `pre-migrate` backup and checks it with `pg_restore --list`, then runs
    `alembic upgrade head` and seed, and writes the audit row `system.migrated`.
-4. `docker compose up -d`.
+4. Start with the court-data switch carried, as section 11 and section 33 do: `NAPIX_ENABLED=<as now> docker compose up
+   -d`. A start without it brings `api`, `worker` and `worker2` back with court data off.
 5. Check that the backup service is up: `docker compose ps backup` (the container `aslms-backup-1`). It had been stopped
    from 25 Oct to 7 Dec 2026 without anyone seeing it; a deploy that stops or recreates the stack must end with it
    running, then `docker compose exec backup aslms ops backup-status` (decision of 7 Dec 2026).
@@ -519,8 +522,9 @@ Desktop, where they would describe Docker's VM; there, disk space comes from the
 
 ## 18. PgBouncer
 
-Design deployment-checklist, Part C (row 78, decision 29). `api`, `worker` and `scheduler` reach Postgres through
-`pgbouncer:6432` inside the Compose network; the port is never published, not even in development.
+Design deployment-checklist, Part C (row 78, decision 29). `api`, `worker`, `worker2`, `scheduler` and `ai-writer`
+reach Postgres through `pgbouncer:6432` inside the Compose network; the port is never published, not even in
+development.
 
 **Settings** (written by `infra/pgbouncer/entrypoint.sh` at start into the container's tmpfs):
 - `pool_mode = transaction`: a server connection serves a client for one transaction only;
@@ -604,6 +608,15 @@ NAPIX_REQUEST_SLOTS + 2 workers + 1 scheduler + DB_APART_POOL_SIZE + 4 (reserve 
 - Raise PgBouncer's pool (and keep it under `PG_MAX_CONNECTIONS`) **before** raising the slots.
 - Up to 40 synchronous requests share Starlette's thread pool. A burst of more than 34 simultaneous searches would
   hold threads while waiting; the per-person hourly limit and the pilot's user count make that unlikely.
+
+**The local model's writers** (row 324, the connection budget point of row 308). The `ai-writer` (section 33) and the
+precedent note runner in the `api` process (section 32) are not terms of the formula, which is kept as coded. Both use
+short transactions and give the connection back before every model call: the writer reads a subject's sources in a
+read-only transaction that ends before the call and stores the result in a new short one (`services/summaries.py`,
+`write`), and the runner opens a session only for each claim, search, order read, entry insert and heartbeat, never
+across `connector.write` (`services/precedent_runner.py`). Each therefore holds at most one server connection at a
+time, briefly, inside the reserve of 4. The busiest real use with the defaults is 17 of 20 (the formula's 16 and the
+`ai-writer`'s one). Counting the `ai-writer` in the preflight sum would be a code change of its own (owner's choice).
 
 **Load check** (read-only, writes no row), next to the running stack:
 
@@ -1219,10 +1232,14 @@ allowance.
 the court-data switch on. Then `docker compose exec api aslms case-entries recheck --dry-run` lists what the next
 05:40 run would queue per court family.
 
-**Settings** (defaults, so `.env` needs no change): `ENTRY_RECHECK_DAILY_DAYS` (30) and `ENTRY_RECHECK_WEEKLY_DAYS` (7),
-the daily caps `ENTRY_RECHECK_DAILY_MAX_HC` (200) and `ENTRY_RECHECK_DAILY_MAX_DC` (500), and
-`ROLLING_REFRESH_DAILY_MAX_DC` (300; 0 switches the District Court branch of the 22:00 refresh off).
-`NAPIX_DC_STATUS_BATCH` (250) sets the CNRs per District Court Current Status call.
+**Settings** (defaults, so `.env` needs no change): `ENTRY_LOOKUP_TTL_MINUTES` (30: how long the answer of an
+officer's look-up may be saved; Save and Claim checks it again after that), `ENTRY_RECHECK_DAILY_DAYS` (30) and
+`ENTRY_RECHECK_WEEKLY_DAYS` (7), the daily caps `ENTRY_RECHECK_DAILY_MAX_HC` (200) and `ENTRY_RECHECK_DAILY_MAX_DC`
+(500), and `ROLLING_REFRESH_DAILY_MAX_DC` (300; 0 switches the District Court branch of the 22:00 refresh off).
+`NAPIX_DC_STATUS_BATCH` (250) sets the CNRs per District Court Current Status call. Two District Court settings these
+look-ups rely on: `NAPIX_DC_STATE_CODE` (18, Assam's code in the District Court state master) and
+`NAPIX_DC_SEARCH_FLOOR` (50: an officer's District Court look-up is refused with "try again shortly", and the case may
+be saved as a manual entry, when fewer District Court calls than this are left in the hour).
 
 **The jobs.** `entry-recheck` (05:40 IST) queues the due re-checks, the oldest first, within the caps; each is one court
 search made by the worker in its family's allowance. `hearing-update-reminders` (07:30 IST) raises "Enter What
@@ -1263,8 +1280,10 @@ marks the rows Court Not Reachable at once and queues nothing; they are saved as
 
 **Command.** `aslms case-entries import FILE --as EMAIL [--office CODE]` checks a sheet (a re-run with the same file
 for the same department reads the open sheet again); `--lookups` queues Check the Court Records; `--apply --expect FP
-[--confirm all_exact|none|3,7,12]` applies it. Exit codes: 1 the sheet was refused (virus, size, unreadable), 2 bad
-input, 3 the fingerprint changed (review again), 4 the login may not.
+[--confirm all_exact|none|3,7,12]` applies it. Exit codes (`cli/case_entries.py`): 1 the sheet still has look-ups
+waiting or rows not checked, a step the workflow refuses, or `--apply` with no open check for the sheet; 2 the sheet
+was refused (infected, too large, unreadable, the scanner unavailable) or bad input (no active login by that e-mail);
+3 the fingerprint changed (review again); 4 the login may not.
 
 **Roll-back.** Downgrading 0047 refuses while any sheet exists; restore the `pre-migrate` backup instead (section 6).
 An older image has no `entry_lookup` handler: cancel such rows from the queue.
@@ -1273,7 +1292,8 @@ An older image has no `entry_lookup` handler: cancel such rows from the queue.
 
 An officer states an issue in the Assistant and ASLMS writes a private, cited note from the court orders found by the
 meaning-and-words search of section 28, one local-model call per order, every sentence checked on the server. Round 1
-is the backend; the screens are row 285.
+(row 253, the backend, deployed 15 Dec 2026) and round 2 (row 285, the screens, deployed 18 Dec 2026) are in service
+with `PRECEDENT_NOTES_ENABLED=false` until the owner's live check (row 317).
 
 **Switches and settings (`.env`, no secret).** `PRECEDENT_NOTES_ENABLED` (default false; the master switch of the
 runner and of new notes; saved notes stay readable), `PRECEDENT_NOTE_CASES` (12), `PRECEDENT_NOTE_SECONDS` (300),
@@ -1366,6 +1386,56 @@ that `aslms-backup-1` is up.
 same `up -d --no-deps --force-recreate api worker worker2 scheduler web ai-writer` with the court-data switch carried,
 and the same checks. The claimed version-2 withheld summaries are then rewritten at prompt version 3 in the background.
 
+## 34. Courts, forums and the District Court masters (rows 294 and 304)
+
+ASLMS keeps **one `courts` list** for every court and forum before which a department may have a case (design
+`manual-case-entry`, round 2; migration 0045). Each row has a level (`hc`, `dc`, `sc`, `tribunal`, `other`) and a court
+family (`napix_family`): `hc` for the four Gauhati High Court seats (GAHC01 to GAHC04), `dc` for the District Court
+establishments of Assam read from the District Court masters, `none` for a forum NAPIX does not cover. A district court
+always comes from NAPIX; nobody types one.
+
+**Forums** (the Supreme Court, `SCI` in the seed; other High Courts; tribunals; commissions) are kept by the Super
+Administrator on Administration, Courts and Forums (function `admin.courts`, "Courts and Forums"; `/admin/courts*`,
+`/admin/case-types*`), each with its own case types. Every change is audited (`court.*`, `case_type.*`); nothing is
+deleted. **A forum with Open entered cases cannot be deactivated:** the server answers 409 `open_cases` with the count
+("n case(s) entered for this forum are still Open; close them first"; `services/courts_admin.py`,
+`deactivate_forum`). An inactive forum takes no new case; its cases stay. A forum's case-number code (2 to 10 capitals or
+digits, beginning with a letter, unique among office and court codes) cannot change once a case uses it.
+
+**The weekly job.** `masters-dc-weekly` (Sunday 04:45 IST, `aslms.enqueue_dc_masters`) only queues work on the court
+fetch queue, as kind `masters` at priority `masters_dc`: the District Court chain `dc_states` (the state list, of which
+Assam, `NAPIX_DC_STATE_CODE` 18, is kept; then the districts, the court complexes, the establishments and each
+establishment's case types), and one `hc_case_types:<seat>` row for every active High Court seat other than the
+configured one (GAHC02 to GAHC04; the Principal Seat's case types come with the daily 06:00 masters). The worker makes
+the calls: a `dc_*` row is claimed only while the District Court window allows (its allowance, never the High Court's);
+the three High Court seats' case types are High Court calls and count against the **High Court** allowance. Every call
+is logged by the recorder in a session of its own; a call that fails is named and skipped and the run goes on. Nothing
+is deleted: an establishment the court no longer lists in its district is made inactive; one whose code collides with an
+office or another court is skipped and reported; one listed under two districts stays under the first.
+
+**Reading the result.** The queued rows and any failure show on Data Collection (the queue, and Problems and Fixes,
+Failed Fetches, with Retry); the call rows are in the court call log on System Health (District Court Allowance for the
+`dc` calls). `aslms courts list --family dc` shows the establishments held.
+
+**Commands** (`cli/courts.py`; each court-calling run needs the court-data switch on):
+
+```
+# what is held and what a District Court run would cost, with no call
+docker compose exec api aslms masters sync --dc --dry-run
+# the District Court masters now (about 286 District Court calls)
+docker compose exec api aslms masters sync --dc
+# the case types of the outlying High Court seats now (one High Court call each)
+docker compose exec api aslms masters sync --hc-case-types GAHC02,GAHC03,GAHC04
+# the courts and forums held
+docker compose exec api aslms courts list [--level hc|dc|sc|tribunal|other] [--family hc|dc|none] [--q WORDS] [--inactive]
+```
+
+`aslms masters sync` without options reads the five High Court masters (as `sync-masters`). `--dry-run` goes only with
+`--dc`, and `--dc` and `--hc-case-types` are run separately. Exit 1 when any call failed (named and skipped; run again),
+2 when the run stopped early: an authentication error with any option (check the credentials and the token), or, for
+the plain run, any court error such as an outage (run it again later). The first run after migration 0045 is row 304 (the owner decides the
+hour).
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.
@@ -1384,3 +1454,5 @@ and the same checks. The claimed version-2 withheld summaries are then rewritten
 - [ ] The government mail relay live-checked with a real sign-in (row 27).
 - [ ] The owner's browser checklists (rows 53 and 56).
 - [ ] The mapping data for the pilot department entered.
+- [ ] `ai-writer` running (`docker compose ps ai-writer`; with summaries on, System Health's Summary Writer check
+      green), and `SUMMARIES_ENABLED` and `PRECEDENT_NOTES_ENABLED` as the owner set them (sections 32 and 33).

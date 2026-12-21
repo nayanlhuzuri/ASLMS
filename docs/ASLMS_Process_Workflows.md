@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Owner | Government of Assam |
-| Describes | The system as built on `main`, 21 October 2026; the court-call slots, renewals, State-plus-department remarks and the no-local-model guard of row 137, 24 October 2026; court data freshness (section 2, items 10 to 12 of section 6) as changed on 24 October 2026; the Case Assistant in preview mode (sections 4.9 and 5), 24 October 2026; and, as built on `main` on 28 October 2026 (rows 135 to 190): the single Case inbox, the Administration hub and Title Case labels, the Office Picker and Filter Layout B, the sixth scoring weight for partial counsel codes (4.1), case numbers on the court's code (2.3), the head of a department chosen from existing logins and a login with no office (3.1), "Assign" in place of "Allot" throughout, the Data Collection tabs (2.5), the next hearing badge (4.5), search and sort on lists (4.2, 4.4), the session timeout (3.3, 5, 6) and the Case Assistant answered by a local model (1, 4.9, 5); and, on branch `feature/assistant-ollama-work` (row 189), the case tab about its own case and the Assistant page's My Work, My Cases and All Court Orders tabs (4.9); and, as built on `main` on 1 November 2026 (rows 173, 206 and 174): the Case inbox in four tabs (4.3), the Problems and Fixes tab and Collect Now requests carried out at once (2.5); and, on branch `feature/rolling-case-refresh` (row 238), the nightly 22:00 refresh at least every 7 days with claimed cases first, the follow-ups after a hearing and the second worker slot (2.2, 2.4, 2.6); and, on branch `feature/causelist-day-gap-sweep` (row 200), the nightly check for cause-list days not asked for and the catch-up after an outage (2.2, 2.5); and, on branch `feature/order-sections` (row 250), the reading of every court order into its parts by rules and What the Order Says (4.9); and, on branch `feature/order-sections-review-advisories` (row 264), the daily full check, the version 2 rules and the reasons an order has no reading (4.9); and, on branch `feature/cause-title-signal` (row 260), the seventh scoring weight for a department named in the cause title (4.1); and, on branch `feature/cause-title-signal-review-advisories` (row 273), no double counting of a respondent and the lasting rescore mark (4.1); and, on branch `feature/research-index` (row 251), meaning search over court orders and the sentence checks on Assistant answers (4.9); and, as deployed on 9 December 2026: the meaning search in service with its filters and passage view (rows 251 and 275, 4.9), general requests (rows 287 and 288, 4.10), one hourly allowance per court family (row 224, 2.1) and cases entered by hand for any court, with their screens still to come (rows 293 to 295, 4.11); and, as built on `main` on 13 December 2026 (rows 293 to 298): entering cases for every court with its screens, the re-check, Court Record Found, the case chain and Enter From a Sheet (2.2, 2.3, 4.11, 5, 6 and 7; Enter From a Sheet goes into service with database version 0047) |
+| Describes | The system as built on `main`, 21 October 2026; the court-call slots, renewals, State-plus-department remarks and the no-local-model guard of row 137, 24 October 2026; court data freshness (section 2, items 10 to 12 of section 6) as changed on 24 October 2026; the Case Assistant in preview mode (sections 4.9 and 5), 24 October 2026; and, as built on `main` on 28 October 2026 (rows 135 to 190): the single Case inbox, the Administration hub and Title Case labels, the Office Picker and Filter Layout B, the sixth scoring weight for partial counsel codes (4.1), case numbers on the court's code (2.3), the head of a department chosen from existing logins and a login with no office (3.1), "Assign" in place of "Allot" throughout, the Data Collection tabs (2.5), the next hearing badge (4.5), search and sort on lists (4.2, 4.4), the session timeout (3.3, 5, 6) and the Case Assistant answered by a local model (1, 4.9, 5); and, on branch `feature/assistant-ollama-work` (row 189), the case tab about its own case and the Assistant page's My Work, My Cases and All Court Orders tabs (4.9); and, as built on `main` on 1 November 2026 (rows 173, 206 and 174): the Case inbox in four tabs (4.3), the Problems and Fixes tab and Collect Now requests carried out at once (2.5); and, on branch `feature/rolling-case-refresh` (row 238), the nightly 22:00 refresh at least every 7 days with claimed cases first, the follow-ups after a hearing and the second worker slot (2.2, 2.4, 2.6); and, on branch `feature/causelist-day-gap-sweep` (row 200), the nightly check for cause-list days not asked for and the catch-up after an outage (2.2, 2.5); and, on branch `feature/order-sections` (row 250), the reading of every court order into its parts by rules and What the Order Says (4.9); and, on branch `feature/order-sections-review-advisories` (row 264), the daily full check, the version 2 rules and the reasons an order has no reading (4.9); and, on branch `feature/cause-title-signal` (row 260), the seventh scoring weight for a department named in the cause title (4.1); and, on branch `feature/cause-title-signal-review-advisories` (row 273), no double counting of a respondent and the lasting rescore mark (4.1); and, on branch `feature/research-index` (row 251), meaning search over court orders and the sentence checks on Assistant answers (4.9); and, as deployed on 9 December 2026: the meaning search in service with its filters and passage view (rows 251 and 275, 4.9), general requests (rows 287 and 288, 4.10), one hourly allowance per court family (row 224, 2.1) and cases entered by hand for any court, with their screens still to come (rows 293 to 295, 4.11); and, as built on `main` on 13 December 2026 (rows 293 to 298): entering cases for every court with its screens, the re-check, Court Record Found, the case chain and Enter From a Sheet (2.2, 2.3, 4.11, 5, 6 and 7; Enter From a Sheet in service since 15 December 2026); and, as built on `main` on 21 December 2026 (rows 252, 253, 284, 285, 298, 315, 326, 327 and 329): AI summaries, Similar Cases and Find Cases Like This (2.2, 4.9 and 5), precedent notes switched off until the owner's check (4.9 and 5), the Insights refinements (4.9) and a forum with Open entered cases kept active (4.11) |
 | Readers | The product owner, department and State officials, auditors and anyone asked how ASLMS handles data |
 | Status | Living document: updated when a workflow changes |
 
@@ -181,6 +181,7 @@ NAPIX. All times are Indian Standard Time.
 | Every 5 minutes | Order text | Reads the text of newly stored order PDFs and uploads | No |
 | Every 5 minutes | Next dates | Reads "list on…" directions in order text (section 4.5) | No |
 | Every 5 minutes | Alerts | Turns new events (new order, file received…) into alerts | No |
+| Continuous (the `ai-writer` service) | AI summaries | Writes one AI summary at a time with the local model, beside the court work and never waiting for it; gives way at once to a person's Case Assistant question or a precedent note (section 4.9) | No |
 | 05:40 daily | Re-checks of cases entered by hand | Queues the re-checks due today, oldest first, within a daily number for each court family (section 4.11) | No (the worker makes one court search each) |
 | 07:30 daily | Enter What Happened | Alerts the holder of a case entered by hand whose hearing date passed with nothing recorded (section 4.11) | No |
 | 03:50 daily | Sheets not applied | Closes a sheet of cases not applied within 7 days (section 4.11) | No |
@@ -951,7 +952,7 @@ window, every Next Hearing column and the dashboard's hearing lists.
 | Users and access | Creates department admins and logins with no office yet, changes the type matrix, edits user-type names, grants single functions, approves head-change tickets. The Administration hub has a Users side panel and one page per user type. |
 | Department mapping | Everything a department admin does, for any department. Plus the **scoring weights and thresholds**, and the generic State counsel codes. |
 | Data collection | Starts, pauses and orders the historical load (Automatic Collection), watches the Overview, carries out requests at once (Collect Now) and fixes failed fetches, duplicates and data gaps (Problems and Fixes). Sees duplicates, the queue and discovery (section 2.5). |
-| System health | Watches the 17 court APIs and ten ASLMS services. "Test now" makes one live court call, limited and audited. |
+| System health | Watches the 17 court APIs and ten ASLMS services, and three more when they are switched on (the Case Assistant Model, the Research Index Model and the Summary Writer). "Test now" makes one live court call, limited and audited. |
 | Audit log | Searches every audited action, with before-and-after values |
 | Reports | All four reports, State-wide, with Excel and PDF export (exports are audited) |
 
@@ -1146,7 +1147,7 @@ and Shift+Enter starts a new line. Each user may ask 30 questions an hour, one a
 
 #### How ASLMS reads an order
 
-*Built on branch `feature/order-sections` (row 250, 15 November 2026; migration 0038), not yet deployed. It uses fixed
+*Built in row 250 (15 November 2026; migration 0038) and deployed on 17 November 2026. It uses fixed
 rules: no AI, no court call, nothing sent to SourceTrace. It varies the plan, which gave the reading of orders to
 SourceTrace; the owner chose "local first" on 12 November 2026.*
 
@@ -1183,8 +1184,82 @@ the text, so a statement can always be traced to the court's own words.
   linked case ends where it ends, and a page before the first printed marker is counted back). In a test on 3,000 dev orders 98.0% followed the template; the rest
   are kept whole with a note. Scanned orders are not read (no text recognition in Phase 1).
 
-The worked example is Annexure E of the Software Documentation. Rows 251 to 253 add the meaning search, similar cases,
-summaries and precedent notes.
+The worked example is Annexure E of the Software Documentation. The meaning search (above), the AI summaries, Similar
+Cases and the precedent notes (below) are built on these readings.
+
+#### Reading a case's AI summary (rows 252 and 284; in service since 18 December 2026)
+
+*Written by the local model from court information only; switched on by the owner on 18 December 2026. Only people
+holding the Case Assistant see it.*
+
+- **Where it is.** The case page's **AI Summary** tab (second, after Overview) holds the case summary in four parts:
+  What the Case Is About, What the Court Has Ordered, Where It Stands and Directions to the State. A judgment or final
+  order also has its own summary on the Orders tab, under What the Order Says (What the Court Decided, Main Reasons,
+  Directions to the State). Both carry the strip "AI Summary: Check Against the Orders" and are reading aids: they never
+  change a court record, a date, a stage or an owner.
+- **How to check a sentence.** Every sentence ends with buttons naming its sources (an order's date and page, or Case
+  Details). A button opens the passage the sentence cites, with the order at that page; read the order's words there
+  before relying on the sentence. ASLMS checks each sentence before it is shown: its quotations, dates, numbers, case
+  numbers, names and outcome must be found in the sources it cites. A sentence that fails is removed, and a line under
+  the summary says how many were removed.
+- **An added source.** When a sentence's date, number, case number or name is found not in the sources the model gave
+  but in another source it was shown, ASLMS adds that source (at most two) to the sentence; it shows like any other
+  source button. A sentence citing nothing never gets one.
+- **What the states mean.** **Writing**: the summary is being written; the page may be left and it appears when ready.
+  **Out of Date** and **Refreshing**: a new order has arrived; the earlier version stays shown until the new one is
+  written (in the background for a claimed case, on the next opening otherwise). **Withheld**: the checks removed more
+  than half the sentences, left none cited or, for an order summary, left nothing of What the Court Decided; nothing is
+  shown and the officer reads the orders (the link to the Orders tab is given). Unlike an Assistant answer, a summary is
+  not withheld because its first sentence failed: that sentence is simply removed (owner, 20 December 2026).
+  **Switched Off**: the last summary is shown but no longer brought up to date. **"Its text has not been read yet"**:
+  the newest order was still being read when the summary was written; it shows Out of Date and is written again once
+  the order is read.
+- **Versions.** Every writing is a new version; **Versions** lists the earlier ones with why each was written. Opening
+  the tab asks for the summary once and counts in the person's 20 summary requests an hour.
+- **Who writes it, and when.** The separate summary writer writes one summary at a time, a person's request first, then
+  every claimed case, then the judgments and final orders of claimed cases. It works beside the court's work, but gives
+  way within about half a second to a Case Assistant question or a precedent note. A case whose newest order is still
+  being read waits for it in the background for at most a day.
+
+#### Similar cases and Find Cases Like This (rows 252 and 284; in service since 17 December 2026)
+
+- **Similar Cases** (case page, under More) lists the ten cases whose orders and case details read most like this
+  one's, closest first, leaving out the case itself and the cases already linked to it. Each shows its status, the
+  outcome read by rule and the matching passage of its orders, which is the court's text, never AI text. A case the
+  person may not open is marked **Court Record Only** and shows only the court's public facts. **Ask About Similar
+  Cases** opens the Assistant on those cases. No model writes this list: ASLMS works it out from the vectors it already
+  holds.
+- **Find Cases Like This** (Assistant page, All Court Orders) takes a description of an issue (10 to 2,000 characters)
+  and lists the ten cases most like it, with their matching passages; the tab's filters apply. **Ask About These Cases**
+  then limits the tab to those cases (at most 10, shown as a chip), so the next question is answered from their orders
+  only. Each search counts as one of the 30 questions an hour; the audit row records that a search was made, never its
+  words.
+
+#### Precedent notes (rows 253 and 285; switched off until the owner's check)
+
+*Built and deployed on 15 and 18 December 2026 and switched off (`PRECEDENT_NOTES_ENABLED`) until the owner's check of
+the local model. While switched off, the button is not shown; saved notes would stay readable.*
+
+- **Writing a note.** On All Court Orders, **Write a Precedent Note** asks for the issue (3 to 300 characters) and the
+  number of cases at most (12 by default), and uses the tab's Search Filters. ASLMS finds the orders by the meaning and
+  word search (substantive judgments and final orders; interim orders only if ticked), one order per case, and the local
+  model writes one entry per order, reading only that order. The note is written in the background; the officer may
+  leave the page. The **Precedent Notes** card lists the officer's notes with their state, and the note page shows the
+  progress ("Reading 4 of 12 Orders").
+- **Reading it.** Entries are grouped by year and then by the outcome read by rule. Each has the Holding, Reasoning in
+  Brief, Directions to the State and the facts read by rule, every sentence checked like an Assistant answer and cited;
+  a citation opens the exact passage, and **Open the Order** opens the order at its page (or the court-record view for
+  a case the officer cannot open). **Read and Left Out** lists the orders read and why each was left out.
+- **What the words mean.** **Stopped Early**: the note's time ran out, ASLMS was restarted or the model stopped
+  answering; the entries already written are kept. **Withheld by the Checks**: no statement supported by the order was
+  written, so only the facts read by rule are shown. **Text Has Changed**: an order's text changed after the note was
+  written; Write Again brings it up to date.
+- **Write Again and Copy to Note.** Write Again writes a new version and keeps the earlier ones under **Versions**.
+  **Copy to Note** copies the note, with its label and citations in words, into a note of a case the officer chooses;
+  the officer edits it and saves an ordinary note.
+- **Limits and privacy.** One note at a time per officer, 10 a day, at most 5 waiting in all ("Many notes are being
+  written; try again in a few minutes"). A note is built from court information only and is its officer's own: no one
+  else, not the Super Administrator, can open it. The audit log records counts only, never the issue's words.
 
 #### State Insights: how the numbers are worked out (rows 258 and 259)
 
@@ -1222,7 +1297,9 @@ holds and the work recorded in ASLMS; nothing is guessed by an AI.
   Disposed, All), State Cases Only, Include Interlocutory Applications and the dates (Date Of with From and To, or a
   quick choice such as Next 7 Days) sit on top. Every chart has View As Table, the same numbers with a filter button on
   each row. The whole selection is kept in the page address, so a link can be sent to a colleague, who sees the counts
-  of their own view. Export Excel and Export PDF open a dialog with the owner's 33 fields in four groups (the choice is
+  of their own view. A link to a view the colleague may not see (for example another department's) opens their own
+  view with a short note and Clear Filters, never an error page. A click in the Compliance section keeps the department
+  and the Claimed band already chosen. On a phone the charts are shown one below another (row 315). Export Excel and Export PDF open a dialog with the owner's 33 fields in four groups (the choice is
   remembered in the browser); a PDF holds at most 2,000 cases, the Excel file every case up to 100,000.
 
 ### 4.10 General requests
@@ -1387,7 +1464,8 @@ on the case.
 seats and the District Court establishments read from NAPIX (read-only, with **Load Case Types** to queue a court's
 case types), and the forums the Super Administrator adds with **Add Forum** (name, level, a case-number code of 2 to 10
 capitals or digits that cannot change once used, place), each with its own case types (Add, Edit, Deactivate,
-Reactivate). An inactive forum takes no new case; its cases stay.
+Reactivate). A forum with entered cases that are still Open cannot be deactivated: the screen says how many and asks
+for them to be closed first. An inactive forum takes no new case; its cases stay.
 
 > ⚙️ **You can change this:** who may enter cases follows the functions Enter Cases and Enter Cases From a Sheet; the
 > re-check periods and daily numbers (`ENTRY_RECHECK_*`), the District Court part of the nightly refresh
@@ -1414,6 +1492,7 @@ Reactivate). An inactive forum takes no new case; its cases stay.
 | **Is anything deleted?** | No legal record is deleted. Documents can be archived. Corrections to notes are new notes. |
 | **Backups?** | Every 6 hours (database and documents), with a weekly automatic restore test. |
 | **Is any data sent to an AI?** | SourceTrace is not connected, so nothing goes to it. Since 28 October 2026 the Case Assistant can be answered by **a local model (Ollama) on the ASLMS host or a Government-controlled server**; no cloud AI is used and nothing leaves Government infrastructure. By default the model reads **court information only**. One case's internal records (saved notes, the file movement trail with remarks, pending actions, department documents; never drafts) are read only after the officer switches on "Include This Case's Internal Records" in that case's Assistant tab, only for that conversation, only what the officer may open on the case page, and the switch is audited. When SourceTrace is connected, only court orders and uploaded court filings may be sent to it: never notes, internal documents, attachments, file remarks or department uploads kept private (enforced in three places, including the database). Details in section 4.9. |
+| **What do AI summaries and precedent notes read?** | Court information only: the court's case details and the parts of court orders as ASLMS read them. Never notes, file remarks, internal documents, department uploads or drafts. Both are written by the local model on Government servers, each sentence checked against the order it cites. A precedent note is seen only by the officer who asked for it; its issue's words are not written to the audit log. Similar Cases uses no model at all. |
 | **Who can see the Assistant's conversations?** | Only the person who held them. Not the super admin, not the Auditor. Every question and answer is audited by length and fingerprint, never by text. Conversations are kept and not deleted. |
 | **What do e-mails contain?** | Case numbers, dates and the kind of alert. Never note text or document names. |
 | **Where are secrets kept?** | Only in the server's `.env` file. Never in the code, the database, the logs or the GitHub repository. |

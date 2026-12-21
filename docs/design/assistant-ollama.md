@@ -168,7 +168,13 @@ The build comes right after row 172 (`data-collection-redesign`), by the owner's
 - OCR (rows 23 and 96);
 - any other use of the model: alerts, reports, matching, summaries, embeddings or vector search
   (*Amended by `research-index`, 23 Nov 2026: embeddings and vector search for court information only, through
-  `integration/ollama/`, are covered by `docs/design/research-index.md`; every other use stays out*);
+  `integration/ollama/`, are covered by `docs/design/research-index.md`; every other use stays out*)
+  (*Amended by `similar-and-summaries`, 26 Nov 2026: cited AI summaries of a case and of a judgment or final order,
+  written by the local chat model from court information only and checked sentence by sentence, are covered by
+  `docs/design/similar-and-summaries.md`*)
+  (*Amended by `precedent-notes`, 26 Nov 2026: an officer's private precedent note, one local-model call per court
+  order, from court information only and checked sentence by sentence, is covered by `docs/design/precedent-notes.md`;
+  every other use stays out*);
 - Acts, rules and policies;
 - streaming;
 - model management from the portal;
