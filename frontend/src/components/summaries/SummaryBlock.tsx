@@ -7,7 +7,8 @@
  *   and "Versions (n)" when there is more than one;
  * - the facts line (written, orders read, model in mono) with "Orders Not Read for This Summary (n)";
  * - the parts under the server's headings, each sentence a list item whose `[S#]` markers are citation buttons;
- * - the removal block with the server's line as written;
+ * - the shortened note when ASLMS left out history sentences to keep a case summary to its length (design
+ *   summaries-long-cases, decision 6), then the removal block with the server's line as written;
  * - every state in words (`T.summaries.states`), never its code; a failed request's notice above whatever the state
  *   draws; the request's refusals in words (`SUMMARY_ERRORS`).
  *
@@ -175,8 +176,31 @@ export function SummaryRemoved({ line = "", title, lines }: { line?: string; tit
   );
 }
 
+/** Design summaries-long-cases, decision 6: the history sentences ASLMS left out to keep the summary to its length, in
+ * the removal block's look; on the case, the link to the Orders tab. */
+export function SummaryShortened({ n, caseRef, subject }: { n: number; caseRef: string; subject: Subject }) {
+  return (
+    <div className={s.removed} role="note" data-ui="summary-shortened">
+      <svg className={s.removedIcon} aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <circle cx="8" cy="8" r="6.5" />
+        <path d="M8 7.2v4M8 4.6v.2" strokeLinecap="round" />
+      </svg>
+      <div>
+        <b>{T.assistant.shortenedTitle(n)}</b>
+        <p>{T.assistant.shortenedText}</p>
+        {subject === "case" ? (
+          <p>
+            <Link href={casePath(caseRef, "orders")}>{S.states.openOrders}</Link>
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /**
- * One version: the facts line, the orders left out, the parts with their citations and the removal block; for a
+ * One version: the facts line, the orders left out, the parts with their citations, the shortened note and the
+ * removal block; for a
  * withheld version the server's words and, on the case, the link to the Orders tab. `base` is the summary's API path.
  */
 export function VersionBody({
@@ -253,6 +277,7 @@ export function VersionBody({
           </ul>
         </section>
       ))}
+      {version.shortened > 0 ? <SummaryShortened n={version.shortened} caseRef={caseRef} subject={subject} /> : null}
       {version.removed_note ? <SummaryRemoved line={version.removed_note} /> : null}
       <SummarySource open={shown} onClose={() => setShown(false)} caseRef={caseRef} base={base} versionId={version.id} source={open} />
     </div>

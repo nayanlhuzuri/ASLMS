@@ -137,3 +137,29 @@ def test_request_limit_answers_429(world, tmp_path):
         assert int(r.headers["Retry-After"]) >= 1
     finally:
         client.__exit__(None, None, None)
+
+
+def test_shortened_on_case_and_order_bodies(world, api, judged):
+    """Design summaries-long-cases, decision 6: `shortened` on the case and order GET bodies and the version read, 0
+    by default, and named by the published API document."""
+    import json
+    from pathlib import Path
+
+    ref = judged["ref"]
+    hdr = ds.login(api, "edu_off1")
+    conn = api.app.state.assistant_connector
+    su.write_one(world, conn, sm.Subject("case", judged["case"]))
+    case = api.get(f"/cases/{ref}/summary", headers=hdr).json()["summary"]
+    assert case["outcome"] == "written" and case["shortened"] == 0
+    one = api.get(f"/cases/{ref}/summary/versions/{case['id']}", headers=hdr).json()
+    assert one["shortened"] == 0
+    conn.fake.default = json.dumps(su.ORDER_REPLY)
+    su.write_one(world, conn, sm.Subject("order", judged["case"], judged["order"]), summary_wait_hours=0)
+    order = api.get(f"/cases/{ref}/orders/{judged['order']}/summary", headers=hdr).json()["summary"]
+    assert order["shortened"] == 0
+    v = api.get(f"/cases/{ref}/orders/{judged['order']}/summary/versions/{order['id']}", headers=hdr).json()
+    assert v["shortened"] == 0
+    for doc in (api.app.openapi(), json.loads((Path(__file__).resolve().parents[3] / "docs/api/openapi.json")
+                                               .read_text("utf-8"))):  # fmt: skip
+        props = doc["components"]["schemas"]["SummaryVersionOut"]["properties"]
+        assert props["shortened"]["type"] == "integer" and props["shortened"]["default"] == 0

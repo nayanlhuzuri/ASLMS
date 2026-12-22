@@ -11,7 +11,9 @@
 - `number_sources`: labels `S1..Sn` in the given order (S1 the Case Details).
 - `write_checked(writer, request, metas)`: the JSON-parts call through the connector, `check_citations` per item,
   `answer_checks.check` once over the items joined in part order, the removed sentences mapped back to items (an item
-  emptied is dropped), the withheld rules, and the page of each kept sentence for each court order it cites
+  emptied is dropped), the withheld rules, the length counted on the kept words and, for a case summary, the history
+  shortened to fit (design `summaries-long-cases`, decisions 3 to 5: `fit_history`; still over gives the withheld
+  reason `too_long`), and the page of each kept sentence for each court order it cites
   (`pinpoint`: the paragraph holding a matched quote, else the one holding most of its dates, numbers, case numbers and
   names, else the source's first paragraph). Headings come from the caller and are never checked.
 - `citation_record`: the stored citation of a source, with row 251's court-order fields.
@@ -53,10 +55,6 @@ REMOVED_LINE = (
     "[Removed by ASLMS: {n} {sentences} whose quotes, dates, numbers, case numbers, names or outcomes were not found "
     "in the orders they cite.]"
 )
-
-
-class TooLong(ValueError):
-    """The reply is over its word limit by more than a quarter (decision 14): refused as `too_long`."""
 
 
 # ------------------------------------------------------------------------------------------------ passages
@@ -285,6 +283,7 @@ class SourceMeta:
     parser_version: int | None = None
     outcome: str | None = None
     passage: OrderPassage | None = None
+    procedural: bool | None = None  # design summaries-long-cases, decision 4: the reading's `procedural` flag
 
     @property
     def checked_text(self) -> str:
@@ -421,7 +420,61 @@ class CheckedWriting:
 
 
 def words_in(parts: dict[str, list[str]]) -> int:
-    return sum(len(K.WORD.findall(K.MARKER.sub(" ", item))) for items in parts.values() for item in items)
+    return sum(_words(item) for items in parts.values() for item in items)
+
+
+def _words(text_: str) -> int:
+    return len(K.WORD.findall(K.MARKER.sub(" ", text_)))
+
+
+def kept_words(kept_items: dict[int, list[str]]) -> int:
+    """The words of the kept sentences, marks stripped as `words_in` does (design `summaries-long-cases`,
+    decision 3)."""
+    return sum(_words(" ".join(sents)) for sents in kept_items.values())
+
+
+def _fit_class(sentences: list[str], by_label: dict[str, SourceMeta]) -> int:
+    """Decision 4's classes: 0 when every court order the item cites is procedural, 1 when every one is interim or it
+    cites none (S1 only), 2 otherwise (a judgment or a final order)."""
+    labels = {f"S{x}" for s in sentences for x in K.MARKER.findall(s)}
+    orders = [m for lab in labels if (m := by_label.get(lab)) is not None and m.kind == "court_order"]
+    if orders and all(m.procedural for m in orders):
+        return 0
+    if all(m.form == "interim" for m in orders):
+        return 1
+    return 2
+
+
+def fit_history(
+    kept_items: dict[int, list[str]],
+    items: list[tuple[str, str]],
+    metas: list[SourceMeta],
+    ceiling: float,
+    shorten: tuple[str, ...],
+) -> tuple[dict[int, list[str]], int]:
+    """Design `summaries-long-cases`, decision 4 (pure): while the kept words are over `ceiling`, leave out one kept
+    item of the parts in `shorten`, never the last kept item of its part: first items whose cited court orders are all
+    procedural, then those citing only interim orders or no court order, then the rest; oldest (first in the part)
+    first within each class. Returns the kept items without those left out and how many were left out."""
+    kept = dict(kept_items)
+    if not shorten or kept_words(kept) <= ceiling:
+        return kept, 0
+    by_label = {m.label: m for m in metas}
+    last_of: dict[str, int] = {}
+    for k, (key, _item) in enumerate(items):
+        if key in shorten and kept.get(k):
+            last_of[key] = k
+    eligible = [
+        k for k, (key, _item) in enumerate(items) if key in shorten and kept.get(k) and k != last_of.get(key)
+    ]
+    eligible.sort(key=lambda k: (_fit_class(kept[k], by_label), k))
+    shortened = 0
+    for k in eligible:
+        if kept_words(kept) <= ceiling:
+            break
+        del kept[k]
+        shortened += 1
+    return kept, shortened
 
 
 DECIDED_PART = "decided"
@@ -435,8 +488,15 @@ def check_parts(
     word_limit: int,
     supplement: int = 0,
     withhold_first: bool = True,
+    shorten: tuple[str, ...] = (),
 ) -> CheckedWriting:
-    """Decision 16 on a reply's parts (pure; `write_checked` calls it after the writer). Raises `TooLong`.
+    """Decision 16 on a reply's parts (pure; `write_checked` calls it after the writer).
+
+    Design `summaries-long-cases`, decisions 3 to 5: the length is counted after the checks on the kept words; when a
+    summary that is not withheld is over `word_limit × TOO_LONG_RATIO`, items of the parts in `shorten` are left out
+    by `fit_history` (`checks.shortened`), and a summary still over is withheld `too_long`. `checks.words` holds the
+    kept words (after the fit; for `too_long` the words that were over). The withheld rules count only removals by
+    the checks.
 
     Design `summaries-no-court-wait-followups`: `supplement` is passed to `answer_checks.check` (decision 8); each
     kept item's added labels are stored as `added` and counted in `checks` as `supplemented` and `sources_added`.
@@ -445,8 +505,6 @@ def check_parts(
     remains."""
     from aslms.services.assistant_ollama import check_citations
 
-    if words_in(parts) > word_limit * TOO_LONG_RATIO:
-        raise TooLong(f"the reply has more than {int(word_limit * TOO_LONG_RATIO)} words")
     n = len(metas)
     invalid = 0
     items: list[tuple[str, str]] = []  # (part, cleaned item), in part order
@@ -492,6 +550,17 @@ def check_parts(
         and not any(kept_by_item.get(k) for k, (key, _item) in enumerate(items) if key == DECIDED_PART)
     ):
         withheld = "no_decision"
+    ceiling = word_limit * TOO_LONG_RATIO
+    shortened = 0
+    words: int | None = None
+    if withheld is None:
+        words = kept_words(kept_by_item)
+        if words > ceiling:
+            fitted, shortened = fit_history(kept_by_item, items, metas, ceiling, shorten)
+            if kept_words(fitted) > ceiling:
+                withheld, shortened = "too_long", 0
+            else:
+                kept_by_item, words = fitted, kept_words(fitted)
     by_label = {m.label: m for m in metas}
     out_parts: list[dict[str, Any]] = []
     lines: list[str] = []
@@ -542,6 +611,8 @@ def check_parts(
             "invalid_markers": invalid,
             "supplemented": len(checked.added),
             "sources_added": sum(len(v) for v in checked.added.values()),
+            "shortened": shortened,
+            "words": words,
         },
         withheld=withheld,
         citations=citations,
@@ -558,9 +629,10 @@ async def write_checked(
     word_limit: int,
     supplement: int = 0,
     withhold_first: bool = True,
+    shorten: tuple[str, ...] = (),
 ) -> CheckedWriting:
-    """The writer's call (decision 15), then `check_parts` (with `supplement` and `withhold_first` passed through).
-    Raises the connector's errors and `TooLong`."""
+    """The writer's call (decision 15), then `check_parts` (with `supplement`, `withhold_first` and `shorten` passed
+    through). Raises the connector's errors."""
     writing = await writer.write(request)
     out = check_parts(
         writing.parts,
@@ -569,6 +641,7 @@ async def write_checked(
         word_limit=word_limit,
         supplement=supplement,
         withhold_first=withhold_first,
+        shorten=shorten,
     )
     out.raw = writing.raw
     out.info = dict(writing.info or {})
@@ -637,9 +710,9 @@ __all__ = [
     "CheckedWriting",
     "OrderPassage",
     "SourceMeta",
-    "TooLong",
     "check_parts",
     "citation_record",
+    "fit_history",
     "interim_passage",
     "judgment_passages",
     "number_sources",

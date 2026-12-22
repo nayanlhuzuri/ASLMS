@@ -257,6 +257,8 @@ already recorded and approved in row 252, decision 1. **Nothing here departs fro
     - **The owner's step.** If the owner's `.env` sets `SUMMARY_NUM_PREDICT=700`, they change it to 1000 before the
       deploy (runbook). Agents never read or edit `.env`.
     - Verification 4 records the largest `eval_count` and any `done_reason` of `length`.
+    - **Changed by row 330 (22 Dec 2026, design `summaries-long-cases`), decision 2:** the default is 1,500 (a reply of
+      18 sentences at prompt version 4 took 954 tokens); the budget still holds 36,000 at `num_ctx` 16,384.
 
 12. **A withheld version written under an older prompt version counts as out of date.**
     - **The rule.** It applies when the current version's `outcome = 'withheld'` and its `prompt_version` is below

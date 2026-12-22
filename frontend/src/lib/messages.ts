@@ -5169,6 +5169,9 @@ export const T = {
       "This order's stored text has changed since this answer was written. The cited passage can no longer be marked; open the order and check it yourself.",
     // decision 16: the removal note
     removedTitle: (n: number) => `ASLMS Removed ${num(n)} ${n === 1 ? "Sentence" : "Sentences"}`,
+    // design summaries-long-cases, decision 6: history sentences left out to keep a case summary to its length
+    shortenedTitle: (n: number) => `ASLMS Left Out ${num(n)} ${n === 1 ? "Sentence" : "Sentences"} on Earlier Orders`,
+    shortenedText: "The summary is kept to its length. Every order is on the Orders tab.",
     removedNotFound: (parts: string) => `Not found in the records they cite: ${parts}.`,
     removedUncited: (n: number) => `${num(n)} stated a fact without a source.`,
     removedFixed: "These checks cannot catch a wrong reading of correctly quoted text: check the sources.",

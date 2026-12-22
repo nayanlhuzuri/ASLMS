@@ -57,6 +57,7 @@ function version(extra: Partial<AiSummaryVersion> = {}): AiSummaryVersion {
       },
     ],
     removed_note: REMOVED,
+    shortened: 0,
     withheld_text: null,
     citations: [
       { label: "S1", kind: "case_details", cited: true },
@@ -382,6 +383,40 @@ describe("markers become citation buttons, the source dialog, the removal block 
     const block = (await screen.findByText("ASLMS Removed 2 Sentences")).closest("[data-ui='removed-sentences']") as HTMLElement;
     expect(within(block).getByText(REMOVED)).toBeInTheDocument();
     expect(within(block).getByText("These checks cannot catch a wrong reading of correctly quoted text: check the sources.")).toBeInTheDocument();
+  });
+
+  it("the shortened note (row 330): the title, the line and the Orders link, before the removal block", async () => {
+    browserApi({ "GET /me": me(), [`GET ${BASE}`]: summary("current", { summary: version({ shortened: 2 }) }) });
+    renderWithClient(<SummaryTab caseRef={REF} />);
+    const note = (await screen.findByText("ASLMS Left Out 2 Sentences on Earlier Orders")).closest("[data-ui='summary-shortened']") as HTMLElement;
+    expect(note).toHaveAttribute("role", "note");
+    expect(within(note).getByText("The summary is kept to its length. Every order is on the Orders tab.")).toBeInTheDocument();
+    expect(within(note).getByRole("link", { name: "Open the Orders Tab" })).toHaveAttribute("href", `/cases/${REF}/orders`);
+    const removed = document.querySelector("[data-ui='removed-sentences']")!;
+    expect(note.compareDocumentPosition(removed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the shortened note in the singular", async () => {
+    browserApi({ "GET /me": me(), [`GET ${BASE}`]: summary("current", { summary: version({ shortened: 1 }) }) });
+    renderWithClient(<SummaryTab caseRef={REF} />);
+    expect(await screen.findByText("ASLMS Left Out 1 Sentence on Earlier Orders")).toBeInTheDocument();
+  });
+
+  it("no shortened note at 0 or on a withheld version", async () => {
+    setup();
+    const first = renderWithClient(<SummaryTab caseRef={REF} />);
+    await screen.findByText("ASLMS Removed 2 Sentences");
+    expect(document.querySelector("[data-ui='summary-shortened']")).toBeNull();
+    first.unmount();
+    browserApi({
+      "GET /me": me(),
+      [`GET ${BASE}`]: summary("withheld", {
+        summary: version({ outcome: "withheld", parts: [], shortened: 3, withheld_text: "No summary supported by the orders could be written. Open the orders to read them." }),
+      }),
+    });
+    renderWithClient(<SummaryTab caseRef={REF} />);
+    await screen.findByText("No summary supported by the orders could be written. Open the orders to read them.");
+    expect(document.querySelector("[data-ui='summary-shortened']")).toBeNull();
   });
 
   it("orders left out: the disclosure only when fewer were read, the reasons in words", async () => {

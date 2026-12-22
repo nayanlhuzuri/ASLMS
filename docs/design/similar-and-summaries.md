@@ -430,6 +430,13 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       `supplemented` and `sources_added`; prompt version 3 asks for every source a name, date, number or case number
       comes from and for names spelt as the source spells them. A summary's first sentence is removed like any other
       (owner, open question 1 (b)); an order summary is withheld when no "decided" sentence remains.
+    - **Changed by row 330 (22 Dec 2026, design `summaries-long-cases`), decisions 1 to 5:** prompt version 4 asks for
+      a history of the orders that decided something or directed someone to act (at most 6, the schema's `history`
+      `maxItems` 6), says a listing or a hearing date is not a direction and limits each sentence to 25 words. The
+      length is no longer counted on the raw reply: it is counted on the kept words after the checks; a case summary
+      still over `word_limit × 1.25` leaves out history items (never the last; procedural orders first, then interim
+      or none, then the rest, oldest first in each; `checks.shortened`, `checks.words`), and a summary still over is
+      a withheld version with the reason `too_long`, no longer a failure retried on the back-off.
 
 15. **Through the connector interface, never around it.**
     - `integration/sourcetrace/connector.py` gains the writing contract beside `AskRequest`:
@@ -476,6 +483,11 @@ Of these, 2,564 belong to pending cases and 27,599 to disposed ones.
       judgment that spans pages.
     - **The limit, stated as row 251 states it:** rules cannot catch a wrong reading of correctly quoted text. The label
       and the sources beside every summary stay.
+    - **Changed by row 330 (22 Dec 2026, design `summaries-long-cases`), decisions 3 to 6:** `too_long` is a withheld
+      reason beside the checks' rules and `no_decision`: a reply whose kept words are still over the ceiling after the
+      history fit is stored as a withheld version (empty text, the reply kept unseen). History items left out to fit
+      are not "removed" and do not count toward the withheld rules; the reader is told by "ASLMS Left Out n Sentences
+      on Earlier Orders" (`shortened` on the version).
 
 ### D. Summaries: versions, out of date and when they are written
 

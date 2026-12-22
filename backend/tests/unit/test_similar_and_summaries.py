@@ -212,8 +212,8 @@ def test_budget_chars_bounds():
 def test_prompt_version_3_lines():
     """Design summaries-no-court-wait, decision 10, and summaries-no-court-wait-followups, decision 9: version 3 asks for
     names as the source spells them, every source a name, date, number or case number comes from, and the order a
-    named school or office comes from beside S1."""
-    assert sm.SUMMARY_PROMPT_VERSION == 3
+    named school or office comes from beside S1 (kept in version 4, design summaries-long-cases)."""
+    assert sm.SUMMARY_PROMPT_VERSION >= 3
     assert (sm.CASE_WORDS, sm.ORDER_WORDS) == (250, 150)
     assert sm.CASE_PARTS == ("about", "history", "position", "directions")
     assert sm.ORDER_PARTS == ("decided", "reasons", "directions")
@@ -264,7 +264,7 @@ def test_schema_items_are_objects_with_required_sources():
     sources an enum of the labels given, at least one and at most four; the parts' bounds as before."""
     labels = ["S1", "S2", "S3"]
     bounds = {
-        "case": {"about": (1, 2), "history": (0, 8), "position": (1, 2), "directions": (0, 10)},
+        "case": {"about": (1, 2), "history": (0, 6), "position": (1, 2), "directions": (0, 10)},
         "order": {"decided": (1, 2), "reasons": (0, 3), "directions": (0, 10)},
     }
     for kind, schema, parts in (
@@ -413,14 +413,22 @@ def test_check_not_relaxed_for_object_items():
 
 
 def test_num_predict_default_and_budget():
-    """Decision 11: `SUMMARY_NUM_PREDICT` 1,000 by default; the budget at num_ctx 16,384 with the real prompt still
-    holds `SUMMARY_SOURCE_CHARS` 36,000."""
+    """Decision 11, and design summaries-long-cases, decision 2: `SUMMARY_NUM_PREDICT` 1,500 by default (and in
+    `.env.example`); the budget at num_ctx 16,384 with the real prompt still holds `SUMMARY_SOURCE_CHARS` 36,000, as
+    it does at 1,000."""
     cfg = Settings(_env_file=None)
-    assert cfg.summary_num_predict == 1000
-    assert Settings.model_fields["summary_num_predict"].default == 1000
+    assert cfg.summary_num_predict == 1500
+    assert Settings.model_fields["summary_num_predict"].default == 1500
+    example = (ASLMS.parents[1] / ".env.example").read_text("utf-8")
+    assert re.search(r"^SUMMARY_NUM_PREDICT=1500$", example, re.MULTILINE)
     assert cfg.assistant_ollama_num_ctx == 16384 and cfg.summary_source_chars == 36_000
     for instructions, task in ((sm.CASE_INSTRUCTIONS, sm.CASE_TASK), (sm.ORDER_INSTRUCTIONS, sm.ORDER_TASK)):
         assert ss.budget_chars(cfg, len(instructions) + len(task)) == 36_000
+    old = Settings(_env_file=None, summary_num_predict=1000)
+    for instructions, task in ((sm.CASE_INSTRUCTIONS, sm.CASE_TASK), (sm.ORDER_INSTRUCTIONS, sm.ORDER_TASK)):
+        assert ss.budget_chars(old, len(instructions) + len(task)) == 36_000
+    getattr_default = SimpleNamespace(summary_source_chars=36_000, assistant_ollama_num_ctx=16384)
+    assert ss.budget_chars(getattr_default, 0) == ss.budget_chars(cfg, 0)  # the fallback is 1,500 too
 
 
 # ------------------------------------------------------------------------------------------------ the checks
@@ -494,10 +502,16 @@ def test_pinpoint_quote_then_tokens_then_first():
     assert cw.pinpoint("anything", _metas()[0]) is None  # Case Details has no page
 
 
-def test_too_long_reply_refused():
-    long_item = " ".join(["word"] * 400) + " [S2]."
-    with pytest.raises(cw.TooLong):
-        cw.check_parts({"about": [long_item]}, sm.CASE_PARTS, _metas(), word_limit=250)
+def test_too_long_after_fit_withheld():
+    """Design summaries-long-cases, decision 5 (replaces `test_too_long_reply_refused`): a reply still over the
+    ceiling after every history item that may go is left out is withheld `too_long`, with empty parts."""
+    long_item = "The " + " ".join(["matter"] * 399) + " [S2]."
+    parts = {"about": [long_item], "history": [_sent(30, 2), _sent(30, 2)], "position": [], "directions": []}
+    out = cw.check_parts(parts, sm.CASE_PARTS, _metas(), word_limit=250, shorten=sm.CASE_SHORTEN)
+    assert out.withheld == "too_long" and out.checks["withheld"] == "too_long"
+    assert out.parts == [] and out.text == "" and out.removed_note is None
+    assert out.checks["shortened"] == 0 and out.checks["words"] > 312
+    assert not any(c["cited"] for c in out.citations)
 
 
 # ------------------------------------------------------------------------------------------------ fingerprints
@@ -738,6 +752,7 @@ def test_summary_passage_ref_is_item_index_in_parts_order(monkeypatch):
         citations=[{"label": "S1", "kind": "court_order", "document_id": doc, "src": [0, 10]}],
         removed_note=None,
         sources={"orders_given": 1, "orders_total": 1},
+        checks={},
     )
     assert [p["key"] for p in row.sections] == list(sm.CASE_PARTS[:2])
     monkeypatch.setattr(sm, "_version_row", lambda *a, **k: row)
@@ -926,3 +941,241 @@ def test_check_parts_stores_added_labels():
     assert "added" not in out.parts[1]["items"][0]
     off = cw.check_parts(parts, sm.CASE_PARTS, metas, word_limit=250)
     assert off.withheld == "first_sentence" and off.checks["supplemented"] == 0
+
+
+# ------------------------------------------------------------------------------------------------ design summaries-long-cases
+
+
+def _sent(n: int, *labels: int) -> str:
+    """One cited sentence of exactly `n` words with no checkable fact."""
+    return "The " + " ".join(["matter"] * (n - 1)) + " " + "".join(f"[S{k}]" for k in labels) + "."
+
+
+def _order_meta(day: int, form: str, procedural: bool = False) -> cw.SourceMeta:
+    return cw.SourceMeta(
+        kind="court_order",
+        header=f"Court Order (Court Record): {day:02d}-01-2025",
+        text="The matter was taken up.",
+        form=form,
+        procedural=procedural,
+    )
+
+
+def _fit_metas() -> list[cw.SourceMeta]:
+    """S1 Case Details; S2 procedural, S3 interim, S4 procedural, S5 final, S6 interim, S7 procedural."""
+    details = cw.SourceMeta(kind="case_details", header="Case Details", text="Case number: WP(C)/1/2025")
+    return cw.number_sources(
+        [
+            details,
+            _order_meta(2, "interim", True),
+            _order_meta(3, "interim"),
+            _order_meta(4, "interim", True),
+            _order_meta(5, "final"),
+            _order_meta(6, "interim"),
+            _order_meta(7, "interim", True),
+        ]
+    )
+
+
+def _history_texts(out: cw.CheckedWriting) -> list[str]:
+    return [i["text"] for b in out.parts if b["key"] == "history" for i in b["items"]]
+
+
+def test_prompt_version_4_lines():
+    """Decision 1: version 4, history of the orders that decided or directed (at most 6), a listing is not a direction,
+    at most 25 words a sentence in both prompts; the order prompt's directions line unchanged."""
+    assert sm.SUMMARY_PROMPT_VERSION == 4
+    case = sm.CASE_INSTRUCTIONS.splitlines()
+    history = next(line for line in case if line.startswith('"history"'))
+    assert (
+        "one short sentence for each order that decided something or directed someone to act, at most 6"
+        in history
+    )
+    assert "leave out orders that only listed, adjourned or heard the case" in history
+    directions = next(line for line in case if line.startswith('"directions"'))
+    assert "a listing or a hearing date is not a direction" in directions
+    for words in (sm.CASE_INSTRUCTIONS, sm.ORDER_INSTRUCTIONS):
+        rule10 = next(line for line in words.splitlines() if line.startswith("10. "))
+        assert "at most 25 words in a sentence" in rule10
+    assert "10. Write at most 250 words in all, and at most 25 words in a sentence." in case
+    assert "10. Write at most 150 words in all, and at most 25 words in a sentence." in sm.ORDER_INSTRUCTIONS
+    order_dir = next(line for line in sm.ORDER_INSTRUCTIONS.splitlines() if line.startswith('"directions"'))
+    assert order_dir == (
+        '"directions": each direction to the State or its officers, with any time limit; empty when there are none.'
+    )
+
+
+def test_case_schema_history_at_most_6():
+    labels = ["S1", "S2"]
+    case = sm.case_schema(labels)["properties"]
+    assert case["history"]["maxItems"] == 6 and case["directions"]["maxItems"] == 10
+    assert (case["about"]["maxItems"], case["position"]["maxItems"]) == (2, 2)
+    order = sm.order_schema(labels)["properties"]
+    assert {k: (v["minItems"], v["maxItems"]) for k, v in order.items()} == {
+        "decided": (1, 2),
+        "reasons": (0, 3),
+        "directions": (0, 10),
+    }
+
+
+def test_length_counted_after_checks():
+    """Decision 3: a reply of 340 words whose removed sentence leaves 290 is written, not withheld."""
+    bad = "The " + " ".join(["matter"] * 46) + " within 90 days [S2]."  # 50 words; no source holds 90
+    parts = {
+        "about": [_sent(30, 1)],
+        "history": [_sent(52, 3) for _ in range(5)] + [bad],
+        "position": [],
+        "directions": [],
+    }
+    assert cw.words_in(parts) == 340
+    out = cw.check_parts(
+        parts, sm.CASE_PARTS, _fit_metas(), word_limit=250, supplement=2, withhold_first=False,
+        shorten=sm.CASE_SHORTEN,
+    )  # fmt: skip
+    assert out.withheld is None and out.checks["words"] == 290 and out.checks["shortened"] == 0
+    assert out.checks["removed"]["number"] == 1 and out.removed_note
+
+
+def test_fit_order_procedural_interim_then_rest():
+    """Decision 4: procedural-only items oldest first, then interim-only oldest first; the last history item stays."""
+    history = [_sent(20, 2), _sent(40, 3), _sent(20, 4), _sent(80, 5), _sent(80, 6), _sent(76, 7)]
+    parts = {"about": [_sent(22, 1)], "history": history, "position": [_sent(22, 5)], "directions": []}
+    assert cw.words_in(parts) == 360
+    out = cw.check_parts(
+        parts, sm.CASE_PARTS, _fit_metas(), word_limit=250, supplement=2, withhold_first=False,
+        shorten=sm.CASE_SHORTEN,
+    )  # fmt: skip
+    assert out.withheld is None
+    assert _history_texts(out) == [
+        history[3],
+        history[4],
+        history[5],
+    ]  # S2, S4 (procedural), then S3 (interim) out
+    assert out.checks["shortened"] == 3 and out.checks["words"] == 280 <= 312
+    assert out.removed_note is None and out.checks["removed"] == dict.fromkeys(answer_checks.K.REASONS, 0)
+
+
+def test_fit_never_touches_other_parts():
+    """Decision 4: about, position and directions stay whatever their sources, and so does the last history item."""
+    metas = _fit_metas()
+    items = [
+        ("about", "a"),
+        ("history", "h1"),
+        ("history", "h2"),
+        ("position", "p"),
+        ("history", "h3"),
+        ("directions", "d"),
+    ]
+    kept = {
+        0: [_sent(40, 2)],
+        1: [_sent(40, 4)],
+        2: [_sent(40, 3)],
+        3: [_sent(40, 7)],
+        4: [_sent(40, 2)],
+        5: [_sent(40, 4)],
+    }
+    fitted, shortened = cw.fit_history(kept, items, metas, 0, sm.CASE_SHORTEN)
+    assert sorted(fitted) == [0, 3, 4, 5] and shortened == 2
+    assert cw.fit_history(kept, items, metas, 0, ()) == (kept, 0)  # an order summary passes nothing
+    under, none = cw.fit_history(kept, items, metas, 10_000, sm.CASE_SHORTEN)
+    assert under == kept and none == 0
+
+
+def test_fit_labels_not_cited_after_leaving_out():
+    parts = {
+        "about": [_sent(150, 1)],
+        "history": [_sent(150, 2), _sent(40, 5)],
+        "position": [_sent(20, 5)],
+        "directions": [],
+    }
+    out = cw.check_parts(
+        parts, sm.CASE_PARTS, _fit_metas(), word_limit=250, supplement=2, withhold_first=False,
+        shorten=sm.CASE_SHORTEN,
+    )  # fmt: skip
+    assert out.withheld is None and out.checks["shortened"] == 1
+    cited = {c["label"]: c["cited"] for c in out.citations}
+    assert cited["S2"] is False and cited["S1"] is True and cited["S5"] is True
+    assert "S2" not in out.cited and "[S2]" not in out.text
+
+
+def test_order_summary_not_shortened():
+    """Decision 4: an order summary is never shortened; over 187 kept words it is withheld `too_long`."""
+    parts = {"decided": [_sent(100, 5)], "reasons": [_sent(50, 5), _sent(50, 5)], "directions": []}
+    out = cw.check_parts(
+        parts, sm.ORDER_PARTS, _fit_metas(), word_limit=150, supplement=2, withhold_first=False
+    )
+    assert out.withheld == "too_long" and out.checks["shortened"] == 0 and out.parts == []
+    ok = {**parts, "reasons": [_sent(50, 5)]}
+    written = cw.check_parts(
+        ok, sm.ORDER_PARTS, _fit_metas(), word_limit=150, supplement=2, withhold_first=False
+    )
+    assert written.withheld is None and written.checks["words"] == 150
+
+
+def test_withheld_by_checks_not_shortened():
+    """Decision 4: a reply withheld by the checks keeps that reason; the fit does not run."""
+    bad = ["The " + " ".join(["matter"] * 95) + f" within {n} days [S2]." for n in (90, 91, 92)]
+    parts = {"about": [_sent(100, 1)], "history": [*bad, _sent(10, 3)], "position": [], "directions": []}
+    out = cw.check_parts(
+        parts, sm.CASE_PARTS, _fit_metas(), word_limit=250, supplement=2, withhold_first=False,
+        shorten=sm.CASE_SHORTEN,
+    )  # fmt: skip
+    assert out.withheld == "majority" and out.checks["shortened"] == 0 and out.checks["words"] is None
+
+
+def test_measured_shape_017702_written():
+    """Context 2's measured shape (masked): 16 sources (one final order as 4 passages), 13 sentences, 341 words, every
+    history item on an interim order. Written, with the fewest history items left out and the latest one kept."""
+    details = cw.SourceMeta(kind="case_details", header="Case Details", text="Case number: WP(C)/1/2025")
+    interim = [_order_meta(d, "interim") for d in range(2, 13)]
+    final = [_order_meta(15, "final") for _ in range(4)]
+    metas = cw.number_sources([details, *interim, *final])
+    assert len(metas) == 16
+    history = [_sent(25, k) for k in range(2, 8)] + [_sent(26, 12)]
+    parts = {
+        "about": [_sent(27, 1), _sent(26, 1)],
+        "history": history,
+        "position": [_sent(24, 13), _sent(23, 14)],
+        "directions": [_sent(33, 15), _sent(32, 16)],
+    }
+    assert cw.words_in(parts) == 341 and sum(len(v) for v in parts.values()) == 13
+    out = cw.check_parts(
+        parts,
+        sm.CASE_PARTS,
+        metas,
+        word_limit=250,
+        supplement=2,
+        withhold_first=False,
+        shorten=sm.CASE_SHORTEN,
+    )
+    assert out.withheld is None
+    n = out.checks["shortened"]
+    assert n == 2 and out.checks["words"] <= 312 and 341 - 25 * (n - 1) > 312
+    assert _history_texts(out) == history[n:]  # oldest first; the latest history item kept
+    assert [b["key"] for b in out.parts] == list(sm.CASE_PARTS)
+
+
+def test_family_of_has_no_too_long():
+    from aslms.services import ai_writer
+    from aslms.services.assistant_ollama import ModelUnavailable
+
+    assert not hasattr(cw, "TooLong") and "TooLong" not in cw.__all__
+    for exc in (ValueError("the reply has more than 312 words"), TimeoutError(), ModelUnavailable("x")):
+        assert ai_writer.family_of(exc) != "too_long"
+    assert "`too_long`" not in (ai_writer.__doc__ or "")
+
+
+def test_summary_out_shortened(monkeypatch):
+    monkeypatch.setattr(sm, "_changed_docs", lambda session, citations: set())
+    monkeypatch.setattr(sm, "_no_text_now", lambda session, sources, wait_hours: set())
+
+    def row(checks: dict, outcome: str = "written") -> SimpleNamespace:
+        return SimpleNamespace(
+            subject="case", sections=[], citations=[], sources={}, id=uuid.uuid4(), version=1,
+            created_at=datetime(2026, 12, 22, tzinfo=UTC), model="m", outcome=outcome, trigger="claimed",
+            removed_note=None, checks=checks,
+        )  # fmt: skip
+
+    assert sm.summary_out(None, row({}))["shortened"] == 0  # type: ignore[arg-type]
+    assert sm.summary_out(None, row({"shortened": 3}))["shortened"] == 3  # type: ignore[arg-type]
+    assert sm.summary_out(None, row({"withheld": "too_long"}, "withheld"))["shortened"] == 0  # type: ignore[arg-type]

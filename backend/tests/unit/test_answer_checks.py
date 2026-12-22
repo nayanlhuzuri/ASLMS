@@ -285,3 +285,15 @@ def test_supplement_speed():
     took = time.perf_counter() - started
     assert len(r.removed) == 20 and all(reason == "name" for _i, reason in r.removed)
     assert took < 0.2, took
+
+
+def test_supplement_max_shared():
+    """Design summaries-long-cases, decision 7: one constant for summaries and precedent notes; the Case Assistant's
+    default is no supplement."""
+    import inspect
+
+    from aslms.services import precedent_notes, summaries
+
+    assert K.SUPPLEMENT_MAX == 2 and summaries.SUPPLEMENT_MAX == K.SUPPLEMENT_MAX
+    assert "supplement=K.SUPPLEMENT_MAX" in inspect.getsource(precedent_notes.check_field)
+    assert inspect.signature(C.check).parameters["supplement"].default == 0

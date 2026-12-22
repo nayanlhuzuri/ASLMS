@@ -10,7 +10,7 @@ remains (decision 28); a summary passes `withhold_first=False` (design `summarie
 question 1, the owner's answer (b)) and its first sentence is removed like any other. Negation is not checked; rules
 cannot catch a wrong reading of correctly quoted text.
 
-With `supplement=n` (summaries only, design `summaries-no-court-wait-followups`, decision 8), a sentence that cites at
+With `supplement=n` (summaries and precedent notes, design `summaries-no-court-wait-followups`, decision 8), a sentence that cites at
 least one source and would be removed for a quote, a date, a number, a case number or a name is checked again with
 the lowest single source, else the lowest pair (when `n` is 2), among those given, that together with its own sources
 holds every one of them; its outcome words are still checked against its own cited sources only. An uncited sentence
@@ -552,8 +552,8 @@ def check(
 ) -> Checked:
     """Decisions 23 to 28. `sources` maps each source number to the exact text the model was given (header included);
     `rule_outcomes` maps a court order's source number to its rule-read outcome (row 250), when it has one.
-    `supplement` (summaries only: at most 2) and `withhold_first` (summaries: False) as the module says; the
-    defaults are the Case Assistant's and precedent notes' checks, unchanged."""
+    `supplement` (summaries and precedent notes: at most `K.SUPPLEMENT_MAX`) and `withhold_first` (summaries: False)
+    as the module says; the defaults are the Case Assistant's checks, unchanged."""
     rule_outcomes = rule_outcomes or {}
     sents = split_sentences(answer or "")
     out = Checked(text="", sentences=len(sents))

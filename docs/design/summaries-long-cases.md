@@ -473,3 +473,22 @@ None. The three choices this note makes are within the options the backlog row l
 - `too_long` stored as withheld rather than retried.
 
 The owner approves or changes them with the note.
+
+## Deviations
+Choices the note left open, made by the developer on 22 Dec 2026 (the smallest option each time):
+1. **`checks.words` and `checks.shortened` on withheld versions.** `words` is `null` for a version withheld by the
+   checks' rules or `no_decision` (the fit does not run); for `too_long` it holds the kept words that were over (before
+   any fit), and `shortened` is 0, since nothing is shown. `summary_out` answers `shortened` 0 for every withheld
+   version, so the portal's note never appears on one.
+2. **The "last history item"** is the last history item still kept after the checks (an item emptied by the checks is
+   not the latest one shown).
+3. **Precedent counts on a withheld field.** `supplemented`, `sources_added` and `added` are 0 and `[]` when the field
+   is withheld, so they count only sentences that are shown; `marks_removed` is counted either way.
+4. **The `precedent_note.written` audit row** lists its counts explicitly, so it gains `marks_removed`, `supplemented`
+   and `sources_added` beside `sentences`, `kept`, `removed` and `over_limit` (the note says it "already carries" the
+   summed counts).
+5. **The portal's strings** sit in `T.assistant` beside `removedTitle` (`shortenedTitle`, `shortenedText`); the note is
+   the component `SummaryShortened` in `SummaryBlock.tsx`, drawn before the removal block.
+6. **The database test of a supplemented precedent entry** re-cuts the reading's real sources one paragraph to a
+   source (a test helper around `precedent_sources.order_sources`), because the short fixture judgment gives one source
+   only and a supplement needs a second source of the same order.

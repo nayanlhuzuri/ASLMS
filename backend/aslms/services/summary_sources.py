@@ -235,7 +235,7 @@ def budget_chars(cfg: Any, prompt_chars: int) -> int:
     """Decision 13: `SUMMARY_SOURCE_CHARS`, capped by the context: (num_ctx − 600 − `SUMMARY_NUM_PREDICT` − the
     prompt's own tokens) × 3 characters a token."""
     num_ctx = int(getattr(cfg, "assistant_ollama_num_ctx", 16384))
-    predict = int(getattr(cfg, "summary_num_predict", 1000))
+    predict = int(getattr(cfg, "summary_num_predict", 1500))
     cap = (num_ctx - CONTEXT_MARGIN_TOKENS - predict - prompt_chars // CHARS_PER_TOKEN) * CHARS_PER_TOKEN
     return max(2_000, min(int(getattr(cfg, "summary_source_chars", 36_000)), cap))
 
@@ -295,6 +295,7 @@ def _meta(row: Any, p: cw.OrderPassage) -> cw.SourceMeta:
         parser_version=row.parser_version,
         outcome=row.outcome if row.form in ("judgment", "final") else None,
         passage=p,
+        procedural=bool(row.procedural),  # design summaries-long-cases, decision 4
     )
 
 

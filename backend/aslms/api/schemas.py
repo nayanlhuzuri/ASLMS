@@ -5895,6 +5895,12 @@ class SummaryVersionOut(BaseModel):
     trigger: str
     parts: list[SummaryPartOut]
     removed_note: str | None = None
+    shortened: int = Field(
+        0,
+        description="the earlier-order sentences of the history ASLMS left out to keep a case summary to its length "
+        "(design summaries-long-cases, decision 6); 0 for an order summary, a withheld version and versions before "
+        "row 330",
+    )
     withheld_text: str | None = None
     citations: list[dict[str, Any]]
     orders_given: int

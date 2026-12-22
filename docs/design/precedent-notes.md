@@ -281,6 +281,10 @@ psql`):
       the reply text, and the retry rule stays.
     - *Alternative:* plain text with headings (rejected: headings are fragile to parse, and a heading missed would
       merge two fields).
+    - **Changed by row 330 (22 Dec 2026, design `summaries-long-cases`), decision 8:** prompt version 2. Rule 6 asks
+      for the markers of every source a sentence uses, including each source a name, date or number comes from, each
+      marker S and one number in square brackets, never a range or a page; rule 8 asks for every name exactly as the
+      source spells it.
 
 11. **Every field passes row 251's checks; the holding decides the entry.**
     - For each field, in order: `check_citations` (markers out of range removed, assistant-ollama decision 8), then
@@ -301,6 +305,12 @@ psql`):
       entry says "The model wrote no directions; the directions read by rule are listed below."
     - The checks cannot catch a wrong reading of correctly quoted text, so the note stays labelled as AI text and
       every citation opens the order at its page (decision 21).
+    - **Changed by row 330 (22 Dec 2026, design `summaries-long-cases`), decision 7:** each field's marks are tidied
+      first (`answer_checks.tidy_marks`), then the sentence limit, `check_citations` and `answer_checks.check` with
+      `supplement=K.SUPPLEMENT_MAX` (2): a cited sentence whose quote, date, number, case number or name its own
+      sources lack gets the lowest single source, else the lowest pair, of the same order that holds it, never for an
+      uncited sentence or an outcome word. The holding's first-sentence rule stays. The entry's `checks` record per
+      field `marks_removed`, `supplemented`, `sources_added` and `added`; the version's sums gain the three counts.
 
 12. **The writing call goes through the connector interface.**
     - `integration/sourcetrace/connector.py` gains a second, optional protocol beside `AssistantConnector`:

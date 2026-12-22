@@ -201,4 +201,7 @@ REMOVED_NOTE = (
     "[Removed by ASLMS: {n} {sentences} whose quotes, dates, numbers, case numbers, names or outcomes were not found in "
     "the records they cite.]"
 )
+# design summaries-no-court-wait-followups, decision 8, shared by summaries and precedent notes (design
+# summaries-long-cases, decision 7): at most this many sources added to a cited sentence
+SUPPLEMENT_MAX = 2
 REASONS = ("uncited", "quote", "date", "number", "case_no", "name", "outcome")

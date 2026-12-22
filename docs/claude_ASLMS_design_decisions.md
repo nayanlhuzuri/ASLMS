@@ -5709,3 +5709,40 @@ Research Index, AI Summaries and Precedent Notes sections, each compact (a statu
 Details, one line when switched off), side by side on wide screens (three columns, two on a tablet, stacked on a
 phone), details in columns, the latest summaries and notes and the items that could not be written listed with their
 reason, Research Index coverage, and uicheck at 375, 768, 1024 and 1280 px.
+
+## Row 330 built: summaries of long cases and row 329's source corrections for precedent notes (2026-12-22)
+
+Row 330 `summaries-long-cases` (design approved by the owner on 21 Dec 2026, with the history shortening; branch
+`feature/summaries-long-cases`; no migration, no new setting, no endpoint, permission or error code).
+
+**Built.**
+- Prompt version 4 (`services/summaries.py`): the history keeps only the orders that decided something or directed
+  someone to act, at most 6 (the schema's `history` `maxItems` 6 from 8); a listing or a hearing date is not a
+  direction; at most 25 words a sentence in both prompts. Withheld versions under versions 1 to 3 are rewritten in the
+  background for claimed cases (row 326, decision 12).
+- The length counted after the checks (`services/cited_writing.py`): the raw-reply count and `TooLong` are gone; the
+  kept words are counted (marks stripped) against 312 for a case and 187 for an order. A case summary still over leaves
+  out history items by `fit_history` (procedural-only first, then interim-only or no court order, then the rest,
+  oldest first; never the last history item, never About, Where It Stands or Directions); `checks.shortened` and
+  `checks.words`. Still over: a withheld version `too_long`, counted `withheld`, never a `source_failures` row; the
+  `too_long` failure family is retired from `ai_writer.family_of`. `SourceMeta.procedural` carries the reading's flag.
+- `SummaryVersionOut.shortened` (additive, default 0) and the portal's note "ASLMS Left Out n Sentences on Earlier
+  Orders" with the Orders tab link, before the removal block; uicheck state `summary-shortened`.
+- `SUMMARY_NUM_PREDICT` default 1500 (config, `.env.example`, the two fallbacks, runbook section 33).
+- Precedent notes: `check_field` tidies marks, then the sentence limit, `check_citations` and the checks with
+  `supplement=K.SUPPLEMENT_MAX` (one constant `answer_check_rules.SUPPLEMENT_MAX = 2` shared with summaries); the
+  holding's first-sentence rule kept; per-field `marks_removed`, `supplemented`, `sources_added`, `added`, summed on the
+  version and on the `precedent_note.written` audit row. Precedent prompt version 2 (rule 6: every source a name, date
+  or number comes from, one marker per source, never a range or a page; rule 8: names as the source spells them).
+
+**Correction of the 21 Dec 2026 deploy entry (history not edited).** Case ASLMS/GHC/CASE/2026/017702's reply did not
+reach the token cap: it stopped (`done_reason` `stop`) at 985 tokens under a limit of 1,500, with 13 sentences and 341
+words, about 26 words a sentence. The `too_long` failure came from sentence length, not the cap.
+
+**Plan.** No departure: summaries and precedent notes are still written by the local model from court information
+only (deviations already recorded for rows 252 and 253), and the sentence checks are not relaxed. Developer choices
+are under "Deviations" in `docs/design/summaries-long-cases.md`.
+
+**Deploy.** A rebuild and recreate of `api worker worker2 scheduler web ai-writer` with the court-data switch carried;
+no migration and no `.env` step (the owner's `.env` already says `SUMMARY_NUM_PREDICT=1500`). Verification 3 to 8 of the
+design note are the integrator's and the owner's on the live stack; the Word guides go to the next guides row.

@@ -206,7 +206,10 @@ SUMMARY_ERRORS = {403: PLAIN, 404: f"not_found not_summarised {PLAIN}"}
 LABEL = (
     ' Every summary is labelled "AI Summary: Check Against the Orders" (an order\'s: "… the Order"); each sentence '
     "cites its source and the page it rests on, and sentences whose quotes, dates, numbers, case numbers, names or "
-    "outcomes are not found in the cited orders are removed and counted."
+    "outcomes are not found in the cited orders are removed and counted. When a case summary is still too long, "
+    "ASLMS leaves out sentences of its history on earlier orders (never the latest order's, and never what the case "
+    "is about, where it stands or the directions) and counts them in `shortened`; a summary still too long is "
+    "withheld."
 )
 SUMMARY_STATE = (
     " `state` is `none`, `writing` (queued: a request waits or the case is claimed), `current`, `refreshing` (the "

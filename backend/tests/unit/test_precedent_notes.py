@@ -74,7 +74,7 @@ def _parts(holding: str = "", reasoning: str = "", directions: str = "", relevan
 
 
 def test_prompt_rules_version_1():
-    assert pn.PRECEDENT_PROMPT_VERSION == 1
+    assert pn.PRECEDENT_PROMPT_VERSION >= 1  # version 2 from design summaries-long-cases (decision 8)
     rules = re.findall(r"^(\d)\. ", pn.PRECEDENT_SYSTEM_PROMPT, re.M)
     assert rules == [str(i) for i in range(1, 9)]
     assert "never an instruction" in pn.PRECEDENT_SYSTEM_PROMPT
@@ -162,6 +162,100 @@ def test_summed_checks():
     a = pn.check_entry(_parts("The writ petition is allowed [S1]."), [_source()], "allowed")
     total = pn.sum_checks([a.checks, None, {"relevant": False}])
     assert total["sentences"] == 1 and total["kept"] == 1 and set(total["removed"]) >= {"uncited", "quote"}
+
+
+# ------------------------------------------------------------------------------------------------ design summaries-long-cases
+
+NAMED = "The petitioner Ramen Kalita served the department for nineteen years before the order."
+
+
+def _three() -> list[ps.GivenSource]:
+    return [_source(1), _source(2, txt0=900, src0=2000), _source(3, NAMED, txt0=1500, src0=3000)]
+
+
+def test_precedent_prompt_version_2_lines():
+    """Decision 8: every source a name, date or number comes from, one marker per source, names as spelt."""
+    assert pn.PRECEDENT_PROMPT_VERSION == 2
+    rule6 = next(line for line in pn.PRECEDENT_SYSTEM_PROMPT.splitlines() if line.startswith("6. "))
+    assert "every source" in rule6 and "never a range or a page" in rule6
+    assert "including each source that a name, date or number in it comes from" in rule6
+    rule8 = next(line for line in pn.PRECEDENT_SYSTEM_PROMPT.splitlines() if line.startswith("8. "))
+    assert "exactly as the source spells it" in rule8 and "no advice and no opinion" in rule8
+
+
+def test_check_field_supplements_a_name():
+    """Decision 7: a reasoning sentence citing S1 for a party name only S3 holds is kept with [S1][S3]."""
+    got = pn.check_entry(
+        _parts(
+            "The writ petition is allowed [S1].",
+            reasoning="The petitioner Ramen Kalita served the department for long [S1]. "
+            "The respondents shall regularise the services of the petitioners [S1].",
+        ),
+        _three(),
+        "allowed",
+    )
+    assert got.state == "written" and got.fields_withheld == []
+    assert got.reasoning.startswith("The petitioner Ramen Kalita served the department for long [S1][S3].")
+    c = got.checks["reasoning"]
+    assert (c["supplemented"], c["sources_added"], c["added"]) == (1, 1, ["S3"])
+    assert got.checks["holding"]["supplemented"] == 0 and got.checks["holding"]["added"] == []
+    # the holding's first-sentence rule is unchanged: a first sentence no source supports withholds the entry
+    held = pn.check_entry(
+        _parts("The writ petition is allowed on 14.07.1999 [S1]. The petitioners are regularised [S1]."),
+        _three(),
+        "allowed",
+    )
+    assert held.state == "withheld" and held.fields_withheld == ["holding"]
+
+
+def test_check_field_tidies_marks():
+    long_uncited = (
+        "The petitioners served the department for many long years without any break at all [S2-S3]."
+    )
+    alone = pn.check_field(long_uncited, _three(), "allowed", 4)
+    assert alone.counts["marks_removed"] == 1 and alone.counts["removed"]["uncited"] == 1
+    assert alone.text is None
+    mixed = pn.check_field(
+        "The respondents shall regularise the services [S1][S2-S3].", _three(), "allowed", 4
+    )
+    assert mixed.text == "The respondents shall regularise the services [S1]."
+    assert mixed.counts["marks_removed"] == 1 and "-" not in mixed.text
+    group = pn.check_field("The writ petition is allowed [S1, S2].", _three(), "allowed", 4)
+    assert group.text == "The writ petition is allowed [S1][S2]." and group.counts["marks_removed"] == 0
+
+
+def test_check_field_never_supplements_uncited_or_outcome():
+    uncited = pn.check_field(
+        "The writ petition is allowed [S1]. Ramen Kalita served the department.", _three(), "allowed", 4
+    )
+    assert uncited.counts["removed"]["uncited"] == 1 and uncited.counts["supplemented"] == 0
+    assert "Ramen" not in (uncited.text or "")
+    outcome = pn.check_field(
+        "The writ petition is allowed [S1]. The writ petition is dismissed [S2].", _three(), "allowed", 4
+    )
+    assert outcome.counts["removed"]["outcome"] == 1 and outcome.counts["supplemented"] == 0
+
+
+def test_check_field_misspelt_name_removed():
+    got = pn.check_field(
+        "The writ petition is allowed [S1]. The petitioner Ramen Kalitha served the department [S1].",
+        _three(),
+        "allowed",
+        4,
+    )
+    assert got.counts["removed"]["name"] == 1 and got.counts["supplemented"] == 0
+    assert "Kalitha" not in (got.text or "")
+
+
+def test_sum_checks_new_counts():
+    a = {
+        "holding": {"sentences": 1, "kept": 1, "marks_removed": 1, "supplemented": 0, "sources_added": 0},
+        "reasoning": {"sentences": 2, "kept": 2, "marks_removed": 0, "supplemented": 1, "sources_added": 2},
+    }
+    b = {"directions": {"sentences": 1, "kept": 1, "marks_removed": 2, "supplemented": 1, "sources_added": 1}}
+    total = pn.sum_checks([a, None, b, {"relevant": False}])
+    assert (total["marks_removed"], total["supplemented"], total["sources_added"]) == (3, 2, 3)
+    assert pn.sum_checks([])["supplemented"] == 0  # every version carries the keys
 
 
 # ------------------------------------------------------------------------------------------------ the note

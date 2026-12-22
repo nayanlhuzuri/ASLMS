@@ -345,7 +345,8 @@ def test_runner_end_states_and_the_chain(world, scene):
     conn, note_id, vid = _written_note(world, scene)
     v = _version(world, vid)
     assert v.state.value == "written" and not v.cut_short and v.finished_at is not None
-    assert v.model and v.prompt_version == 1 and v.checks_version == 1 and v.retrieval["kind"] == "hybrid"
+    assert v.model and v.prompt_version == pn.PRECEDENT_PROMPT_VERSION and v.checks_version == 1
+    assert v.retrieval["kind"] == "hybrid"
     assert v.embed_model_key == rs.KEY and v.checks["sentences"] >= 1
     es = _entries(world, vid)
     e = next(x for x in es if x.state.value == "written")
@@ -619,3 +620,61 @@ def test_data_health_and_status(world, scene, monkeypatch):
             "versions_stuck": 0,
             "entries_not_court_order": 0,
         }
+
+
+# ------------------------------------------------------------------------------------------------ design summaries-long-cases
+
+NAMED_BODY = rs.PENSION_BODY.replace("The petitioner retired", "The petitioner Ramen Kalita retired")
+
+
+def _one_source_per_paragraph(real):
+    """The real sources of the reading, re-cut one paragraph to a source, so a name sits in a source of its own."""
+
+    def cut(session, reading_id, matched_chunks, *, budget_chars, passage_chars, row=None):
+        row = row if row is not None else ps.reading_row(session, reading_id)
+        if not real(session, reading_id, matched_chunks, budget_chars=budget_chars, passage_chars=passage_chars,
+                    row=row):  # fmt: skip
+            return []
+        f = ps._Filler(row, 10**6)
+        for p in f.paras:
+            f.add("outcome", [int(p["i"])], 10**6)
+        for n, src in enumerate(f.out, start=1):
+            src.n = n
+        return f.out
+
+    return cut
+
+
+def test_entry_written_with_supplemented_source(world, monkeypatch):
+    """Decision 7: a reply whose reasoning cites the wrong source for a party name gives an entry `written` with the
+    reasoning kept, the added mark in the stored text and the counts on the field and the version."""
+    fake = rs.fake()
+    _reply(
+        fake,
+        {
+            "relevant": True,
+            "holding": "The respondents are directed to release the retiral benefits of the petitioner [S3].",
+            "reasoning": "The petitioner Ramen Kalita retired as a teacher [S3].",
+            "directions": "",
+        },
+    )
+    with world.Session() as s:
+        case = w.claimed_case(s, world, officer="edu_off1", case_no="WP(C)/502/2025")
+        rs.court_order(s, case, body=NAMED_BODY, heading="JUDGMENT", kind=OrderKind.JUDGMENT,
+                       day=date(2025, 3, 12))  # fmt: skip
+        s.commit()
+    _index(world, fake)
+    monkeypatch.setattr(runner_mod.ps, "order_sources", _one_source_per_paragraph(ps.order_sources))
+    conn = _connector(world, fake)
+    _note_id, vid = _request(world, conn)
+    assert _run(world, conn)
+    (entry,) = [e for e in _entries(world, vid) if e.state.value == "written"]
+    assert len(entry.sources) == 3
+    assert entry.reasoning == "The petitioner Ramen Kalita retired as a teacher [S3][S2]."
+    c = entry.checks["reasoning"]
+    assert (c["supplemented"], c["sources_added"], c["added"], c["marks_removed"]) == (1, 1, ["S2"], 0)
+    assert entry.checks["holding"]["supplemented"] == 0
+    version = _version(world, vid)
+    assert version.prompt_version == pn.PRECEDENT_PROMPT_VERSION == 2
+    assert version.checks["supplemented"] == 1 and version.checks["sources_added"] == 1
+    assert _audits(world, pn.WRITTEN)[-1].after["checks"]["supplemented"] == 1

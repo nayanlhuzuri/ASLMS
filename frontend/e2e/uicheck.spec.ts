@@ -1188,6 +1188,15 @@ const STATES: State[] = [
     },
   },
   {
+    name: `/cases/${SAMPLE.caseRefPath}/summary (history shortened)`,
+    path: `/cases/${SAMPLE.caseRefPath}/summary`,
+    variant: "summary-shortened",
+    open: async (page) => {
+      await page.getByText("ASLMS Left Out 2 Sentences on Earlier Orders").waitFor();
+      await page.getByText("ASLMS Removed 2 Sentences").waitFor();
+    },
+  },
+  {
     name: `/cases/${SAMPLE.caseRefPath}/summary (source dialog with passage)`,
     path: `/cases/${SAMPLE.caseRefPath}/summary`,
     open: async (page) => {

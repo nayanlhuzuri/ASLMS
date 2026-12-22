@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 from aslms.core.clock import today_ist
 from aslms.domain.cases import Case, NextHearingBasis
-from aslms.domain.documents import DocumentText
+from aslms.domain.documents import DocumentText, OrderKind
 from aslms.domain.events import AuditLog
 from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, FetchStatus, SourceFailure
 from aslms.domain.summaries import AiRequest, CaseSummary
@@ -74,7 +74,7 @@ def test_summary_written_versioned_and_audited(world, judged):
         body["options"]["temperature"] == 0
         and body["options"]["num_ctx"] == conn.settings.assistant_ollama_num_ctx
     )
-    assert body["options"]["num_predict"] == 1000 and body["keep_alive"] == conn.keep_alive()
+    assert body["options"]["num_predict"] == 1500 and body["keep_alive"] == conn.keep_alive()
     sent = json.dumps(body)
     assert "Case Details (Court Record)" in sent and "retiral benefits" in sent
     with world.Session() as s:
@@ -536,7 +536,7 @@ PROMPT_BEFORE = PROMPT_NOW - 1
 
 
 def _write_v1(world, monkeypatch, conn, subj) -> sm.WriteResult:
-    """A version written under the previous prompt version (2 since row 329, as on 19 Dec 2026)."""
+    """A version written under the previous prompt version (3 since row 330, as on 21 Dec 2026)."""
     monkeypatch.setattr(sm, "SUMMARY_PROMPT_VERSION", PROMPT_BEFORE)
     try:
         return su.write(world, conn, subj)
@@ -549,8 +549,9 @@ def _write_v1(world, monkeypatch, conn, subj) -> sm.WriteResult:
 BAD_REPLY = su.BAD_CASE_REPLY
 
 
-def test_withheld_v2_requeued_under_v3(world, judged, monkeypatch):
-    """Decision 12 of row 326, with version 2 in place of 1 (row 329, decision 9): a withheld version under an older
+def test_withheld_v3_requeued_under_v4(world, judged, monkeypatch):
+    """Decision 12 of row 326, with version 3 in place of 1 (row 330, design summaries-long-cases, decision 1; case
+    017702's withheld summaries are rewritten this way): a withheld version under an older
     prompt version is out of date: Refreshing and offered for a claimed case (as a rewrite), Out of Date and a request
     accepted for an unclaimed one; withheld again under the current prompt, it stays withheld and nothing is
     queued."""
@@ -802,17 +803,108 @@ def test_model_unready_not_a_failure(world, judged):
         assert s.scalar(sa.select(sa.func.count()).select_from(SourceFailure)) == 0
 
 
-def test_too_long_reply_refused(world, judged):
-    case_id, _ = judged
-    long = {
-        **su.CASE_REPLY,
-        "history": [("The court heard learned counsel for the parties " * 12) + "[S2]."] * 8,
-    }
+def _words(n: int) -> str:
+    """A sentence of exactly `n` words with no checkable fact."""
+    return "The " + " ".join(["matter"] * (n - 1)) + "."
+
+
+def test_too_long_stored_as_withheld_version(world):
+    """Design summaries-long-cases, decision 5: a reply over the ceiling with no history to leave out is a withheld
+    version (`too_long`), not a failure; the request is done, the writer skips the subject and a person's request is
+    answered at once."""
+    cfg = su.settings(summary_order_background=False)
+    with world.Session() as s:
+        case, _ = su.judged_case(s, world, claimed=False, case_no="WP(C)/692/2025")
+        s.commit()
+        case_id = case.id
+    with world.Session() as s:
+        actor, user = world.actor(s, "edu_admin")
+        assert sm.request(s, actor, user, cfg, s.get(Case, case_id))["request"]["state"] == "waiting"
+        s.commit()
+    long = {**su.CASE_REPLY, "about": [su.item(_words(400))]}
     conn = su.connector(world, su.fake(long))
     counters = ai_writer.Counters()
-    assert su.write_one(world, conn, sm.Subject("case", case_id), counters=counters) == "failed"
+    subj = summary_queue.next_subject(world.Session(), cfg)
+    assert subj is not None and subj.case_id == case_id and subj.request_id is not None
+    assert su.write_one(world, conn, subj, counters=counters) == "withheld"
+    assert counters.withheld == 1 and counters.failed == 0
+    (row,) = _rows(world, case_id)
+    assert row.outcome.value == "withheld" and row.text is None and row.sections == []
+    assert row.checks["withheld"] == "too_long" and row.model_info["withheld"] == "too_long"
+    assert row.checks["shortened"] == 0 and row.checks["words"] > 312 and row.response is not None
     with world.Session() as s:
-        assert s.scalar(sa.select(SourceFailure.error_family)) == "too_long"
+        assert s.scalar(sa.select(sa.func.count()).select_from(SourceFailure)) == 0
+        assert {r.state.value for r in s.scalars(sa.select(AiRequest))} == {"done"}
+        assert all(g.case_id != case_id for g in summary_queue.next_subjects(s, cfg, limit=10))
+        actor, user = world.actor(s, "edu_admin")
+        out = sm.request(s, actor, user, cfg, s.get(Case, case_id))
+        s.commit()
+        assert out["state"] == "withheld" and out["summary"]["withheld_text"] == sm.WITHHELD_TEXT
+        assert out["summary"]["shortened"] == 0
+        assert s.scalar(sa.select(sa.func.count()).select_from(AiRequest)) == 1
+    audit = _audit(world, "summary.written")[-1]
+    assert audit.after["outcome"] == "withheld" and audit.after["checks"]["withheld"] == "too_long"
+
+
+def test_open_too_long_failure_resolved(world, judged):
+    """Decision 5: an open `ai_summary` failure of family `too_long` (from before row 330) is resolved when the
+    subject is stored."""
+    case_id, _ = judged
+    subj = sm.Subject("case", case_id)
+    with world.Session() as s:
+        source_failures.record(s, sm.FAILURE_KIND, subj.ref, "ValueError: more than 312 words", "too_long")
+        s.commit()
+    assert su.write(world, su.connector(world, su.fake()), subj).status == "written"
+    with world.Session() as s:
+        row = s.scalar(sa.select(SourceFailure).where(SourceFailure.ref == subj.ref))
+        assert row.error_family == "too_long" and row.resolved_at is not None
+
+
+PROCEDURAL_BODY = "1.      Heard learned counsel for the parties.\n2.      List after two weeks.\n"
+
+
+def test_shortened_summary_written_and_shown(world):
+    """Decisions 4 and 6: a reply over the ceiling whose history cites procedural orders is written with the oldest
+    procedural item left out; the GET and the audit row carry `shortened`."""
+    from aslms.api import schemas
+
+    cfg = su.settings()
+    with world.Session() as s:
+        case = w.claimed_case(s, world, case_no="WP(C)/693/2025")
+        for day in (date(2025, 1, 10), date(2025, 1, 24), date(2025, 2, 7), date(2025, 2, 21)):
+            rs.court_order(s, case, body=PROCEDURAL_BODY, day=day)
+        rs.court_order(s, case, body=rs.PENSION_BODY, heading="JUDGMENT", kind=OrderKind.JUDGMENT,
+                       day=date(2025, 3, 12))  # fmt: skip
+        rs.read_orders(s)
+        su.clear_court_work(s)
+        s.commit()
+        case_id = case.id
+    subj = sm.Subject("case", case_id)
+    with world.Session() as s:
+        got = sm.gather(s, cfg, subj, model=None)
+        metas = got.sources.metas
+    procedural = [m.label for m in metas if m.kind == "court_order" and m.procedural]
+    final = [m.label for m in metas if m.kind == "court_order" and m.form == "judgment"]
+    assert len(procedural) == 4 and len(final) == 1
+    assert all(m.procedural is False for m in metas if m.form == "judgment")
+    reply = {
+        "about": [su.item(_words(30), "S1")],
+        "history": [su.item(_words(60), label) for label in procedural] + [su.item(_words(30), final[0])],
+        "position": [su.item(_words(30), final[0])],
+        "directions": [],
+    }
+    assert su.write(world, su.connector(world, su.fake(reply)), subj).status == "written"
+    (row,) = _rows(world, case_id)
+    assert row.checks["shortened"] == 1 and row.checks["words"] == 270
+    history = next(p for p in row.sections if p["key"] == "history")
+    assert [i["labels"] for i in history["items"]] == [[x] for x in procedural[1:]] + [final]
+    cited = {c["label"]: c["cited"] for c in row.citations}
+    assert cited[procedural[0]] is False and cited[procedural[1]] is True
+    with world.Session() as s:
+        out = schemas.SummaryOut(**sm.body(s, cfg, subj)).model_dump()
+    assert out["summary"]["shortened"] == 1 and out["summary"]["removed_note"] is None
+    audit = _audit(world, "summary.written")[-1]
+    assert audit.after["checks"]["shortened"] == 1 and audit.after["outcome"] == "written"
 
 
 def test_withheld_version_stored_with_response_unshown(world, judged):

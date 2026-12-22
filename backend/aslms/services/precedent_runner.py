@@ -254,6 +254,10 @@ def finish(
                     "kept": v.checks["kept"],
                     "removed": v.checks["removed"],
                     "over_limit": v.checks["over_limit"],
+                    # design summaries-long-cases, decision 7
+                    "marks_removed": v.checks.get("marks_removed", 0),
+                    "supplemented": v.checks.get("supplemented", 0),
+                    "sources_added": v.checks.get("sources_added", 0),
                 },
                 "retrieval": {
                     k: retrieval.get(k)

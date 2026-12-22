@@ -1314,9 +1314,17 @@ within about two minutes as `written` with `cut_short` and `interrupted`, or `fa
 (queue, recent versions, cut short, medians; counts only). Audit rows `precedent_note.requested` and
 `precedent_note.written` carry counts, never the issue or the text.
 
+**The checks (row 330).** From row 330 each field's marks are tidied first (`[S2, S3]` read as two marks; an unreadable
+bracket such as `[S2-S3]` or `[S2: p. 4]` removed, its own words kept), and a cited sentence whose name, date, number,
+case number or quote its own sources lack is given up to two more sources of the same order that hold it (never for an
+uncited sentence or an outcome word; the holding's first sentence still decides the entry). Each field's `checks` gain
+`marks_removed`, `supplemented`, `sources_added` and `added`; the version's sums and the `precedent_note.written` audit
+row gain the three counts. The prompt is version 2 (every source a name, date or number comes from, one marker per
+source, names as the source spells them). Notes already written are not changed.
+
 **Roll-back.** Downgrading 0048 refuses while any note exists; restore the `pre-migrate` backup instead (section 6).
 
-## 33. The summary writer (`ai-writer`) (rows 252, 326 and 329)
+## 33. The summary writer (`ai-writer`) (rows 252, 326, 329 and 330)
 
 The Compose service `ai-writer` (`aslms ai-writer run`) writes the AI case and order summaries with the local model,
 one subject at a time, only while `SUMMARIES_ENABLED=true` and `ASSISTANT_MODE=ollama`. It makes no court call and no
@@ -1360,18 +1368,33 @@ sentence left, or (an order summary) no sentence of "What the Court Decided" lef
 A summary's first sentence is removed like any other, with the "sentences removed" note; Case Assistant answers keep
 the first-sentence rule.
 
+**Long summaries (row 330).** The length is counted on the sentences kept after the checks (`checks.words`), against
+250 words for a case and 150 for an order, with a quarter over allowed (312 and 187). A case summary still over leaves
+out sentences of "What the Court Has Ordered", one at a time: those citing only procedural orders first, then those
+citing only interim orders or the Case Details, then the rest, oldest first in each; never the latest order's sentence,
+and never "What the Case Is About", "Where It Stands" or "Directions to the State". The count is `checks.shortened`,
+shown as "ASLMS Left Out n Sentences on Earlier Orders" with a link to the Orders tab. An order summary is never
+shortened. A reply still over is stored as a withheld version with `checks.withheld` `too_long`: it is counted
+`withheld`, never `failed`, and is not retried until the case's sources, the model or the prompt version change (the
+`too_long` failure family is retired; an open `too_long` row in `source_failures` is resolved when the subject is next
+stored).
+
 **`aslms summaries write`.** A writing whose sources are unchanged (let through only after a model or prompt change)
 is stored and audited with the trigger `rewrite`; after new orders or changed Case Details it says `new_order` or
 `source_changed`.
 
-**`SUMMARY_NUM_PREDICT`.** The reply's token limit is 1000 from row 326 (each sentence comes back as `{text, sources}`;
-a reply cut at the limit is not valid JSON). If the environment file sets `SUMMARY_NUM_PREDICT=700`, the owner changes
-it to 1000 before the deploy. `ASSISTANT_OLLAMA_NUM_CTX` is unchanged, so the model is not reloaded.
+**`SUMMARY_NUM_PREDICT`.** The reply's token limit is 1500 from row 330 (1000 from row 326; each sentence comes back as
+`{text, sources}`, a reply cut at the limit is not valid JSON, and a reply of 18 sentences took 954 tokens). If the
+environment file sets `SUMMARY_NUM_PREDICT=700` or `1000`, the owner changes it to 1500 before the deploy.
+`ASSISTANT_OLLAMA_NUM_CTX` is unchanged, so the model is not reloaded.
 
-**Withheld summaries and the prompt version.** The prompt is version 3 from row 329 (every source a name, date, number
-or case number comes from is listed, names are spelt as the source spells them, and an "about" sentence naming a
-school, office, post or scheme cites the order too). A summary withheld under an older prompt version (for example the
-version 1 summaries of 18 Dec 2026, or the version 2 summaries withheld on 19 Dec 2026) counts as out of date once the
+**Withheld summaries and the prompt version.** The prompt is version 4 from row 330 (version 3 from row 329: every
+source a name, date, number or case number comes from is listed, names are spelt as the source spells them, and an
+"about" sentence naming a school, office, post or scheme cites the order too; version 4 adds a history of only the
+orders that decided something or directed someone to act, at most 6, a listing or hearing date not counted as a
+direction, and at most 25 words a sentence). A summary withheld under an older prompt version (for example the
+version 1 summaries of 18 Dec 2026, the version 2 summaries withheld on 19 Dec 2026, or the version 3 order summary
+withheld `no_decision` on 21 Dec 2026) counts as out of date once the
 prompt version changes: a claimed case's is written
 again in the background, an unclaimed case's when it is next opened. A version withheld again under the current prompt
 stays withheld (nothing loops). A written summary is not rewritten by a prompt change; `aslms summaries rewrite
@@ -1385,6 +1408,13 @@ that `aslms-backup-1` is up.
 **Deploy (row 329).** No migration and no `.env` step: `docker compose build` from a clean worktree of `main`, then the
 same `up -d --no-deps --force-recreate api worker worker2 scheduler web ai-writer` with the court-data switch carried,
 and the same checks. The claimed version-2 withheld summaries are then rewritten at prompt version 3 in the background.
+
+**Deploy (row 330).** No migration and no `.env` step when the environment file already says
+`SUMMARY_NUM_PREDICT=1500` (otherwise set it first): `docker compose build` from a clean worktree of `main`, then the
+same `up -d --no-deps --force-recreate api worker worker2 scheduler web ai-writer` with the court-data switch carried,
+and the same checks. The claimed summaries withheld under prompt versions 1 to 3 are then rewritten at version 4 in the
+background; written summaries are untouched (`aslms summaries rewrite --claimed --yes` rewrites them when the owner
+wants).
 
 ## 34. Courts, forums and the District Court masters (rows 294 and 304)
 

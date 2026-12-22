@@ -6,9 +6,10 @@
  * answers the summary being written (no state sends one: the fixtures' summaries are current, being written or
  * switched off), and Find Cases Like This answers the found cases (the search writes only its own audit row).
  *
- * - `summary-refreshing`, `summary-writing`, `summary-off-none`, `summary-off-held`, `summary-withheld`: the AI Summary
- *   tab's states (the default is the current summary with four parts, a "Text Has Changed" source, a removal block, two
- *   orders left out and three versions);
+ * - `summary-refreshing`, `summary-writing`, `summary-off-none`, `summary-off-held`, `summary-withheld`,
+ *   `summary-shortened`: the AI Summary tab's states (the default is the current summary with four parts, a "Text Has
+ *   Changed" source, a removal block, two orders left out and three versions; `summary-shortened` adds the note on
+ *   two history sentences left out, design summaries-long-cases, decision 6);
  * - `similar-ready` (the default) and `similar-no-vector`: the Similar Cases tab;
  * - `find-results`: All Court Orders with similar cases ready and the search answering by words only;
  * - `chosen-cases`: All Court Orders arriving with two chosen cases;
@@ -27,6 +28,7 @@ export const SUMMARY_VARIANTS = [
   "summary-off-none",
   "summary-off-held",
   "summary-withheld",
+  "summary-shortened",
   "similar-no-vector",
   "find-results",
   "chosen-cases",
@@ -84,6 +86,7 @@ function caseVersion(n: number, extra: Partial<S["SummaryVersionOut"]> = {}): S[
       },
     ],
     removed_note: REMOVED,
+    shortened: 0,
     withheld_text: null,
     citations: [
       { label: "S1", kind: "case_details", cited: true },
@@ -141,6 +144,8 @@ function caseSummary(variant: string | undefined): S["SummaryOut"] {
       return { label: CASE_LABEL, state: "paused", summary: null, versions: 0, request: null };
     case "summary-off-held":
       return { ...held, state: "paused" };
+    case "summary-shortened":
+      return { ...held, state: "current", summary: caseVersion(3, { shortened: 2 }) };
     case "summary-withheld":
       return {
         label: CASE_LABEL,

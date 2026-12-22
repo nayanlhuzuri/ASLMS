@@ -246,8 +246,8 @@ class Settings(BaseSettings):
         36_000, ge=2_000, le=200_000
     )  # the sources' budget, capped by the context
     summary_num_predict: int = Field(
-        1000, ge=100, le=4000
-    )  # the reply's token limit (design summaries-no-court-wait, decision 11)
+        1500, ge=100, le=4000
+    )  # the reply's token limit (design summaries-no-court-wait, decision 11; 1500 from summaries-long-cases, decision 2)
     summary_timeout_seconds: int = Field(90, ge=10, le=900)  # one writing's model call
     summary_idle_seconds: int = Field(
         60, ge=0, le=3600

@@ -26,7 +26,7 @@ handed back (counted under `skipped`).
 A request left `running` by a writer stopped partway through a writing (a deploy's SIGKILL, a crash) is put back to
 `waiting` by the next process that takes the lock fresh (`recover_running`), counting as an attempt.
 
-A failed writing (`timeout`, `unavailable`, `invalid_reply`, `too_long`, `prompt_too_long`) goes to `source_failures`
+A failed writing (`timeout`, `unavailable`, `invalid_reply`, `prompt_too_long`) goes to `source_failures`
 (kind `ai_summary`) and is retried after 10 minutes, 1 hour, 6 hours, then daily; a request failing three times is
 `failed`. An unreachable or loading model is not a failure. No NAPIX call and no row in the court fetch queue."""
 
@@ -51,7 +51,6 @@ from aslms.integration.sourcetrace.connector import (
     SourceTraceProtocolError,
     SourceTraceUnavailable,
 )
-from aslms.services import cited_writing as cw
 from aslms.services import model_gate, source_failures, summary_queue
 from aslms.services import summaries as sm
 
@@ -218,8 +217,6 @@ def family_of(exc: BaseException) -> str | None:
 
     if isinstance(exc, model_gate.Yielded | ModelLoading | ModelUnavailable):
         return None
-    if isinstance(exc, cw.TooLong):
-        return "too_long"
     if isinstance(exc, TimeoutError | asyncio.TimeoutError):
         return "timeout"
     if isinstance(exc, SourceTraceProtocolError):

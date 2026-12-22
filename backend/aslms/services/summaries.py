@@ -5,7 +5,9 @@
   sentence by sentence by `cited_writing` (row 251's checks), headings from ASLMS.
 - **Versions** (decisions 17 and 18): each writing is a new `case_summaries` row; the previous current row is
   superseded once, in the same statement as the insert; a writing whose fingerprint, model and prompt version equal
-  the current version's is skipped. Never deleted.
+  the current version's is skipped. Never deleted. A version is withheld by the checks' rules, `no_decision` (an order
+  summary) or `too_long` (still over its length after a case summary's history is shortened; design
+  `summaries-long-cases`, decisions 4 and 5).
 - **State on every read** (decision 17): `none`, `writing`, `current`, `refreshing`, `out_of_date`, `withheld` or
   `paused`, from the fingerprint computed now.
 - **Requests** (decision 19): a person's POST when a Summary is opened that is not current; at most
@@ -57,10 +59,12 @@ from aslms.services.cases import CaseNotFound
 log = logging.getLogger(__name__)
 
 # design summaries-no-court-wait, decision 10: sentences as {text, sources}; version 3 (design
-# summaries-no-court-wait-followups, decision 9): every source a name, date or number comes from, names as spelt
-SUMMARY_PROMPT_VERSION = 3
+# summaries-no-court-wait-followups, decision 9): every source a name, date or number comes from, names as spelt;
+# version 4 (design summaries-long-cases, decision 1): short sentences, a history of the orders that decided or directed
+SUMMARY_PROMPT_VERSION = 4
 CASE_WORDS = 250
 ORDER_WORDS = 150
+SENTENCE_WORDS = 25  # design summaries-long-cases, decision 1
 CASE_PARTS = ("about", "history", "position", "directions")
 ORDER_PARTS = ("decided", "reasons", "directions")
 HEADINGS = {
@@ -86,8 +90,11 @@ REQUEST_ATTEMPTS = 3
 BACKOFF_SECONDS = (600, 3_600, 21_600, 86_400)  # 10 minutes, 1 hour, 6 hours, then daily
 REWRITE_JOB = "summary_rewrite"
 # design summaries-no-court-wait-followups, decision 8: at most this many sources added to a cited sentence whose own
-# sources lack a quote, date, number, case number or name (never an outcome word, never an uncited sentence)
-SUPPLEMENT_MAX = 2
+# sources lack a quote, date, number, case number or name (never an outcome word, never an uncited sentence); one
+# constant shared with precedent notes (design summaries-long-cases, decision 7)
+SUPPLEMENT_MAX = K.SUPPLEMENT_MAX
+# design summaries-long-cases, decision 4: the parts a case summary may leave items of to fit its length
+CASE_SHORTEN = ("history",)
 HOUR = timedelta(hours=1)
 STATES = ("none", "writing", "current", "refreshing", "out_of_date", "withheld", "paused")
 
@@ -95,7 +102,8 @@ STATES = ("none", "writing", "current", "refreshing", "out_of_date", "withheld",
 SENTENCE_SOURCES_MAX = (
     4  # design summaries-no-court-wait, decision 7: a sentence rests on one order, or a few
 )
-CASE_PART_ITEMS = {"about": (1, 2), "history": (0, 8), "position": (1, 2), "directions": (0, 10)}
+# design summaries-long-cases, decision 1: history at most 6, as the prompt asks
+CASE_PART_ITEMS = {"about": (1, 2), "history": (0, 6), "position": (1, 2), "directions": (0, 10)}
 ORDER_PART_ITEMS = {"decided": (1, 2), "reasons": (0, 3), "directions": (0, 10)}
 
 
@@ -162,10 +170,12 @@ CASE_INSTRUCTIONS = "\n".join(
         *_RULES,
         _REPLY_RULE,
         '"about": 1 or 2 sentences on what the case is about and who the parties are;',
-        '"history": oldest first, one sentence for each important order, at most 8;',
+        '"history": oldest first, one short sentence for each order that decided something or directed someone to '
+        "act, at most 6; leave out orders that only listed, adjourned or heard the case;",
         '"position": 1 or 2 sentences on the present position from the latest order;',
-        '"directions": each direction to the State or its officers, with any time limit; empty when there are none.',
-        f"10. Write at most {CASE_WORDS} words in all.",
+        '"directions": each direction to the State or its officers, with any time limit; a listing or a hearing date '
+        "is not a direction; empty when there are none.",
+        f"10. Write at most {CASE_WORDS} words in all, and at most {SENTENCE_WORDS} words in a sentence.",
         'The "about" sentences may cite S1, the Case Details, for the parties and the case type; when they name '
         "anything else (a school, an office, a post, a scheme), cite the order it comes from too.",
     ]
@@ -178,7 +188,7 @@ ORDER_INSTRUCTIONS = "\n".join(
         '"decided": 1 or 2 sentences on what the court decided and the outcome;',
         '"reasons": the main reasons, at most 3;',
         '"directions": each direction to the State or its officers, with any time limit; empty when there are none.',
-        f"10. Write at most {ORDER_WORDS} words in all.",
+        f"10. Write at most {ORDER_WORDS} words in all, and at most {SENTENCE_WORDS} words in a sentence.",
     ]
 )
 CASE_TASK = "Write the summary of this case as JSON with the parts about, history, position and directions."
@@ -461,6 +471,8 @@ def summary_out(session: Session, row: CaseSummary, *, wait_hours: int = 24) -> 
         "trigger": _v(row.trigger),
         "parts": parts,
         "removed_note": row.removed_note,
+        # design summaries-long-cases, decision 6: the history items left out to fit the length (0 before row 330)
+        "shortened": int((row.checks or {}).get("shortened") or 0) if _v(row.outcome) == "written" else 0,
         "withheld_text": WITHHELD_TEXT if _v(row.outcome) == "withheld" else None,
         "citations": citations,
         "orders_given": int(sources.get("orders_given") or 0),
@@ -774,7 +786,7 @@ def gather(session: Session, settings: Any, subj: Subject, *, model: str | None)
         task=task,
         schema=(case_schema if subj.subject == "case" else order_schema)([m.label for m in srcs.metas]),
         limits={
-            "num_predict": int(getattr(settings, "summary_num_predict", 1000)),
+            "num_predict": int(getattr(settings, "summary_num_predict", 1500)),
             "timeout": int(getattr(settings, "summary_timeout_seconds", 90)),
             "words": CASE_WORDS if subj.subject == "case" else ORDER_WORDS,
         },
@@ -931,7 +943,8 @@ async def write(
 ) -> WriteResult:
     """Gather in a read-only transaction, write through the connector (cancelled with `model_gate.Yielded` when a
     person asks), check, then store and audit in one short transaction. Raises the connector's errors,
-    `cited_writing.TooLong`, `NotSummarised` and `Yielded`."""
+    `NotSummarised` and `Yielded`. A reply still over its length after the history fit is stored as a withheld version
+    (`too_long`; design `summaries-long-cases`, decision 5), never a failure."""
     with session_factory() as s:
         s.execute(text("SET TRANSACTION READ ONLY"))
         got = gather(s, settings, subj, model=model)
@@ -951,6 +964,7 @@ async def write(
         word_limit=words,
         supplement=SUPPLEMENT_MAX,
         withhold_first=False,
+        shorten=CASE_SHORTEN if subj.subject == "case" else (),
     )
     checked = await (model_gate.run_yielding(coro, redis, poll=poll) if redis is not None else coro)
     seconds = time.monotonic() - started
