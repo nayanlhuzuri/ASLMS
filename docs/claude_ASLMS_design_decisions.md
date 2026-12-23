@@ -5746,3 +5746,12 @@ are under "Deviations" in `docs/design/summaries-long-cases.md`.
 **Deploy.** A rebuild and recreate of `api worker worker2 scheduler web ai-writer` with the court-data switch carried;
 no migration and no `.env` step (the owner's `.env` already says `SUMMARY_NUM_PREDICT=1500`). Verification 3 to 8 of the
 design note are the integrator's and the owner's on the live stack; the Word guides go to the next guides row.
+
+## Row 330 deployed (2026-12-23)
+
+Row 330 `summaries-long-cases` deployed 23 Dec 2026 from `main` at 199911a (CI green). The images were built from a
+clean worktree of `main`, then `api worker worker2 scheduler web ai-writer` were recreated with `--no-deps
+--force-recreate` and the court-data switch on (12:17:27 to 12:17:45). No migration. Checks: the web build ID equals
+the image's (`DIcibrolyU2IWzxONrB-c`), `NAPIX_ENABLED` is true in api, worker and worker2, and `SUMMARIES_ENABLED` is
+true in api and ai-writer; `/` answered 307, `/login` 200, API health 200, and `aslms-backup-1` is up. `aslms summaries
+rewrite --all --yes` queued the 8 current summaries for prompt version 4. The results are in the next entry.
