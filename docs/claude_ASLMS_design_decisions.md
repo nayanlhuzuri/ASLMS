@@ -5755,3 +5755,13 @@ clean worktree of `main`, then `api worker worker2 scheduler web ai-writer` were
 the image's (`DIcibrolyU2IWzxONrB-c`), `NAPIX_ENABLED` is true in api, worker and worker2, and `SUMMARIES_ENABLED` is
 true in api and ai-writer; `/` answered 307, `/login` 200, API health 200, and `aslms-backup-1` is up. `aslms summaries
 rewrite --all --yes` queued the 8 current summaries for prompt version 4. The results are in the next entry.
+
+**Row 330 live results (23 Dec 2026).** All 8 current summaries were written at prompt version 4: 5 case summaries
+(113 to 200 words) and 3 order summaries (40 to 77 words). None was withheld and none was shortened (`shortened` 0
+everywhere). The long case ASLMS/GHC/CASE/2026/017702 now has its case summary: 200 words, 12 of 12 sentences kept,
+1 supplemented. Its open `too_long` failure row was resolved by the store. The background rewrite wrote 6 of the 8
+within two minutes. It did not take the other 2: 017702 was still inside the retry wait of its old failure, and
+022205 was held for unread new orders (`case_waiting`). Both were written at once with `aslms summaries write
+--case`. The model still gives some history sentences to listings ("listed the matter on ..."), although prompt
+version 4 asks for decisions and directions only. Every summary stays inside its limit, so no change is needed now.
+Next: owner checklist B4 (switching precedent notes on).
