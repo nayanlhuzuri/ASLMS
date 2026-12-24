@@ -423,3 +423,115 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* design system-health-tabs, decisions 25 and 26: the AI and Search tab. The cards' grid is a size container: three
+   columns from 900 px of content width, two from 560 px, one below; the lists two columns from 1100 px. */
+.aiCards {
+  container-type: inline-size;
+  container-name: ai-cards;
+}
+
+.aiGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+@container ai-cards (min-width: 560px) {
+  .aiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container ai-cards (min-width: 900px) {
+  .aiGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.aiCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  overflow-wrap: break-word;
+  container-type: inline-size;
+  container-name: ai-card;
+}
+
+.aiCardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.aiCardHead > h2 {
+  margin: 0;
+  font-size: var(--t-lg);
+}
+
+/* The three tiles wrap to fewer in a row so a figure always stays on one line (the compact value does not wrap): one
+   tile a row in a narrow card, two from 15.5rem of card width with the third across both, three from 27rem. */
+.aiTiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+}
+
+@container ai-card (min-width: 15.5rem) {
+  .aiTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .aiTiles > :nth-child(odd):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container ai-card (min-width: 27rem) {
+  .aiTiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .aiTiles > :nth-child(odd):last-child {
+    grid-column: auto;
+  }
+}
+
+/* the details' lists two pairs to a row inside the card, three where the card is wider than 560 px */
+.aiDetails dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr) minmax(0, max-content));
+  gap: var(--s2) var(--s3);
+}
+
+@container (min-width: 560px) {
+  .aiDetails dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr) minmax(0, max-content));
+  }
+}
+
+.aiListsWrap {
+  container-type: inline-size;
+  container-name: ai-lists;
+}
+
+.aiLists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+@container ai-lists (min-width: 1100px) {
+  .aiLists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -52,6 +52,10 @@ export const LABELLED: Record<string, { map: LabelMap; sentence?: true; extra?: 
   SummaryTrigger: { map: T.summaries.triggers },
   // design precedent-notes-portal, decisions 8 and 20: a note's state in the list card, the versions and Data Collection
   PrecedentVersionState: { map: T.precedent.states },
+  // design system-health-tabs, decision 26: the AI and Search lists
+  "AiSummaryRowOut.outcome": { map: T.dc.ai.outcomes },
+  "PrecedentVersionRowOut.state": { map: T.precedent.states },
+  "UnindexedChunkOut.state": { map: T.dc.ai.chunkStates },
   "CallOut.by": { map: T.system.by },
   "LastSendOut.by": { map: T.system.by },
   "LatestAnswerOut.by": { map: T.system.by },
@@ -165,6 +169,15 @@ export const SERVER_LABELLED: Record<string, string> = {
 
 /** Never shown to a reader as a word of its own (the reason). */
 export const NOT_SHOWN: Record<string, string> = {
+  // design system-health-tabs
+  "ApiGroupOut.status": "Read for the group's mark (a dot with its words) and the tab marks; never printed",
+  "ServiceGroupOut.status": "Read for the group tab's mark (a dot with its words) and the default group; never printed",
+  "ConsoleOut.family": "Chooses the allowance line under Send and the signature words; the court is named in words",
+  "ReferenceOut.family": "Chooses the court family of the reference; the court is named in words",
+  "TechnicalOut.family": "Tells the High Court card from the District Court one; the tab names the court in words",
+  "AiSummaryRowOut.subject": "Chooses the What column's words (Case Summary or Order Summary of a date) and the link",
+  "AiSummaryFailureOut.subject": "Chooses the What column's words (Case Summary or Order Summary of a date) and the link",
+  "UnindexedChunkOut.kind": "Chooses Order of a date or Case Sheet in the From column",
   // design manual-case-entry, rounds 3 and 5 (rows 295 and 297)
   "CaseDetailOut.court_family": "Chooses whether ASLMS can check the court (the Look Up step and the recheck line); never printed",
   "CaseSummaryOut.court_family": "Chooses whether ASLMS can check the court (the Look Up step and the recheck line); never printed",

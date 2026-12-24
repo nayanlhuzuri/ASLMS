@@ -23,7 +23,11 @@ court API through the integration layer, with an input ASLMS already holds, run 
   ASLMS's own outcome, structure or summary fails, it carries `unexpected` (the class name only; `summary: null`
   and `summary_error` when the summary failed) and the error propagates (500).
 - **Summarised, never shown verbatim** (decision 9): the outcome is built from a whitelist of computed facts. The
-  payload, the PDF, the raw text, the parameters, the error text and every name stay on the server."""
+  payload, the PDF, the raw text, the parameters, the error text and every name stay on the server.
+- **Both court families** (design `system-health-tabs`, decisions 14d and 14h): a District Court key (`dc_…`) is sent
+  on `NapixDistrictCourt` over the same request client, guarded by the District Court window and
+  `NAPIX_DC_SEARCH_FLOOR` (the High Court window is not read), logged under its `dc-…` path and audited with
+  `family`; nothing is applied (the masters sync stays the only writer of District Court masters)."""
 
 from __future__ import annotations
 
@@ -40,10 +44,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from aslms.core.config import Settings
 from aslms.core.errors import IntegrationError
 from aslms.domain.causelists import CauselistBenchDay
-from aslms.domain.courts import Act, CaseType, Court, District, HighCourt
+from aslms.domain.courts import Act, CaseType, Court, District, HighCourt, NapixFamily, State
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
 from aslms.integration.napix.client import NapixClient, NapixResult, nested_list
+from aslms.integration.napix.dc import status_rows
 from aslms.integration.napix.hc import NapixHighCourt, rows_of, search_rows
 from aslms.integration.napix.preview import preview
 from aslms.services import (
@@ -68,6 +73,9 @@ MAX_FIELDS = 40
 MASTER_KEYS = ("state", "district", "bench_master", "case_type", "act")
 LIST_KEYS = ("causelist_bench", "causelist_details")
 SEARCH_KEYS = ("case_search", "filing", "party_name", "advocate_name")
+# the District Court's (design system-health-tabs, decision 14h); Court Complexes is a record read by the masters sync
+DC_MASTER_KEYS = ("dc_state", "dc_district", "dc_court_list", "dc_case_type")
+DC_SEARCH_KEYS = ("dc_case_number", "dc_filing_number")
 ANSWERED_FAMILIES = system_health.ANSWERED_FAMILIES
 SAMPLE_HIDDEN = (
     "The held sample belongs to a case you cannot see; type the values in the console's form and send them"
@@ -191,9 +199,9 @@ def summarise_pdf(pdf: bytes, stored_sha256: str | None) -> dict[str, Any]:
 
 
 def payload_rows(key: str, data: Any) -> list[dict[str, Any]]:
-    if key in MASTER_KEYS:
+    if key in MASTER_KEYS or key in DC_MASTER_KEYS:
         return rows_of(data)
-    if key in SEARCH_KEYS:
+    if key in SEARCH_KEYS or key in DC_SEARCH_KEYS:
         return search_rows(data)
     return nested_list(data)
 
@@ -221,6 +229,22 @@ def summarise_payload(
     key: str, data: Any, sample_values: dict[str, Any], source_cnr: str | None = None
 ) -> dict:
     """The facts that need no database, for a JSON answer (decision 9). Never a value from a name field."""
+    if key == "dc_court_complex":
+        from aslms.services.masters import complex_establishments
+
+        listed = complex_establishments(data)
+        complexes = {name for name, _est, _n in listed}
+        facts = [_fact("Court complexes", len(complexes)), _fact("Establishments", len(listed))]
+        return summarise_record(data, facts)
+    if key in DC_MASTER_KEYS or key in DC_SEARCH_KEYS:
+        rows = payload_rows(key, data)
+        facts = []
+        if key in DC_SEARCH_KEYS:
+            cnrs = _cnrs(rows)
+            facts.append(_fact("Distinct cases (CNR)", len(cnrs)))
+            if source_cnr:
+                facts.append(_fact("The source case is among the rows", source_cnr.upper() in cnrs))
+        return summarise_rows(rows, facts)
     if key in MASTER_KEYS or key in LIST_KEYS or key in SEARCH_KEYS:
         rows = payload_rows(key, data)
         facts: list[dict[str, str]] = []
@@ -237,7 +261,13 @@ def summarise_payload(
     facts = []
     if key == "overview":
         facts.append(_fact("Version", str(record.get("version") or "not given")[:40]))
-    elif key == "cnr":
+    elif key == "dc_current_status":
+        blocks = status_rows(data)
+        asked = str(sample_values.get("cnr") or "").upper()
+        facts.append(_fact("Blocks returned", len(blocks)))
+        facts.append(_fact("The CNR matches", any(str(b.get("cino") or "").upper() == asked for b in blocks)))
+        return summarise_record(blocks[0] if blocks else {}, facts)
+    elif key in ("cnr", "dc_cnr"):
         asked = str(sample_values.get("cnr") or "").upper()
         facts.append(
             _fact("The CNR in the answer is the one asked", str(record.get("cino") or "").upper() == asked)
@@ -255,7 +285,7 @@ def summarise_payload(
         facts.append(_fact("The CNR matches", any(str(b.get("cino") or "").upper() == asked for b in blocks)))
         summary = summarise_record(blocks[0] if blocks else {}, facts)
         return summary
-    elif key == "show_business":
+    elif key in ("show_business", "dc_show_business"):
         asked = sample_values.get("business_date")
         asked_text = asked.isoformat() if hasattr(asked, "isoformat") else str(asked or "")
         facts.append(_fact("The business date matches", str(record.get("business_date") or "") == asked_text))
@@ -267,6 +297,13 @@ def held_facts(
     session: Session, settings: Settings, key: str, data: Any, sample_values: dict[str, Any]
 ) -> list:
     """The facts that compare the answer with what ASLMS holds (counts only)."""
+    if key in ("dc_state", "dc_district", "dc_court_complex", "dc_case_type"):
+        return [_fact("ASLMS holds", dc_held(session, key, sample_values))]
+    if key in DC_SEARCH_KEYS:
+        from aslms.services.court_search import held_cnrs
+
+        cnrs = _cnrs(search_rows(data))
+        return [_fact("Of them held by ASLMS", len(held_cnrs(session, cnrs)))]
     if key in MASTER_KEYS:
         # where masters sync keeps each list (services/masters.py): High Courts in `high_courts`, the court's
         # districts and benches (establishments) under its High Court, case types per court, acts
@@ -310,6 +347,37 @@ def held_facts(
         cnrs = _cnrs(search_rows(data))
         return [_fact("Of them held by ASLMS", len(held_cnrs(session, cnrs)))]
     return []
+
+
+def dc_held(session: Session, key: str, sample_values: dict[str, Any]) -> int:
+    """What ASLMS holds of a District Court master (decision 14h): the states and districts with a District Court
+    code, the District Court establishments of the typed district, the case types of the typed establishment."""
+    if key == "dc_state":
+        q = select(func.count()).select_from(State).where(State.dc_state_code.is_not(None))
+    elif key == "dc_district":
+        q = select(func.count()).select_from(District).where(District.dc_dist_code.is_not(None))
+    elif key == "dc_court_complex":
+        q = (
+            select(func.count())
+            .select_from(Court)
+            .where(
+                Court.napix_family == NapixFamily.DC,
+                Court.dc_dist_code == int(sample_values["dist_code"]),
+                Court.is_active.is_(True),
+            )
+        )
+    else:
+        q = (
+            select(func.count())
+            .select_from(CaseType)
+            .join(Court, Court.id == CaseType.court_id)
+            .where(
+                Court.napix_family == NapixFamily.DC,
+                Court.est_code == str(sample_values["est_code"]).upper(),
+                CaseType.is_active.is_(True),
+            )
+        )
+    return int(session.scalar(q) or 0)
 
 
 # ------------------------------------------------------------------------------------------------ the guard
@@ -357,7 +425,7 @@ def guard(
     replace the held sample (`napix_inspect.InvalidInput`, 422); `no_sample` and `sample_hidden` are only for a send
     without values."""
     now = now or datetime.now(UTC)
-    if key not in system_health.BY_KEY:
+    if key not in system_health.ALL_BY_KEY:
         raise TestRefused("not_found", "no such court API", 404)
     if not settings.napix_configured:
         raise TestRefused(
@@ -374,7 +442,9 @@ def guard(
         raise TestRefused("sample_hidden", SAMPLE_HIDDEN, 409)
     _too_soon(session, settings, key, now)
     _over_cap(session, settings, user, now)
-    family = system_health.BY_KEY[key].family  # Overview spends the District Court allowance (row 302)
+    # the API's own window: a District Court key and Overview (row 302) spend the District Court allowance, and the
+    # High Court window is not read for them (design system-health-tabs, decision 14d)
+    family = system_health.ALL_BY_KEY[key].family
     window = napix_window.current(session, settings, now, family=family)
     if window.remaining is not None and window.remaining < napix_window.search_floor(settings, family):
         resume = now + timedelta(seconds=window.retry_after(now))
@@ -433,7 +503,7 @@ async def run(
     user: User | Member,
     settings: Settings,
     client: NapixClient,
-    hc: NapixHighCourt,
+    hc: NapixHighCourt | None,
     key: str,
     values: dict[str, Any] | None = None,
 ) -> TestOutcome:
@@ -451,8 +521,9 @@ async def run(
     _too_soon(session, settings, key, now)
     _over_cap(session, settings, user, now)
     e = system_health.entry(key)
-    request = preview(settings, key, e.invoke, sample.values)  # the request as it is sent (no call)
-    target = hc.for_codes(est_code=sample.values.get("est_code"), state_code=sample.values.get("state_code"))
+    # the request as it is sent (no call), built on the same wrapper as the call (decision 14a)
+    request = preview(settings, key, e.invoke, sample.values, court=e.court)
+    target = system_health.target(e, client, settings, sample.values, hc=hc)
     recorder = NapixRecorder(user_id=user_id)
     client.on_call = recorder.on_call
     client.max_attempts = 1
@@ -484,6 +555,7 @@ async def run(
     # below only enriches it, and the row is written in the `finally` whatever happens (design followups-oct, 6)
     after: dict[str, Any] = {
         "api": key,
+        "family": e.court,
         "path": e.path,
         "attempts": len(attempts),
         "http_status": http_status,

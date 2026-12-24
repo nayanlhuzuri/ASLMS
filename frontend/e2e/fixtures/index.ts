@@ -294,18 +294,86 @@ const SYSTEM_GROUPS: [string, string[]][] = [
   ["searches", ["case_search", "filing", "party_name", "advocate_name"]],
 ];
 
-function systemHealth(): SystemHealth {
+/** District Court cards by group (design system-health-tabs, decision 13): the 11 `dc_` keys the server names. */
+const DC_SYSTEM_GROUPS: [string, string[]][] = [
+  ["masters", ["dc_state", "dc_district", "dc_court_complex", "dc_court_list", "dc_case_type"]],
+  ["cases", ["dc_cnr", "dc_current_status", "dc_show_business", "dc_order"]],
+  ["searches", ["dc_case_number", "dc_filing_number"]],
+];
+
+const STATUS_RANK = { unknown: 0, ok: 1, warn: 2, down: 3 } as const;
+
+/** The groups' cards with each group's `working`, `total` and worst known `status`, as the server builds them. */
+function systemGroups(groups: [string, string[]][], card: SystemHealth["groups"][number]["cards"][number], prefix: string, quiet: boolean): SystemHealth["groups"] {
+  return groups.map(([key, keys]) => {
+    const cards = keys.map((k, i) => ({
+      ...card,
+      key: k,
+      label_key: k,
+      label: `${prefix}${k.replace(/^dc_/, "").replace(/_/g, " ")}`,
+      group: key,
+      status: quiet ? ("unknown" as const) : (["ok", "warn", "down", "unknown"] as const)[i % 4]!,
+    }));
+    const known = cards.map((c) => c.status).filter((st) => st !== "unknown");
+    const status = known.length ? known.reduce((a, b) => (STATUS_RANK[b] > STATUS_RANK[a] ? b : a)) : ("unknown" as const);
+    return { key, label: key, cards, working: cards.filter((c) => c.status === "ok").length, total: cards.length, status };
+  });
+}
+
+function systemHealth(dcQuiet = true, enabled = false): SystemHealth {
   const base = synth({ $ref: "#/components/schemas/SystemHealthOut" }) as SystemHealth;
   const card = base.groups[0]!.cards[0]!;
-  return {
-    ...base,
-    napix_enabled: false,
-    groups: SYSTEM_GROUPS.map(([key, keys]) => ({
-      key,
-      label: key,
-      cards: keys.map((k, i) => ({ ...card, key: k, label_key: k, label: `Court API: ${k.replace(/_/g, " ")}`, group: key, status: (["ok", "warn", "down", "unknown"] as const)[i % 4]! })),
-    })),
+  const groups = systemGroups(SYSTEM_GROUPS, card, "Court API: ", false);
+  // design system-health-tabs, decision 34: by default no District Court call yet, so every card is No Recent Calls;
+  // `dc-figures` gives the cards statuses
+  const dcGroups = systemGroups(DC_SYSTEM_GROUPS, card, "District Court API: ", dcQuiet);
+  const counts = (gs: SystemHealth["groups"]) => {
+    const all = gs.flatMap((g) => g.cards);
+    const n = (st: string) => all.filter((c) => c.status === st).length;
+    return { total: all.length, working: n("ok"), unsteady: n("warn"), failing: n("down"), no_recent: n("unknown") };
   };
+  return { ...base, napix_enabled: enabled, groups, dc_groups: dcGroups, summary: { ...base.summary, ...counts(groups) }, dc_summary: counts(dcGroups) };
+}
+
+/**
+ * The ASLMS services (design system-health-tabs, decisions 16 and 17): the server's four groups with the virus scanner
+ * down, so the Services tab opens on Documents and Backups with its mark.
+ */
+function systemServices(): S["ServicesOut"] {
+  const base = synth({ $ref: "#/components/schemas/ServicesOut" }) as S["ServicesOut"];
+  const check = (key: string, label: string, group: string, status: "ok" | "warn" | "down" | "unknown", headline: string) => ({
+    key,
+    label,
+    group,
+    status,
+    headline,
+    facts: status === "ok" ? [{ label: "Checked In", value: "5 ms" }] : [],
+    duration_ms: 5,
+  });
+  const services = [
+    check("api", "ASLMS API", "core", "ok", "Answering"),
+    check("web", "Portal", "core", "ok", "Answering"),
+    check("db_pool", "Database Through the Pool", "core", "ok", "Answering"),
+    check("redis", "Queue Store", "core", "ok", "Answering"),
+    check("worker", "Court Data Worker", "background", "warn", "Waiting for the court allowance to reset"),
+    check("scheduler", "Scheduler", "background", "ok", "Jobs on time"),
+    check("store", "Document Store", "documents", "ok", "Writable"),
+    check("clamav", "Virus Scanner", "documents", "down", "The virus scanner does not answer"),
+    check("backups", "Backups", "documents", "ok", "Last backup 2 hours ago"),
+    check("assistant_model", "Case Assistant Model", "ai", "unknown", "Not checked"),
+  ];
+  const groups = [
+    ["core", "Portal and Database"],
+    ["background", "Background Work"],
+    ["documents", "Documents and Backups"],
+    ["ai", "AI Services"],
+  ].map(([key, label]) => {
+    const mine = services.filter((c) => c.group === key);
+    const known = mine.map((c) => c.status).filter((st) => st !== "unknown");
+    const status = known.length ? known.reduce((a, b) => (STATUS_RANK[b] > STATUS_RANK[a] ? b : a)) : ("unknown" as const);
+    return { key: key!, label: label!, working: mine.filter((c) => c.status === "ok").length, total: mine.length, status };
+  });
+  return { ...base, services, groups };
 }
 
 /**
@@ -337,10 +405,54 @@ function dcWindowOf(known: boolean): S["NapixDcWindowOut"] {
   };
 }
 
+/**
+ * System Health's own states (design system-health-tabs, decision 34): `system-on` the court-data switch on, so the
+ * Overview has no switched-off notice. Synthetic counts only; no court is called.
+ */
+function systemAnswer(variant: string, apiPath: string): unknown {
+  if (variant === "system-on" && apiPath === "/admin/system-health") return systemHealth(true, true);
+  if (variant === "system-on" && apiPath === "/admin/system-health/token") return { ...napixToken(), napix_enabled: true };
+  return undefined;
+}
+
+/**
+ * Data Collection's AI and Search tab (design system-health-tabs, decision 34): `ai-all-on` the three features on with
+ * figures, `ai-all-off` all three switched off, `ai-lists-empty` every list empty, `ai-list-timeout` the summaries list
+ * answering 503 `search_timeout` (the rest of the tab stays). The readings reuse the summaries and precedent fixtures.
+ */
+const AI_VARIANTS = ["ai-all-on", "ai-all-off", "ai-lists-empty", "ai-list-timeout"] as const;
+const AI_LISTS = /^\/admin\/data-health\/ai\/(summaries|summary-failures|precedent-versions|research-unindexed)$/;
+
+function aiHealth(on: boolean): Record<string, unknown> {
+  const url = new URL("http://uicheck/admin/data-health");
+  const summaries = summariesAnswer("GET", "/admin/data-health", on ? "summaries-on" : "summaries-off")!.body as Record<string, unknown>;
+  const precedent = precedentAnswer("GET", "/admin/data-health", url, on ? "precedent-on" : "precedent-off")!.body as Record<string, unknown>;
+  const research = summaries.research_index as Record<string, unknown>;
+  return {
+    ...summaries,
+    precedent_notes: precedent.precedent_notes,
+    research_index: on ? research : { ...research, enabled: false },
+  };
+}
+
+function aiAnswer(variant: string, apiPath: string): Answer | undefined {
+  if (!(AI_VARIANTS as readonly string[]).includes(variant)) return undefined;
+  if (apiPath === "/admin/data-health") return { status: 200, body: aiHealth(variant !== "ai-all-off") };
+  const list = AI_LISTS.exec(apiPath);
+  if (!list) return undefined;
+  if (variant === "ai-list-timeout" && list[1] === "summaries") {
+    return { status: 503, body: { detail: { code: "search_timeout", message: "the browser check's slow list" } } };
+  }
+  if (variant === "ai-lists-empty") {
+    return { status: 200, body: list[1] === "summary-failures" ? { items: [], next_offset: null, total: 0 } : { items: [], next_offset: null } };
+  }
+  return undefined;
+}
+
 function dcAnswer(variant: string, apiPath: string): unknown {
   if (variant !== "dc-figures" && variant !== "dc-none") return undefined;
   const known = variant === "dc-figures";
-  if (apiPath === "/admin/system-health") return { ...systemHealth(), dc_window: dcWindowOf(known) };
+  if (apiPath === "/admin/system-health") return { ...systemHealth(!known), dc_window: dcWindowOf(known) };
   if (apiPath === "/admin/data-load") {
     const base = synthFor("/admin/data-load")!.body as S["DataLoadOut"];
     const w = dcWindowOf(known);
@@ -401,7 +513,63 @@ function napixToken(): S["NapixTokenOut"] {
   };
 }
 
+/**
+ * The District Court console (design system-health-tabs, decision 14): `dc_case_type` filled from a held
+ * court-complex master, `dc_cnr` with no held District Court case (empty field with the hint). No answer is held, as no
+ * District Court Send has been made; the paths are those of `integration/napix/dc.py`.
+ */
+function dcConsole(api: string, hc: S["ConsoleOut"]): S["ConsoleOut"] {
+  const caseType = api === "dc_case_type";
+  const path = caseType ? "dc-casetype-master-api/casetypeMaster" : "dc-cnr-api/cnr";
+  const url = `${NAPIX_URL}/${path}`;
+  const field = hc.fields[0]!;
+  const plain = caseType ? "est_code=ASKM01" : "";
+  return {
+    ...hc,
+    api,
+    family: "dc",
+    label: caseType ? "Case Types List (District Court)" : "Case Details by CNR (District Court)",
+    url,
+    plain,
+    plain_complete: caseType,
+    templates: { curl: `# plain string: ${plain}\ncurl -G '${url}' -H 'Authorization: Bearer <ACCESS_TOKEN>'`, note: "These do not run as they are." },
+    fields: [
+      caseType
+        ? {
+            ...field,
+            name: "est_code",
+            value: "ASKM01",
+            source: "held",
+            format: "6 characters, letters and digits (e.g. ASKM01)",
+            meaning: "The establishment code, from the Court Complex API.",
+            hint: "One of the District Court establishment codes ASLMS holds from the court-complex master.",
+          }
+        : {
+            ...field,
+            value: "",
+            prefilled: false,
+            source: "empty",
+            hint: "ASLMS holds no District Court case yet: type a CNR.",
+          },
+    ],
+    sample: caseType
+      ? { available: true, label: "Establishment ASKM01", reason: null }
+      : { available: false, label: null, reason: "No District Court case is held yet" },
+    send: { available: false, reason: "Court calls are switched off on this server", cost: 1, next_allowed_at: null },
+    last_send: null,
+    latest_answer: null,
+    doc: caseType
+      ? { doc: "ecourts_spec", page: 85, section: "10.2 Case Type Master API", available: true }
+      : { doc: "ecourts_spec", page: 14, section: "5.2 Search by CNR API", available: true },
+  };
+}
+
 function napixConsole(api: string): S["ConsoleOut"] {
+  const hc = hcConsole(api);
+  return api.startsWith("dc_") ? dcConsole(api, hc) : hc;
+}
+
+function hcConsole(api: string): S["ConsoleOut"] {
   const url = `${NAPIX_URL}/hc-cnr-api/CNR`;
   const plain = `cino=${SYNTH_CNR}`;
   const structure: S["StructureOut"] = {
@@ -417,6 +585,7 @@ function napixConsole(api: string): S["ConsoleOut"] {
   };
   return {
     api,
+    family: "hc",
     label: "Case Details by CNR",
     method: "GET",
     method_note: null,
@@ -1881,6 +2050,7 @@ const OVERRIDES: [RegExp, Override][] = [
   [/^\/dashboard\/me$/, () => dashboardMe()],
   [/^\/inbox\/counts$/, () => inboxCounts()],
   [/^\/admin\/system-health$/, () => systemHealth()],
+  [/^\/admin\/system-health\/services$/, () => systemServices()],
   [/^\/admin\/system-health\/token$/, () => napixToken()],
   [/^\/admin\/system-health\/napix\/[^/]+\/console$/, (url) => napixConsole(url.pathname.split("/").at(-2)!)],
   [/^\/reference\/labels$/, () => labels()],
@@ -2085,7 +2255,13 @@ export function answer(
   }
   // design research-index-portal, decision 22: a state's own answers (the research index states)
   if (variant) {
-    const own = researchAnswer(variant, apiPath, url) ?? dcAnswer(variant, apiPath) ?? insightsViewerAnswer(variant, apiPath, url);
+    const ai = aiAnswer(variant, apiPath);
+    if (ai) return ai;
+    const own =
+      researchAnswer(variant, apiPath, url) ??
+      dcAnswer(variant, apiPath) ??
+      systemAnswer(variant, apiPath) ??
+      insightsViewerAnswer(variant, apiPath, url);
     if (own !== undefined) return { status: 200, body: own };
   }
   // design general-requests, round 2: the requests' lists, counts and page, and the variants' own logins

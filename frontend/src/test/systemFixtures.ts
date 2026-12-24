@@ -23,6 +23,13 @@ export const GROUPS: [string, string[]][] = [
   ["searches", ["case_search", "filing", "party_name", "advocate_name"]],
 ];
 
+/** The 11 District Court cards in their three groups (design system-health-tabs, decision 13). */
+export const DC_GROUPS: [string, string[]][] = [
+  ["masters", ["dc_state", "dc_district", "dc_court_complex", "dc_court_list", "dc_case_type"]],
+  ["cases", ["dc_cnr", "dc_current_status", "dc_show_business", "dc_order"]],
+  ["searches", ["dc_case_number", "dc_filing_number"]],
+];
+
 export function hours(answered = 0, failed = 0) {
   return Array.from({ length: 24 }, (_, i) => ({
     hour: `2026-10-21T${String(i % 24).padStart(2, "0")}:00:00+05:30`,
@@ -108,13 +115,38 @@ export function summary(enabled = true, cards: Record<string, Partial<ApiCard>> 
       family: "hc",
     },
     dc_window: dcWindow(),
-    groups: GROUPS.map(([key, keys]) => ({
-      key,
-      label: key,
-      cards: keys.map((k) => card(k, { group: key, ...(cards[k] ?? {}) })),
-    })),
+    groups: groupsOf(GROUPS, cards),
     summary: { working: 17, unsteady: 0, failing: 0, no_recent: 0, total: 17 },
+    dc_groups: groupsOf(DC_GROUPS, { ...dcQuiet(), ...cards }),
+    dc_summary: { working: 0, unsteady: 0, failing: 0, no_recent: 11, total: 11 },
   } as SystemHealthData;
+}
+
+/** By default no District Court card has a call in 7 days. */
+function dcQuiet(): Record<string, Partial<ApiCard>> {
+  return Object.fromEntries(
+    DC_GROUPS.flatMap(([, keys]) => keys).map((k) => [
+      k,
+      {
+        status: "unknown",
+        status_word: "No Recent Calls",
+        last_call: null,
+        h24: { calls: 0, answered: 0, failed: 0, rate: null, p50_ms: null, p95_ms: null },
+        d7: { calls: 0, answered: 0, failed: 0, rate: null },
+        hours: hours(0, 0),
+      } as Partial<ApiCard>,
+    ]),
+  );
+}
+
+const RANK: Record<string, number> = { down: 3, warn: 2, ok: 1, unknown: 0 };
+
+function groupsOf(groups: [string, string[]][], cards: Record<string, Partial<ApiCard>>) {
+  return groups.map(([key, keys]) => {
+    const list = keys.map((k) => card(k, { group: key, ...(cards[k] ?? {}) }));
+    const worst = list.reduce<ApiCard["status"]>((w, c) => (RANK[c.status]! > RANK[w]! ? c.status : w), "unknown");
+    return { key, label: key, cards: list, working: list.filter((c) => c.status === "ok").length, total: list.length, status: worst };
+  });
 }
 
 export const SERVICES: ServicesHealth = {
@@ -122,11 +154,24 @@ export const SERVICES: ServicesHealth = {
   overall: {
     status: "down",
     sentence_key: "not_working",
-    counts: { court_working: 17, court_total: 17, services_working: 9, services_total: 10, attention: 0, not_working: 1 },
+    counts: {
+      court_working: 17,
+      court_total: 17,
+      dc_working: 0,
+      dc_total: 11,
+      services_working: 9,
+      services_total: 10,
+      attention: 0,
+      not_working: 1,
+    },
   },
   services: [
-    { key: "api", label: "ASLMS API", status: "ok", headline: "Answering", facts: [{ label: "Version", value: "3.0.0" }], duration_ms: 0 },
-    { key: "clamav", label: "Virus Scanner", status: "down", headline: "The virus scanner does not answer", facts: [], duration_ms: 5 },
+    { key: "api", label: "ASLMS API", group: "core", status: "ok", headline: "Answering", facts: [{ label: "Version", value: "3.0.0" }], duration_ms: 0 },
+    { key: "clamav", label: "Virus Scanner", group: "documents", status: "down", headline: "The virus scanner does not answer", facts: [], duration_ms: 5 },
+  ],
+  groups: [
+    { key: "core", label: "Portal and Database", working: 1, total: 1, status: "ok" },
+    { key: "documents", label: "Documents and Backups", working: 0, total: 1, status: "down" },
   ],
 };
 
@@ -227,6 +272,7 @@ export function consoleOf(extra: Partial<ApiConsole> = {}): ApiConsole {
     full_answer_allowed: true,
     not_saved_note: "Shown, not saved to cases. Use Search to add a case.",
     full_answer_note: null,
+    family: "hc",
     ...extra,
   };
 }
@@ -276,7 +322,9 @@ export function detailOf(key: string): ApiDetail {
     days: Array.from({ length: 7 }, (_, i) => ({ date: `2026-10-${15 + i}`, calls: 10, answered: 9, failed: 1, avg_ms: 700 })),
     recent: [card(key).last_call!],
     sample: { available: true, label: "a case held by ASLMS", values: {}, reason: null },
-    technical: { name: key, path: "hc-cnr-api/CNR", method: "GET", input_fields: ["cino"] },
+    technical: key.startsWith("dc_")
+      ? { name: key, path: "dc-cnr-api/cnr", method: "GET", input_fields: ["cino"], family: "dc" }
+      : { name: key, path: "hc-cnr-api/CNR", method: "GET", input_fields: ["cino"], family: "hc" },
   };
 }
 
@@ -292,5 +340,7 @@ export function referenceOf(api = "cnr"): NapixReference {
       ? { doc: "subscriber_manual", page: 10, section: "2.2 Token Generation", available: true }
       : { doc: "hc_spec", page: 12, section: "6.1 Search by CNR API", available: true },
     general_links: [{ doc: "hc_spec", page: 68, label: "Annexure A: encryption and hash" }],
+    family: api.startsWith("dc_") ? "dc" : "hc",
+    family_note: null,
   };
 }

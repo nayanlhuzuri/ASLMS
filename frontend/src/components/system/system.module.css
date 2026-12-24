@@ -32,7 +32,7 @@
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: var(--s3);
 }
 
@@ -84,6 +84,88 @@
   border-left-color: var(--red);
 }
 
+/* design system-health-tabs, decision 18: a service check as a compact card in the court cards' grid; no click */
+.serviceCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  min-width: 0;
+}
+
+.serviceCard[data-status="ok"] {
+  border-left-color: var(--green);
+}
+
+.serviceCard[data-status="warn"] {
+  border-left-color: var(--ochre);
+}
+
+.serviceCard[data-status="down"] {
+  border-left-color: var(--red);
+}
+
+.serviceCard .ms {
+  margin: 0;
+}
+
+/* design system-health-tabs, decision 10: a group heading with its count and mark */
+.groupTitle {
+  margin: 0;
+  font-size: var(--t-lg);
+}
+
+.groupCount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text-3);
+  font-size: var(--t-sm);
+}
+
+/* design system-health-tabs, decision 9: What Needs Attention, one line per other tab */
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.line:first-child {
+  border-top: 0;
+}
+
+.lineName {
+  font-weight: 600;
+}
+
+.lineText {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s1);
+  }
+}
+
 .cardName {
   margin: 0;
   font-size: var(--t-md);
@@ -129,16 +211,6 @@
 .reason {
   font-size: var(--t-xs);
   color: var(--text-3);
-}
-
-.services {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.serviceLine b {
-  margin-right: var(--s2);
 }
 
 .ms {
@@ -201,36 +273,6 @@
 /* The request console and the token card (design system-health-inspector, decision 14) */
 .tokenCard {
   width: 100%;
-}
-
-.tablist {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--s4);
-}
-
-.tab {
-  padding: var(--s3) var(--s4);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.tab[aria-selected="true"] {
-  border-bottom-color: var(--mark-text);
-  color: var(--heading);
-}
-
-.tab:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
 /* the form: two columns on wide screens, stacked fields (label, input, hint) on phones */
@@ -308,6 +350,14 @@
   justify-content: flex-end;
   gap: var(--s3);
   width: 100%;
+}
+
+/* design system-health-tabs, decision 14d: the allowance a Send spends, on its own line under the button */
+.allowance {
+  flex-basis: 100%;
+  text-align: right;
+  font-size: var(--t-xs);
+  color: var(--text-3);
 }
 
 .modalHeader {

@@ -319,6 +319,11 @@ empty to signed in in the decisions log.
   `NAPIX_DOCS_DIR` (`/app/napix-docs`, a read-only mount of `docs/specs/pdf` on the `api`); `docker compose exec api ls
   /app/napix-docs` lists three files. The owner-run live check (at most 6 requests, the master switch on for that run
   only, set in the shell) is in the design note's Verification, step 5.
+- System Health in page tabs (design `system-health-tabs`, row 325): `/system` opens Overview; the High Court cards
+  and the console are on `/system/high-court`, the District Court cards on `/system/district-court`, the service checks
+  on `/system/services` and the call log on `/system/calls`. A District Court card opens the same console: its Send is
+  one live District Court call that spends the District Court allowance (not the High Court's) and is refused below
+  `NAPIX_DC_SEARCH_FLOOR` calls left.
 
 ## 12. ClamAV (decision 17)
 

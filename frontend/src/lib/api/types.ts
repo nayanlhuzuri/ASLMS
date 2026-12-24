@@ -106,6 +106,17 @@ export type NapixDoc = S["NapixDocOut"];
 export type AnswerStructure = S["StructureOut"];
 export type InventoryDiff = S["InventoryDiffOut"];
 export type ServiceCheck = S["ServiceCheckOut"];
+// design system-health-tabs: the groups of both families and of the services, and the AI and Search lists
+export type ApiGroup = S["ApiGroupOut"];
+export type ServiceGroup = S["ServiceGroupOut"];
+export type AiSummaryRow = S["AiSummaryRowOut"];
+export type AiSummaryList = S["AiSummaryListOut"];
+export type AiSummaryFailure = S["AiSummaryFailureOut"];
+export type AiSummaryFailureList = S["AiSummaryFailureListOut"];
+export type PrecedentVersionRow = S["PrecedentVersionRowOut"];
+export type PrecedentVersionList = S["PrecedentVersionListOut"];
+export type UnindexedChunk = S["UnindexedChunkOut"];
+export type UnindexedChunkList = S["UnindexedChunkListOut"];
 export type RetryFailed = S["RetryFailedOut"];
 // portal-cases: inbox, search, case page
 export type CaseSummary = S["CaseSummaryOut"];

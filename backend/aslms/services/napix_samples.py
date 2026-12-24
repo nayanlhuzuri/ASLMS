@@ -1,7 +1,12 @@
 """The input of a System health test (design `api-health-checker`, decision 5): only data ASLMS already holds, never
 an invented identifier (CLAUDE.md). One chooser per court API card; each is one query with `LIMIT 1`, deterministic
 (newest first, ties broken by `id`) and blind to merged cases (`merged_into_case_id IS NULL`). The configured codes
-`NAPIX_EST_CODE` and `NAPIX_STATE_CODE` are configuration, not invented identifiers.
+`NAPIX_EST_CODE`, `NAPIX_STATE_CODE` and `NAPIX_DC_STATE_CODE` are configuration, not invented identifiers.
+
+- **Each family's held data stays its own** (design `system-health-tabs`, decisions 14e and 14f): a High Court chooser
+  reads only cases whose court has `napix_family = 'hc'`, a District Court chooser (`dc_…`) only `napix_family = 'dc'`
+  cases and establishments; both order choosers read only court orders (`orders.source = 'napix'`). A District Court
+  form never falls back to the High Court's configured codes.
 
 - `exists(session, settings, key)` only asks whether a sample is held (the card list disables its button with the
   reason); `choose(session, settings, key, user)` picks the actual sample with a label that names a case only when
@@ -25,8 +30,8 @@ from sqlalchemy.orm import Session, aliased
 from aslms.core.config import Settings
 from aslms.domain.cases import AdvocateSide, Case, CaseAdvocate, CaseHearing, CaseParty, CaseStatus, PartyRole
 from aslms.domain.causelists import CURRENT_LIST, Causelist, ListSource
-from aslms.domain.courts import CaseType
-from aslms.domain.documents import Document, Order
+from aslms.domain.courts import CaseType, Court, District, NapixFamily
+from aslms.domain.documents import Document, Order, OrderSource
 from aslms.domain.org import User
 from aslms.domain.ownership import DiscoveryTerm
 from aslms.services.access import Member
@@ -50,6 +55,22 @@ REASONS: dict[str, str] = {
     "filing": "No fetched case has a filing number yet",
     "party_name": "No discovery term or suitable party name is held yet",
     "advocate_name": "No advocate name is held yet",
+    # the District Court (design system-health-tabs, decision 14e)
+    "dc_court_complex": "No District Court district is held yet; the weekly masters sync fills it",
+    "dc_court_list": "No District Court establishment is held yet; the weekly masters sync fills it",
+    "dc_case_type": "No District Court establishment is held yet; the weekly masters sync fills it",
+    "dc_cnr": "No District Court case has been fetched from the court yet: type a CNR",
+    "dc_current_status": "No District Court case has been fetched from the court yet: type a CNR",
+    "dc_order": "No District Court order is stored yet: type a CNR, an order number and its date",
+    "dc_show_business": "No District Court hearing is held yet: type a CNR and a business date",
+    "dc_case_number": (
+        "No fetched District Court case has a registration number yet: type an establishment code, a case type of "
+        "it, a number and a year"
+    ),
+    "dc_filing_number": (
+        "No fetched District Court case has a filing number yet: type an establishment code, a case type of it, a "
+        "number and a year"
+    ),
 }
 CASE_KEYS = frozenset({"cnr", "reg_no", "fil_no"})
 NAME_KEYS = frozenset({"name"})
@@ -97,12 +118,31 @@ class NoSample:
 # ------------------------------------------------------------------------------------------------ helpers
 
 
-def _live_case(c=Case):
-    return and_(c.merged_into_case_id.is_(None), c.cnr.is_not(None))
+# The courts of a NAPIX family: the family itself (read in a subquery) or the family's court ids already read. The
+# District Court checks pass the ids: with the subquery the planner takes nearly every case for a District Court one
+# (206 of the 211 courts are District Courts) and scans all orders and hearings when none is held (about 1 s on every
+# System Health read); with the ids it reads the cases through `ix_cases_court_id` and stops at once.
+CourtScope = NapixFamily | tuple[uuid.UUID, ...]
 
 
-def _fetched(c=Case):
-    return and_(_live_case(c), c.last_full_refresh_at.is_not(None))
+def _family_courts(family: CourtScope):
+    if isinstance(family, tuple):
+        return family
+    return select(Court.id).where(Court.napix_family == family)
+
+
+def _dc_courts(session: Session) -> tuple[uuid.UUID, ...]:
+    """The District Court ids, read first (design system-health-tabs, review advisory 1)."""
+    return tuple(session.scalars(select(Court.id).where(Court.napix_family == NapixFamily.DC)).all())
+
+
+def _live_case(c=Case, family: CourtScope = NapixFamily.HC):
+    """A live case (not merged, with a CNR) of a court of this NAPIX family (decision 14f)."""
+    return and_(c.merged_into_case_id.is_(None), c.cnr.is_not(None), c.court_id.in_(_family_courts(family)))
+
+
+def _fetched(c=Case, family: CourtScope = NapixFamily.HC):
+    return and_(_live_case(c, family), c.last_full_refresh_at.is_not(None))
 
 
 def _name_ok(column, max_len: int):
@@ -180,45 +220,81 @@ def _q_stored_list() -> Select:
     )
 
 
-def _q_reference_case() -> Select:
-    return select(Case).where(_fetched()).order_by(Case.last_full_refresh_at.desc(), Case.id.desc())
+def _q_reference_case(family: CourtScope = NapixFamily.HC) -> Select:
+    return (
+        select(Case).where(_fetched(Case, family)).order_by(Case.last_full_refresh_at.desc(), Case.id.desc())
+    )
 
 
-def _q_order() -> Select:
+def _q_order(family: CourtScope = NapixFamily.HC) -> Select:
     return (
         select(Order, Case, Document.sha256)
         .join(Case, Case.id == Order.case_id)
         .join(Document, Document.id == Order.document_id)
-        .where(_live_case())
+        .where(_live_case(Case, family), Order.source == OrderSource.NAPIX)
         .order_by(Order.order_date.desc(), Order.id.desc())
     )
 
 
-def _q_hearing(today: date) -> Select:
+def _q_hearing(today: date, family: CourtScope = NapixFamily.HC) -> Select:
     return (
         select(CaseHearing, Case)
         .join(Case, Case.id == CaseHearing.case_id)
-        .where(_live_case(), CaseHearing.business_date.is_not(None), CaseHearing.business_date <= today)
+        .where(
+            _live_case(Case, family),
+            CaseHearing.business_date.is_not(None),
+            CaseHearing.business_date <= today,
+        )
         .order_by(CaseHearing.business_date.desc(), CaseHearing.id.desc())
     )
 
 
-def _q_case_number() -> Select:
+def _q_case_number(family: CourtScope = NapixFamily.HC) -> Select:
     return (
-        select(Case, CaseType.case_type_code)
+        select(Case, CaseType.case_type_code, Court.est_code)
         .join(CaseType, CaseType.id == Case.case_type_id)
-        .where(_fetched(), Case.reg_no.is_not(None), Case.reg_year.is_not(None))
+        .join(Court, Court.id == Case.court_id)
+        .where(
+            _fetched(Case, family),
+            Case.reg_no.is_not(None),
+            Case.reg_year.is_not(None),
+            CaseType.case_type_code.is_not(None),
+        )
         .order_by(Case.last_full_refresh_at.desc(), Case.id.desc())
     )
 
 
-def _q_filing() -> Select:
+def _q_filing(family: CourtScope = NapixFamily.HC) -> Select:
     ct = aliased(CaseType)
     return (
-        select(Case, ct.case_type_code)
+        select(Case, ct.case_type_code, Court.est_code)
         .join(ct, ct.id == func.coalesce(Case.filing_case_type_id, Case.case_type_id))
-        .where(_fetched(), Case.filing_no.is_not(None), Case.filing_year.is_not(None))
+        .join(Court, Court.id == Case.court_id)
+        .where(
+            _fetched(Case, family),
+            Case.filing_no.is_not(None),
+            Case.filing_year.is_not(None),
+            ct.case_type_code.is_not(None),
+        )
         .order_by(Case.last_full_refresh_at.desc(), Case.id.desc())
+    )
+
+
+def _q_dc_district() -> Select:
+    """The held district with the lowest District Court code (decision 14e)."""
+    return (
+        select(District.dc_dist_code, District.dc_dist_name, District.name)
+        .where(District.dc_dist_code.is_not(None))
+        .order_by(District.dc_dist_code, District.id)
+    )
+
+
+def _q_dc_establishment() -> Select:
+    """The active District Court establishment first by code (decision 14e)."""
+    return (
+        select(Court.est_code, Court.name)
+        .where(Court.napix_family == NapixFamily.DC, Court.is_active.is_(True), Court.est_code.is_not(None))
+        .order_by(Court.est_code, Court.id)
     )
 
 
@@ -377,7 +453,7 @@ def _case_search(session, settings, user) -> Sample | NoSample:
     row = _first(session, _q_case_number())
     if row is None:
         return NoSample(REASONS["case_search"])
-    case, code = row
+    case, code, _est = row
     label, visible = _case_label(session, user, case, prefix=f"Case type {code}, year {case.reg_year}: ")
     return Sample(
         {"case_type": code, "reg_no": case.reg_no, "reg_year": case.reg_year},
@@ -393,7 +469,7 @@ def _filing(session, settings, user) -> Sample | NoSample:
     row = _first(session, _q_filing())
     if row is None:
         return NoSample(REASONS["filing"])
-    case, code = row
+    case, code, _est = row
     label, visible = _case_label(
         session, user, case, prefix=f"Filing case type {code}, year {case.filing_year}: the filing of "
     )
@@ -448,6 +524,123 @@ def _advocate_name(session, settings, user) -> Sample | NoSample:
     )
 
 
+# ------------------------------------------------------------------------------------------------ District Court
+# design system-health-tabs, decision 14e: held District Court rows only, never a High Court code
+
+
+def _dc_state_code(session, settings, user) -> Sample:
+    code = settings.napix_dc_state_code
+    return Sample({"state_code": code}, f"District Court state code {code} (Assam)")
+
+
+def _dc_court_complex(session, settings, user) -> Sample | NoSample:
+    row = _first(session, _q_dc_district())
+    if row is None:
+        return NoSample(REASONS["dc_court_complex"])
+    code, dc_name, name = row
+    return Sample(
+        {"state_code": settings.napix_dc_state_code, "dist_code": int(code)},
+        f"District {dc_name or name} ({code})",
+    )
+
+
+def _dc_establishment(session, settings, user, key: str) -> Sample | NoSample:
+    row = _first(session, _q_dc_establishment())
+    if row is None:
+        return NoSample(REASONS[key])
+    est, name = row
+    return Sample({"est_code": est}, f"{name} ({est})")
+
+
+def _dc_reference(session, settings, user, key: str) -> Sample | NoSample:
+    row = _first(session, _q_reference_case(_dc_courts(session)))
+    if row is None:
+        return NoSample(REASONS[key])
+    case = row[0]
+    label, visible = _case_label(session, user, case)
+    return Sample(
+        {"cnr": case.cnr},
+        label,
+        source_case_id=case.id,
+        source_ref_no=case.ref_no,
+        source_cnr=case.cnr,
+        case_visible=visible,
+    )
+
+
+def _dc_order(session, settings, user) -> Sample | NoSample:
+    row = _first(session, _q_order(_dc_courts(session)))
+    if row is None:
+        return NoSample(REASONS["dc_order"])
+    order, case, sha = row
+    label, visible = _case_label(
+        session, user, case, prefix=f"Order {order.order_no} of {_fmt(order.order_date)}, "
+    )
+    return Sample(
+        {"cnr": case.cnr, "order_no": order.order_no, "order_date": order.order_date},
+        label,
+        source_case_id=case.id,
+        source_ref_no=case.ref_no,
+        source_cnr=case.cnr,
+        stored_sha256=sha,
+        case_visible=visible,
+    )
+
+
+def _dc_show_business(session, settings, user) -> Sample | NoSample:
+    row = _first(session, _q_hearing(today_ist(), _dc_courts(session)))
+    if row is None:
+        return NoSample(REASONS["dc_show_business"])
+    hearing, case = row
+    label, visible = _case_label(
+        session, user, case, prefix=f"The hearing of {_fmt(hearing.business_date)}, "
+    )
+    return Sample(
+        {"cnr": case.cnr, "business_date": hearing.business_date},
+        label,
+        source_case_id=case.id,
+        source_ref_no=case.ref_no,
+        source_cnr=case.cnr,
+        case_visible=visible,
+    )
+
+
+def _dc_case_number(session, settings, user) -> Sample | NoSample:
+    row = _first(session, _q_case_number(_dc_courts(session)))
+    if row is None:
+        return NoSample(REASONS["dc_case_number"])
+    case, code, est = row
+    label, visible = _case_label(
+        session, user, case, prefix=f"{est}, case type {code}, year {case.reg_year}: "
+    )
+    return Sample(
+        {"est_code": est, "case_type": code, "reg_no": case.reg_no, "reg_year": case.reg_year},
+        label,
+        source_case_id=case.id,
+        source_ref_no=case.ref_no,
+        source_cnr=case.cnr,
+        case_visible=visible,
+    )
+
+
+def _dc_filing_number(session, settings, user) -> Sample | NoSample:
+    row = _first(session, _q_filing(_dc_courts(session)))
+    if row is None:
+        return NoSample(REASONS["dc_filing_number"])
+    case, code, est = row
+    label, visible = _case_label(
+        session, user, case, prefix=f"{est}, filing case type {code}, year {case.filing_year}: the filing of "
+    )
+    return Sample(
+        {"est_code": est, "case_type": code, "fil_no": case.filing_no, "fil_year": case.filing_year},
+        label,
+        source_case_id=case.id,
+        source_ref_no=case.ref_no,
+        source_cnr=case.cnr,
+        case_visible=visible,
+    )
+
+
 Chooser = Callable[[Session, Settings, "User | Member | None"], "Sample | NoSample"]
 
 CHOOSERS: dict[str, Chooser] = {
@@ -468,6 +661,17 @@ CHOOSERS: dict[str, Chooser] = {
     "filing": _filing,
     "party_name": _party_name,
     "advocate_name": _advocate_name,
+    "dc_state": _no_input,
+    "dc_district": _dc_state_code,
+    "dc_court_complex": _dc_court_complex,
+    "dc_court_list": lambda s, st, u: _dc_establishment(s, st, u, "dc_court_list"),
+    "dc_case_type": lambda s, st, u: _dc_establishment(s, st, u, "dc_case_type"),
+    "dc_cnr": lambda s, st, u: _dc_reference(s, st, u, "dc_cnr"),
+    "dc_current_status": lambda s, st, u: _dc_reference(s, st, u, "dc_current_status"),
+    "dc_show_business": _dc_show_business,
+    "dc_order": _dc_order,
+    "dc_case_number": _dc_case_number,
+    "dc_filing_number": _dc_filing_number,
 }
 
 # the cheap existence checks of the card list (decision 5): None means "always testable"
@@ -489,6 +693,17 @@ _EXISTS: dict[str, Callable[[Session], Select] | None] = {
     "filing": lambda s: _q_filing(),
     "party_name": lambda s: _q_respondent(),
     "advocate_name": lambda s: _q_advocate(),
+    "dc_state": None,
+    "dc_district": None,
+    "dc_court_complex": lambda s: _q_dc_district(),
+    "dc_court_list": lambda s: _q_dc_establishment(),
+    "dc_case_type": lambda s: _q_dc_establishment(),
+    "dc_cnr": lambda s: _q_reference_case(_dc_courts(s)),
+    "dc_current_status": lambda s: _q_reference_case(_dc_courts(s)),
+    "dc_show_business": lambda s: _q_hearing(today_ist(), _dc_courts(s)),
+    "dc_order": lambda s: _q_order(_dc_courts(s)),
+    "dc_case_number": lambda s: _q_case_number(_dc_courts(s)),
+    "dc_filing_number": lambda s: _q_filing(_dc_courts(s)),
 }
 
 

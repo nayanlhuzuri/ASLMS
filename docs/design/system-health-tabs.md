@@ -1006,3 +1006,80 @@ None. The owner approved the design and answered the four flagged choices on 23 
 Context): no inner tabs for the court groups (decision 11), the Connection Check card on High Court APIs (decision 12),
 the District Court console with Send in this row (decisions 14 to 14h), and the precedent notes list with each
 version's own record only (decision 28).
+
+## Deviations
+
+Choices the developer made where the design was silent (developer, 23 Dec 2026):
+
+1. **625 `INVALID_DIST_CODE` has no name in the client yet.** The reference table names it from the eCourts
+   specification (decision 14g), but `NAPIX_STATUS` in the client does not. The test that keeps the two equal leaves
+   625 out until the follow-up row `dc-status-codes`.
+2. **District Court API labels.** The server's labels stay in sentence case, as for the High Court catalogue. The
+   portal shows its own Title Case names from `T.system.apis` (the `dc_` keys), as it does for the High Court cards.
+3. **`napix_api_check.run()` keeps its `hc` parameter,** now `NapixHighCourt | None`. The target client is chosen by
+   family through `system_health.target`. Callers and tests did not change.
+4. **The held-case samples need a case-type code.** The sample and inspect queries for a case search need a held
+   case-type code and, for the District Court, the case's establishment code. A case without them is not offered as a
+   sample.
+5. **"Check Again"** is the button's name on every tab (decision 21). The old screen called it "Check Services Again".
+6. **The console footer's allowance line** ("District Court allowance" or "High Court allowance") is plain text next
+   to Send. It is not in Send's `aria-describedby`, which keeps Send's reason as the only description, as today.
+7. **The layout signature** (decision 35) also changed for the new class names in `system.module.css` and
+   `data.module.css` (the service cards, the group headings, the AI and Search grid and lists), not only for
+   `TabItem.mark`, `PanelTabs` and the compact `Kpi`.
+8. **The three Data Collection `*Section` wrappers are removed.** Overview no longer shows them, and AI and Search
+   builds its cards from the same `*Body` parts with a `details` prop. The parts' header comments still name the old
+   Overview sections.
+9. **Unread banners on AI and Search.** A block gets its own "could not be read" banner only when the server answered
+   it as `null`. A block that is present with `timed_out` parts shows "Not Known Right Now" in place of those figures,
+   as decision 27 has it.
+10. **"Only cases you can open are listed."** appears only under Summaries Not Written. It is the one list with a
+    `total`, so it is the one place where the count could differ from a system-wide figure.
+11. **uicheck states left out:** the console with a typed invalid value (`?api=dc_case_number&tab=request`) and the
+    response after a scripted Send (`?api=dc_cnr&tab=response`). Both need a typed input or a POST, and the screen
+    check never types into the console or sends. Both are covered by `console.test.tsx`. The states added are
+    `system-on`, the High Court and District Court console states, the four service groups and the "check down"
+    opening, `/system/calls`, and `ai-all-on`, `ai-all-off`, `ai-lists-empty` and `ai-list-timeout`. The research,
+    summaries and precedent states moved to `/data/ai-search` and click Show Details where their figures are inside it.
+    `/system` is in the screen check's redirect map as leading to `/system/overview`.
+
+Fix round after the screen check and the review (developer, 24 Dec 2026):
+
+12. **The compact tiles wrap to fewer in a row** (decision 25 said one row of three). The integrator's screen check
+    found the figure ("1,23,456") broken over two lines in every state and at every width: a card in the three- or
+    two-column grid is about 270 to 320 px wide inside, too narrow for three tiles with a 20 px figure. The compact
+    figure now never wraps, and the tile row is a size query on the card (`ai-card`): one tile a row in a narrow card,
+    two from 15.5rem of card width with the third across both, three from 27rem. The cards' own grid is unchanged (3
+    columns from 900 px of content width, 2 from 560 px, 1 below). Nothing is hidden and the screen check's rules are
+    unchanged.
+13. **Try Again on AI and Search is the normal size.** Its banners stand alone, outside a row, so on a phone an `sm`
+    button is too small to press (the `size` rule, followups-oct 14); the three `ErrorBanner`s there pass
+    `retrySize="md"`.
+14. **Check Again and `GET /admin/napix/health`** (decision 21: re-read for Court Calls readers on every tab). The
+    code re-read it only while the Court Calls tab was open, and the portal's 30-second stale time could then show an
+    older answer when that tab was opened just after. Check Again now invalidates it for a Court Calls reader on every
+    tab: it is read at once where it is shown (the Court Calls tab) and read afresh when Court Calls is next opened,
+    with no request on the other tabs, where nothing shows it. The e-mail figures (`GET /admin/data-health`), which
+    the tab marks and Overview use, are re-read on every tab as before.
+15. **District Court sample checks are driven from the court ids** (review advisory 1). The planner took the
+    `court_id IN (SELECT id FROM courts WHERE napix_family = 'dc')` subquery as matching nearly every case (206 of the
+    211 courts are District Courts) and scanned every order and hearing while no District Court case is held. The
+    District Court checks and choosers now read the District Court court ids first and pass them as values, so the
+    cases are read through `ix_cases_court_id`. Read-only `EXPLAIN ANALYZE` on the dev database (24 Dec 2026, 88,125
+    cases, 414,292 orders, 496,204 hearings, no District Court case), the six District Court checks run by every
+    System Health read and console open:
+
+    | Check | Before | After |
+    |---|---|---|
+    | `dc_cnr` | 73.1 ms | 0.08 ms |
+    | `dc_current_status` | 54.4 ms | 0.07 ms |
+    | `dc_show_business` | 386.0 ms | 0.11 ms |
+    | `dc_order` | 460.0 ms | 0.08 ms |
+    | `dc_case_number` | 54.9 ms | 0.08 ms |
+    | `dc_filing_number` | 52.9 ms | 0.08 ms |
+    | Total | about 1,081 ms | under 1 ms (plus six reads of the 206 court ids) |
+
+    The High Court checks keep the subquery; they stop at the first row.
+16. **A District Court call on the Access Token card** (review advisory 2) is named from either catalogue through
+    `system_health.path_label`, with "(District Court)" after the label, since both families have a "Case details by
+    CNR".

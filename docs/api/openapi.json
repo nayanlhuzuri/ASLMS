@@ -253,6 +253,262 @@
         "title": "AdvocateOut",
         "type": "object"
       },
+      "AiSummaryFailureListOut": {
+        "description": "`GET /admin/data-health/ai/summary-failures`: the open summary failures of cases the caller may see.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AiSummaryFailureOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "total": {
+            "description": "the open failures of cases the caller may see",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items",
+          "next_offset"
+        ],
+        "title": "AiSummaryFailureListOut",
+        "type": "object"
+      },
+      "AiSummaryFailureOut": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "case": {
+            "$ref": "#/components/schemas/CaseBriefOut"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the failure family (timeout, unavailable, invalid_reply, error, …)",
+            "title": "Family"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "subject": {
+            "enum": [
+              "case",
+              "order"
+            ],
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "case",
+          "order_id",
+          "order_date",
+          "family",
+          "attempts",
+          "first_seen",
+          "last_seen"
+        ],
+        "title": "AiSummaryFailureOut",
+        "type": "object"
+      },
+      "AiSummaryListOut": {
+        "description": "`GET /admin/data-health/ai/summaries`: the latest AI summaries of cases the caller may see.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AiSummaryRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "required": [
+          "items",
+          "next_offset"
+        ],
+        "title": "AiSummaryListOut",
+        "type": "object"
+      },
+      "AiSummaryRowOut": {
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/CaseBriefOut"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "outcome": {
+            "enum": [
+              "written",
+              "withheld"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "integer"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "shortened": {
+            "description": "earlier orders left out of a written case summary",
+            "title": "Shortened",
+            "type": "integer"
+          },
+          "subject": {
+            "enum": [
+              "case",
+              "order"
+            ],
+            "title": "Subject",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          },
+          "withheld_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the checks' code: first_sentence, majority, none_cited, no_decision, too_long or another",
+            "title": "Withheld Reason"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "subject",
+          "case",
+          "order_id",
+          "order_date",
+          "outcome",
+          "withheld_reason",
+          "shortened",
+          "trigger",
+          "seconds",
+          "prompt_version"
+        ],
+        "title": "AiSummaryRowOut",
+        "type": "object"
+      },
       "AlertCaseOut": {
         "properties": {
           "case_no_text": {
@@ -1233,12 +1489,35 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "status": {
+            "description": "the worst known card status; unknown when none is known",
+            "enum": [
+              "ok",
+              "warn",
+              "down",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "working": {
+            "description": "cards Working",
+            "title": "Working",
+            "type": "integer"
           }
         },
         "required": [
           "key",
           "label",
-          "cards"
+          "cards",
+          "working",
+          "total",
+          "status"
         ],
         "title": "ApiGroupOut",
         "type": "object"
@@ -12634,6 +12913,15 @@
             "title": "Envelope",
             "type": "array"
           },
+          "family": {
+            "description": "the court family of the API (design system-health-tabs)",
+            "enum": [
+              "hc",
+              "dc"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/ConsoleFieldOut"
@@ -12769,6 +13057,7 @@
           "headers",
           "request_token",
           "templates",
+          "family",
           "fields",
           "sample",
           "send",
@@ -30686,7 +30975,17 @@
             "type": "integer"
           },
           "court_working": {
+            "description": "High Court cards Working (of the 17)",
             "title": "Court Working",
+            "type": "integer"
+          },
+          "dc_total": {
+            "title": "Dc Total",
+            "type": "integer"
+          },
+          "dc_working": {
+            "description": "District Court cards Working (of the 11)",
+            "title": "Dc Working",
             "type": "integer"
           },
           "not_working": {
@@ -30705,6 +31004,8 @@
         "required": [
           "court_working",
           "court_total",
+          "dc_working",
+          "dc_total",
           "services_working",
           "services_total",
           "attention",
@@ -32655,6 +32956,35 @@
         "title": "PrecedentVersionBriefOut",
         "type": "object"
       },
+      "PrecedentVersionListOut": {
+        "description": "`GET /admin/data-health/ai/precedent-versions`: the latest precedent-note versions (records only).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentVersionRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "required": [
+          "items",
+          "next_offset"
+        ],
+        "title": "PrecedentVersionListOut",
+        "type": "object"
+      },
       "PrecedentVersionOut": {
         "description": "One version: its state (`queued`, `searching`, `writing`, `written`, `no_match`, `failed`), the queue position\nwhile it waits, the progress, how it ended, the model and prompt, and counts only (`retrieval`, `checks`).",
         "properties": {
@@ -32808,6 +33138,150 @@
           "queued_at"
         ],
         "title": "PrecedentVersionOut",
+        "type": "object"
+      },
+      "PrecedentVersionRowOut": {
+        "description": "A precedent-note version's own record: never the issue, the filters, the cases, the orders or the officer.",
+        "properties": {
+          "cut_short": {
+            "title": "Cut Short",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "entries": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "entries by state",
+            "title": "Entries",
+            "type": "object"
+          },
+          "error_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Family"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "orders_done": {
+            "title": "Orders Done",
+            "type": "integer"
+          },
+          "orders_planned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orders Planned"
+          },
+          "queued_at": {
+            "format": "date-time",
+            "title": "Queued At",
+            "type": "string"
+          },
+          "retrieval_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval Kind"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "searching",
+              "writing",
+              "written",
+              "no_match",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "queued_at",
+          "started_at",
+          "finished_at",
+          "state",
+          "orders_planned",
+          "orders_done",
+          "entries",
+          "cut_short",
+          "stop_reason",
+          "error_family",
+          "duration_ms",
+          "retrieval_kind"
+        ],
+        "title": "PrecedentVersionRowOut",
         "type": "object"
       },
       "PrecedentYearGroupOut": {
@@ -34139,6 +34613,27 @@
           },
           "doc": {
             "$ref": "#/components/schemas/DocLinkOut"
+          },
+          "family": {
+            "default": "hc",
+            "enum": [
+              "hc",
+              "dc"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "family_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what differs for this API's court family",
+            "title": "Family Note"
           },
           "general_links": {
             "items": {
@@ -35622,6 +36117,11 @@
             "title": "Facts",
             "type": "array"
           },
+          "group": {
+            "description": "the group key (design system-health-tabs, decision 16)",
+            "title": "Group",
+            "type": "string"
+          },
           "headline": {
             "title": "Headline",
             "type": "string"
@@ -35648,6 +36148,7 @@
         "required": [
           "key",
           "label",
+          "group",
           "status",
           "headline",
           "facts",
@@ -35656,13 +36157,60 @@
         "title": "ServiceCheckOut",
         "type": "object"
       },
+      "ServiceGroupOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "description": "the worst known check status; unknown when none is known",
+            "enum": [
+              "ok",
+              "warn",
+              "down",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "working": {
+            "title": "Working",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "working",
+          "total",
+          "status"
+        ],
+        "title": "ServiceGroupOut",
+        "type": "object"
+      },
       "ServicesOut": {
-        "description": "`GET /admin/system-health/services`: the ten ASLMS service checks and the overall line. Never calls NAPIX.",
+        "description": "`GET /admin/system-health/services`: the ASLMS service checks, their groups and the overall line. Never calls\nNAPIX.",
         "properties": {
           "checked_at": {
             "format": "date-time",
             "title": "Checked At",
             "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceGroupOut"
+            },
+            "title": "Groups",
+            "type": "array"
           },
           "overall": {
             "$ref": "#/components/schemas/OverallOut"
@@ -35678,7 +36226,8 @@
         "required": [
           "checked_at",
           "overall",
-          "services"
+          "services",
+          "groups"
         ],
         "title": "ServicesOut",
         "type": "object"
@@ -37571,10 +38120,22 @@
             "title": "As Of",
             "type": "string"
           },
+          "dc_groups": {
+            "description": "the 11 District Court cards (keys `dc_…`) in three groups (design system-health-tabs)",
+            "items": {
+              "$ref": "#/components/schemas/ApiGroupOut"
+            },
+            "title": "Dc Groups",
+            "type": "array"
+          },
+          "dc_summary": {
+            "$ref": "#/components/schemas/CourtSummaryOut"
+          },
           "dc_window": {
             "$ref": "#/components/schemas/NapixDcWindowOut"
           },
           "groups": {
+            "description": "the 17 High Court cards in four groups",
             "items": {
               "$ref": "#/components/schemas/ApiGroupOut"
             },
@@ -37598,7 +38159,9 @@
           "window",
           "dc_window",
           "groups",
-          "summary"
+          "summary",
+          "dc_groups",
+          "dc_summary"
         ],
         "title": "SystemHealthOut",
         "type": "object"
@@ -37786,6 +38349,15 @@
       },
       "TechnicalOut": {
         "properties": {
+          "family": {
+            "description": "the court family of the API's client",
+            "enum": [
+              "hc",
+              "dc"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
           "input_fields": {
             "items": {
               "type": "string"
@@ -37810,7 +38382,8 @@
           "name",
           "path",
           "method",
-          "input_fields"
+          "input_fields",
+          "family"
         ],
         "title": "TechnicalOut",
         "type": "object"
@@ -39065,6 +39638,121 @@
           "role"
         ],
         "title": "TypeIn",
+        "type": "object"
+      },
+      "UnindexedChunkListOut": {
+        "description": "`GET /admin/data-health/ai/research-unindexed`: research chunks not yet indexed, of cases the caller may\nsee.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnindexedChunkOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "required": [
+          "items",
+          "next_offset"
+        ],
+        "title": "UnindexedChunkListOut",
+        "type": "object"
+      },
+      "UnindexedChunkOut": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "case": {
+            "$ref": "#/components/schemas/CaseBriefOut"
+          },
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "why the model refused it: too_long, rejected, protocol, …",
+            "title": "Family"
+          },
+          "kind": {
+            "enum": [
+              "order_body",
+              "case_sheet"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "refused"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "kind",
+          "created_at",
+          "case",
+          "order_id",
+          "order_date",
+          "state",
+          "family",
+          "attempts"
+        ],
+        "title": "UnindexedChunkOut",
         "type": "object"
       },
       "UnmappedCodeOut": {
@@ -43170,6 +43858,465 @@
           }
         ],
         "summary": "Read the Data Health Snapshot",
+        "tags": [
+          "data-health"
+        ],
+        "x-aslms-access": [
+          "reports.state",
+          "admin.napix_refetch",
+          "admin.masters_sync"
+        ]
+      }
+    },
+    "/admin/data-health/ai/precedent-versions": {
+      "get": {
+        "description": "The latest precedent-note writings, newest first: each version's own record only (times, state, orders read of planned, entries by state, cut short and why, failure family, time taken). Never the issue, the filters, the cases, the orders or the officer: a precedent note has one reader, its officer. Paging with `limit` and `offset`. Read-only and not audited.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "operationId": "list_precedent_versions_admin_data_health_ai_precedent_versions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrecedentVersionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `search_timeout`.",
+            "x-aslms-codes": [
+              "search_timeout"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the Latest Precedent Note Versions",
+        "tags": [
+          "data-health"
+        ],
+        "x-aslms-access": [
+          "reports.state",
+          "admin.napix_refetch",
+          "admin.masters_sync"
+        ]
+      }
+    },
+    "/admin/data-health/ai/research-unindexed": {
+      "get": {
+        "description": "The research chunks with no vector of the live model yet, newest first, by the embedding job's own condition: `state=waiting` (to be indexed), `refused` (the model refused it, with the reason) or `all` (default; another value answers 422). An order chunk names the case of the reading it was cut from, a case sheet its case. Paging with `limit` and `offset`. Read-only and not audited.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`). Rows of cases the caller may not open are left out.",
+        "operationId": "list_research_unindexed_admin_data_health_ai_research_unindexed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "waiting",
+                "refused"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnindexedChunkListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `search_timeout`.",
+            "x-aslms-codes": [
+              "search_timeout"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the Research Chunks Not Yet Indexed",
+        "tags": [
+          "data-health"
+        ],
+        "x-aslms-access": [
+          "reports.state",
+          "admin.napix_refetch",
+          "admin.masters_sync"
+        ]
+      }
+    },
+    "/admin/data-health/ai/summaries": {
+      "get": {
+        "description": "The latest AI summaries, newest first, of the cases the caller may open: the case, case or order summary, written or withheld with the checks' reason code, earlier orders left out, and the seconds taken. Paging with `limit` (1 to 50) and `offset` (0 to 1000). Read-only and not audited.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`). Rows of cases the caller may not open are left out.",
+        "operationId": "list_ai_summaries_admin_data_health_ai_summaries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `search_timeout`.",
+            "x-aslms-codes": [
+              "search_timeout"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the Latest AI Summaries",
+        "tags": [
+          "data-health"
+        ],
+        "x-aslms-access": [
+          "reports.state",
+          "admin.napix_refetch",
+          "admin.masters_sync"
+        ]
+      }
+    },
+    "/admin/data-health/ai/summary-failures": {
+      "get": {
+        "description": "The open failures of the summary writer, newest first, of the cases the caller may open: the case, what was being written, the failure family (never the error text), attempts and when last tried, with `total` over those rows. Paging with `limit` and `offset`. Read-only and not audited.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`). Rows of cases the caller may not open are left out of the list and of `total`.",
+        "operationId": "list_ai_summary_failures_admin_data_health_ai_summary_failures_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryFailureListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `search_timeout`.",
+            "x-aslms-codes": [
+              "search_timeout"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List the Summaries Not Written",
         "tags": [
           "data-health"
         ],
@@ -51925,7 +53072,7 @@
     },
     "/admin/system-health": {
       "get": {
-        "description": "The court API cards in four groups, read from the call log of the last seven days, the detected High Court hourly allowance window (`window`), the District Court window beside it (`dc_window`) and the summary. Never calls the court. Does not probe the services either.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "The 17 High Court API cards in four groups (`groups`, `summary`) and the 11 District Court API cards in three groups (`dc_groups`, `dc_summary`, keys `dc_<key>`), read from the call log of the last seven days; each group with its Working count and its worst known status. Also the detected High Court hourly allowance window (`window`) and the District Court window beside it (`dc_window`). Never calls the court. Does not probe the services either.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "get_system_health_admin_system_health_get",
         "responses": {
           "200": {
@@ -52143,7 +53290,7 @@
     },
     "/admin/system-health/napix/{api}": {
       "get": {
-        "description": "One court API's card with its seven daily buckets, its last ten calls, the held sample a test would use (a case is named only when the caller may open it; a person's name never) and the technical details. `{api}` is the key of one court API (an unknown key answers 404 `not_found`). Never calls the court.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "One court API's card with its seven daily buckets, its last ten calls, the held sample a test would use (a case is named only when the caller may open it; a person's name never) and the technical details. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`). Never calls the court.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "get_api_detail_admin_system_health_napix__api__get",
         "parameters": [
           {
@@ -52227,7 +53374,7 @@
     },
     "/admin/system-health/napix/{api}/console": {
       "get": {
-        "description": "The request console of one court API: the form filled with the held sample (a name, CNR, case or filing number only when the caller may open the case), the request as the sending code builds it (method, URL, plain string, the masked envelope, the cURL template), the Send state, the last send, the latest stored answer and the documentation link. Not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`). Never calls the court.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "The request console of one court API: the form filled with the held sample (a name, CNR, case or filing number only when the caller may open the case), the request as the sending code builds it (method, URL, plain string, the masked envelope, the cURL template), the Send state, the last send, the latest stored answer, the documentation link and the API's court `family`. A District Court form is filled from held District Court data only and never takes the High Court's configured codes. Not audited. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`). Never calls the court.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "get_console_admin_system_health_napix__api__console_get",
         "parameters": [
           {
@@ -52311,7 +53458,7 @@
     },
     "/admin/system-health/napix/{api}/postman": {
       "post": {
-        "description": "A Postman v2.1 collection for this API and the form's values: the token request, this request and the collection's encryption scripts. Every secret variable is left empty. No call; not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "A Postman v2.1 collection for this API and the form's values: the token request, this request and the collection's encryption scripts. Every secret variable is left empty. No call; not audited. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "export_postman_admin_system_health_napix__api__postman_post",
         "parameters": [
           {
@@ -52416,7 +53563,7 @@
     },
     "/admin/system-health/napix/{api}/preview": {
       "post": {
-        "description": "The request the form's values would make (422 `invalid_input` with a message per parameter). No call; not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "The request the form's values would make (422 `invalid_input` with a message per parameter). No call; not audited. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "preview_request_admin_system_health_napix__api__preview_post",
         "parameters": [
           {
@@ -52523,7 +53670,7 @@
     },
     "/admin/system-health/napix/{api}/reference": {
       "get": {
-        "description": "The in-app reference of one court API (inputs, outputs, statuses, how a request is built and an answer read, the document links), or of the token request with `api=token`. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "The in-app reference of one court API (inputs, outputs, statuses, how a request is built and an answer read, the document links), or of the token request with `api=token`; `family` and, for the District Court, `family_note` on what differs (the signature). `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "get_reference_admin_system_health_napix__api__reference_get",
         "parameters": [
           {
@@ -52607,7 +53754,7 @@
     },
     "/admin/system-health/napix/{api}/response": {
       "get": {
-        "description": "The full decrypted answer of a send (`source=send` with `response_id`) or the latest stored answer (`source=latest`), exactly as stored. Each opening is audited (never the content). 404 `no_response` when none is stored; 413 `too_large` for an answer too large to show. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`). Also needs See All Cases (`cases.view_all`, 403 `forbidden`): a search answer names cases the caller might not otherwise see.",
+        "description": "The full decrypted answer of a send (`source=send` with `response_id`) or the latest stored answer (`source=latest`), exactly as stored. Each opening is audited (never the content). 404 `no_response` when none is stored; 413 `too_large` for an answer too large to show. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`). Also needs See All Cases (`cases.view_all`, 403 `forbidden`): a search answer names cases the caller might not otherwise see.",
         "operationId": "get_stored_response_admin_system_health_napix__api__response_get",
         "parameters": [
           {
@@ -52737,7 +53884,7 @@
     },
     "/admin/system-health/napix/{api}/test": {
       "post": {
-        "description": "Sends one call to this court API, on a fresh client with no retry, logged and audited. With a body, the values of the console's form (checked first: 422 `invalid_input` with a message per parameter); without one, an input ASLMS holds, chosen by the server. The court's own failure is a 200 with `ok: false`. Nothing is applied to case data. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).\n\n**Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused with no call and nothing written: 409 `napix_off`, `no_sample` (no body and nothing held), `sample_hidden` (the held sample belongs to a case the caller cannot open), `test_running`, `user_test_running` (one test at a time per person); 429 `test_too_soon`, `test_limit`, `napix_budget`.",
+        "description": "Sends one call to this court API, on a fresh client with no retry, logged and audited. With a body, the values of the console's form (checked first: 422 `invalid_input` with a message per parameter); without one, an input ASLMS holds, chosen by the server. The court's own failure is a 200 with `ok: false`. Nothing is applied to case data. The audit row names the court `family` (`hc` or `dc`). `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).\n\n**Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused with no call and nothing written: 409 `napix_off`, `no_sample` (no body and nothing held), `sample_hidden` (the held sample belongs to a case the caller cannot open), `test_running`, `user_test_running` (one test at a time per person, whichever family); 429 `test_too_soon`, `test_limit` (one hourly count per person across both families), `napix_budget` (the API's own allowance window: for a `dc_` key and for Overview the District Court window below `NAPIX_DC_SEARCH_FLOOR`, the High Court window is then not read; otherwise the High Court window below `NAPIX_SEARCH_FLOOR`).",
         "operationId": "test_api_admin_system_health_napix__api__test_post",
         "parameters": [
           {
@@ -52897,7 +54044,7 @@
     },
     "/admin/system-health/services": {
       "get": {
-        "description": "Runs the ASLMS service checks in parallel, each within a time limit (the API, the database through the pool and directly, Redis, the workers, the scheduler, the virus scanner, backups, the document store, the portal and the local models), and answers the overall line across the court cards and the services. Never calls the court. Not audited.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
+        "description": "Runs the ASLMS service checks in parallel, each within a time limit (the API, the database through the pool and directly, Redis, the workers, the scheduler, the virus scanner, backups, the document store, the portal and the local models), with each check's `group` and the groups (`groups`: Working count and worst known status), and answers the overall line across the court cards of both families (a court card counts at most as needing attention; `dc_working` and `dc_total` for the District Court) and the services. Never calls the court. Not audited.\n\n**Who may call it.** Requires the function System Health (`admin.service_health`).",
         "operationId": "get_services_admin_system_health_services_get",
         "responses": {
           "200": {

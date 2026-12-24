@@ -386,6 +386,7 @@ def test_cards_count_not_found_and_input_refusals_as_answered(api, world):
         "path": "hc-state-api/state",
         "method": "GET",
         "input_fields": [],
+        "family": "hc",
     }
 
 

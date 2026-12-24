@@ -202,7 +202,7 @@ def export_postman(
         e, p = napix_inspect.preview_values(session, settings, api, body.values)
     except HANDLED as exc:
         raise _http(exc) from exc
-    collection = napix_inspect.postman_collection(settings, p, e.label)
+    collection = napix_inspect.postman_collection(settings, p, napix_inspect.postman_name(e))
     name = f"aslms-napix-{api}.postman_collection.json"
     return Response(
         json.dumps(collection, indent=2, ensure_ascii=False),
@@ -247,7 +247,7 @@ def get_reference(api: str, request: Request, user: User = Depends(holder)) -> s
     settings = request.app.state.settings
     if api == "token":
         body = napix_reference.token_reference()
-    elif api in system_health.BY_KEY:
+    elif api in system_health.ALL_BY_KEY:
         body = napix_reference.reference(api)
     else:
         raise _http(system_health.UnknownApi(api))
@@ -334,9 +334,10 @@ def get_services(
     services = service_checks.run_all(
         session, settings, now, getattr(request.app.state, "service_probes", None)
     )
-    court = system_health.court_statuses(session, settings, now)
+    court, dc = system_health.court_statuses(session, settings, now)
     return schemas.ServicesOut(
         checked_at=to_ist(now),
-        overall=system_health.overall(court, [s["status"] for s in services]),
+        overall=system_health.overall(court, [s["status"] for s in services], dc),
         services=services,
+        groups=service_checks.groups(services),
     )

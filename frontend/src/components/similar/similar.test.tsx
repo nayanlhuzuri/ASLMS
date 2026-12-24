@@ -12,7 +12,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { AssistantPage } from "@/components/assistant/Assistant";
 import { courtOrderAnchor } from "@/components/assistant/CourtOrderView";
 import { caseVectorsText } from "@/components/data/ResearchIndexSection";
-import { SummariesBody, SummariesSection } from "@/components/data/SummariesSection";
+import { AiSearch } from "@/components/data/AiSearch";
+import { SummariesBody } from "@/components/data/SummariesSection";
 import type { AssistantStatus, Me, Permission, SimilarCase, SimilarSearch, SummariesHealth } from "@/lib/api/types";
 import { CHOSEN_KEY, chosenCasesHref, readChosen } from "@/lib/chosenCases";
 import { labelFor } from "@/lib/displayLabels";
@@ -449,7 +450,7 @@ describe("data collection: AI Summaries and case vectors (decisions 18 and 21)",
 
   it("the section for health readers only, from the shared data-health query", async () => {
     const api = browserApi({ "GET /me": makeMe(["admin.data_load"], "central_operator") });
-    const { unmount } = renderWithClient(<SummariesSection />);
+    const { unmount } = renderWithClient(<AiSearch />);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
@@ -457,7 +458,7 @@ describe("data collection: AI Summaries and case vectors (decisions 18 and 21)",
     expect(api.calls.some((c) => c.path === "/admin/data-health")).toBe(false);
     unmount();
     browserApi({ "GET /me": makeMe(["reports.state"], "state_oversight"), "GET /admin/data-health": { as_of: AS_OF, summaries: health() } });
-    const { client } = renderWithClient(<SummariesSection />);
+    const { client } = renderWithClient(<AiSearch />);
     expect(await screen.findByRole("heading", { name: "AI Summaries" })).toBeInTheDocument();
     expect(await screen.findByText("Last Seen 1 Minute Ago")).toBeInTheDocument();
     expect(client.getQueryData(["data-health"])).toBeTruthy();

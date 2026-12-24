@@ -1,5 +1,6 @@
 """The System health screen's court cards (design `api-health-checker`, decisions 3, 4, 10, 14): the catalogue of the
-17 NAPIX High Court APIs the integration layer uses, each card's last result and figures read from `napix_call_log`
+17 NAPIX High Court APIs the integration layer uses and of the 11 District Court APIs of `dc.py` (design
+`system-health-tabs`, decisions 13 to 15, keys `dc_…`), each card's last result and figures read from `napix_call_log`
 over the last 7 days (IST) with no call made, the status rules and the overall line.
 
 - **Answered** is a call with `ok`, or one the court refused as "not found" (`NapixNotFound`) or a bad input
@@ -28,6 +29,8 @@ from aslms.core.config import Settings
 from aslms.domain.ops import COUNTED_CALL_SQL
 from aslms.domain.org import User
 from aslms.integration.base import CauseListRef
+from aslms.integration.napix import dc as dc_client
+from aslms.integration.napix.dc import NapixDistrictCourt
 from aslms.integration.napix.families import napix_family
 from aslms.integration.napix.hc import API, NapixHighCourt
 from aslms.services import data_health, napix_samples, napix_window
@@ -52,13 +55,21 @@ GROUPS: tuple[tuple[str, str], ...] = (
     ("cases", "Case details"),
     ("searches", "Searches"),
 )
+# the District Court cards' groups (design system-health-tabs, decision 13)
+DC_GROUPS: tuple[tuple[str, str], ...] = (
+    ("masters", "Masters"),
+    ("cases", "Case details"),
+    ("searches", "Searches"),
+)
+DC_KEY_PREFIX = "dc_"
 
 
 class UnknownApi(LookupError):
     """No card has this key (HTTP 404 `not_found`)."""
 
 
-Invoke = Callable[[NapixHighCourt, dict[str, Any]], Any]
+# the call on the family's client wrapper: `NapixHighCourt` for `hc`, `NapixDistrictCourt` for `dc`
+Invoke = Callable[[Any, dict[str, Any]], Any]
 
 
 @dataclass(frozen=True)
@@ -71,10 +82,20 @@ class ApiEntry:
     input_fields: tuple[str, ...]
     kind: str  # the summary: rows, record or pdf (decision 9)
     invoke: Invoke
+    # the court family of the client (design system-health-tabs, decision 14a) and the key in `hc.API` / `dc.API`
+    court: str = "hc"
+    client_key: str = ""
+
+    @property
+    def api_key(self) -> str:
+        """The key of the API in its client's table (`hc.API` or `dc.API`)."""
+        return self.client_key or self.key
 
     @property
     def path(self) -> str:
-        return API[self.key]
+        if self.court == "dc":
+            return dc_client.API[self.api_key][0]
+        return API[self.api_key]
 
     @property
     def family(self) -> str:
@@ -136,11 +157,90 @@ BY_PATH: dict[str, ApiEntry] = {e.path: e for e in CATALOGUE}
 PATHS: list[str] = [e.path for e in CATALOGUE]
 
 
+def _dc(
+    client_key: str, label: str, group: str, input_fields: tuple[str, ...], kind: str, invoke: Invoke
+) -> ApiEntry:
+    """A District Court card: key `dc_<client_key>`, method read from `dc.API` (never retyped)."""
+    return ApiEntry(
+        DC_KEY_PREFIX + client_key,
+        DC_KEY_PREFIX + client_key,
+        label,
+        group,
+        dc_client.API[client_key][1],
+        input_fields,
+        kind,
+        invoke,
+        court="dc",
+        client_key=client_key,
+    )
+
+
+# the 11 District Court APIs of `dc.py` (design system-health-tabs, decisions 13 and 14a); values use the sample's
+# keys (`cnr` for `cino`)
+DC_CATALOGUE: tuple[ApiEntry, ...] = (
+    _dc("state", "States list", "masters", (), "rows", lambda dc, v: dc.state_master()),
+    _dc("district", "Districts list", "masters", ("state_code",), "rows", lambda dc, v: dc.district_master()),
+    _dc("court_complex", "Court complexes", "masters", ("state_code", "dist_code"), "record",
+        lambda dc, v: dc.court_complexes(v["dist_code"])),
+    _dc("court_list", "Courts in a complex", "masters", ("est_code",), "rows",
+        lambda dc, v: dc.court_list(v["est_code"])),
+    _dc("case_type", "Case types list", "masters", ("est_code",), "rows",
+        lambda dc, v: dc.case_type_master(v["est_code"])),
+    _dc("cnr", "Case details by CNR", "cases", ("cino",), "record", lambda dc, v: dc.case_by_cnr(v["cnr"])),
+    _dc("current_status", "Case status", "cases", ("cino",), "record",
+        lambda dc, v: dc.current_status([v["cnr"]])),
+    _dc("show_business", "Hearing business", "cases", ("cino", "business_date"), "record",
+        lambda dc, v: dc.show_business(v["cnr"], v["business_date"])),
+    _dc("order", "Order PDF", "cases", ("cino", "order_no", "order_date"), "pdf",
+        lambda dc, v: dc.show_order(v["cnr"], v["order_no"], v["order_date"])),
+    _dc("case_number", "Search by case number", "searches", ("est_code", "case_type", "reg_no", "reg_year"),
+        "rows", lambda dc, v: dc.search_case_number(v["est_code"], v["case_type"], v["reg_no"], v["reg_year"])),
+    _dc("filing_number", "Search by filing number", "searches", ("est_code", "case_type", "fil_no", "fil_year"),
+        "rows", lambda dc, v: dc.search_filing(v["est_code"], v["case_type"], v["fil_no"], v["fil_year"])),
+)  # fmt: skip
+DC_BY_KEY: dict[str, ApiEntry] = {e.key: e for e in DC_CATALOGUE}
+DC_PATHS: list[str] = [e.path for e in DC_CATALOGUE]
+ALL_BY_KEY: dict[str, ApiEntry] = {**BY_KEY, **DC_BY_KEY}
+DC_BY_PATH: dict[str, ApiEntry] = {e.path: e for e in DC_CATALOGUE}
+
+
+def path_label(path: str) -> str:
+    """The card label of a logged API path of either family, the raw path when no card has it. A District Court
+    label says so, since both families have a "Case details by CNR" (review advisory 2)."""
+    e = BY_PATH.get(path)
+    if e is not None:
+        return e.label
+    e = DC_BY_PATH.get(path)
+    if e is not None:
+        return f"{e.label} (District Court)"
+    return path
+
+
 def entry(key: str) -> ApiEntry:
+    """The card of either family (decision 14a); `UnknownApi` for a key in neither catalogue."""
     try:
-        return BY_KEY[key]
+        return ALL_BY_KEY[key]
     except KeyError:
         raise UnknownApi(f"no court API card {key!r}") from None
+
+
+def target(
+    e: ApiEntry,
+    client: Any,
+    settings: Settings,
+    values: dict[str, Any],
+    hc: NapixHighCourt | None = None,
+) -> NapixHighCourt | NapixDistrictCourt:
+    """What the entry's `invoke` runs on (decision 14a): a High Court entry gets the High Court wrapper for the form's
+    `est_code` / `state_code`; a District Court entry gets `NapixDistrictCourt` for the form's checked state code,
+    else `NAPIX_DC_STATE_CODE`. The preview and the Send both use it, so what the preview shows is what is sent."""
+    if e.court == "dc":
+        state = values.get("state_code") or settings.napix_dc_state_code
+        return NapixDistrictCourt(client, str(state))
+    base = (
+        hc if hc is not None else NapixHighCourt(client, settings.napix_est_code, settings.napix_state_code)
+    )
+    return base.for_codes(est_code=values.get("est_code"), state_code=values.get("state_code"))
 
 
 # ------------------------------------------------------------------------------------------------ status rules
@@ -413,11 +513,13 @@ def _user_id(user: User | Member | None) -> uuid.UUID | None:
 
 
 def _figures(session: Session, now: datetime, *, hourly: bool = True) -> dict[str, Any]:
+    """Both families' cards in the same three grouped queries (design system-health-tabs, Services)."""
     since = now - WINDOW
+    paths = PATHS + DC_PATHS
     return {
-        "hourly": _hourly(session, since, PATHS) if hourly else {},
-        "day": _day(session, now - DAY, PATHS),
-        "latest": _latest(session, since, PATHS),
+        "hourly": _hourly(session, since, paths) if hourly else {},
+        "day": _day(session, now - DAY, paths),
+        "latest": _latest(session, since, paths),
     }
 
 
@@ -590,19 +692,43 @@ def napix_cards(
     dc_window = napix_window.current(session, settings, now, family="dc")
     figures = _figures(session, now)
     me = _user_id(user)
-    tests, lasts = _test_states(session, settings, user, now, [e.key for e in CATALOGUE])
+    entries = CATALOGUE + DC_CATALOGUE
+    tests, lasts = _test_states(session, settings, user, now, [e.key for e in entries])
     cards = [_card(e, figures, now, me, tests[e.key], lasts[e.key]) for e in CATALOGUE]
-    groups = [
-        {"key": g, "label": label, "cards": [c for c in cards if c["group"] == g]} for g, label in GROUPS
-    ]
+    dc_cards = [_card(e, figures, now, me, tests[e.key], lasts[e.key]) for e in DC_CATALOGUE]
     return {
         "as_of": to_ist(now),
         "napix_enabled": bool(settings.napix_configured),
         "window": data_health.window_block(session, settings, now, window),
         "dc_window": data_health.window_block(session, settings, now, dc_window, family="dc"),
-        "groups": groups,
+        "groups": grouped(cards, GROUPS),
         "summary": summary(cards),
+        "dc_groups": grouped(dc_cards, DC_GROUPS),
+        "dc_summary": summary(dc_cards),
     }
+
+
+def worst(statuses: list[str]) -> str:
+    """The worst known status (`unknown` when none is known): a group's or a tab's status (decision 4)."""
+    return max((s for s in statuses if s != "unknown"), key=lambda s: RANK[s], default="unknown")
+
+
+def grouped(cards: list[dict[str, Any]], groups: tuple[tuple[str, str], ...]) -> list[dict[str, Any]]:
+    """The cards in their groups, each with `working`, `total` and its worst known `status` (decision 10)."""
+    out = []
+    for g, label in groups:
+        mine = [c for c in cards if c["group"] == g]
+        out.append(
+            {
+                "key": g,
+                "label": label,
+                "cards": mine,
+                "working": sum(1 for c in mine if c["status"] == "ok"),
+                "total": len(mine),
+                "status": worst([c["status"] for c in mine]),
+            }
+        )
+    return out
 
 
 def summary(cards: list[dict[str, Any]]) -> dict[str, int]:
@@ -650,29 +776,37 @@ def api_detail(
             "path": e.path,
             "method": e.method,
             "input_fields": list(e.input_fields),
+            "family": e.court,
         },
     }
 
 
-def court_statuses(session: Session, settings: Settings, now: datetime | None = None) -> list[str]:
-    """The court cards' statuses only (for the overall line of the services answer)."""
+def court_statuses(
+    session: Session, settings: Settings, now: datetime | None = None
+) -> tuple[list[str], list[str]]:
+    """The court cards' statuses only (for the overall line of the services answer): (High Court, District Court)."""
     now = _now(now)
     with_timeout(session, settings.report_statement_timeout_seconds)
     figures = _figures(session, now, hourly=False)
-    out = []
-    for e in CATALOGUE:
-        day = figures["day"].get(e.path, {"calls": 0, "answered": 0, "p95_ms": None})
-        out.append(_status_of(figures["latest"].get(e.path, []), day))
-    return out
+
+    def statuses(entries: tuple[ApiEntry, ...]) -> list[str]:
+        out = []
+        for e in entries:
+            day = figures["day"].get(e.path, {"calls": 0, "answered": 0, "p95_ms": None})
+            out.append(_status_of(figures["latest"].get(e.path, []), day))
+        return out
+
+    return statuses(CATALOGUE), statuses(DC_CATALOGUE)
 
 
 # ------------------------------------------------------------------------------------------------ the overall line
 
 
-def overall(court: list[str], services: list[str]) -> dict[str, Any]:
-    """Decision 10: the worst status across both sections. `unknown` never counts; a court card counts at most as
-    `warn` (the court's service is outside ASLMS), though its own card stays red."""
-    capped = ["warn" if s == "down" else s for s in court]
+def overall(court: list[str], services: list[str], dc: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
+    """Decision 10: the worst status across both sections. `unknown` never counts; a court card of either family
+    counts at most as `warn` (the court's service is outside ASLMS), though its own card stays red (design
+    system-health-tabs, decision 15)."""
+    capped = ["warn" if s == "down" else s for s in list(court) + list(dc)]
     known = [s for s in capped + list(services) if s != "unknown"]
     status = max(known, key=lambda s: RANK[s], default="unknown")
     not_working = sum(1 for s in services if s == "down")
@@ -691,6 +825,8 @@ def overall(court: list[str], services: list[str]) -> dict[str, Any]:
         "counts": {
             "court_working": sum(1 for s in court if s == "ok"),
             "court_total": len(court),
+            "dc_working": sum(1 for s in dc if s == "ok"),
+            "dc_total": len(dc),
             "services_working": sum(1 for s in services if s == "ok"),
             "services_total": len(services),
             "attention": attention,

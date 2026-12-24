@@ -90,6 +90,8 @@ const OLD_FILES: Record<string, string> = {
   "/data/duplicates": "/data/problems",
   // design home-page, decision 2: the old code-step address lands on the home page's code step
   "/login/code": "/login?step=code",
+  // design system-health-tabs, decision 2: `/system` opens the Overview tab
+  "/system": "/system/overview",
 };
 
 interface Visit {
@@ -824,11 +826,74 @@ const STATES: State[] = [
       await dialog.getByLabel("Dealing Officer").waitFor();
     },
   },
+  // design system-health-tabs, decision 34: System Health's page tabs, the High Court and District Court consoles and
+  // the service groups (the states after a typed value or a Send need a POST the checker never makes)
   {
-    name: "/system (API card)",
-    path: "/system?api=cnr",
+    name: "/system/overview (switch on)",
+    path: "/system/overview",
+    variant: "system-on",
+    open: async (page) => {
+      await page.getByRole("heading", { name: "What Needs Attention" }).waitFor();
+      await expect(page.getByText("Court calls are switched off", { exact: false })).toHaveCount(0);
+    },
+  },
+  {
+    name: "/system/high-court?api=cnr (API card)",
+    path: "/system/high-court?api=cnr",
     open: async (page) => {
       await page.getByRole("dialog").first().waitFor();
+    },
+  },
+  {
+    name: "/system/high-court?api=token&tab=token",
+    path: "/system/high-court?api=token&tab=token",
+    open: async (page) => {
+      await page.getByRole("dialog").first().waitFor();
+    },
+  },
+  {
+    name: "/system/district-court?api=dc_case_type&tab=request (held masters)",
+    path: "/system/district-court?api=dc_case_type&tab=request",
+    open: async (page) => {
+      const dialog = page.getByRole("dialog").first();
+      await dialog.getByLabel("est_code", { exact: false }).first().waitFor();
+    },
+  },
+  {
+    name: "/system/district-court?api=dc_cnr&tab=request (no held case)",
+    path: "/system/district-court?api=dc_cnr&tab=request",
+    open: async (page) => {
+      const dialog = page.getByRole("dialog").first();
+      await dialog.getByText("ASLMS holds no District Court case yet", { exact: false }).first().waitFor();
+    },
+  },
+  {
+    name: "/system/district-court?api=dc_cnr&tab=history",
+    path: "/system/district-court?api=dc_cnr&tab=history",
+    open: async (page) => {
+      await page.getByRole("dialog").first().getByRole("tabpanel").first().waitFor();
+    },
+  },
+  {
+    name: "/system/district-court?api=dc_cnr&tab=docs",
+    path: "/system/district-court?api=dc_cnr&tab=docs",
+    open: async (page) => {
+      await page.getByRole("dialog").first().getByRole("tabpanel").first().waitFor();
+    },
+  },
+  ...(["core", "background", "documents", "ai"] as const).map((group) => ({
+    name: `/system/services?group=${group}`,
+    path: `/system/services?group=${group}`,
+    open: async (page: Page) => {
+      await page.getByRole("tabpanel").first().waitFor();
+    },
+  })),
+  {
+    // no `group`: the tab opens on the group with the check down (decision 17)
+    name: "/system/services (a check down)",
+    path: "/system/services",
+    open: async (page) => {
+      await page.getByRole("tab", { name: /Documents and Backups/, selected: true }).waitFor();
     },
   },
   {
@@ -1039,22 +1104,25 @@ const STATES: State[] = [
   // answer with removed sentences, the cited passage, a withheld answer, the meaning search unavailable and the
   // court-record view with its passage
   {
-    name: "/data/overview (research index building)",
-    path: "/data/overview#research-index",
+    // design system-health-tabs, decision 24: the section moved to AI and Search, its details behind Show Details
+    name: "/data/ai-search (research index building)",
+    path: "/data/ai-search#research-index",
     variant: "research-building",
     open: async (page) => {
-      const section = page.getByRole("region", { name: "Research Index" });
+      const section = page.getByRole("region", { name: "Research Index", exact: true });
       await section.getByRole("progressbar", { name: "Coverage" }).waitFor();
+      await section.getByText("Show Details").click();
       await section.getByRole("table", { name: "Earlier Models" }).waitFor();
       await section.scrollIntoViewIfNeeded();
     },
   },
   {
-    name: "/data/overview (research index counts timed out)",
-    path: "/data/overview#research-index",
+    name: "/data/ai-search (research index counts timed out)",
+    path: "/data/ai-search#research-index",
     variant: "research-timed-out",
     open: async (page) => {
-      const section = page.getByRole("region", { name: "Research Index" });
+      const section = page.getByRole("region", { name: "Research Index", exact: true });
+      await section.getByText("Show Details").click();
       await section.getByText("Some counts took too long to read and are left out; press Refresh to try again.").waitFor();
       await expect(section.getByRole("progressbar")).toHaveCount(0);
     },
@@ -1300,22 +1368,22 @@ const STATES: State[] = [
     },
   },
   {
-    name: "/data/overview#ai-summaries (ai summaries)",
-    path: "/data/overview#ai-summaries",
+    name: "/data/ai-search#ai-summaries (ai summaries)",
+    path: "/data/ai-search#ai-summaries",
     variant: "summaries-on",
     open: async (page) => {
-      const section = page.getByRole("region", { name: "AI Summaries" });
+      const section = page.getByRole("region", { name: "AI Summaries", exact: true });
       await section.getByRole("progressbar", { name: "Claimed Cases with a Current Summary" }).waitFor();
       await section.scrollIntoViewIfNeeded();
     },
   },
   {
-    name: "/data/overview#ai-summaries (switched off, counts timed out)",
-    path: "/data/overview#ai-summaries",
+    name: "/data/ai-search#ai-summaries (switched off)",
+    path: "/data/ai-search#ai-summaries",
     variant: "summaries-off",
     open: async (page) => {
-      const section = page.getByRole("region", { name: "AI Summaries" });
-      await section.getByText(/AI summaries are switched off: nothing is written/).waitFor();
+      const section = page.getByRole("region", { name: "AI Summaries", exact: true });
+      await section.getByText("AI Summaries Are Switched Off on This Server").waitFor();
       await section.scrollIntoViewIfNeeded();
     },
   },
@@ -1501,23 +1569,61 @@ const STATES: State[] = [
     },
   },
   {
-    name: "/data/overview#precedent-notes (precedent notes)",
-    path: "/data/overview#precedent-notes",
+    name: "/data/ai-search#precedent-notes (precedent notes)",
+    path: "/data/ai-search#precedent-notes",
     variant: "precedent-on",
     open: async (page) => {
-      const section = page.getByRole("region", { name: "Precedent Notes" });
+      const section = page.getByRole("region", { name: "Precedent Notes", exact: true });
+      await section.getByText("Show Details").click();
       await section.getByText("Median Time Per Note").waitFor();
       await section.scrollIntoViewIfNeeded();
     },
   },
   {
-    name: "/data/overview#precedent-notes (switched off, counts timed out)",
-    path: "/data/overview#precedent-notes",
+    name: "/data/ai-search#precedent-notes (switched off)",
+    path: "/data/ai-search#precedent-notes",
     variant: "precedent-off",
     open: async (page) => {
-      const section = page.getByRole("region", { name: "Precedent Notes" });
-      await section.getByText(/Precedent notes are switched off/).waitFor();
+      const section = page.getByRole("region", { name: "Precedent Notes", exact: true });
+      await section.getByText("Precedent Notes Are Switched Off on This Server").waitFor();
       await section.scrollIntoViewIfNeeded();
+    },
+  },
+  // design system-health-tabs, decision 34: AI and Search all on, all off, the lists empty and a list timed out
+  {
+    name: "/data/ai-search (all on)",
+    path: "/data/ai-search",
+    variant: "ai-all-on",
+    open: async (page) => {
+      await page.getByRole("heading", { name: "Latest AI Summaries" }).waitFor();
+      await page.getByRole("heading", { name: "Latest Precedent Notes" }).waitFor();
+    },
+  },
+  {
+    name: "/data/ai-search (all off)",
+    path: "/data/ai-search",
+    variant: "ai-all-off",
+    open: async (page) => {
+      await page.getByText("Meaning Search Is Switched Off on This Server").waitFor();
+      await expect(page.getByRole("heading", { name: "Latest AI Summaries" })).toHaveCount(0);
+    },
+  },
+  {
+    name: "/data/ai-search (lists empty)",
+    path: "/data/ai-search",
+    variant: "ai-lists-empty",
+    open: async (page) => {
+      await page.getByText("No AI summary written yet.").waitFor();
+      await page.getByText("Every chunk is indexed.").waitFor();
+    },
+  },
+  {
+    name: "/data/ai-search (a list timed out)",
+    path: "/data/ai-search",
+    variant: "ai-list-timeout",
+    open: async (page) => {
+      const list = page.getByRole("region", { name: "Latest AI Summaries" });
+      await list.getByRole("button", { name: "Try Again" }).waitFor();
     },
   },
   {
@@ -2035,10 +2141,10 @@ const STATES: State[] = [
   // Collection's District Court line, with figures and with no District Court reading
   {
     name: "system-dc-allowance (figures)",
-    path: "/system",
+    path: "/system/district-court",
     variant: "dc-figures",
     open: async (page) => {
-      // the card is a section inside the Court Connections section: the innermost one
+      // design system-health-tabs, decision 13: the card leads the District Court APIs tab
       const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) }).last();
       await card.getByRole("table", { name: "District Court Window Resets" }).waitFor();
       await card.scrollIntoViewIfNeeded();
@@ -2046,10 +2152,10 @@ const STATES: State[] = [
   },
   {
     name: "system-dc-allowance (no calls)",
-    path: "/system",
+    path: "/system/district-court",
     variant: "dc-none",
     open: async (page) => {
-      // the card is a section inside the Court Connections section: the innermost one
+      // design system-health-tabs, decision 13: the card leads the District Court APIs tab
       const card = page.locator("section", { has: page.getByRole("heading", { name: "District Court Allowance" }) }).last();
       await card.getByText("No District Court Calls in the Last 6 Hours").waitFor();
       await card.scrollIntoViewIfNeeded();
@@ -2073,7 +2179,7 @@ const STATES: State[] = [
   },
   {
     name: "system-court-calls",
-    path: "/system#calls",
+    path: "/system/calls",
     open: async (page) => {
       const section = page.getByRole("region", { name: "Court Calls" });
       await section.getByRole("table", { name: "Court Call Log" }).waitFor();

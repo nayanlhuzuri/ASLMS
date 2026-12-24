@@ -5765,3 +5765,51 @@ within two minutes. It did not take the other 2: 017702 was still inside the ret
 --case`. The model still gives some history sentences to listings ("listed the matter on ..."), although prompt
 version 4 asks for decisions and directions only. Every summary stays inside its limit, so no change is needed now.
 Next: owner checklist B4 (switching precedent notes on).
+
+## System Health in page tabs, the District Court console and Data Collection "AI and Search" (2026-12-23)
+
+Row 325 `system-health-tabs` (branch `feature/system-health-tabs`, in review). Design: `docs/design/system-health-tabs.md`
+(approved by the owner 23 Dec 2026). No migration, no table, column, setting or job; `schema.md` is unchanged.
+
+**What was built.**
+- **System Health in five page tabs** with addresses: Overview `/system/overview`, High Court APIs
+  `/system/high-court`, District Court APIs `/system/district-court`, ASLMS Services `/system/services` and Court Calls
+  `/system/calls` (shown only with a health-reader function). `/system` and the old anchors (`#court`, `#services`,
+  `#calls`, `?api=...`) redirect on the client through `OLD_SYSTEM_REDIRECTS`. Each tab carries a red or amber mark from
+  the statuses the server gives (kit `TabItem.mark`, a dot plus hidden text); Overview has the headline ring, five
+  figures (High Court and District Court calls left separately) and a "What Needs Attention" line per tab.
+- **The District Court APIs as their own tab:** the allowance card and 11 cards (`dc_state` to `dc_filing_number`) in
+  three groups, one catalogue for both families (`ApiEntry.court`, `DC_CATALOGUE`, `ALL_BY_KEY`), counted in the overall
+  line capped at `warn` (`dc_working`, `dc_total`).
+- **The District Court request console with Send** (owner's change of 23 Dec 2026, no longer a follow-up row): the same
+  modal and routes as the High Court's, inputs from the eCourts specification v1.3, defaults only from held data,
+  one live call per click spending the District Court window, refused 429 `napix_budget` below `NAPIX_DC_SEARCH_FLOOR`,
+  audited as `napix.api_tested` with the new `family` key. Each family's held data stays its own: the High Court checks
+  and choosers no longer read District Court codes, cases or uploaded orders (decision 14f).
+- **ASLMS Services in four inner tabs** (`service_checks.GROUPS`: Portal and Database, Background Work, Documents and
+  Backups, AI Services) with the kit's new `PanelTabs`, compact check cards, `group` on each check and `groups` on the
+  answer; opens on the first marked group.
+- **Data Collection "AI and Search" tab** (`/data/ai-search`) with the three sections as compact cards side by side and
+  four read-only lists: `GET /admin/data-health/ai/summaries`, `/summary-failures`, `/precedent-versions` and
+  `/research-unindexed`, new `services/ai_activity.py`. Cases are listed only when the caller may see them; the precedent
+  list shows each version's own record only, never the issue, officer or cases (owner, 23 Dec). Old `#research-index`,
+  `#ai-summaries`, `#precedent-notes` anchors redirect.
+- `docs/api/openapi.json`, the HTML and the Word reference regenerated; runbook line in `docs/operations.md`.
+
+**Owner decisions (23 Dec 2026).** The 17 High Court cards stay all visible with no inner tabs; the Connection Check card
+stays on the High Court tab with a line that its calls count against the District Court allowance; precedent list
+record only; the District Court console with Send in this row.
+
+**Deviations from the design (design note "Deviations", developer choices).** The 625 `INVALID_DIST_CODE` name is held
+in the reference table only, not in `NAPIX_STATUS`, until row 332; `napix_api_check.run` keeps its `hc` parameter; Check
+Again is the button name on every tab; the layout signature also changed for the new class names; the three Data
+Collection `*Section` wrappers are removed; two uicheck states (an invalid typed console value, a response after a
+scripted Send) are covered by vitest because the screen check never types or sends.
+
+**Left for later.** Row 332 `dc-status-codes` (read statuses 624 and 625 as input errors); row 333 `guides-catch-up-3`
+(the two Word guides and the Process Workflows document were not changed in this cycle, by design decision 37: they go
+to that row). The integrator's live check of at most 4 District Court Sends, the uicheck run and the owner's browser
+check are the design's Verification 3 to 6.
+
+**Documents read outside the team.** `docs/operations.md` changed (the System Health line). The two Word guides and
+`docs/ASLMS_Process_Workflows.md` were not changed: their update is row 333.

@@ -12,29 +12,19 @@
  * waiting, the last 24 hours, the summaries not written with the link to Recorded Problems, the writer's last run and
  * the table's size. A part that took too long says "Not Known Right Now", never 0.
  */
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
-import { Badge, Button, ErrorBanner, KvList, Loading, ProgressBar } from "@/components/ui";
-import { api } from "@/lib/api/client";
-import { useMe } from "@/lib/api/hooks";
-import type { DataHealth, SummariesHealth } from "@/lib/api/types";
-import { canAny } from "@/lib/can";
-import { POLL } from "@/lib/dataCollection";
+import { Badge, KvList, ProgressBar } from "@/components/ui";
+import type { SummariesHealth } from "@/lib/api/types";
 import { labelFor } from "@/lib/displayLabels";
 import { formatBytes, formatDateTime, formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
-import { HEALTH_READERS } from "@/lib/routes";
 import { writerAge, writerTone } from "@/lib/summaries";
 
 import ds from "./data.module.css";
-import { HEALTH_KEY } from "./ResearchIndexSection";
 
 const M = T.dc.summaries;
 const R = T.dc.research;
-
-const UNREAD = { code: "summaries_unread" };
-const UNREAD_TEXT = { summaries_unread: () => M.unread };
 
 function count(value: number | null | undefined, late: boolean): string {
   return late || value === null || value === undefined ? R.notKnownNow : formatNumber(value);
@@ -59,8 +49,9 @@ export function WriterBadge({ heartbeat, asOf }: { heartbeat: string | null | un
   return <Badge tone={tone}>{M.lastSeen(M.ago(writerAge(heartbeat, asOf)))}</Badge>;
 }
 
-/** The block itself, drawn from `summaries` and the snapshot's `as_of`. */
-export function SummariesBody({ h, asOf }: { h: SummariesHealth; asOf: string | null | undefined }) {
+/** The block itself, drawn from `summaries` and the snapshot's `as_of`. With `details` (the AI and Search card's Show
+ * Details, design system-health-tabs, decision 25) the status line and the claimed cases' bar are left out. */
+export function SummariesBody({ h, asOf, details = false }: { h: SummariesHealth; asOf: string | null | undefined; details?: boolean }) {
   const timed = new Set(h.timed_out ?? []);
   const queueLate = timed.has("queue");
   const recentLate = timed.has("recent");
@@ -83,7 +74,7 @@ export function SummariesBody({ h, asOf }: { h: SummariesHealth; asOf: string | 
   const claimed = (
     <div>
       <h3>{M.claimedTitle}</h3>
-      {queueLate ? (
+      {details ? null : queueLate ? (
         <p data-ui="summaries-claimed-unknown">{R.notKnownNow}</p>
       ) : (
         <ProgressBar
@@ -120,7 +111,7 @@ export function SummariesBody({ h, asOf }: { h: SummariesHealth; asOf: string | 
   const failures = h.failures_open ?? 0;
   return (
     <div className="stack">
-      {status}
+      {details ? null : status}
       {claimed}
       <div>
         <h3>{M.recentTitle}</h3>
@@ -148,36 +139,5 @@ export function SummariesBody({ h, asOf }: { h: SummariesHealth; asOf: string | 
       </div>
       {late}
     </div>
-  );
-}
-
-/** The section on the Overview (decision 21): hidden without a health-reader function. */
-export function SummariesSection() {
-  const me = useMe();
-  const reader = canAny(me.data, HEALTH_READERS);
-  const health = useQuery({
-    queryKey: HEALTH_KEY,
-    queryFn: () => api<DataHealth>("/admin/data-health"),
-    enabled: reader,
-    refetchInterval: POLL.months,
-    refetchIntervalInBackground: false,
-  });
-  if (!reader) return null;
-  const block = health.data?.summaries ?? null;
-  return (
-    <section className={ds.panel} id="ai-summaries" aria-labelledby="dc-ai-summaries">
-      <div className="stack">
-        <div className={ds.panelHead}>
-          <h2 id="dc-ai-summaries">{M.title}</h2>
-          <Button variant="secondary" onClick={() => void health.refetch()}>
-            {T.dc.refresh}
-          </Button>
-        </div>
-        {health.isPending ? <Loading lines={4} /> : null}
-        {health.error ? <ErrorBanner error={health.error} onRetry={() => void health.refetch()} /> : null}
-        {health.data && !block ? <ErrorBanner error={UNREAD} messages={UNREAD_TEXT} onRetry={() => void health.refetch()} /> : null}
-        {block ? <SummariesBody h={block} asOf={health.data?.as_of} /> : null}
-      </div>
-    </section>
   );
 }

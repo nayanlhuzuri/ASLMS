@@ -6,11 +6,13 @@
  * pulse, the two-date estimate in words and Month by Month in its own scrolling box. Live by polling only while the
  * tab is visible: the pulse every 5 s, the overview every 30 s, the months every 120 s. No button changes anything
  * here; the page has no primary.
- * Design research-index-portal, decision 18: the Research Index section after Month by Month (`#research-index`).
+ * Design system-health-tabs, decisions 23 and 24: the Research Index, AI Summaries and Precedent Notes sections moved
+ * to AI and Search; their old anchors here are replaced by that tab's.
  */
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
   Badge,
@@ -52,13 +54,10 @@ import {
 } from "@/lib/dataCollection";
 import { formatDate, formatNumber, formatTime } from "@/lib/format";
 import { T } from "@/lib/messages";
-import { COLLECT_FUNCTIONS } from "@/lib/routes";
+import { COLLECT_FUNCTIONS, OLD_DATA_ANCHORS } from "@/lib/routes";
 import { labelFor } from "@/lib/displayLabels";
 
 import { CollectionStateBadge } from "./CollectionStateBadge";
-import { ResearchIndexSection } from "./ResearchIndexSection";
-import { PrecedentSection } from "./PrecedentSection";
-import { SummariesSection } from "./SummariesSection";
 import ds from "./data.module.css";
 
 const n = (v: number | null | undefined) => formatNumber(v ?? 0);
@@ -84,6 +83,13 @@ export function usePulse(interval: number = POLL.pulse) {
 
 export function Overview() {
   const me = useMe();
+  const router = useRouter();
+  // design system-health-tabs, decision 24: the old anchors of the three sections now on AI and Search
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const target = OLD_DATA_ANCHORS[window.location.hash];
+    if (target) router.replace(target);
+  }, [router]);
   const overview = useOverview();
   const pulse = usePulse();
   const months = useQuery({
@@ -121,12 +127,8 @@ export function Overview() {
         refetch={() => void months.refetch()}
         readsDays={canAny(me.data, ["reports.state", "admin.napix_refetch", "admin.masters_sync"])}
       />
-      {/* design research-index-portal, decision 18: after Month by Month, for the readers of data health */}
-      <ResearchIndexSection />
-      {/* design similar-and-summaries-portal, decision 21: after Research Index, for the readers of data health */}
-      <SummariesSection />
-      {/* design precedent-notes-portal, decision 18: after AI Summaries, for the readers of data health */}
-      <PrecedentSection />
+      {/* design system-health-tabs, decision 23: Research Index, AI Summaries and Precedent Notes moved to AI and
+          Search; the Overview ends with Month by Month */}
     </div>
   );
 }

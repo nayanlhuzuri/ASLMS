@@ -197,6 +197,9 @@ export interface DataTab {
   functions: readonly Permission[];
 }
 
+/** The court-health readers (`HEALTH_READERS` below), declared before the tabs that use them. */
+const HEALTH_READERS_LIST: readonly Permission[] = ["reports.state", "admin.napix_refetch", "admin.masters_sync"];
+
 /** Collect Now shows for any function that has a card on it (design data-collection-redesign, decision 1). */
 export const COLLECT_FUNCTIONS: readonly Permission[] = ["admin.data_load", "admin.napix_refetch", "admin.masters_sync"];
 
@@ -210,7 +213,17 @@ export const DATA_TABS: readonly DataTab[] = [
   { key: "collect", label: T.tabs.data.collect, href: "/data/collect", functions: COLLECT_FUNCTIONS },
   { key: "automatic", label: T.tabs.data.automatic, href: "/data/automatic", functions: DATA_READERS },
   { key: "problems", label: T.tabs.data.problems, href: "/data/problems", functions: DATA_READERS },
+  // design system-health-tabs, decision 23: the guard of `GET /admin/data-health` and of the four lists
+  { key: "ai-search", label: T.tabs.data.aiSearch, href: "/data/ai-search", functions: HEALTH_READERS_LIST },
 ];
+
+/** The anchors of the three sections that left Overview (design system-health-tabs, decision 24), replaced on the
+ * client because the hash never reaches the server. */
+export const OLD_DATA_ANCHORS: Record<string, string> = {
+  "#research-index": "/data/ai-search#research-index",
+  "#ai-summaries": "/data/ai-search#ai-summaries",
+  "#precedent-notes": "/data/ai-search#precedent-notes",
+};
 
 /**
  * The old Data Collection addresses (decision 2), client redirects keeping the query string (and the target's
@@ -231,44 +244,86 @@ export const OLD_DATA_REDIRECTS: Record<string, string> = {
  * `health_reader`. The failed-fetch rows and the court connection line read them; System Health's Court Calls section
  * needs one of them beside `admin.service_health` (design data-collection-redesign, decision 3).
  */
-export const HEALTH_READERS: readonly Permission[] = ["reports.state", "admin.napix_refetch", "admin.masters_sync"];
+export const HEALTH_READERS: readonly Permission[] = HEALTH_READERS_LIST;
 
 /** Court Calls on System Health shows with `admin.service_health` and a health-reader function (decision 3). */
 export function showsCourtCalls(me: Pick<Me, "functions"> | null | undefined): boolean {
   return can(me, "admin.service_health") && canAny(me, HEALTH_READERS);
 }
 
-/** The System Health entry's sections (decision 14): three anchors of `/system` and the Access Token modal. */
+export interface SystemTab {
+  key: "overview" | "high-court" | "district-court" | "services" | "calls";
+  href: string;
+  show?: (me: Pick<Me, "functions"> | null | undefined) => boolean;
+}
+
+/** System Health's page tabs (design system-health-tabs, decision 1), each its own route under `SystemFrame`; Court
+ * Calls only with `showsCourtCalls`. */
+export const SYSTEM_TABS: readonly SystemTab[] = [
+  { key: "overview", href: "/system/overview" },
+  { key: "high-court", href: "/system/high-court" },
+  { key: "district-court", href: "/system/district-court" },
+  { key: "services", href: "/system/services" },
+  { key: "calls", href: "/system/calls", show: showsCourtCalls },
+];
+
+export function systemTabsFor(me: Pick<Me, "functions"> | null | undefined): SystemTab[] {
+  if (!can(me, "admin.service_health")) return [];
+  return SYSTEM_TABS.filter((t) => !t.show || t.show(me));
+}
+
+/**
+ * The old System Health addresses (design system-health-tabs, decision 2): the anchors of the one long page. They run
+ * on the client (`SystemIndex`, `replace`), because the hash never reaches the server. A `?api=` overlay goes to its
+ * family's tab with the query kept (`dc_…` keys to District Court APIs, every other key and `token` to High Court
+ * APIs); `#calls` goes to Overview for a login without the Court Calls tab.
+ */
+export const OLD_SYSTEM_REDIRECTS: Record<string, string> = {
+  "": "/system/overview",
+  "#court": "/system/high-court",
+  "#services": "/system/services",
+  "#calls": "/system/calls",
+};
+
+export function systemRedirect(hash: string, params: Params, me: Pick<Me, "functions"> | null | undefined): string {
+  const key = params.api;
+  if (key) return (key.startsWith("dc_") ? "/system/district-court" : "/system/high-court") + queryString(params);
+  if (hash === "#calls" && !showsCourtCalls(me)) return "/system/overview";
+  return (OLD_SYSTEM_REDIRECTS[hash] ?? "/system/overview") + queryString(params);
+}
+
+/** The System Health entry's children (design system-health-tabs, decision 3): the page tabs by path, and the Access
+ * Token modal on High Court APIs. */
 export const SYSTEM_SECTIONS: readonly NavChild[] = [
+  { key: "overview", label: T.nav.systemSections.overview, href: "/system/overview", functions: ["admin.service_health"] },
   {
-    key: "court",
-    label: T.nav.systemSections.court,
-    href: "/system#court",
+    key: "high-court",
+    label: T.nav.systemSections.highCourt,
+    href: "/system/high-court",
     functions: ["admin.service_health"],
-    match: (loc) => loc.pathname === "/system" && loc.hash === "#court" && !apiOf(loc),
+    match: (loc) => loc.pathname === "/system/high-court" && apiOf(loc) !== "token",
   },
   {
-    key: "services",
-    label: T.nav.systemSections.services,
-    href: "/system#services",
+    key: "district-court",
+    label: T.nav.systemSections.districtCourt,
+    href: "/system/district-court",
     functions: ["admin.service_health"],
-    match: (loc) => loc.pathname === "/system" && loc.hash === "#services" && !apiOf(loc),
   },
+  { key: "services", label: T.nav.systemSections.services, href: "/system/services", functions: ["admin.service_health"] },
   // design data-collection-redesign, decision 3: the call log, the recent resets and the e-mail outbox
   {
     key: "calls",
     label: T.nav.systemSections.calls,
-    href: "/system#calls",
+    href: "/system/calls",
     functions: ["admin.service_health"],
     show: showsCourtCalls,
-    match: (loc) => loc.pathname === "/system" && loc.hash === "#calls" && !apiOf(loc),
   },
   {
     key: "token",
     label: T.nav.systemSections.token,
-    href: "/system?api=token&tab=token",
+    href: "/system/high-court?api=token&tab=token",
     functions: ["admin.service_health"],
-    match: (loc) => loc.pathname === "/system" && apiOf(loc) === "token",
+    match: (loc) => loc.pathname === "/system/high-court" && apiOf(loc) === "token",
   },
 ];
 
@@ -369,7 +424,7 @@ export const NAV: readonly NavEntry[] = [
   {
     key: "system",
     label: T.nav.system,
-    href: "/system",
+    href: "/system/overview",
     group: "settings",
     functions: ["admin.service_health"],
     built: true,

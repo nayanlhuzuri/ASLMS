@@ -28,7 +28,7 @@ def test_catalogue_matches_hc_methods():
     assert [g for g, _ in system_health.GROUPS] == ["masters", "causelists", "cases", "searches"]
     assert {e.group for e in CATALOGUE} == {"masters", "causelists", "cases", "searches"}
     assert [e.key for e in CATALOGUE if e.method == "POST"] == ["current_status"]
-    assert set(napix_samples.CHOOSERS) == set(keys)
+    assert set(napix_samples.CHOOSERS) == set(keys) | set(system_health.DC_BY_KEY)
     # case_by_cnr gained `fallback` (default True keeps every other caller's behaviour)
     assert inspect.signature(NapixHighCourt.case_by_cnr).parameters["fallback"].default is True
 
@@ -62,6 +62,8 @@ def test_overall_counts_court_cards_at_most_as_warn():
     assert line["counts"] == {
         "court_working": 14,
         "court_total": 17,
+        "dc_working": 0,
+        "dc_total": 0,
         "services_working": 10,
         "services_total": 10,
         "attention": 3,
@@ -71,6 +73,61 @@ def test_overall_counts_court_cards_at_most_as_warn():
     assert overall(["unknown"] * 17, ["ok"] * 9 + ["unknown"])["status"] == "ok"
     assert overall(["unknown"] * 17, ["ok"] * 10)["sentence_key"] == "everything_working"
     assert overall(["unknown"], ["unknown"])["sentence_key"] == "not_known"
+
+
+def test_dc_catalogue_matches_dc_client():
+    """Design system-health-tabs, decision 14a: the 11 District Court cards' paths and methods are `dc.API`'s, every
+    key starts `dc_`, none is a High Court key, and `entry()` resolves both families."""
+    from aslms.integration.napix import dc
+
+    assert len(system_health.DC_CATALOGUE) == 11
+    assert {e.client_key for e in system_health.DC_CATALOGUE} == set(dc.API)
+    for e in system_health.DC_CATALOGUE:
+        assert e.key == f"dc_{e.client_key}" and e.key not in system_health.BY_KEY
+        assert (e.path, e.method) == dc.API[e.client_key]
+        assert e.court == "dc" and e.family == "dc"
+        assert system_health.entry(e.key) is e
+    assert system_health.entry("cnr").court == "hc" and system_health.entry("overview").family == "dc"
+    assert [g for g, _ in system_health.DC_GROUPS] == ["masters", "cases", "searches"]
+    assert [e.key for e in system_health.DC_CATALOGUE if e.group == "searches"] == [
+        "dc_case_number",
+        "dc_filing_number",
+    ]
+    with pytest.raises(system_health.UnknownApi):
+        system_health.entry("dc_caveat")
+
+
+def test_path_label_reads_both_catalogues():
+    """Review advisory 2: a logged path of either family is named by its card; a District Court label says so."""
+    assert system_health.path_label("hc-cnr-api/CNR") == "Case details by CNR"
+    assert system_health.path_label("dc-cnr-api/cnr") == "Case details by CNR (District Court)"
+    for e in system_health.DC_CATALOGUE:
+        assert system_health.path_label(e.path) == f"{e.label} (District Court)"
+    assert system_health.path_label("dc-caveat-name-api/caveatName") == "dc-caveat-name-api/caveatName"
+
+
+def test_overall_counts_dc_capped():
+    """Decision 15: a Failing District Court card makes the overall line `warn`, never `down`, and is counted."""
+    line = overall(["ok"] * 17, ["ok"] * 13, ["down"] + ["ok"] * 9 + ["unknown"])
+    assert line["status"] == "warn" and line["sentence_key"] == "need_attention"
+    assert line["counts"]["attention"] == 1
+    assert (line["counts"]["dc_working"], line["counts"]["dc_total"]) == (9, 11)
+    assert (line["counts"]["court_working"], line["counts"]["court_total"]) == (17, 17)
+
+
+def test_group_counts_and_status():
+    cards = [
+        {"group": "masters", "status": "ok"},
+        {"group": "masters", "status": "down"},
+        {"group": "cases", "status": "unknown"},
+        {"group": "searches", "status": "warn"},
+        {"group": "searches", "status": "ok"},
+    ]
+    out = {g["key"]: g for g in system_health.grouped(cards, system_health.DC_GROUPS)}
+    assert (out["masters"]["working"], out["masters"]["total"], out["masters"]["status"]) == (1, 2, "down")
+    assert (out["cases"]["working"], out["cases"]["total"], out["cases"]["status"]) == (0, 1, "unknown")
+    assert out["searches"]["status"] == "warn"
+    assert system_health.worst([]) == "unknown"
 
 
 def test_plain_reason_covers_every_error_family():

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Sidebar } from "@/components/shell/PortalShell";
-import { SystemHealth } from "@/components/system/SystemHealth";
+import { CallsTab, HighCourtTab, SystemFrame } from "@/components/system/SystemHealth";
 import type { CallList, Duplicates as DuplicatesList, NapixHealth, Permission } from "@/lib/api/types";
 import { problemWords, type DataGaps, type DataOverview } from "@/lib/dataCollection";
 import { formatNumber } from "@/lib/format";
@@ -537,7 +537,7 @@ describe("System Health's Court Calls section (decision 3)", () => {
       "GET /admin/data-health": { mail: { email_queued: 4, email_failed: 1 } },
       "GET /admin/napix/calls": CALLS,
     });
-    renderWithClient(<SystemHealth params={{}} />);
+    renderWithClient(<CallsTab />);
     const section = await screen.findByRole("region", { name: "Court Calls" });
     const resets = await within(section).findByRole("table", { name: "High Court Window Resets" });
     expect(within(resets).getByText("Seen Exactly")).toBeInTheDocument();
@@ -560,9 +560,16 @@ describe("System Health's Court Calls section (decision 3)", () => {
 
   it("is not shown without a health-reader function, and asks for none of its data", async () => {
     const api = systemRoutes(undefined, { "GET /me": makeMe(["admin.service_health", "admin.data_load"], "super_admin") });
-    renderWithClient(<SystemHealth params={{}} />);
+    renderWithClient(
+      <SystemFrame>
+        <HighCourtTab params={{}} />
+      </SystemFrame>,
+    );
     await screen.findAllByTestId(/^card-/);
+    const tabs = screen.getByRole("navigation", { name: "System Health Sections" });
+    expect(within(tabs).queryByRole("link", { name: /Court Calls/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Court Calls" })).toBeNull();
+    expect(api.calls.some((c) => c.path.startsWith("/admin/data-health"))).toBe(false);
     expect(api.calls.some((c) => c.path.startsWith("/admin/napix/calls"))).toBe(false);
   });
 
@@ -574,7 +581,7 @@ describe("System Health's Court Calls section (decision 3)", () => {
     resetNav("/system");
     browserApi({ "GET /reference/labels": labels() });
     renderWithClient(<Sidebar me={makeMe(["admin.service_health", "reports.state"], "super_admin")} />);
-    expect(screen.getByRole("treeitem", { name: "Court Calls" })).toHaveAttribute("href", "/system#calls");
+    expect(screen.getByRole("treeitem", { name: "Court Calls" })).toHaveAttribute("href", "/system/calls");
   });
 });
 
@@ -603,13 +610,14 @@ describe("the four tabs; the old ones redirect (decisions 1-4)", () => {
       "Collect Now",
       "Automatic Collection",
       "Problems and Fixes",
+      "AI and Search",
     ]);
     for (const gone of ["Health", "Queue and Calls", "Duplicates"]) expect(within(tabs).queryByRole("link", { name: gone })).toBeNull();
     expect(within(tabs).getByRole("link", { name: "Problems and Fixes" })).toHaveAttribute("aria-current", "page");
   });
 
   it("the old addresses land on their new places", () => {
-    expect(DATA_TABS.map((t) => t.key)).toEqual(["overview", "collect", "automatic", "problems"]);
+    expect(DATA_TABS.map((t) => t.key)).toEqual(["overview", "collect", "automatic", "problems", "ai-search"]);
     expect(OLD_DATA_REDIRECTS["/data/health"]).toBe("/data/overview");
     expect(OLD_DATA_REDIRECTS["/data/queue"]).toBe("/data/problems");
     expect(OLD_DATA_REDIRECTS["/data/duplicates"]).toBe("/data/problems#duplicates");

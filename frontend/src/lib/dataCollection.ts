@@ -325,10 +325,23 @@ const COURT_SERVICES: Record<string, string> = {
   "hc-advocate-bar-reg-api": "advocate_bar_reg",
   "hc-act-details-api": "act_details",
   "hc-nuetral-citation-number-api": "neutral_citation",
+  // design system-health-tabs, decision 20: the District Court services, named with their card names
+  "dc-state-api": "dc_state",
+  "dc-district-api": "dc_district",
+  "dc-court-complex-api": "dc_court_complex",
+  "dc-court-list-api": "dc_court_list",
+  "dc-casetype-master-api": "dc_case_type",
+  "dc-cnr-api": "dc_cnr",
+  "dc-current-status-api": "dc_current_status",
+  "dc-show-business-api": "dc_show_business",
+  "dc-oreder-api": "dc_order",
+  "dc-case-number-api": "dc_case_number",
+  "dc-filing-number-api": "dc_filing_number",
 };
 
 export function courtServiceName(path: string): string {
   const key = COURT_SERVICES[path.split("/")[0] ?? ""];
   if (!key) return path;
+  if (key.startsWith("dc_")) return T.system.dcPrefixed(T.system.apis[key] ?? path);
   return T.system.apis[key] ?? T.system.callsApis[key] ?? path;
 }

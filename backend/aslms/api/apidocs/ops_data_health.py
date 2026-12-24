@@ -20,6 +20,43 @@ OPS: dict[str, Op] = {
         "readings, document text, the research index and open failures. Counts only.",
         READERS,
     ),
+    "GET /admin/data-health/ai/summaries": Op(
+        "List the Latest AI Summaries",
+        "The latest AI summaries, newest first, of the cases the caller may open: the case, case or order summary, "
+        "written or withheld with the checks' reason code, earlier orders left out, and the seconds taken. Paging "
+        "with `limit` (1 to 50) and `offset` (0 to 1000). Read-only and not audited.",
+        READERS,
+        rule="Rows of cases the caller may not open are left out.",
+        errors={503: "search_timeout"},
+    ),
+    "GET /admin/data-health/ai/summary-failures": Op(
+        "List the Summaries Not Written",
+        "The open failures of the summary writer, newest first, of the cases the caller may open: the case, what "
+        "was being written, the failure family (never the error text), attempts and when last tried, with `total` "
+        "over those rows. Paging with `limit` and `offset`. Read-only and not audited.",
+        READERS,
+        rule="Rows of cases the caller may not open are left out of the list and of `total`.",
+        errors={503: "search_timeout"},
+    ),
+    "GET /admin/data-health/ai/precedent-versions": Op(
+        "List the Latest Precedent Note Versions",
+        "The latest precedent-note writings, newest first: each version's own record only (times, state, orders "
+        "read of planned, entries by state, cut short and why, failure family, time taken). Never the issue, the "
+        "filters, the cases, the orders or the officer: a precedent note has one reader, its officer. Paging with "
+        "`limit` and `offset`. Read-only and not audited.",
+        READERS,
+        errors={503: "search_timeout"},
+    ),
+    "GET /admin/data-health/ai/research-unindexed": Op(
+        "List the Research Chunks Not Yet Indexed",
+        "The research chunks with no vector of the live model yet, newest first, by the embedding job's own "
+        "condition: `state=waiting` (to be indexed), `refused` (the model refused it, with the reason) or `all` "
+        "(default; another value answers 422). An order chunk names the case of the reading it was cut from, a "
+        "case sheet its case. Paging with `limit` and `offset`. Read-only and not audited.",
+        READERS,
+        rule="Rows of cases the caller may not open are left out.",
+        errors={503: "search_timeout"},
+    ),
     "GET /admin/napix/health": Op(
         "Read the Court Connection State",
         "The court connection as this API sees it: whether court collection is switched on, the detected "

@@ -10,7 +10,10 @@ pure constants and lookups, no database and no call.
   they include party names). A test checks it against the inventory file.
 - `DOCS`, `DOC_PAGES`, `GENERAL_LINKS`, `TOKEN_LINKS`: the three NAPIX documents (pinned by SHA-256) and the PDF page
   of each API's section, verified on the PDFs (a test checks each heading on its page).
-- `BUILD_STEPS`, `READ_STEPS`: how a request is built and how an answer is read, notes §3 and §4 in plain words."""
+- `BUILD_STEPS`, `READ_STEPS`: how a request is built and how an answer is read, notes §3 and §4 in plain words.
+- The District Court APIs (keys `dc_…`, design `system-health-tabs`, decisions 14c and 14g): their inputs from the
+  eCourts specification v1.3, their pages in it, their status tables, `DC_OUTPUTS` from
+  `docs/specs/napix_dc_field_inventory.md` and the family's note on the signature."""
 
 from __future__ import annotations
 
@@ -44,6 +47,7 @@ NAPIX_MEANINGS: dict[int, tuple[str, str]] = {
     620: ("INVALID_SEARCH_TYPE", "The caveat search type is not valid, or was left out (notes §7)."),
     623: ("INVALID_CAVEAT_CODE", "The caveat code is not valid."),
     624: ("INVALID_STATE_CODE", "The state code is not valid."),
+    625: ("INVALID_DIST_CODE", "The district code is not valid."),
     626: (
         "INVALID_TOKEN",
         "The request did not decrypt: the Authentication Key in .env is not the court's key for this dept_id "
@@ -71,6 +75,11 @@ HTTP_ROWS: tuple[tuple[str, str], ...] = (
     ),
     ("HTTP 429, 500, 502, 503, 504", "The gateway or court was unavailable."),
     ("HTTP 200, empty body", "The gateway's known intermittent fault (notes §5)."),
+    (
+        "HTTP 400 with an encrypted status",
+        "The District Court's way of giving a court status (628 'no record' is the common one); ASLMS decrypts it "
+        "(notes §10.1).",
+    ),
 )
 
 
@@ -97,6 +106,8 @@ def http_meaning(status: int | None, error_family: str | None = None) -> str | N
         return HTTP_ROWS[3][1]
     if status in (429, 500, 502, 503, 504):
         return HTTP_ROWS[4][1]
+    if status == 400:
+        return HTTP_ROWS[6][1]
     return f"The gateway answered HTTP {status}."
 
 
@@ -119,6 +130,18 @@ SPEC_CODES: dict[str, tuple[int, ...]] = {
     "bench_master": (626, 627, 628, 629, 632, 633),
     "act": (626, 627, 628, 629, 632),
     "case_type": (603, 626, 627, 628, 629, 632),
+    # the eCourts specification v1.3's "Errors/Status" tables (design system-health-tabs, decision 14g)
+    "dc_state": (626, 627, 628, 629, 632),
+    "dc_district": (624, 626, 627, 628, 629, 632),
+    "dc_court_complex": (624, 625, 626, 627, 628, 629, 632),
+    "dc_court_list": (603, 626, 627, 628, 629, 632),
+    "dc_case_type": (603, 626, 627, 628, 629, 632),
+    "dc_cnr": (600, 626, 627, 628, 629, 632),
+    "dc_current_status": (600, 626, 627, 628, 629, 632),
+    "dc_show_business": (600, 601, 626, 627, 628, 629, 632),
+    "dc_order": (600, 601, 602, 626, 627, 628, 629, 632),
+    "dc_case_number": (603, 604, 605, 606, 626, 627, 628, 629, 632),
+    "dc_filing_number": (603, 604, 607, 608, 626, 627, 628, 629, 632),
 }
 
 
@@ -130,7 +153,8 @@ def statuses(key: str | None = None) -> list[dict[str, Any]]:
         {"code": str(c), "name": NAPIX_MEANINGS[c][0], "meaning": NAPIX_MEANINGS[c][1], "listed": c in listed}
         for c in codes
     ]
-    out += [{"code": code, "name": None, "meaning": meaning, "listed": False} for code, meaning in HTTP_ROWS]
+    rows = HTTP_ROWS if (key or "").startswith(DC_PREFIX) else HTTP_ROWS[:6]
+    out += [{"code": code, "name": None, "meaning": meaning, "listed": False} for code, meaning in rows]
     return out
 
 
@@ -307,6 +331,103 @@ def input_specs(key: str) -> tuple[InputSpec, ...]:
     return INPUTS[key]
 
 
+# ------------------------------------------------------------------------------------------------ District Court inputs
+# The eCourts specification v1.3's "Request String" tables, in the order `dc.py` sends them (decision 14c); a test
+# keeps the names and order equal to the preview of `dc.py`.
+DC_PREFIX = "dc_"
+_DC_STATE = InputSpec(
+    "state_code",
+    True,
+    "2 digits",
+    "The state code from the District Court State Master.",
+    "dc_state_code",
+    "18 is Assam in the District Court state master (notes §10.3); the High Court master's 18 is the Gauhati High "
+    "Court.",
+)
+_DC_DIST = InputSpec(
+    "dist_code",
+    True,
+    "2 digits (spec)",
+    "The district code from the District Master.",
+    "dc_dist_code",
+    "The specification says 2 digits; Assam's codes have 3 (300 to 739, notes §10.3).",
+)
+_DC_EST = InputSpec(
+    "est_code",
+    True,
+    "6 characters, letters and digits (e.g. ASKM01)",
+    "The establishment code, from the Court Complex API.",
+    "dc_est_code",
+    "One of the District Court establishment codes ASLMS holds from the court-complex master.",
+)
+_DC_CASE_TYPE = InputSpec(
+    "case_type",
+    True,
+    "Integer (e.g. 15)",
+    "The case type code, from the Case Type Master API.",
+    "case_type",
+    "Codes are per establishment (notes §10.3); an unknown type answers 628 'no record', not 604.",
+)
+_DC_CONSOLE_REQUIRED = "Optional in the specification, required by the console (as for the High Court)."
+
+INPUTS.update(
+    {
+        "dc_state": (),
+        "dc_district": (_DC_STATE,),
+        "dc_court_complex": (_DC_STATE, _DC_DIST),
+        "dc_court_list": (_DC_EST,),
+        "dc_case_type": (_DC_EST,),
+        "dc_cnr": (_CINO,),
+        "dc_current_status": (
+            InputSpec(
+                "cino",
+                True,
+                "16 letters and digits; the spec allows several, comma separated",
+                "The CNR of each case.",
+                "cnr",
+                "The specification allows several CNRs, comma separated; the console sends one.",
+            ),
+        ),
+        "dc_show_business": (
+            _CINO,
+            _date("business_date", "The business date of the hearing."),
+        ),
+        "dc_order": (
+            _CINO,
+            InputSpec(
+                "order_no", True, "Order number", "The order's number, from the case's orders.", "digits5"
+            ),
+            _date("order_date", "The date of the order."),
+        ),
+        "dc_case_number": (
+            _DC_EST,
+            _DC_CASE_TYPE,
+            InputSpec(
+                "reg_no",
+                False,
+                "Integer, up to 7 digits (e.g. 234)",
+                "The registration number of the case.",
+                "digits7",
+                _DC_CONSOLE_REQUIRED,
+            ),
+            InputSpec("reg_year", True, "4 digits (e.g. 2019)", "The registration year of the case.", "year"),
+        ),
+        "dc_filing_number": (
+            _DC_EST,
+            _DC_CASE_TYPE,
+            InputSpec(
+                "fil_no",
+                True,
+                "Integer, up to 7 digits (e.g. 234)",
+                "The filing number of the case.",
+                "digits7",
+            ),
+            InputSpec("fil_year", True, "4 digits (e.g. 2019)", "The filing year of the case.", "year"),
+        ),
+    }
+)
+
+
 # ------------------------------------------------------------------------------------------------ documents
 
 DOCS: dict[str, dict[str, Any]] = {
@@ -330,25 +451,38 @@ DOCS: dict[str, dict[str, Any]] = {
     },
 }
 
-# the High Court specification's PDF page (printed number = PDF page index) and section of each court API
-DOC_PAGES: dict[str, tuple[int, str]] = {
-    "overview": (10, "5.1 Overview API"),
-    "cnr": (12, "6.1 Search by CNR API"),
-    "show_business": (20, "6.2 Show Business API"),
-    "order": (23, "6.3 Show Orders API"),
-    "current_status": (24, "6.4 Search by CNR (Current Case Status) API"),
-    "case_search": (29, "6.5 Search by Case Number API"),
-    "filing": (31, "6.6 Search by Filing Number API"),
-    "party_name": (33, "6.7 Search by Party Name API"),
-    "advocate_name": (35, "6.8 Search by Advocate Name API"),
-    "causelist_bench": (42, "7.1 Causelist Bench API"),
-    "causelist_details": (44, "7.2 Causelist API"),
-    "show_causelist": (46, "7.3 Show Causelist API"),
-    "state": (56, "9.1 High Court State Master API"),
-    "district": (58, "9.2 District Master API"),
-    "bench_master": (60, "9.3 Bench API"),
-    "act": (63, "10.1 Acts Master API"),
-    "case_type": (65, "10.2 Case Type Master API"),
+# each court API's specification, its PDF page (printed number = PDF page index) and section: the High Court
+# specification for the 17 cards, the eCourts specification v1.3 for the District Court (decision 14g; verified on the
+# PDFs on 23 Dec 2026)
+DOC_PAGES: dict[str, tuple[str, int, str]] = {
+    "overview": ("hc_spec", 10, "5.1 Overview API"),
+    "cnr": ("hc_spec", 12, "6.1 Search by CNR API"),
+    "show_business": ("hc_spec", 20, "6.2 Show Business API"),
+    "order": ("hc_spec", 23, "6.3 Show Orders API"),
+    "current_status": ("hc_spec", 24, "6.4 Search by CNR (Current Case Status) API"),
+    "case_search": ("hc_spec", 29, "6.5 Search by Case Number API"),
+    "filing": ("hc_spec", 31, "6.6 Search by Filing Number API"),
+    "party_name": ("hc_spec", 33, "6.7 Search by Party Name API"),
+    "advocate_name": ("hc_spec", 35, "6.8 Search by Advocate Name API"),
+    "causelist_bench": ("hc_spec", 42, "7.1 Causelist Bench API"),
+    "causelist_details": ("hc_spec", 44, "7.2 Causelist API"),
+    "show_causelist": ("hc_spec", 46, "7.3 Show Causelist API"),
+    "state": ("hc_spec", 56, "9.1 High Court State Master API"),
+    "district": ("hc_spec", 58, "9.2 District Master API"),
+    "bench_master": ("hc_spec", 60, "9.3 Bench API"),
+    "act": ("hc_spec", 63, "10.1 Acts Master API"),
+    "case_type": ("hc_spec", 65, "10.2 Case Type Master API"),
+    "dc_cnr": ("ecourts_spec", 14, "5.2 Search by CNR API"),
+    "dc_show_business": ("ecourts_spec", 24, "5.3 Show Business API"),
+    "dc_order": ("ecourts_spec", 26, "5.4 Show Orders API"),
+    "dc_current_status": ("ecourts_spec", 28, "5.5 Search by CNR (Current Case Status) API"),
+    "dc_case_number": ("ecourts_spec", 31, "5.6 Search by Case Number API"),
+    "dc_filing_number": ("ecourts_spec", 33, "5.7 Search by Filing Number API"),
+    "dc_state": ("ecourts_spec", 77, "9.1 State Master API"),
+    "dc_district": ("ecourts_spec", 78, "9.2 District Master API"),
+    "dc_court_complex": ("ecourts_spec", 81, "9.3 Court Complex API"),
+    "dc_case_type": ("ecourts_spec", 85, "10.2 Case Type Master API"),
+    "dc_court_list": ("ecourts_spec", 90, "10.4 Court List API"),
 }
 
 # (doc, PDF page, label, a heading printed on that page)
@@ -366,6 +500,23 @@ GENERAL_LINKS: tuple[tuple[str, int, str, str], ...] = (
     ("subscriber_manual", 22, "Token expired", "token has expired"),
     ("subscriber_manual", 23, "Annexures A and B (fixed and per-user keys)", "Annexure B"),
 )
+# the District Court console's general links (decision 14g): the eCourts specification, then the Subscriber Manual
+DC_GENERAL_LINKS: tuple[tuple[str, int, str, str], ...] = (
+    ("ecourts_spec", 5, "List of eCourt APIs", "List of eCourt APIs"),
+    ("ecourts_spec", 133, "Annexure A: encryption and hash", "Annexure-A"),
+    ("ecourts_spec", 136, "Annexure B: response", "Annexure-B"),
+    ("ecourts_spec", 145, "Annexure C: using Postman", "Annexure-C"),
+    ("ecourts_spec", 152, "Annexure E: HTTP status codes", "Annexure-E"),
+    ("subscriber_manual", 10, "Token generation", "Token Generation"),
+    ("subscriber_manual", 16, "Test response", "Test Response"),
+    ("subscriber_manual", 20, "Possible errors", "Possible errors"),
+    ("subscriber_manual", 22, "Token expired", "token has expired"),
+    ("subscriber_manual", 23, "Annexures A and B (fixed and per-user keys)", "Annexure B"),
+)
+DC_FAMILY_NOTE = (
+    "The District Court answers have never matched their signature in the live checks (notes §10.1). ASLMS keeps the "
+    "answer and records the signature as not matching."
+)
 # the token modal's Documentation tab (decision 10)
 TOKEN_LINKS: tuple[tuple[str, int, str, str], ...] = (
     ("subscriber_manual", 10, "Token generation", "Token Generation"),
@@ -376,9 +527,14 @@ TOKEN_LINKS: tuple[tuple[str, int, str, str], ...] = (
 TOKEN_DOC: tuple[str, int, str] = ("subscriber_manual", 10, "2.2 Token Generation")
 
 
+def family_of(key: str) -> str:
+    """`dc` for a District Court card key (`dc_…`), else `hc` (the API's court family, not its quota window)."""
+    return "dc" if key.startswith(DC_PREFIX) else "hc"
+
+
 def doc_link(key: str) -> dict[str, Any]:
-    page, section = DOC_PAGES[key]
-    return {"doc": "hc_spec", "page": page, "section": section}
+    doc, page, section = DOC_PAGES[key]
+    return {"doc": doc, "page": page, "section": section}
 
 
 def links(rows: tuple[tuple[str, int, str, str], ...]) -> list[dict[str, Any]]:
@@ -413,7 +569,7 @@ READ_STEPS: tuple[str, ...] = (
     "or an empty 200 body (the gateway's intermittent fault).",
 )
 
-PDF_APIS = frozenset({"order", "show_causelist"})
+PDF_APIS = frozenset({"order", "show_causelist", "dc_order"})
 # the inventory section of each court API (the masters are named *_master there)
 INVENTORY_SECTION: dict[str, str] = {
     "overview": "overview",
@@ -434,20 +590,45 @@ INVENTORY_SECTION: dict[str, str] = {
 }
 
 
+# the District Court inventory section of each `dc_` key (`docs/specs/napix_dc_field_inventory.md`)
+DC_INVENTORY_SECTION: dict[str, str] = {
+    "dc_state": "state",
+    "dc_district": "district",
+    "dc_court_complex": "court_complex",
+    "dc_court_list": "court_list",
+    "dc_case_type": "casetype",
+    "dc_cnr": "cnr",
+    "dc_current_status": "current_status",
+    "dc_show_business": "show_business",
+    "dc_case_number": "case_number",
+    "dc_filing_number": "filing",
+}
+
+
+def inventory_rows(key: str) -> tuple[tuple[str, str], ...] | None:
+    """The field inventory's (path, type) rows of this API, from its family's inventory; None when the inventory
+    has no section for it."""
+    if family_of(key) == "dc":
+        section = DC_INVENTORY_SECTION.get(key)
+        return DC_OUTPUTS.get(section) if section else None
+    section = INVENTORY_SECTION.get(key)
+    return OUTPUTS.get(section) if section else None
+
+
 def outputs(key: str) -> dict[str, Any]:
     if key in PDF_APIS:
         return {"kind": "pdf", "note": "a PDF (Base64 inside response_str)", "paths": []}
-    section = INVENTORY_SECTION.get(key)
-    rows = OUTPUTS.get(section or "", ())
+    rows = inventory_rows(key) or ()
     return {"kind": "json", "note": None, "paths": [{"path": p, "type": t} for p, t in rows]}
 
 
 def inventory_paths(key: str) -> list[str]:
-    return [p for p, _t in OUTPUTS.get(INVENTORY_SECTION.get(key, ""), ())]
+    return [p for p, _t in (inventory_rows(key) or ())]
 
 
 def reference(key: str) -> dict[str, Any]:
-    """`ReferenceOut` of one court API."""
+    """`ReferenceOut` of one court API of either family (`family`, and `family_note` for the District Court)."""
+    family = family_of(key)
     return {
         "api": key,
         "inputs": [
@@ -466,7 +647,9 @@ def reference(key: str) -> dict[str, Any]:
         "build_steps": list(BUILD_STEPS),
         "read_steps": list(READ_STEPS),
         "doc": doc_link(key),
-        "general_links": links(GENERAL_LINKS),
+        "general_links": links(DC_GENERAL_LINKS if family == "dc" else GENERAL_LINKS),
+        "family": family,
+        "family_note": DC_FAMILY_NOTE if family == "dc" else None,
     }
 
 
@@ -780,6 +963,178 @@ OUTPUTS: dict[str, tuple[tuple[str, str], ...]] = {
         ("short_order_det", "null, str"),
     ),
     "state_master": (
+        ("state[].state_code", "int"),
+        ("state[].state_name", "str"),
+    ),
+}
+
+
+# ------------------------------------------------------------------------------------------------ the DC inventory
+# Generated from docs/specs/napix_dc_field_inventory.md (paths and types of the sections of the 11 APIs of `dc.py`;
+# never the examples). A test keeps it equal to the file: regenerate it when `aslms napix-fields --dc` changes it.
+DC_OUTPUTS: dict[str, tuple[tuple[str, str], ...]] = {
+    "case_number": (
+        ("casenos[].cino", "str"),
+        ("casenos[].pet_name", "str"),
+        ("casenos[].reg_no", "str"),
+        ("casenos[].reg_year", "str"),
+        ("casenos[].res_name", "str"),
+        ("casenos[].type_name", "str"),
+        ("establishment_name", "str"),
+    ),
+    "casetype": (
+        ("[].case_type", "str"),
+        ("[].type_name", "str"),
+    ),
+    "cnr": (
+        ("acts[].actname", "str"),
+        ("acts[].section", "str"),
+        ("case_type_id", "int"),
+        ("ci_cri", "str"),
+        ("cino", "str"),
+        ("court_est_name", "str"),
+        ("court_no", "int"),
+        ("date_filing_disp", "null"),
+        ("date_first_list", "str"),
+        ("date_last_list", "str"),
+        ("date_next_list", "str"),
+        ("date_of_decision", "null"),
+        ("date_of_filing", "str"),
+        ("desgname", "str"),
+        ("disp_name", "null"),
+        ("dist_name", "str"),
+        ("district_code", "int"),
+        ("dt_regis", "str"),
+        ("est_code", "str"),
+        ("establishment_name", "str"),
+        ("fil_no", "str"),
+        ("fil_year", "str"),
+        ("finalorder", "null"),
+        ("fir_no", "str"),
+        ("fir_year", "null"),
+        ("goshwara_no", "str"),
+        ("hide_partyname_est", "str"),
+        ("hide_pet_name", "str"),
+        ("hide_res_name", "str"),
+        ("historyofcasehearing[].business_date", "str"),
+        ("historyofcasehearing[].desgname", "str"),
+        ("historyofcasehearing[].hearing_date", "str"),
+        ("historyofcasehearing[].purpose_of_listing", "str"),
+        ("iafiling", "null"),
+        ("interimorder", "null"),
+        ("interimorder[].order_date", "str"),
+        ("interimorder[].order_details", "str"),
+        ("interimorder[].order_judge_name", "str"),
+        ("interimorder[].order_no", "int"),
+        ("link_cases", "null"),
+        ("lower_court_caseno", "int"),
+        ("lower_court_dec_dt", "null"),
+        ("lower_court_name", "null"),
+        ("main_matter_cino", "str"),
+        ("objections.obj_reciept_date", "null"),
+        ("objections.objections_compliance_by_date", "null"),
+        ("objections.scrutiny_date", "str"),
+        ("pend_disp", "str"),
+        ("pet_adv", "str"),
+        ("pet_adv_bar_reg", "str"),
+        ("pet_adv_cd", "str"),
+        ("pet_extra_adv", "null"),
+        ("pet_extra_party.party_no1", "str"),
+        ("pet_extra_party.party_no2", "str"),
+        ("pet_extra_party.party_no3", "str"),
+        ("pet_extra_party.party_no4", "str"),
+        ("pet_extra_party.party_no5", "str"),
+        ("pet_extra_party.party_no6", "str"),
+        ("pet_extra_party.party_no7", "str"),
+        ("pet_extra_party.party_no8", "str"),
+        ("pet_extra_party.party_no9", "str"),
+        ("pet_legal_heir", "str"),
+        ("pet_name", "str"),
+        ("police_st_code", "null"),
+        ("police_station", "null"),
+        ("processes", "null"),
+        ("processes[].process_date", "str"),
+        ("processes[].process_id", "str"),
+        ("processes[].process_title", "str"),
+        ("purpose_name", "str"),
+        ("reason_for_rej", "null"),
+        ("reg_no", "str"),
+        ("reg_year", "str"),
+        ("res_adv", "str"),
+        ("res_adv_bar_reg", "str"),
+        ("res_adv_cd", "str"),
+        ("res_extra_adv", "null"),
+        ("res_extra_party", "null"),
+        ("res_legal_heir", "str"),
+        ("res_name", "str"),
+        ("state_code", "int"),
+        ("state_name", "str"),
+        ("transfer", "null"),
+        ("type_name", "str"),
+        ("uniform_code", "null"),
+    ),
+    "court_complex": (
+        ("[].court_complex_name", "str"),
+        ("[].establishment1.court_est_name", "str"),
+        ("[].establishment1.est_code", "str"),
+        ("[].establishment2.court_est_name", "str"),
+        ("[].establishment2.est_code", "str"),
+        ("[].establishment3.court_est_name", "str"),
+        ("[].establishment3.est_code", "str"),
+        ("[].establishment4.court_est_name", "str"),
+        ("[].establishment4.est_code", "str"),
+        ("[].establishment5.court_est_name", "str"),
+        ("[].establishment5.est_code", "str"),
+    ),
+    "court_list": (
+        ("court[].court_no", "str"),
+        ("court[].desgname", "str"),
+        ("court[].judge_name", "str"),
+    ),
+    "current_status": (
+        ("[].case_type_id", "null"),
+        ("[].cino", "str"),
+        ("[].court_no", "str"),
+        ("[].date_first_list", "str"),
+        ("[].date_last_list", "str"),
+        ("[].date_next_list", "str"),
+        ("[].date_of_decision", "str"),
+        ("[].date_of_filing", "str"),
+        ("[].desgname", "str"),
+        ("[].disp_nature", "null"),
+        ("[].dt_regis", "str"),
+        ("[].fil_no", "str"),
+        ("[].fil_year", "str"),
+        ("[].goshwara_no", "str"),
+        ("[].pend_disp", "str"),
+        ("[].pet_name", "str"),
+        ("[].purpose_name", "str"),
+        ("[].reg_no", "str"),
+        ("[].reg_year", "str"),
+        ("[].res_name", "str"),
+        ("[].type_name", "str"),
+    ),
+    "district": (
+        ("district[].dist_code", "int"),
+        ("district[].dist_name", "str"),
+    ),
+    "filing": (
+        ("casenos[].cino", "str"),
+        ("casenos[].fil_no", "str"),
+        ("casenos[].fil_year", "str"),
+        ("casenos[].pet_name", "str"),
+        ("casenos[].res_name", "str"),
+        ("casenos[].type_name", "str"),
+        ("establishment_name", "str"),
+    ),
+    "show_business": (
+        ("business", "str"),
+        ("business_date", "str"),
+        ("case_number", "str"),
+        ("desgname", "str"),
+        ("short_order_det", "null"),
+    ),
+    "state": (
         ("state[].state_code", "int"),
         ("state[].state_name", "str"),
     ),

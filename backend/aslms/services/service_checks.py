@@ -64,6 +64,16 @@ LABELS = {
     "research_model": "Research Index Model",
     "ai_writer": "Summary Writer",
 }
+# the service groups of the System Health tab (design system-health-tabs, decision 16), in order: what an operator
+# restarts together; a check missing here goes to the trailing group `other`
+GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("core", "Portal and Database", ("api", "web", "db_pool", "db_direct", "redis")),
+    ("background", "Background Work", ("worker", "scheduler")),
+    ("documents", "Documents and Backups", ("store", "clamav", "backups")),
+    ("ai", "AI Services", ("assistant_model", "research_model", "ai_writer")),
+)
+OTHER_GROUP = ("other", "Other Services")
+_STATUS_RANK = {"unknown": 0, "ok": 1, "warn": 2, "down": 3}
 # the Prometheus rules' numbers (decision 10)
 CONNECTIONS_WARN = 0.8  # PostgresConnectionsHigh
 WORKER_DOWN = timedelta(hours=2)  # WorkerStalled
@@ -90,11 +100,41 @@ class Check:
         return {
             "key": self.key,
             "label": LABELS[self.key],
+            "group": group_of(self.key),
             "status": self.status,
             "headline": self.headline,
             "facts": self.facts,
             "duration_ms": self.duration_ms,
         }
+
+
+def group_of(key: str) -> str:
+    """The group key of a check (decision 16), `other` for a check no group names."""
+    for g, _label, keys in GROUPS:
+        if key in keys:
+            return g
+    return OTHER_GROUP[0]
+
+
+def groups(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The non-empty groups in order, each with `working`, `total` and the worst known `status` of its checks
+    (`unknown` when none is known); a group with no check today (AI Services when all three are off) is left out."""
+    out = []
+    for g, label in [(g, label) for g, label, _keys in GROUPS] + [OTHER_GROUP]:
+        mine = [c for c in checks if c.get("group", group_of(c["key"])) == g]
+        if not mine:
+            continue
+        known = [c["status"] for c in mine if c["status"] != "unknown"]
+        out.append(
+            {
+                "key": g,
+                "label": label,
+                "working": sum(1 for c in mine if c["status"] == "ok"),
+                "total": len(mine),
+                "status": max(known, key=lambda s: _STATUS_RANK[s], default="unknown"),
+            }
+        )
+    return out
 
 
 def _f(label: str, value: Any) -> dict[str, str]:

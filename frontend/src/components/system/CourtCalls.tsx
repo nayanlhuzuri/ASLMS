@@ -21,15 +21,17 @@ import s from "./system.module.css";
 const LIMIT = 50;
 type Call = CallList["items"][number];
 
+/** The query keys shared with Data Collection's readers (the frame re-reads them on Check Again). */
+export const MAIL_KEY = ["data-health"] as const;
+export const NAPIX_HEALTH_KEY = ["data-health", "napix"] as const;
+
 export function CourtCalls() {
-  const napix = useQuery({ queryKey: ["data-health", "napix"], queryFn: () => api<NapixHealth>("/admin/napix/health") });
-  const snapshot = useQuery({ queryKey: ["data-health"], queryFn: () => api<DataHealth>("/admin/data-health") });
+  const napix = useQuery({ queryKey: NAPIX_HEALTH_KEY, queryFn: () => api<NapixHealth>("/admin/napix/health") });
+  const snapshot = useQuery({ queryKey: MAIL_KEY, queryFn: () => api<DataHealth>("/admin/data-health") });
+  // design system-health-tabs, decision 6: on its own tab the section does not repeat the tab's name as a heading
   return (
-    <section className="stack" id="calls" aria-labelledby="calls-heading">
-      <div className={s.sectionHead}>
-        <h2 id="calls-heading">{T.system.callsTitle}</h2>
-        <span className="muted">{T.system.callsIntro}</span>
-      </div>
+    <section className="stack" id="calls" aria-label={T.system.callsTitle}>
+      <p className="muted">{T.system.callsIntro}</p>
       <div className={s.callsGrid}>
         <Card title={T.system.resetsTitle}>
           <ErrorBanner error={napix.error} onRetry={() => void napix.refetch()} />

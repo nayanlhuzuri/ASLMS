@@ -18,7 +18,12 @@ import {
   CRUMBS,
   CRUMBS_WITHOUT_PAGE,
   DATA_TABS,
+  HEALTH_READERS,
+  OLD_DATA_ANCHORS,
   OLD_DATA_REDIRECTS,
+  OLD_SYSTEM_REDIRECTS,
+  systemRedirect,
+  systemTabsFor,
   dataTabsFor,
   inboxTabsFor,
   MAPPING_FUNCTIONS,
@@ -313,8 +318,18 @@ describe("Files, My calendar and Alerts navigation (portal-files-alerts; portal-
       "/data/queue": "/data/problems",
       "/data/duplicates": "/data/problems#duplicates",
     });
-    expect(DATA_TABS.map((t) => t.key)).toEqual(["overview", "collect", "automatic", "problems"]);
+    expect(DATA_TABS.map((t) => t.key)).toEqual(["overview", "collect", "automatic", "problems", "ai-search"]);
     expect(DATA_TABS[3]!.label).toBe("Problems and Fixes");
+    // design system-health-tabs, decisions 23 and 24: AI and Search for the health readers; the old anchors move
+    expect(DATA_TABS[4]).toMatchObject({ label: "AI and Search", href: "/data/ai-search", functions: HEALTH_READERS });
+    expect(keys(dataTabsFor({ functions: ["admin.data_load"] }))).not.toContain("ai-search");
+    expect(keys(dataTabsFor({ functions: ["admin.masters_sync"] }))).toContain("ai-search");
+    expect(OLD_DATA_ANCHORS).toEqual({
+      "#research-index": "/data/ai-search#research-index",
+      "#ai-summaries": "/data/ai-search#ai-summaries",
+      "#precedent-notes": "/data/ai-search#precedent-notes",
+    });
+    expect(crumbLabel("/data/ai-search")).toBe("AI and Search");
     // every target is a final address, never itself redirected
     for (const target of Object.values(OLD_DATA_REDIRECTS)) expect(OLD_DATA_REDIRECTS[target.split("#")[0]!]).toBeUndefined();
     expect(crumbLabel("/data/overview")).toBe("Overview");
@@ -470,7 +485,7 @@ describe("Audit log navigation (portal-audit-health)", () => {
 describe("System health navigation (api-health-checker, decision 2)", () => {
   it("the entry shows only with admin.service_health, in Settings after Data collection", () => {
     const entry = NAV.find((e) => e.key === "system")!;
-    expect(entry).toMatchObject({ href: "/system", group: "settings", label: "System Health", functions: ["admin.service_health"] });
+    expect(entry).toMatchObject({ href: "/system/overview", group: "settings", label: "System Health", functions: ["admin.service_health"] });
     // My Requests is for every signed-in login but the Super Administrator (design general-requests, decision 25)
     expect(navFor({ functions: ["admin.service_health"] }).map((e) => e.key)).toEqual(["dashboard", "requests", "system"]);
     for (const fn of ["admin.napix_refetch", "admin.masters_sync", "reports.state", "admin.data_load"] as const) {
@@ -480,6 +495,34 @@ describe("System health navigation (api-health-checker, decision 2)", () => {
     expect(keys.indexOf("system")).toBe(keys.indexOf("data") + 1);
     expect(keys.indexOf("admin")).toBe(keys.indexOf("system") + 1);
     expect(crumbLabel("/system")).toBe("System Health");
+    expect(crumbLabel("/system/district-court")).toBe("District Court APIs");
+  });
+
+  it("the page tabs and the old addresses (design system-health-tabs, decisions 1 and 2)", () => {
+    expect(systemTabsFor({ functions: ["admin.service_health"] }).map((t) => t.key)).toEqual([
+      "overview",
+      "high-court",
+      "district-court",
+      "services",
+    ]);
+    expect(systemTabsFor({ functions: ["admin.service_health", "admin.masters_sync"] }).map((t) => t.key)).toContain("calls");
+    expect(systemTabsFor({ functions: ["reports.state"] })).toEqual([]);
+    const plain = { functions: ["admin.service_health"] as Permission[] };
+    const reader = { functions: ["admin.service_health", "reports.state"] as Permission[] };
+    expect(systemRedirect("", {}, plain)).toBe("/system/overview");
+    expect(systemRedirect("#court", {}, plain)).toBe("/system/high-court");
+    expect(systemRedirect("#services", {}, plain)).toBe("/system/services");
+    expect(systemRedirect("#calls", {}, plain)).toBe("/system/overview");
+    expect(systemRedirect("#calls", {}, reader)).toBe("/system/calls");
+    expect(systemRedirect("", { api: "cnr", tab: "request" }, plain)).toBe("/system/high-court?api=cnr&tab=request");
+    expect(systemRedirect("#court", { api: "token", tab: "token" }, plain)).toBe("/system/high-court?api=token&tab=token");
+    expect(systemRedirect("", { api: "dc_cnr", tab: "docs" }, plain)).toBe("/system/district-court?api=dc_cnr&tab=docs");
+    expect(OLD_SYSTEM_REDIRECTS).toEqual({
+      "": "/system/overview",
+      "#court": "/system/high-court",
+      "#services": "/system/services",
+      "#calls": "/system/calls",
+    });
   });
 });
 
@@ -494,12 +537,20 @@ describe("the one-level menu (design portal-ui-polish-2, decisions 14 and 15)", 
       ["users", "access", "offices", "designations", "mapping", "tickets"],
     );
     expect(keys(["admin.data_load"], "data")).toEqual(["overview", "collect", "automatic", "problems"]);
-    expect(keys(["reports.state"], "data")).toEqual(["overview", "automatic", "problems"]);
+    expect(keys(["reports.state"], "data")).toEqual(["overview", "automatic", "problems", "ai-search"]);
     expect(keys(["reports.state"], "reports")).toEqual(["pending-cases", "hearings-disposals", "pending-actions", "data-health"]);
-    expect(keys(["admin.service_health"], "system")).toEqual(["court", "services", "token"]);
+    // design system-health-tabs, decision 3: the children follow the page tabs, and Access Token
+    expect(keys(["admin.service_health"], "system")).toEqual(["overview", "high-court", "district-court", "services", "token"]);
     // design data-collection-redesign, decision 3: Court Calls needs a health-reader function as well
-    expect(keys(["admin.service_health", "reports.state"], "system")).toEqual(["court", "services", "calls", "token"]);
-    expect(keys(["admin.service_health", "admin.data_load"], "system")).toEqual(["court", "services", "token"]);
+    expect(keys(["admin.service_health", "reports.state"], "system")).toEqual([
+      "overview",
+      "high-court",
+      "district-court",
+      "services",
+      "calls",
+      "token",
+    ]);
+    expect(keys(["admin.service_health", "admin.data_load"], "system")).not.toContain("calls");
     for (const e of navFor({ functions: ["cases.view_scope", "cases.view_all", "cases.claim", "audit.view"] })) {
       if (!["reports", "data", "system", "admin"].includes(e.key)) expect(e.children, e.key).toBeUndefined();
     }
@@ -540,18 +591,19 @@ describe("the one-level menu (design portal-ui-polish-2, decisions 14 and 15)", 
     for (const e of NAV) for (const c of e.children ?? []) expect("children" in c, `${e.key}/${c.key}`).toBe(false);
   });
 
-  it("the /system children match by hash and by the api key", async () => {
+  it("the /system children match by path, and Access Token by the api key", async () => {
     const { childActive, SYSTEM_SECTIONS } = await import("./routes");
-    const [court, services, calls, token] = SYSTEM_SECTIONS;
-    expect(childActive(calls!, { pathname: "/system", hash: "#calls" })).toBe(true);
-    expect(childActive(calls!, { pathname: "/system", hash: "#court" })).toBe(false);
-    expect(childActive(court!, { pathname: "/system", hash: "#court" })).toBe(true);
-    expect(childActive(court!, { pathname: "/system", hash: "#services" })).toBe(false);
-    expect(childActive(services!, { pathname: "/system", hash: "#services" })).toBe(true);
-    expect(childActive(token!, { pathname: "/system", search: "?api=token&tab=token" })).toBe(true);
-    expect(childActive(court!, { pathname: "/system", hash: "#court", search: "?api=token" })).toBe(false);
-    expect(childActive(token!, { pathname: "/system", hash: "" })).toBe(false);
-    expect(token!.href).toBe("/system?api=token&tab=token");
+    const by = Object.fromEntries(SYSTEM_SECTIONS.map((c) => [c.key, c]));
+    expect(childActive(by.overview!, { pathname: "/system/overview" })).toBe(true);
+    expect(childActive(by["high-court"]!, { pathname: "/system/high-court" })).toBe(true);
+    expect(childActive(by["high-court"]!, { pathname: "/system/high-court", search: "?api=cnr&tab=request" })).toBe(true);
+    expect(childActive(by["high-court"]!, { pathname: "/system/high-court", search: "?api=token&tab=token" })).toBe(false);
+    expect(childActive(by.token!, { pathname: "/system/high-court", search: "?api=token&tab=token" })).toBe(true);
+    expect(childActive(by.token!, { pathname: "/system/high-court" })).toBe(false);
+    expect(childActive(by["district-court"]!, { pathname: "/system/district-court", search: "?api=dc_cnr" })).toBe(true);
+    expect(childActive(by.calls!, { pathname: "/system/calls" })).toBe(true);
+    expect(childActive(by.services!, { pathname: "/system/calls" })).toBe(false);
+    expect(by.token!.href).toBe("/system/high-court?api=token&tab=token");
   });
 
   it("a child is active when the path starts with its href; its parent is then on the path", async () => {

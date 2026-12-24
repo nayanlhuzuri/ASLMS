@@ -8,7 +8,7 @@ import { controlClass } from "@/components/ui/controls";
 import { json, renderWithClient } from "@/test/render";
 import { consoleOf, detailOf, referenceOf, routes, sendResult, summary, tokenState } from "@/test/systemFixtures";
 
-import { SystemHealth } from "./SystemHealth";
+import { DistrictCourtTab, HighCourtTab as SystemHealth, SystemFrame } from "./SystemHealth";
 
 const BASE = "/admin/system-health";
 const RAW = { api: "cnr", source: "send", response_id: "r", fetched_at: "2026-10-21T14:33:00+05:30", last_seen_at: "2026-10-21T14:33:00+05:30", token_verified: true, bytes: 40, payload: { cino: "GAHC010118832025" } };
@@ -43,7 +43,7 @@ function stubMotion(reduced: boolean) {
 }
 
 beforeEach(() => {
-  resetNav("/system");
+  resetNav("/system/high-court");
 });
 
 afterEach(() => {
@@ -58,7 +58,7 @@ describe("the court cards and the console's address", () => {
     const card = await screen.findByTestId("card-cnr");
     expect(within(card).queryByRole("button", { name: /Test now/ })).toBeNull();
     fireEvent.click(card);
-    expect(nav.push).toHaveBeenCalledWith("/system?api=cnr&tab=request");
+    expect(nav.push).toHaveBeenCalledWith("/system/high-court?api=cnr&tab=request");
     expect(api.calls.filter((c) => c.method !== "GET")).toHaveLength(0);
     expect(api.calls.some((c) => c.path.includes("/napix/cnr"))).toBe(false);
     navigate(view, <SystemHealth params={{ api: "cnr", tab: "request" }} />);
@@ -80,7 +80,7 @@ describe("the court cards and the console's address", () => {
     window.history.replaceState(null, "", window.location.href);
     navigate(view, <SystemHealth params={{ api: "cnr", tab: "docs" }} />);
     await userEvent.click(await screen.findByRole("button", { name: /close/i }));
-    expect(nav.replace).toHaveBeenCalledWith("/system");
+    expect(nav.replace).toHaveBeenCalledWith("/system/high-court");
   });
 
   it("the console has four tabs, a shared link opens its tab, and the token card opens ?api=token with three", async () => {
@@ -96,7 +96,7 @@ describe("the court cards and the console's address", () => {
     navigate(view, <SystemHealth params={{}} />);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.click(screen.getByRole("button", { name: "Access Token: Details" }));
-    expect(nav.push).toHaveBeenCalledWith("/system?api=token&tab=token");
+    expect(nav.push).toHaveBeenCalledWith("/system/high-court?api=token&tab=token");
     navigate(view, <SystemHealth params={{ api: "token", tab: "token" }} />);
     const token = await screen.findByRole("dialog", { name: "Access Token" });
     expect((await within(token).findAllByRole("tab")).map((t) => t.textContent)).toEqual(["Token", "Request", "Documentation"]);
@@ -277,9 +277,13 @@ describe("Send and the Response tab", () => {
     expect(within(dialog).getByRole("table", { name: "Status Codes" })).toBeInTheDocument();
   });
 
-  it("Send is the modal's only primary and Check services again the page's", async () => {
+  it("Send is the modal's only primary and Check Again the page's", async () => {
     consoleRoutes();
-    renderWithClient(<SystemHealth params={{ api: "cnr", tab: "request" }} />);
+    renderWithClient(
+      <SystemFrame>
+        <SystemHealth params={{ api: "cnr", tab: "request" }} />
+      </SystemFrame>,
+    );
     const dialog = await screen.findByRole("dialog", { name: "Case Details by CNR" });
     await within(dialog).findByRole("textbox", { name: "cino" });
     const inModal = dialog.querySelectorAll("button[data-variant='primary']");
@@ -287,7 +291,9 @@ describe("Send and the Response tab", () => {
     expect(inModal[0]).toHaveTextContent("Send · 1 Court Call");
     const all = [...document.querySelectorAll("button[data-variant='primary']")].filter((b) => !dialog.contains(b));
     expect(all).toHaveLength(1);
-    expect(all[0]).toHaveTextContent("Check Services Again");
+    expect(all[0]).toHaveTextContent("Check Again");
+    // the line under Send names the allowance it spends (design system-health-tabs, decision 14d)
+    expect(within(dialog).getByText("Counts against the High Court allowance")).toBeInTheDocument();
   });
 
   it("under reduced motion the console closes at once", async () => {
@@ -430,5 +436,117 @@ describe("followups-oct: the full answer, a too-large answer and the button size
     dialog = await screen.findByRole("dialog", { name: "Case Details by CNR" });
     expect(await within(dialog).findByRole("button", { name: "Try Again" })).toHaveAttribute("data-size", "md");
     expect(api.calls.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the District Court console (design system-health-tabs, decision 14)", () => {
+  const DC_URL = "https://delhigw.napix.gov.in/nic/ecourts/dc-cnr-api/cnr";
+  const HINT = "No District Court case is held yet; type a CNR";
+
+  function dcConsole(extra: Partial<ReturnType<typeof consoleOf>> = {}) {
+    return consoleOf({
+      api: "dc_cnr",
+      label: "Case Details by CNR",
+      url: DC_URL,
+      plain: "cino=",
+      fields: [
+        {
+          name: "cino",
+          value: "",
+          prefilled: false,
+          source: "empty",
+          editable: true,
+          mandatory: true,
+          required: true,
+          format: "16 letters and digits",
+          meaning: "The case's CNR.",
+          hint: HINT,
+        },
+      ],
+      sample: { available: false, label: null, reason: HINT },
+      doc: { doc: "ecourts_spec", page: 14, section: "5.2 Search by CNR API", available: true },
+      family: "dc",
+      ...extra,
+    });
+  }
+
+  function dcRoutes(extra: Record<string, unknown> = {}) {
+    return routes(summary(), {
+      [`GET ${BASE}/napix/dc_cnr/console`]: dcConsole(),
+      [`GET ${BASE}/napix/dc_cnr`]: detailOf("dc_cnr"),
+      [`GET ${BASE}/napix/dc_cnr/reference`]: { ...referenceOf("dc_cnr"), doc: { doc: "ecourts_spec", page: 14, section: "5.2 Search by CNR API", available: true } },
+      [`POST ${BASE}/napix/dc_cnr/preview`]: (call: { body: { values: { cino: string } } }) => ({
+        ...dcConsole(),
+        plain: `cino=${call.body.values.cino}`,
+      }),
+      ...extra,
+    });
+  }
+
+  beforeEach(() => {
+    resetNav("/system/district-court");
+  });
+
+  it("a District Court card opens its console on the District Court tab, with Send and the District Court allowance", async () => {
+    dcRoutes();
+    const view = renderWithClient(<DistrictCourtTab params={{}} />);
+    fireEvent.click(await screen.findByTestId("card-dc_cnr"));
+    expect(nav.push).toHaveBeenCalledWith("/system/district-court?api=dc_cnr&tab=request");
+    navigate(view, <DistrictCourtTab params={{ api: "dc_cnr", tab: "request" }} />);
+    const dialog = await screen.findByRole("dialog", { name: "Case Details by CNR" });
+    expect(within(dialog).getByRole("button", { name: "Send · 1 Court Call" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Counts against the District Court allowance")).toBeInTheDocument();
+    expect(await within(dialog).findByLabelText("Method and URL")).toHaveTextContent(`GET ${DC_URL}`);
+  });
+
+  it("an empty field shows its hint, and Send is possible once every value is typed", async () => {
+    dcRoutes();
+    renderWithClient(<DistrictCourtTab params={{ api: "dc_cnr", tab: "request" }} />);
+    const dialog = await screen.findByRole("dialog", { name: "Case Details by CNR" });
+    const field = await within(dialog).findByRole("textbox", { name: "cino" });
+    expect(field).toHaveAccessibleDescription(new RegExp(HINT));
+    const send = within(dialog).getByRole("button", { name: "Send · 1 Court Call" });
+    expect(send).toBeDisabled();
+    await userEvent.type(field, "ASKM010000492023");
+    await waitFor(() => expect(send).toBeEnabled());
+  });
+
+  it("one Send posts once to /napix/dc_cnr/test, refreshes the summary, and the signature reads as expected", async () => {
+    let posts = 0;
+    const api = dcRoutes({
+      [`GET ${BASE}/napix/dc_cnr/console`]: dcConsole({
+        fields: [{ ...dcConsole().fields[0]!, value: "ASKM010000492023", prefilled: true, source: "held", hint: null }],
+      }),
+      [`POST ${BASE}/napix/dc_cnr/test`]: () => {
+        posts += 1;
+        return json(200, sendResult({ api: "dc_cnr", token_verified: false }));
+      },
+    });
+    renderWithClient(<DistrictCourtTab params={{ api: "dc_cnr", tab: "request" }} />);
+    const dialog = await screen.findByRole("dialog", { name: "Case Details by CNR" });
+    await within(dialog).findByRole("textbox", { name: "cino" });
+    const reads = () => api.calls.filter((c) => c.path === BASE).length;
+    const before = reads();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send · 1 Court Call" }));
+    expect(await within(dialog).findByText("Does Not Match (Expected for the District Court APIs)")).toBeInTheDocument();
+    expect(posts).toBe(1);
+    expect(api.calls.filter((c) => c.method === "POST" && c.path === `${BASE}/napix/dc_cnr/test`)).toHaveLength(1);
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
+  it("the Documentation tab opens the eCourts specification at the API's page", async () => {
+    dcRoutes();
+    renderWithClient(<DistrictCourtTab params={{ api: "dc_cnr", tab: "docs" }} />);
+    const dialog = await screen.findByRole("dialog", { name: "Case Details by CNR" });
+    const help = await within(dialog).findByRole("link", { name: "NAPIX Documentation for This API" });
+    expect(help).toHaveAttribute("href", "/api/backend/admin/system-health/docs/ecourts_spec#page=14");
+  });
+
+  it("closing returns to the District Court tab", async () => {
+    dcRoutes();
+    renderWithClient(<DistrictCourtTab params={{ api: "dc_cnr", tab: "history" }} />);
+    const dialog = await screen.findByRole("dialog", { name: "Case Details by CNR" });
+    await userEvent.click(within(dialog).getByRole("button", { name: /close/i }));
+    expect(nav.replace).toHaveBeenCalledWith("/system/district-court");
   });
 });

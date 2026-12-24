@@ -4318,6 +4318,102 @@ class CaseBriefOut(BaseModel):
     case_no_text: str | None
 
 
+# ------------------------------------------------------------------------------------------------ AI and Search lists
+# design system-health-tabs, decisions 26 to 30: read-only lists of the Data Collection tab "AI and Search"
+
+
+class AiSummaryRowOut(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
+    subject: Literal["case", "order"]
+    case: CaseBriefOut
+    order_id: uuid.UUID | None
+    order_date: date | None
+    outcome: Literal["written", "withheld"]
+    withheld_reason: str | None = Field(
+        description="the checks' code: first_sentence, majority, none_cited, no_decision, too_long or another"
+    )
+    shortened: int = Field(description="earlier orders left out of a written case summary")
+    trigger: str
+    seconds: float | None
+    prompt_version: int
+
+
+class AiSummaryListOut(BaseModel):
+    """`GET /admin/data-health/ai/summaries`: the latest AI summaries of cases the caller may see."""
+
+    items: list[AiSummaryRowOut]
+    next_offset: int | None
+
+
+class AiSummaryFailureOut(BaseModel):
+    id: uuid.UUID
+    subject: Literal["case", "order"]
+    case: CaseBriefOut
+    order_id: uuid.UUID | None
+    order_date: date | None
+    family: str | None = Field(
+        description="the failure family (timeout, unavailable, invalid_reply, error, …)"
+    )
+    attempts: int
+    first_seen: datetime
+    last_seen: datetime
+
+
+class AiSummaryFailureListOut(BaseModel):
+    """`GET /admin/data-health/ai/summary-failures`: the open summary failures of cases the caller may see."""
+
+    total: int = Field(description="the open failures of cases the caller may see")
+    items: list[AiSummaryFailureOut]
+    next_offset: int | None
+
+
+class PrecedentVersionRowOut(BaseModel):
+    """A precedent-note version's own record: never the issue, the filters, the cases, the orders or the officer."""
+
+    id: uuid.UUID
+    version: int
+    queued_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    state: Literal["queued", "searching", "writing", "written", "no_match", "failed"]
+    orders_planned: int | None
+    orders_done: int
+    entries: dict[str, int] = Field(description="entries by state")
+    cut_short: bool
+    stop_reason: str | None
+    error_family: str | None
+    duration_ms: int | None
+    retrieval_kind: str | None
+
+
+class PrecedentVersionListOut(BaseModel):
+    """`GET /admin/data-health/ai/precedent-versions`: the latest precedent-note versions (records only)."""
+
+    items: list[PrecedentVersionRowOut]
+    next_offset: int | None
+
+
+class UnindexedChunkOut(BaseModel):
+    chunk_id: uuid.UUID
+    kind: Literal["order_body", "case_sheet"]
+    created_at: datetime
+    case: CaseBriefOut
+    order_id: uuid.UUID | None
+    order_date: date | None
+    state: Literal["waiting", "refused"]
+    family: str | None = Field(description="why the model refused it: too_long, rejected, protocol, …")
+    attempts: int
+
+
+class UnindexedChunkListOut(BaseModel):
+    """`GET /admin/data-health/ai/research-unindexed`: research chunks not yet indexed, of cases the caller may
+    see."""
+
+    items: list[UnindexedChunkOut]
+    next_offset: int | None
+
+
 class CollectPlanOut(BaseModel):
     """The "use everything" panel (decision 30): the calls, how many fit in this hour and how many after the next
     reset, and when it should finish; `finish_at` is null when the court's limit or the remaining count is unknown."""
@@ -4890,6 +4986,9 @@ class ApiGroupOut(BaseModel):
     key: str
     label: str
     cards: list[ApiCardOut]
+    working: int = Field(description="cards Working")
+    total: int
+    status: HealthStatus = Field(description="the worst known card status; unknown when none is known")
 
 
 class CourtSummaryOut(BaseModel):
@@ -4908,8 +5007,12 @@ class SystemHealthOut(BaseModel):
     napix_enabled: bool
     window: NapixWindowOut
     dc_window: NapixDcWindowOut
-    groups: list[ApiGroupOut]
+    groups: list[ApiGroupOut] = Field(description="the 17 High Court cards in four groups")
     summary: CourtSummaryOut
+    dc_groups: list[ApiGroupOut] = Field(
+        description="the 11 District Court cards (keys `dc_…`) in three groups (design system-health-tabs)"
+    )
+    dc_summary: CourtSummaryOut
 
 
 class DayBucketOut(BaseModel):
@@ -4932,6 +5035,7 @@ class TechnicalOut(BaseModel):
     path: str
     method: str
     input_fields: list[str]
+    family: Literal["hc", "dc"] = Field(description="the court family of the API's client")
 
 
 class ApiDetailOut(BaseModel):
@@ -5129,6 +5233,7 @@ class DocLinkOut(BaseModel):
 class ConsoleOut(ConsoleRequestOut):
     """`GET /admin/system-health/napix/{api}/console`: the request console of one court API. Never calls NAPIX."""
 
+    family: Literal["hc", "dc"] = Field(description="the court family of the API (design system-health-tabs)")
     fields: list[ConsoleFieldOut]
     sample: ConsoleSampleOut
     send: ApiTestStateOut
@@ -5197,6 +5302,8 @@ class ReferenceOut(BaseModel):
     read_steps: list[str]
     doc: DocLinkOut
     general_links: list[ReferenceLinkOut]
+    family: Literal["hc", "dc"] = "hc"
+    family_note: str | None = Field(None, description="what differs for this API's court family")
 
 
 class NapixDocOut(BaseModel):
@@ -5279,6 +5386,7 @@ class NapixTokenCheckOut(BaseModel):
 class ServiceCheckOut(BaseModel):
     key: str
     label: str
+    group: str = Field(description="the group key (design system-health-tabs, decision 16)")
     status: HealthStatus
     headline: str
     facts: list[FactOut]
@@ -5286,8 +5394,10 @@ class ServiceCheckOut(BaseModel):
 
 
 class OverallCountsOut(BaseModel):
-    court_working: int
+    court_working: int = Field(description="High Court cards Working (of the 17)")
     court_total: int
+    dc_working: int = Field(description="District Court cards Working (of the 11)")
+    dc_total: int
     services_working: int
     services_total: int
     attention: int
@@ -5300,12 +5410,22 @@ class OverallOut(BaseModel):
     counts: OverallCountsOut
 
 
+class ServiceGroupOut(BaseModel):
+    key: str
+    label: str
+    working: int
+    total: int
+    status: HealthStatus = Field(description="the worst known check status; unknown when none is known")
+
+
 class ServicesOut(BaseModel):
-    """`GET /admin/system-health/services`: the ten ASLMS service checks and the overall line. Never calls NAPIX."""
+    """`GET /admin/system-health/services`: the ASLMS service checks, their groups and the overall line. Never calls
+    NAPIX."""
 
     checked_at: datetime
     overall: OverallOut
     services: list[ServiceCheckOut]
+    groups: list[ServiceGroupOut]
 
 
 # ------------------------------------------------------------------------------------------------ the Case Assistant

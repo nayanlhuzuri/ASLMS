@@ -9,12 +9,17 @@ import type { NapixDcWindow } from "@/lib/api/types";
 import { formatNumber, formatTime } from "@/lib/format";
 import { T } from "@/lib/messages";
 
-export function DcAllowance({ window }: { window: NapixDcWindow }) {
+export function DcAllowance({ window, help }: { window: NapixDcWindow; help?: string }) {
   const M = T.system;
+  // design system-health-tabs, decision 13: the help line names the Connection Check, counted against this allowance
+  const helpLine = help ? <p className="muted">{help}</p> : null;
   if (!window.last_reading_at) {
     return (
       <Card title={M.dcTitle}>
-        <EmptyState compact>{M.dcNone}</EmptyState>
+        <div className="stack">
+          <EmptyState compact>{M.dcNone}</EmptyState>
+          {helpLine}
+        </div>
       </Card>
     );
   }
@@ -42,6 +47,7 @@ export function DcAllowance({ window }: { window: NapixDcWindow }) {
             ]}
           />
         ) : null}
+        {helpLine}
       </div>
     </Card>
   );

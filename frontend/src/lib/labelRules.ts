@@ -67,6 +67,10 @@ export function looksLikeLabel(text: string): boolean {
  * must either be Title Case or declare itself here.
  */
 export const SENTENCE_EXCEPTIONS: Record<string, string> = {
+  // design system-health-tabs, decisions 8 and 14d: a muted line under Send, and the words under the ring's figure
+  "system.allowance.dc": "a muted line under the Send button, read as a sentence",
+  "system.allowance.hc": "a muted line under the Send button, read as a sentence",
+  "system.ringWord": "words read after the percentage inside the ring",
   // design precedent-notes-portal: sentence parts read inside a notice ("Stopped after 3 of 12 orders: …", "Version 2 is
   // being written: …")
   "precedent.newerSearching": "words read inside the newer-version notice",

@@ -698,6 +698,24 @@ def test_token_card_states(api, world, gw, switch_on, monkeypatch):
     assert gw.token_calls == 0 and gw.seen == []
 
 
+def test_token_card_names_a_district_court_call(api, world, gw, switch_on, monkeypatch):
+    """Design system-health-tabs, review advisory 2: the last accepted call is named from either catalogue, so a
+    District Court call shows its card label and not its raw path."""
+    h = ds.login(api, "root")
+    monkeypatch.setattr(clock, "now_utc", lambda: CARD_NOW)
+    _issued(api, 10, at=CARD_NOW)
+    api.redis.set("napix:token", "tok-held", ex=3000)
+    with world.Session() as s:
+        _log(s, "dc-cnr-api/cnr", 5, http=200, at=CARD_NOW)
+        s.commit()
+    t = _token(api, h)
+    assert t["accepted_since"]["api_label"] == "Case details by CNR (District Court)"
+    with world.Session() as s:
+        _log(s, "hc-cnr-api/CNR", 3, http=200, at=CARD_NOW)
+        s.commit()
+    assert _token(api, h)["accepted_since"]["api_label"] == "Case details by CNR"
+
+
 @pytest.mark.parametrize(
     ("read_at", "expected"),
     [

@@ -92,7 +92,8 @@ def system_health_cmd(
         cards = system_health.napix_cards(s, settings, None, now)
         services = service_checks.run_all(s, settings, now)
         statuses = [c["status"] for g in cards["groups"] for c in g["cards"]]
-        line = system_health.overall(statuses, [x["status"] for x in services])
+        dc_statuses = [c["status"] for g in cards["dc_groups"] for c in g["cards"]]
+        line = system_health.overall(statuses, [x["status"] for x in services], dc_statuses)
         s.rollback()
     down = any(x["status"] == "down" for x in services)
     if as_json:
@@ -103,12 +104,15 @@ def system_health_cmd(
     print(f"System health: {SENTENCES[line['sentence_key']].format(n=n)} ({line['status']})")
     print(
         f"Court connections: {counts['court_working']} of {counts['court_total']} working; "
+        f"District Court: {counts['dc_working']} of {counts['dc_total']} working; "
         f"ASLMS services: {counts['services_working']} of {counts['services_total']} working"
     )
     print(f"Court calls switched {'on' if cards['napix_enabled'] else 'off'} on this server")
     for w_line in window_lines(cards):  # both windows (design napix-window-per-family, decision 8)
         print(w_line)
-    for group in cards["groups"]:
+    for group in cards["groups"] + [
+        {**g, "label": f"District Court: {g['label']}"} for g in cards["dc_groups"]
+    ]:
         print(f"\n{group['label']}")
         for c in group["cards"]:
             last = c["last_call"]

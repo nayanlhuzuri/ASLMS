@@ -10,7 +10,7 @@
  * the browser: the server sends the masked envelope and templates with placeholders.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   Badge,
@@ -24,6 +24,7 @@ import {
   Loading,
   Modal,
   Notice,
+  PanelTabs,
   StatusDot,
   TextField,
   buttonClass,
@@ -42,7 +43,7 @@ import type {
 } from "@/lib/api/types";
 import { formatDateTime, formatNumber, formatTime } from "@/lib/format";
 import { CONSOLE_ERRORS, errorText, T } from "@/lib/messages";
-import { sendBlock, signatureWord, toneOf } from "@/lib/systemHealth";
+import { allowanceLine, familyOfKey, sendBlock, signatureWord, toneOf } from "@/lib/systemHealth";
 import { labelFor } from "@/lib/displayLabels";
 
 import { ApiHistory } from "./ApiPanel";
@@ -66,7 +67,7 @@ export function HelpLink({ doc, page, label }: { doc: string; page: number; labe
   );
 }
 
-/** Tabs inside a modal: a tablist with arrow keys; only the active panel is drawn (the form's state lives above). */
+/** Tabs inside a modal: the kit's `PanelTabs` over a list of keys and their labels (the DOM ids unchanged). */
 export function ModalTabs<K extends string>({
   tabs,
   labels,
@@ -84,38 +85,10 @@ export function ModalTabs<K extends string>({
   idPrefix: string;
   children: ReactNode;
 }) {
-  function onKey(e: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!delta) return;
-    e.preventDefault();
-    const next = tabs[(index + delta + tabs.length) % tabs.length]!;
-    onSelect(next);
-    document.getElementById(`${idPrefix}-tab-${next}`)?.focus();
-  }
   return (
-    <div>
-      <div role="tablist" aria-label={label} className={s.tablist}>
-        {tabs.map((t, i) => (
-          <button
-            key={t}
-            id={`${idPrefix}-tab-${t}`}
-            type="button"
-            role="tab"
-            className={s.tab}
-            aria-selected={active === t}
-            aria-controls={`${idPrefix}-panel-${t}`}
-            tabIndex={active === t ? 0 : -1}
-            onClick={() => onSelect(t)}
-            onKeyDown={(e) => onKey(e, i)}
-          >
-            {labelFor(labels, t)}
-          </button>
-        ))}
-      </div>
-      <div id={`${idPrefix}-panel-${active}`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${active}`} className="stack">
-        {children}
-      </div>
-    </div>
+    <PanelTabs tabs={tabs.map((t) => ({ key: t, label: labelFor(labels, t) }))} active={active} onSelect={onSelect} label={label} idPrefix={idPrefix}>
+      {children}
+    </PanelTabs>
   );
 }
 
@@ -481,7 +454,7 @@ function ResponseView({
     [C.reason, view.reason],
     [C.duration, C.durationMs(formatNumber(view.duration_ms))],
     [C.rate, view.window_reset_at ? `${rate} · ${C.resets(formatTime(view.window_reset_at))}` : rate],
-    [C.signature, view.recorded ? signatureWord(view.token_verified) : nr],
+    [C.signature, view.recorded ? signatureWord(view.token_verified, familyOfKey(apiKey)) : nr],
   ];
   return (
     <div className="stack" aria-live="polite">
@@ -743,6 +716,7 @@ export function ConsoleModal({
       (empty ? C.typeFirst : Object.keys(errors).length ? C.fixFirst : previewing ? C.checking : null)
     : T.loading;
   const reasonId = `send-reason-${apiKey}`;
+  const allowanceId = `send-allowance-${apiKey}`;
   const footer = (
     <div className={s.footer}>
       {block ? (
@@ -753,6 +727,10 @@ export function ConsoleModal({
       <Button busy={sending} disabled={!!block} aria-describedby={block ? reasonId : undefined} onClick={() => void send()}>
         {C.send}
       </Button>
+      {/* design system-health-tabs, decision 14d: which hourly allowance the Send spends */}
+      <span id={allowanceId} className={s.allowance}>
+        {allowanceLine(apiKey)}
+      </span>
     </div>
   );
   const header = data ? (

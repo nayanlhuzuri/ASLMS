@@ -9,7 +9,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ResearchIndexBody, ResearchIndexSection } from "@/components/data/ResearchIndexSection";
+import { AiSearch } from "@/components/data/AiSearch";
+import { ResearchIndexBody } from "@/components/data/ResearchIndexSection";
 import type {
   AssistantCitation,
   AssistantConversation,
@@ -828,10 +829,10 @@ function block(extra: Partial<ResearchIndexStatus> = {}): ResearchIndexStatus {
 
 const HEALTH_FNS: Permission[] = ["reports.state"];
 
-describe("data collection research section (decisions 18 and 19)", () => {
+describe("data collection research card on AI and Search (decisions 18 and 19; system-health-tabs, decision 25)", () => {
   it("hidden without a health-reader function; one shared data-health query", async () => {
     const api = browserApi({ "GET /me": makeMe(["admin.data_load"], "central_operator") });
-    renderWithClient(<ResearchIndexSection />);
+    renderWithClient(<AiSearch />);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
@@ -841,9 +842,12 @@ describe("data collection research section (decisions 18 and 19)", () => {
 
   it("the section with readiness, live key, coverage, failures link, earlier models, runs and sizes", async () => {
     browserApi({ "GET /me": makeMe(HEALTH_FNS, "state_oversight"), "GET /admin/data-health": { research_index: block() } });
-    const { client } = renderWithClient(<ResearchIndexSection />);
-    expect(await screen.findByRole("heading", { name: "Research Index" })).toBeInTheDocument();
+    const { client } = renderWithClient(<AiSearch />);
+    const card = (await screen.findByRole("heading", { name: "Research Index" })).closest("section")!;
     expect(await screen.findByText("Not Loaded")).toBeInTheDocument();
+    // the card's tiles: Indexed, Waiting and Refused; the rest under Show Details
+    expect(within(within(card).getByRole("group", { name: "Research Index Figures" })).getByText("Refused")).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Show Details" }));
     expect(screen.getByText("It loads at the next question", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("embeddinggemma:300m@85462619ee72")).toBeInTheDocument();
     const bar = screen.getByRole("progressbar", { name: "Coverage" });
@@ -885,7 +889,7 @@ describe("data collection research section (decisions 18 and 19)", () => {
 
   it("a missing block says so with Try Again", async () => {
     browserApi({ "GET /me": makeMe(HEALTH_FNS, "state_oversight"), "GET /admin/data-health": { research_index: null } });
-    renderWithClient(<ResearchIndexSection />);
+    renderWithClient(<AiSearch />);
     expect(await screen.findByText("The research index status could not be read.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try Again" })).toBeInTheDocument();
   });

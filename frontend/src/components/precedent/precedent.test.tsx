@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AssistantPage } from "@/components/assistant/Assistant";
 import { CourtOrderView, courtOrderAnchor } from "@/components/assistant/CourtOrderView";
-import { PrecedentBody, PrecedentSection } from "@/components/data/PrecedentSection";
+import { AiSearch } from "@/components/data/AiSearch";
+import { PrecedentBody } from "@/components/data/PrecedentSection";
 import { LabelStrip } from "@/components/summaries/SummaryBlock";
 import type {
   AssistantStatus,
@@ -1048,7 +1049,7 @@ function health(extra: Partial<PrecedentNotesHealth> = {}): PrecedentNotesHealth
 describe("data collection precedent notes (decision 18)", () => {
   it("hidden without a health-reader function", async () => {
     const api = browserApi({ "GET /me": makeMe(["cases.view_scope"]) });
-    renderWithClient(<PrecedentSection />);
+    renderWithClient(<AiSearch />);
     await waitFor(() => expect(api.calls.some((c) => c.path === "/me")).toBe(true));
     expect(screen.queryByRole("heading", { name: "Precedent Notes" })).toBeNull();
     expect(api.calls.some((c) => c.path === "/admin/data-health")).toBe(false);
@@ -1056,9 +1057,12 @@ describe("data collection precedent notes (decision 18)", () => {
 
   it("On with the counts and words, from the shared data-health query", async () => {
     const api = browserApi({ "GET /me": makeMe(["reports.state"]), "GET /admin/data-health": { as_of: "2026-12-17T10:00:00Z", precedent_notes: health() } });
-    renderWithClient(<PrecedentSection />);
+    renderWithClient(<AiSearch />);
     const section = await screen.findByRole("region", { name: "Precedent Notes" });
     await within(section).findByText("On");
+    // the card's status line and tiles; the counts and words under Show Details
+    expect(section.textContent).toContain("1 Queued, 1 Writing");
+    await userEvent.click(within(section).getByRole("button", { name: "Show Details" }));
     expect(section.textContent).toMatch(/Waiting1/);
     expect(section.textContent).toMatch(/Being Written1/);
     expect(section.textContent).toMatch(/Nothing Found1/);
@@ -1068,6 +1072,9 @@ describe("data collection precedent notes (decision 18)", () => {
     expect(section.textContent).toMatch(/Found Not to Decide the Issue12/);
     expect(section.textContent).not.toMatch(/no_match|wall_limit|not_relevant/);
     expect(api.calls.filter((c) => c.path === "/admin/data-health")).toHaveLength(1);
+    // decision 28: the list of versions names no issue and links to no note
+    const list = await screen.findByRole("region", { name: "Latest Precedent Notes" });
+    expect(within(list).queryByRole("link")).toBeNull();
   });
 
   it("Off with its line; Not Known Right Now for each part that took too long, never 0", () => {

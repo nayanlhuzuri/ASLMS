@@ -1,6 +1,7 @@
 """The request a court call would make, built without making it (design `system-health-inspector`, decision 13).
 
-`preview` runs the API's own `hc.py` method against a `CaptureClient`, whose `call` records the path, the parameters
+`preview` runs the API's own `hc.py` method (or `dc.py` method for a District Court API, `court="dc"`, design
+`system-health-tabs`, decision 14b) against a `CaptureClient`, whose `call` records the path, the parameters
 and the method and then raises `Captured`: the real method runs up to its call and no further. Method, path, parameter
 names, order and values therefore come from the code that makes the real call, never from a second copy. No
 Authentication Key is needed and no connection is ever opened.
@@ -21,9 +22,10 @@ from urllib.parse import urlsplit, urlunsplit
 
 from aslms.core.config import Settings
 from aslms.integration.napix.crypto import DEFAULT_HASH_KEY, build_plain
+from aslms.integration.napix.dc import NapixDistrictCourt
 from aslms.integration.napix.hc import NapixHighCourt
 
-Invoke = Callable[[NapixHighCourt, dict[str, Any]], Any]  # returns the method's coroutine
+Invoke = Callable[[Any, dict[str, Any]], Any]  # returns the method's coroutine
 TOKEN_PATH = "/oauth2/token"  # after a double slash, the manual's form (notes §2)
 
 
@@ -32,7 +34,8 @@ class Captured(Exception):  # noqa: N818 — an internal signal, not an error
 
 
 class CaptureClient:
-    """Stands in for `NapixClient` under `NapixHighCourt`: records the first call and stops."""
+    """Stands in for `NapixClient` under `NapixHighCourt` or `NapixDistrictCourt`: records the first call and
+    stops."""
 
     def __init__(self) -> None:
         self.api_path: str | None = None
@@ -107,17 +110,23 @@ def preview(
     invoke: Invoke,
     values: dict[str, Any],
     placeholders: Mapping[str, str] | None = None,
+    court: str = "hc",
 ) -> RequestPreview:
     """The request `invoke` would send with `values` (the chooser's keys; `est_code` / `state_code` in `values`
     replace the configured codes, as the console sends them). `placeholders` maps a parameter name to the text shown
     in place of a value the caller has not typed yet (decision 6): that request is incomplete and has no
-    `request_token`."""
+    `request_token`. `court="dc"` runs the District Court client for the form's `state_code`, else
+    `NAPIX_DC_STATE_CODE` (the same wrapper as `system_health.target`); the URL is the same gateway base."""
     capture = CaptureClient()
-    hc = NapixHighCourt(capture, settings.napix_est_code, settings.napix_state_code).for_codes(  # type: ignore[arg-type]
-        est_code=values.get("est_code"), state_code=values.get("state_code")
-    )
+    target: Any
+    if court == "dc":
+        target = NapixDistrictCourt(capture, str(values.get("state_code") or settings.napix_dc_state_code))  # type: ignore[arg-type]
+    else:
+        target = NapixHighCourt(capture, settings.napix_est_code, settings.napix_state_code).for_codes(  # type: ignore[arg-type]
+            est_code=values.get("est_code"), state_code=values.get("state_code")
+        )
 
-    _run(invoke(hc, values))
+    _run(invoke(target, values))
     assert capture.api_path is not None
     marks = dict(placeholders or {})
     params = [(k, marks.get(k, str(v))) for k, v in capture.params.items()]

@@ -8,7 +8,10 @@ the field inventory, the last send, the latest stored answer and the full decryp
 - **Pre-filled values** follow decision 6: a name, a CNR, a case or a filing number of a case the caller cannot see is
   left empty with a hint, so every value sent was seen or typed by the sender.
 - **The structure** of an answer is field paths, types and counts, never values, in the field inventory's notation
-  (numbered blocks whose values are objects, and lists, become `[]`)."""
+  (numbered blocks whose values are objects, and lists, become `[]`).
+- **Both court families** (design `system-health-tabs`, decisions 14 to 14h): a District Court key (`dc_…`) has its
+  own rules (`dc_state_code`, `dc_dist_code`, `dc_est_code`), defaults that never take the High Court's configured
+  codes, the request from `dc.py` and the District Court field inventory; each family's held codes stay its own."""
 
 from __future__ import annotations
 
@@ -25,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from aslms.core.config import Settings
 from aslms.domain.cases import Case
-from aslms.domain.courts import CaseType, Court, HighCourt
+from aslms.domain.courts import CaseType, Court, District, HighCourt, NapixFamily, State
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
 from aslms.integration.napix.client import nested_list
@@ -188,7 +191,7 @@ def inventory_diff(key: str, paths: list[str]) -> dict[str, Any]:
     schema: report it); `absent`: inventory paths not in this answer (information). A path is known when the
     inventory holds it or a field below it (an empty block), and an inventory path is present when the answer holds it
     or a field below it."""
-    if key in PDF_APIS or key not in napix_reference.INVENTORY_SECTION:
+    if key in PDF_APIS or napix_reference.inventory_rows(key) is None:
         return {"checked": False, "new": [], "absent": []}
     inv = napix_reference.inventory_paths(key)
     inv_set = set(inv)
@@ -295,6 +298,11 @@ def _url_parts(url: str) -> dict[str, Any]:
     return {"protocol": scheme, "host": host.split("."), "path": path.split("/")}
 
 
+def postman_name(e: system_health.ApiEntry) -> str:
+    """The Postman collection's API name: "District Court: ‹label›" for a District Court API (decision 14g)."""
+    return f"District Court: {e.label}" if e.court == "dc" else e.label
+
+
 def postman_collection(settings: Settings, p: RequestPreview, label: str) -> dict[str, Any]:
     """A Postman v2.1 collection for this one API (decision 9): the token request as in `docs/postman`, this API's
     request with `input=<plain string>` and the collection's scripts (encrypt from `input`, decrypt and verify the
@@ -370,24 +378,46 @@ def postman_collection(settings: Settings, p: RequestPreview, label: str) -> dic
 
 class HeldMasters:
     """The masters a typed code must be one of (decision 8: never an invented code), read from the database once per
-    check. Tests may pass a stand-in."""
+    check. Each court family's codes are its own (design system-health-tabs, decision 14f). Tests may pass a
+    stand-in."""
 
     def __init__(self, session: Session) -> None:
         self.session = session
-        self._est: list[str] | None = None
-        self._states: set[int] | None = None
+        self._est: dict[str, list[str]] = {}
+        self._states: dict[str, set[int]] = {}
+        self._dists: set[int] | None = None
 
-    def est_codes(self) -> list[str]:
-        if self._est is None:
-            rows = self.session.scalars(select(Court.est_code).where(Court.est_code.is_not(None))).all()
-            self._est = sorted(c for c in rows if c)
-        return self._est
+    def est_codes(self, family: str = "hc") -> list[str]:
+        """The establishment codes held for this family (`courts.napix_family`)."""
+        if family not in self._est:
+            rows = self.session.scalars(
+                select(Court.est_code).where(
+                    Court.est_code.is_not(None), Court.napix_family == NapixFamily(family)
+                )
+            ).all()
+            self._est[family] = sorted(c for c in rows if c)
+        return self._est[family]
 
-    def state_codes(self) -> set[int]:
-        if self._states is None:
-            rows = self.session.scalars(select(HighCourt.napix_state_code)).all()
-            self._states = {int(c) for c in rows if c is not None}
-        return self._states
+    def state_codes(self, family: str = "hc") -> set[int]:
+        """`high_courts.napix_state_code` for `hc`, `states.dc_state_code` for `dc`."""
+        if family not in self._states:
+            column = HighCourt.napix_state_code if family == "hc" else State.dc_state_code
+            rows = self.session.scalars(select(column)).all()
+            self._states[family] = {int(c) for c in rows if c is not None}
+        return self._states[family]
+
+    def dc_dist_codes(self) -> set[int]:
+        """The District Court district codes held: `districts.dc_dist_code` and a District Court establishment's
+        `courts.dc_dist_code` (the set `masters.dc_plan` reads)."""
+        if self._dists is None:
+            a = self.session.scalars(select(District.dc_dist_code).where(District.dc_dist_code.is_not(None)))
+            b = self.session.scalars(
+                select(Court.dc_dist_code).where(
+                    Court.dc_dist_code.is_not(None), Court.napix_family == NapixFamily.DC
+                )
+            )
+            self._dists = {int(c) for c in list(a.all()) + list(b.all())}
+        return self._dists
 
     def case_type_held(self, est_code: str, code: int) -> bool:
         found = self.session.scalar(
@@ -411,10 +441,22 @@ def _date_ok(text_value: str, today: date) -> date | str:
     return d
 
 
+DC_EST_UNKNOWN = (
+    "Not a District Court establishment code ASLMS holds (Administration, Courts and Forums lists them)"
+)
+
+
 def _check(
-    masters: HeldMasters, spec: InputSpec, value: str, form: dict[str, str], settings: Settings, today: date
+    masters: HeldMasters,
+    spec: InputSpec,
+    value: str,
+    form: dict[str, str],
+    settings: Settings,
+    today: date,
+    family: str = "hc",
 ) -> tuple[Any, str | None]:
-    """(the typed value, an error message or None) for one parameter (decision 8)."""
+    """(the typed value, an error message or None) for one parameter (decision 8; the District Court rules of design
+    system-health-tabs, decision 14c)."""
     rule = spec.rule
     if rule == "est_code":
         code = value.upper()
@@ -423,10 +465,23 @@ def _check(
             listed = ", ".join(held) if held else "none held yet"
             return code, f"Not a court code ASLMS holds ({listed})"
         return code, None
+    if rule == "dc_est_code":
+        code = value.upper()
+        if code not in masters.est_codes("dc"):
+            return code, DC_EST_UNKNOWN
+        return code, None
     if rule == "state_code":
         if not re.fullmatch(r"\d{1,3}", value) or int(value) not in masters.state_codes():
             return value, "Not a state code ASLMS holds from the state master"
         return str(int(value)), None
+    if rule == "dc_state_code":
+        if not re.fullmatch(r"\d{1,3}", value) or int(value) not in masters.state_codes("dc"):
+            return value, "Not a state code ASLMS holds from the District Court state master"
+        return str(int(value)), None
+    if rule == "dc_dist_code":
+        if not re.fullmatch(r"\d{1,3}", value) or int(value) not in masters.dc_dist_codes():
+            return value, "Not a District Court district code ASLMS holds from the district master"
+        return int(value), None
     if rule == "cnr":
         cnr = value.upper()
         if not CNR_RE.match(cnr):
@@ -443,9 +498,14 @@ def _check(
     if rule == "case_type":
         if not re.fullmatch(r"\d{1,6}", value):
             return value, "The case type's number from the Case Type Master"
-        est = (form.get("est_code") or settings.napix_est_code or "").strip().upper()
-        if est not in masters.est_codes():
-            return int(value), "Choose a court code ASLMS holds first"
+        if family == "dc":  # no configured fallback: the establishment is typed first
+            est = (form.get("est_code") or "").strip().upper()
+            if est not in masters.est_codes("dc"):
+                return int(value), "Choose a District Court establishment code ASLMS holds first"
+        else:
+            est = (form.get("est_code") or settings.napix_est_code or "").strip().upper()
+            if est not in masters.est_codes():
+                return int(value), "Choose a court code ASLMS holds first"
         if not masters.case_type_held(est, int(value)):
             return int(value), f"Not a case type ASLMS holds for {est}"
         return int(value), None
@@ -491,12 +551,13 @@ def check_values(
     errors: dict[str, str] = {k: "This API does not take this parameter" for k in form if k not in names}
     typed: dict[str, Any] = {}
     today = today or _today()
+    family = napix_reference.family_of(key)
     for spec in specs:
         value = form.get(spec.name, "")
         if not value:
             errors[spec.name] = "Required"
             continue
-        out, error = _check(masters, spec, value, form, settings, today)
+        out, error = _check(masters, spec, value, form, settings, today, family)
         if error:
             errors[spec.name] = error
         else:
@@ -520,11 +581,11 @@ def validate(
     followups-oct, decision 12)."""
     typed = check_values(session, settings, key, values)
     e = system_health.entry(key)
-    plain = preview(settings, key, e.invoke, typed).plain
+    plain = preview(settings, key, e.invoke, typed, court=e.court).plain
     if (
         isinstance(held, Sample)
         and held.case_visible
-        and preview(settings, key, e.invoke, held.values).plain == plain
+        and preview(settings, key, e.invoke, held.values, court=e.court).plain == plain
     ):
         return Sample(
             values=typed,
@@ -559,8 +620,12 @@ def _dummy(spec: InputSpec) -> Any:
 def form(
     settings: Settings, key: str, chosen: Sample | NoSample
 ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
-    """(the form's rows, the values for the preview, the placeholders) of the held sample (decision 6)."""
+    """(the form's rows, the values for the preview, the placeholders) of the held sample (decision 6). A District
+    Court form never takes `NAPIX_EST_CODE` or `NAPIX_STATE_CODE`: its state code comes from `NAPIX_DC_STATE_CODE`
+    and its establishment from held data only (design system-health-tabs, decision 14e)."""
     hidden = chosen.hidden_from_caller() if isinstance(chosen, Sample) else frozenset()
+    dc = napix_reference.family_of(key) == "dc"
+    from_settings = ("state_code",) if dc else ("est_code", "state_code")
     rows: list[dict[str, Any]] = []
     values: dict[str, Any] = {}
     marks: dict[str, str] = {}
@@ -569,12 +634,13 @@ def form(
         hint = spec.note
         if isinstance(chosen, Sample) and skey in chosen.values and skey not in hidden:
             value, source, prefilled = chosen.values[skey], "held", True
-            if spec.name in ("est_code", "state_code"):
+            if spec.name in from_settings:
                 source = "settings"
-        elif spec.name == "est_code":
+        elif spec.name == "est_code" and not dc:
             value, source, prefilled = settings.napix_est_code, "settings", True
         elif spec.name == "state_code":
-            value, source, prefilled = settings.napix_state_code, "settings", True
+            code = settings.napix_dc_state_code if dc else settings.napix_state_code
+            value, source, prefilled = code, "settings", True
         else:
             value, source, prefilled = None, "empty", False
             if isinstance(chosen, Sample) and skey in hidden:
@@ -631,7 +697,7 @@ def preview_values(
     """The checked form's preview (`POST …/preview` and `…/postman`); raises `InvalidInput`."""
     e = system_health.entry(key)
     typed = check_values(session, settings, key, values)
-    return e, preview(settings, key, e.invoke, typed)
+    return e, preview(settings, key, e.invoke, typed, court=e.court)
 
 
 # ------------------------------------------------------------------------------------------------ the last send
@@ -846,12 +912,13 @@ def console(
     with_timeout(session, settings.report_statement_timeout_seconds)
     chosen = napix_samples.choose(session, settings, key, user)
     rows, values, marks = form(settings, key, chosen)
-    p = preview(settings, key, e.invoke, values, marks)
+    p = preview(settings, key, e.invoke, values, marks, court=e.court)
     window = napix_window.current(session, settings, now, family=e.family)
     send = system_health.send_state(session, settings, user, key, now)
     doc = napix_reference.doc_link(key)
     return {
         **request_part(settings, e, p),
+        "family": e.court,
         "fields": rows,
         "sample": {
             "available": isinstance(chosen, Sample),

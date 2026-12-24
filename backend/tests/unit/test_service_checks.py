@@ -106,3 +106,31 @@ def test_a_raising_check_is_unknown_with_the_class_name_only():
     assert "secret" not in str(out)
     value, err, _ms = sc._timed(boom)
     assert value is None and err == "ValueError"
+
+
+def test_service_groups_cover_labels():
+    """Design system-health-tabs, decision 16: every check is in a group, an unknown key goes to `other`."""
+    grouped = {k for _g, _label, keys in sc.GROUPS for k in keys}
+    assert set(sc.LABELS) == grouped
+    assert [g for g, _l, _k in sc.GROUPS] == ["core", "background", "documents", "ai"]
+    assert sc.group_of("worker") == "background" and sc.group_of("something_new") == "other"
+    assert sc.Check("store", "ok", "fine").to_dict()["group"] == "documents"
+
+
+def test_services_groups_answer_counts_and_worst():
+    checks = [
+        sc.Check("api", "ok", "").to_dict(),
+        sc.Check("db_pool", "down", "").to_dict(),
+        sc.Check("worker", "unknown", "").to_dict(),
+        sc.Check("store", "warn", "").to_dict(),
+        sc.Check("clamav", "ok", "").to_dict(),
+        {"key": "future", "group": "other", "status": "ok"},
+    ]
+    out = sc.groups(checks)
+    assert [g["key"] for g in out] == ["core", "background", "documents", "other"]  # AI Services left out
+    core, background, documents, other = out
+    assert (core["working"], core["total"], core["status"]) == (1, 2, "down")
+    assert (background["working"], background["total"], background["status"]) == (0, 1, "unknown")
+    assert documents["status"] == "warn" and other["label"] == "Other Services"
+    with_ai = sc.groups(checks + [sc.Check("ai_writer", "ok", "").to_dict()])
+    assert [g["key"] for g in with_ai][-2:] == ["ai", "other"] and with_ai[-2]["total"] == 1

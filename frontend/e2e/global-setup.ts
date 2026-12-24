@@ -37,7 +37,7 @@ export function layoutProbe(): string {
  *   /data/automatic  with the schedule and Search by Department Names in view
  *   /data/collect    with the Requests list showing and one request's items opened
  *   /data/problems   with every section drawn
- *   /system#calls
+ *   /system/calls
  * Send back the printed table, or "0", per page and width.
  */
 (() => {

@@ -14,19 +14,13 @@
  * Design similar-and-summaries-portal, decision 21: one line under the chunks, "Cases Ready for Similar Cases" from
  * `case_vectors` ("None Yet" at 0; "Not Known Right Now" when `timed_out` names `case_vectors`).
  */
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
-import { Badge, Button, DataTable, ErrorBanner, KvList, Loading, ProgressBar, type Tone } from "@/components/ui";
-import { api } from "@/lib/api/client";
-import { useMe } from "@/lib/api/hooks";
-import type { DataHealth, ResearchIndexStatus } from "@/lib/api/types";
-import { canAny } from "@/lib/can";
-import { POLL } from "@/lib/dataCollection";
+import { Badge, DataTable, KvList, ProgressBar, type Tone } from "@/components/ui";
+import type { ResearchIndexStatus } from "@/lib/api/types";
 import { labelFor } from "@/lib/displayLabels";
 import { formatBytes, formatDateTime, formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
-import { HEALTH_READERS } from "@/lib/routes";
 
 import ds from "./data.module.css";
 
@@ -36,13 +30,9 @@ export const HEALTH_KEY = ["data-health"] as const;
 export const READY_COVERAGE = 0.99;
 const TABLES = ["research_chunks", "research_embeddings"] as const;
 
-/** `research_index: null` (the block failed on the server): said in words, with Try Again. */
-const UNREAD = { code: "research_unread" };
-const UNREAD_TEXT = { research_unread: () => R.unread };
+export const READINESS_TONE: Record<string, Tone | undefined> = { ready: "success", held: "info", unavailable: "warning", off: undefined };
 
-const READINESS_TONE: Record<string, Tone | undefined> = { ready: "success", held: "info", unavailable: "warning", off: undefined };
-
-function pct(coverage: number): string {
+export function pct(coverage: number): string {
   const whole = Math.floor(coverage * 100);
   return coverage > 0 && whole < 1 ? T.assistant.research.underOne : `${whole}%`;
 }
@@ -80,8 +70,9 @@ export function caseVectorsText(r: Pick<ResearchIndexStatus, "case_vectors" | "t
   return pctText ? R.caseVectorsValue(formatNumber(v.current), pctText) : formatNumber(v.current);
 }
 
-/** The block itself (decision 19), drawn from `research_index` alone. */
-export function ResearchIndexBody({ r }: { r: ResearchIndexStatus }) {
+/** The block itself (decision 19), drawn from `research_index` alone. With `details` (the AI and Search card's Show
+ * Details, design system-health-tabs, decision 25) the status line and the bar, shown on the card itself, are left out. */
+export function ResearchIndexBody({ r, details = false }: { r: ResearchIndexStatus; details?: boolean }) {
   const timed = new Set(r.timed_out ?? []);
   const countsLate = timed.has("counts");
   const sizesLate = timed.has("sizes");
@@ -129,9 +120,10 @@ export function ResearchIndexBody({ r }: { r: ResearchIndexStatus }) {
   const sizes = r.table_sizes ?? {};
   return (
     <div className="stack">
-      {status}
-      <div>
-        <h3>{R.coverage}</h3>
+      {details ? null : status}
+      {details ? null : (
+        <div>
+          <h3>{R.coverage}</h3>
         {countsLate || !chunks ? (
           <p data-ui="research-coverage-unknown">{R.notKnownNow}</p>
         ) : (
@@ -145,7 +137,8 @@ export function ResearchIndexBody({ r }: { r: ResearchIndexStatus }) {
             text={R.coverageText(pct(coverage), formatNumber(r.waiting ?? Math.max(0, total - live)))}
           />
         )}
-      </div>
+        </div>
+      )}
       <div>
         <h3>{R.chunks}</h3>
         {chunkList}
@@ -189,38 +182,5 @@ export function ResearchIndexBody({ r }: { r: ResearchIndexStatus }) {
         {sizesLate ? <p className={ds.line}>{R.timedOut}</p> : null}
       </div>
     </div>
-  );
-}
-
-/** The section on the Overview (decision 18): hidden without a health-reader function. */
-export function ResearchIndexSection() {
-  const me = useMe();
-  const reader = canAny(me.data, HEALTH_READERS);
-  const health = useQuery({
-    queryKey: HEALTH_KEY,
-    queryFn: () => api<DataHealth>("/admin/data-health"),
-    enabled: reader,
-    refetchInterval: POLL.months,
-    refetchIntervalInBackground: false,
-  });
-  if (!reader) return null;
-  const block = health.data?.research_index ?? null;
-  return (
-    <section className={ds.panel} id="research-index" aria-labelledby="dc-research-index">
-      <div className="stack">
-        <div className={ds.panelHead}>
-          <h2 id="dc-research-index">{R.title}</h2>
-          <Button variant="secondary" onClick={() => void health.refetch()}>
-            {T.dc.refresh}
-          </Button>
-        </div>
-        {health.isPending ? <Loading lines={4} /> : null}
-        {health.error ? <ErrorBanner error={health.error} onRetry={() => void health.refetch()} /> : null}
-        {health.data && !block ? (
-          <ErrorBanner error={UNREAD} messages={UNREAD_TEXT} onRetry={() => void health.refetch()} />
-        ) : null}
-        {block ? <ResearchIndexBody r={block} /> : null}
-      </div>
-    </section>
   );
 }

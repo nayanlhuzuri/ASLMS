@@ -1,13 +1,9 @@
-import type { Metadata } from "next";
-
-import { SystemHealth } from "@/components/system/SystemHealth";
-import { T } from "@/lib/messages";
+import { SystemIndex } from "@/components/system/SystemHealth";
 import { plainParams } from "@/lib/params";
-
-export const metadata: Metadata = { title: T.system.title };
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
+/** `/system`: the old one-page addresses redirect to their tab (design system-health-tabs, decision 2). */
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  return <SystemHealth params={plainParams(await searchParams)} />;
+  return <SystemIndex params={plainParams(await searchParams)} />;
 }

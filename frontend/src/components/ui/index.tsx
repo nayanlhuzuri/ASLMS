@@ -17,3 +17,4 @@ export * from "./OfficeName";
 export * from "./listSearch";
 export * from "./CollectProgress";
 export * from "./updating";
+export * from "./panelTabs";

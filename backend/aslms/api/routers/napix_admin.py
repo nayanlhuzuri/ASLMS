@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
@@ -20,7 +21,7 @@ from aslms.domain.cases import Case
 from aslms.domain.ops import FetchKind, FetchLane, FetchStatus
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
-from aslms.services import data_health, napix_admin
+from aslms.services import ai_activity, data_health, napix_admin
 from aslms.services.access import Forbidden
 from aslms.services.audit_search import AuditInputError
 from aslms.services.cases import CaseNotFound, resolve_case_ref
@@ -89,6 +90,97 @@ def get_data_health(
     """The whole screen in one snapshot: NAPIX, queue depths, the daily cycle, status batches, masters, jobs, the
     mail outbox, SourceTrace and open failures. Counts only."""
     return schemas.DataHealthOut(**data_health.snapshot(session, user, request.app.state.settings))
+
+
+# ------------------------------------------------------------------------------------------------ AI and Search
+# design system-health-tabs, decisions 26 to 30: read-only lists, never audited, no court call
+
+AI_ERRORS = {403: {"model": schemas.ErrorOut}, 503: {"model": schemas.ErrorOut}}
+Limit = Query(20, ge=1, le=50)
+Offset = Query(0, ge=0, le=1000)
+
+
+def _timed_out(exc: ai_activity.ReadTimedOut) -> HTTPException:
+    return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail("search_timeout", str(exc)))
+
+
+@router.get("/data-health/ai/summaries", response_model=schemas.AiSummaryListOut, responses=AI_ERRORS)
+def list_ai_summaries(
+    request: Request,
+    limit: int = Limit,
+    offset: int = Offset,
+    session: Session = Depends(get_session),
+    user: User = Depends(health_reader),
+) -> schemas.AiSummaryListOut:
+    """The latest AI summaries, newest first, of the cases the caller may see: written or withheld and why. 503
+    `search_timeout` when the read runs past the readings' timeout. Not audited."""
+    try:
+        body = ai_activity.latest_summaries(session, request.app.state.settings, user, limit, offset)
+    except ai_activity.ReadTimedOut as exc:
+        raise _timed_out(exc) from exc
+    return schemas.AiSummaryListOut(**body)
+
+
+@router.get(
+    "/data-health/ai/summary-failures", response_model=schemas.AiSummaryFailureListOut, responses=AI_ERRORS
+)
+def list_ai_summary_failures(
+    request: Request,
+    limit: int = Limit,
+    offset: int = Offset,
+    session: Session = Depends(get_session),
+    user: User = Depends(health_reader),
+) -> schemas.AiSummaryFailureListOut:
+    """The summaries that could not be written (open failures), of the cases the caller may see, with the failure
+    family and never the error text. 503 `search_timeout`. Not audited."""
+    try:
+        body = ai_activity.summary_failures(session, request.app.state.settings, user, limit, offset)
+    except ai_activity.ReadTimedOut as exc:
+        raise _timed_out(exc) from exc
+    return schemas.AiSummaryFailureListOut(**body)
+
+
+@router.get(
+    "/data-health/ai/precedent-versions", response_model=schemas.PrecedentVersionListOut, responses=AI_ERRORS
+)
+def list_precedent_versions(
+    request: Request,
+    limit: int = Limit,
+    offset: int = Offset,
+    session: Session = Depends(get_session),
+    user: User = Depends(health_reader),
+) -> schemas.PrecedentVersionListOut:
+    """The latest precedent-note versions: each version's own record (times, state, counts, stop reason, failure
+    family), never the issue, the cases or the officer. 503 `search_timeout`. Not audited."""
+    try:
+        body = ai_activity.latest_precedent_versions(session, request.app.state.settings, limit, offset)
+    except ai_activity.ReadTimedOut as exc:
+        raise _timed_out(exc) from exc
+    return schemas.PrecedentVersionListOut(**body)
+
+
+@router.get(
+    "/data-health/ai/research-unindexed", response_model=schemas.UnindexedChunkListOut, responses=AI_ERRORS
+)
+def list_research_unindexed(
+    request: Request,
+    state: Literal["all", "waiting", "refused"] = Query("all"),
+    limit: int = Limit,
+    offset: int = Offset,
+    session: Session = Depends(get_session),
+    user: User = Depends(health_reader),
+) -> schemas.UnindexedChunkListOut:
+    """The research chunks not yet indexed by the live model, newest first, of the cases the caller may see:
+    `waiting`, `refused` (with the reason) or `all`. 503 `search_timeout`. Not audited."""
+    from aslms.services import research_embed
+
+    settings = request.app.state.settings
+    live_key, _readiness = research_embed.readiness(settings)
+    try:
+        body = ai_activity.unindexed_chunks(session, settings, user, state, limit, offset, live_key=live_key)
+    except ai_activity.ReadTimedOut as exc:
+        raise _timed_out(exc) from exc
+    return schemas.UnindexedChunkListOut(**body)
 
 
 @router.get("/napix/health", response_model=schemas.NapixHealthOut)

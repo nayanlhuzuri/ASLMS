@@ -15,6 +15,7 @@ import { formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { crumbLabel, CRUMBS_WITHOUT_PAGE } from "@/lib/routes";
 
+import { StatusDot } from "./charts";
 import { Button, cx, SelectField } from "./controls";
 import s from "./layout.module.css";
 import { useCountUp, useSlidingMark } from "./motion";
@@ -139,12 +140,32 @@ export function PageHeader({
   );
 }
 
+/** A tab's attention mark (design system-health-tabs, decision 4): a status dot after the label, with the label in
+ * visually hidden text, so the meaning is never carried by colour alone. */
+export interface TabMark {
+  tone: "warning" | "danger";
+  label: string;
+}
+
+/** The dot and its hidden words of a tab mark (shared by `Tabs` and `PanelTabs`). */
+export function TabMarkDot({ mark }: { mark: TabMark | null | undefined }) {
+  if (!mark) return null;
+  return (
+    <>
+      <StatusDot tone={mark.tone === "danger" ? "down" : "warn"} />
+      <span className="visually-hidden"> ({mark.label})</span>
+    </>
+  );
+}
+
 export interface TabItem {
   href: string;
   label: string;
   active: boolean;
   /** A count in a pill after the label. */
   count?: number | null;
+  /** An attention mark after the label (design system-health-tabs, decision 4). */
+  mark?: TabMark | null;
 }
 
 /**
@@ -266,6 +287,7 @@ export function Tabs({
             </span>
           ) : null}
           {t.count !== undefined && t.count !== null ? <span className="visually-hidden"> ({formatNumber(t.count)})</span> : null}
+          <TabMarkDot mark={t.mark} />
         </Link>
       ))}
       {moreItems.length > 0 ? (
@@ -348,6 +370,7 @@ export function Kpi({
   tone,
   href,
   emphasis = false,
+  compact = false,
 }: {
   label: string;
   value: number | null | undefined;
@@ -356,6 +379,8 @@ export function Kpi({
   href?: string;
   /** The one headline tile that needs action now, drawn in soft orange (design portal-navy-cream, decision 10). */
   emphasis?: boolean;
+  /** A smaller tile for a row of three inside a card (design system-health-tabs, decision 25). */
+  compact?: boolean;
 }) {
   const shown = useCountUp(value);
   const body = (
@@ -369,12 +394,16 @@ export function Kpi({
   );
   if (href) {
     return (
-      <Link href={href} className={cx(s.kpi, s.kpiLink, emphasis && s.kpiMark)} aria-label={`${label}: ${formatNumber(value)}`}>
+      <Link
+        href={href}
+        className={cx(s.kpi, s.kpiLink, emphasis && s.kpiMark, compact && s.kpiCompact)}
+        aria-label={`${label}: ${formatNumber(value)}`}
+      >
         {body}
       </Link>
     );
   }
-  return <div className={cx(s.kpi, emphasis && s.kpiMark)}>{body}</div>;
+  return <div className={cx(s.kpi, emphasis && s.kpiMark, compact && s.kpiCompact)}>{body}</div>;
 }
 
 /**

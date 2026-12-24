@@ -83,10 +83,9 @@ def _accepted_since(session: Session, since: datetime) -> tuple[dict[str, Any] |
     )
     accepted = None
     if row is not None:
-        e = system_health.BY_PATH.get(row.api)
         accepted = {
             "at": to_ist(row.called_at),
-            "api_label": e.label if e is not None else row.api,
+            "api_label": system_health.path_label(row.api),
             "http_status": row.http_status,
         }
     return accepted, int(rejected or 0)

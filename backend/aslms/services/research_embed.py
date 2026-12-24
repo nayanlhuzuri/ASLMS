@@ -186,6 +186,23 @@ _PHASE_WHERE = {
 }
 
 
+def unindexed_where(failure: str | None = "NOT EXISTS") -> str:
+    """The embedding job's condition over `research_chunks c` (bound `:key`, the live model key, and `:kind`): a
+    current chunk with no current vector of the key and, with `failure` `NOT EXISTS`, no open `research_embed` failure
+    (waiting), with `EXISTS` an open one (refused), with None either. Shared by `pending` and the AI and Search tab's
+    list (design system-health-tabs, Services)."""
+    cond = """c.retired_at IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM research_embeddings e
+              WHERE e.input_sha256 = c.embed_sha256 AND e.model_key = :key AND e.retired_at IS NULL)"""
+    if failure is None:
+        return cond
+    return f"""{cond}
+          AND {failure} (
+              SELECT 1 FROM source_failures f
+              WHERE f.kind = :kind AND f.ref = c.id::text AND f.resolved_at IS NULL)"""
+
+
 def pending(
     session: Session,
     key: str,
@@ -202,13 +219,7 @@ def pending(
         SELECT c.id, c.embed_sha256, c.context_line, c.text
         FROM research_chunks c
         LEFT JOIN order_sections s ON s.id = c.first_reading_id
-        WHERE c.retired_at IS NULL {f"AND {where_phase}" if where_phase else ""}
-          AND NOT EXISTS (
-              SELECT 1 FROM research_embeddings e
-              WHERE e.input_sha256 = c.embed_sha256 AND e.model_key = :key AND e.retired_at IS NULL)
-          AND {failure} (
-              SELECT 1 FROM source_failures f
-              WHERE f.kind = :kind AND f.ref = c.id::text AND f.resolved_at IS NULL)
+        WHERE {unindexed_where(failure)} {f"AND {where_phase}" if where_phase else ""}
         ORDER BY c.created_at DESC, c.id
         LIMIT :limit
     """

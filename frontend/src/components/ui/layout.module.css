@@ -279,6 +279,17 @@
   color: var(--ochre);
 }
 
+/* design system-health-tabs, decision 25: a smaller tile, three in a row inside a card */
+.kpiCompact {
+  padding: var(--s3);
+  box-shadow: none;
+}
+
+.kpiCompact .kpiValue {
+  font-size: var(--t-xl);
+  white-space: nowrap;
+}
+
 /* design portal-navy-cream, decision 10: the one headline tile that needs action now (colours only) */
 .kpiMark {
   background-color: var(--mark-soft);

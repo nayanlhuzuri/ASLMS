@@ -512,6 +512,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/data-health/ai/precedent-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Latest Precedent Note Versions
+         * @description The latest precedent-note writings, newest first: each version's own record only (times, state, orders read of planned, entries by state, cut short and why, failure family, time taken). Never the issue, the filters, the cases, the orders or the officer: a precedent note has one reader, its officer. Paging with `limit` and `offset`. Read-only and not audited.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
+         */
+        get: operations["list_precedent_versions_admin_data_health_ai_precedent_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/data-health/ai/research-unindexed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Research Chunks Not Yet Indexed
+         * @description The research chunks with no vector of the live model yet, newest first, by the embedding job's own condition: `state=waiting` (to be indexed), `refused` (the model refused it, with the reason) or `all` (default; another value answers 422). An order chunk names the case of the reading it was cut from, a case sheet its case. Paging with `limit` and `offset`. Read-only and not audited.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`). Rows of cases the caller may not open are left out.
+         */
+        get: operations["list_research_unindexed_admin_data_health_ai_research_unindexed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/data-health/ai/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Latest AI Summaries
+         * @description The latest AI summaries, newest first, of the cases the caller may open: the case, case or order summary, written or withheld with the checks' reason code, earlier orders left out, and the seconds taken. Paging with `limit` (1 to 50) and `offset` (0 to 1000). Read-only and not audited.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`). Rows of cases the caller may not open are left out.
+         */
+        get: operations["list_ai_summaries_admin_data_health_ai_summaries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/data-health/ai/summary-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Summaries Not Written
+         * @description The open failures of the summary writer, newest first, of the cases the caller may open: the case, what was being written, the failure family (never the error text), attempts and when last tried, with `total` over those rows. Paging with `limit` and `offset`. Read-only and not audited.
+         *
+         *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`). Rows of cases the caller may not open are left out of the list and of `total`.
+         */
+        get: operations["list_ai_summary_failures_admin_data_health_ai_summary_failures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/data-load": {
         parameters: {
             query?: never;
@@ -2125,7 +2213,7 @@ export interface paths {
         };
         /**
          * Read System Health
-         * @description The court API cards in four groups, read from the call log of the last seven days, the detected High Court hourly allowance window (`window`), the District Court window beside it (`dc_window`) and the summary. Never calls the court. Does not probe the services either.
+         * @description The 17 High Court API cards in four groups (`groups`, `summary`) and the 11 District Court API cards in three groups (`dc_groups`, `dc_summary`, keys `dc_<key>`), read from the call log of the last seven days; each group with its Working count and its worst known status. Also the detected High Court hourly allowance window (`window`) and the District Court window beside it (`dc_window`). Never calls the court. Does not probe the services either.
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
@@ -2191,7 +2279,7 @@ export interface paths {
         };
         /**
          * Read One Court API's Health
-         * @description One court API's card with its seven daily buckets, its last ten calls, the held sample a test would use (a case is named only when the caller may open it; a person's name never) and the technical details. `{api}` is the key of one court API (an unknown key answers 404 `not_found`). Never calls the court.
+         * @description One court API's card with its seven daily buckets, its last ten calls, the held sample a test would use (a case is named only when the caller may open it; a person's name never) and the technical details. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`). Never calls the court.
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
@@ -2213,7 +2301,7 @@ export interface paths {
         };
         /**
          * Read a Court API's Request Console
-         * @description The request console of one court API: the form filled with the held sample (a name, CNR, case or filing number only when the caller may open the case), the request as the sending code builds it (method, URL, plain string, the masked envelope, the cURL template), the Send state, the last send, the latest stored answer and the documentation link. Not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`). Never calls the court.
+         * @description The request console of one court API: the form filled with the held sample (a name, CNR, case or filing number only when the caller may open the case), the request as the sending code builds it (method, URL, plain string, the masked envelope, the cURL template), the Send state, the last send, the latest stored answer, the documentation link and the API's court `family`. A District Court form is filled from held District Court data only and never takes the High Court's configured codes. Not audited. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`). Never calls the court.
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
@@ -2237,7 +2325,7 @@ export interface paths {
         put?: never;
         /**
          * Export a Court API Request for Postman
-         * @description A Postman v2.1 collection for this API and the form's values: the token request, this request and the collection's encryption scripts. Every secret variable is left empty. No call; not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         * @description A Postman v2.1 collection for this API and the form's values: the token request, this request and the collection's encryption scripts. Every secret variable is left empty. No call; not audited. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
@@ -2259,7 +2347,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a Court API Request
-         * @description The request the form's values would make (422 `invalid_input` with a message per parameter). No call; not audited. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         * @description The request the form's values would make (422 `invalid_input` with a message per parameter). No call; not audited. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
@@ -2279,7 +2367,7 @@ export interface paths {
         };
         /**
          * Read a Court API's Reference
-         * @description The in-app reference of one court API (inputs, outputs, statuses, how a request is built and an answer read, the document links), or of the token request with `api=token`. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         * @description The in-app reference of one court API (inputs, outputs, statuses, how a request is built and an answer read, the document links), or of the token request with `api=token`; `family` and, for the District Court, `family_note` on what differs (the signature). `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
@@ -2301,7 +2389,7 @@ export interface paths {
         };
         /**
          * Read a Stored Court Answer
-         * @description The full decrypted answer of a send (`source=send` with `response_id`) or the latest stored answer (`source=latest`), exactly as stored. Each opening is audited (never the content). 404 `no_response` when none is stored; 413 `too_large` for an answer too large to show. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         * @description The full decrypted answer of a send (`source=send` with `response_id`) or the latest stored answer (`source=latest`), exactly as stored. Each opening is audited (never the content). 404 `no_response` when none is stored; 413 `too_large` for an answer too large to show. `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`). Also needs See All Cases (`cases.view_all`, 403 `forbidden`): a search answer names cases the caller might not otherwise see.
          */
@@ -2325,11 +2413,11 @@ export interface paths {
         put?: never;
         /**
          * Send One Test Call to a Court API
-         * @description Sends one call to this court API, on a fresh client with no retry, logged and audited. With a body, the values of the console's form (checked first: 422 `invalid_input` with a message per parameter); without one, an input ASLMS holds, chosen by the server. The court's own failure is a 200 with `ok: false`. Nothing is applied to case data. `{api}` is the key of one court API (an unknown key answers 404 `not_found`).
+         * @description Sends one call to this court API, on a fresh client with no retry, logged and audited. With a body, the values of the console's form (checked first: 422 `invalid_input` with a message per parameter); without one, an input ASLMS holds, chosen by the server. The court's own failure is a 200 with `ok: false`. Nothing is applied to case data. The audit row names the court `family` (`hc` or `dc`). `{api}` is the key of a court API of either family: one of the 17 High Court APIs, or `dc_<key>` for one of the 11 District Court APIs (an unknown key answers 404 `not_found`).
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          *
-         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused with no call and nothing written: 409 `napix_off`, `no_sample` (no body and nothing held), `sample_hidden` (the held sample belongs to a case the caller cannot open), `test_running`, `user_test_running` (one test at a time per person); 429 `test_too_soon`, `test_limit`, `napix_budget`.
+         *     **Court call.** This operation can call the court's NAPIX APIs. Each call counts against the hourly allowance, and when every court request slot is busy the answer is 503 `napix_busy` with a `Retry-After` header. Refused with no call and nothing written: 409 `napix_off`, `no_sample` (no body and nothing held), `sample_hidden` (the held sample belongs to a case the caller cannot open), `test_running`, `user_test_running` (one test at a time per person, whichever family); 429 `test_too_soon`, `test_limit` (one hourly count per person across both families), `napix_budget` (the API's own allowance window: for a `dc_` key and for Overview the District Court window below `NAPIX_DC_SEARCH_FLOOR`, the High Court window is then not read; otherwise the High Court window below `NAPIX_SEARCH_FLOOR`).
          */
         post: operations["test_api_admin_system_health_napix__api__test_post"];
         delete?: never;
@@ -2347,7 +2435,7 @@ export interface paths {
         };
         /**
          * Check the ASLMS Services
-         * @description Runs the ASLMS service checks in parallel, each within a time limit (the API, the database through the pool and directly, Redis, the workers, the scheduler, the virus scanner, backups, the document store, the portal and the local models), and answers the overall line across the court cards and the services. Never calls the court. Not audited.
+         * @description Runs the ASLMS service checks in parallel, each within a time limit (the API, the database through the pool and directly, Redis, the workers, the scheduler, the virus scanner, backups, the document store, the portal and the local models), with each check's `group` and the groups (`groups`: Working count and worst known status), and answers the overall line across the court cards of both families (a court card counts at most as needing attention; `dc_working` and `dc_total` for the District Court) and the services. Never calls the court. Not audited.
          *
          *     **Who may call it.** Requires the function System Health (`admin.service_health`).
          */
@@ -7140,6 +7228,110 @@ export interface components {
             /** Side */
             side: string;
         };
+        /**
+         * AiSummaryFailureListOut
+         * @description `GET /admin/data-health/ai/summary-failures`: the open summary failures of cases the caller may see.
+         */
+        AiSummaryFailureListOut: {
+            /** Items */
+            items: components["schemas"]["AiSummaryFailureOut"][];
+            /** Next Offset */
+            next_offset: number | null;
+            /**
+             * Total
+             * @description the open failures of cases the caller may see
+             */
+            total: number;
+        };
+        /** AiSummaryFailureOut */
+        AiSummaryFailureOut: {
+            /** Attempts */
+            attempts: number;
+            case: components["schemas"]["CaseBriefOut"];
+            /**
+             * Family
+             * @description the failure family (timeout, unavailable, invalid_reply, error, …)
+             */
+            family: string | null;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Order Date */
+            order_date: string | null;
+            /** Order Id */
+            order_id: string | null;
+            /**
+             * Subject
+             * @enum {string}
+             */
+            subject: "case" | "order";
+        };
+        /**
+         * AiSummaryListOut
+         * @description `GET /admin/data-health/ai/summaries`: the latest AI summaries of cases the caller may see.
+         */
+        AiSummaryListOut: {
+            /** Items */
+            items: components["schemas"]["AiSummaryRowOut"][];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /** AiSummaryRowOut */
+        AiSummaryRowOut: {
+            case: components["schemas"]["CaseBriefOut"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Date */
+            order_date: string | null;
+            /** Order Id */
+            order_id: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "written" | "withheld";
+            /** Prompt Version */
+            prompt_version: number;
+            /** Seconds */
+            seconds: number | null;
+            /**
+             * Shortened
+             * @description earlier orders left out of a written case summary
+             */
+            shortened: number;
+            /**
+             * Subject
+             * @enum {string}
+             */
+            subject: "case" | "order";
+            /** Trigger */
+            trigger: string;
+            /**
+             * Withheld Reason
+             * @description the checks' code: first_sentence, majority, none_cited, no_decision, too_long or another
+             */
+            withheld_reason: string | null;
+        };
         /** AlertCaseOut */
         AlertCaseOut: {
             /** Case No Text */
@@ -7452,6 +7644,19 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+            /**
+             * Status
+             * @description the worst known card status; unknown when none is known
+             * @enum {string}
+             */
+            status: "ok" | "warn" | "down" | "unknown";
+            /** Total */
+            total: number;
+            /**
+             * Working
+             * @description cards Working
+             */
+            working: number;
         };
         /** ApiTestInputOut */
         ApiTestInputOut: {
@@ -11075,6 +11280,12 @@ export interface components {
             doc: components["schemas"]["DocLinkOut"];
             /** Envelope */
             envelope: components["schemas"]["EnvelopeItemOut"][];
+            /**
+             * Family
+             * @description the court family of the API (design system-health-tabs)
+             * @enum {string}
+             */
+            family: "hc" | "dc";
             /** Fields */
             fields: components["schemas"]["ConsoleFieldOut"][];
             /** Full Answer Allowed */
@@ -17166,8 +17377,18 @@ export interface components {
             attention: number;
             /** Court Total */
             court_total: number;
-            /** Court Working */
+            /**
+             * Court Working
+             * @description High Court cards Working (of the 17)
+             */
             court_working: number;
+            /** Dc Total */
+            dc_total: number;
+            /**
+             * Dc Working
+             * @description District Court cards Working (of the 11)
+             */
+            dc_working: number;
             /** Not Working */
             not_working: number;
             /** Services Total */
@@ -17783,6 +18004,16 @@ export interface components {
             version: number;
         };
         /**
+         * PrecedentVersionListOut
+         * @description `GET /admin/data-health/ai/precedent-versions`: the latest precedent-note versions (records only).
+         */
+        PrecedentVersionListOut: {
+            /** Items */
+            items: components["schemas"]["PrecedentVersionRowOut"][];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /**
          * PrecedentVersionOut
          * @description One version: its state (`queued`, `searching`, `writing`, `written`, `no_match`, `failed`), the queue position
          *     while it waits, the progress, how it ended, the model and prompt, and counts only (`retrieval`, `checks`).
@@ -17828,6 +18059,54 @@ export interface components {
             state: string;
             /** Stop Reason */
             stop_reason?: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * PrecedentVersionRowOut
+         * @description A precedent-note version's own record: never the issue, the filters, the cases, the orders or the officer.
+         */
+        PrecedentVersionRowOut: {
+            /** Cut Short */
+            cut_short: boolean;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /**
+             * Entries
+             * @description entries by state
+             */
+            entries: {
+                [key: string]: number;
+            };
+            /** Error Family */
+            error_family: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Orders Done */
+            orders_done: number;
+            /** Orders Planned */
+            orders_planned: number | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /** Retrieval Kind */
+            retrieval_kind: string | null;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "searching" | "writing" | "written" | "no_match" | "failed";
+            /** Stop Reason */
+            stop_reason: string | null;
             /** Version */
             version: number;
         };
@@ -18255,6 +18534,17 @@ export interface components {
             /** Build Steps */
             build_steps: string[];
             doc: components["schemas"]["DocLinkOut"];
+            /**
+             * Family
+             * @default hc
+             * @enum {string}
+             */
+            family: "hc" | "dc";
+            /**
+             * Family Note
+             * @description what differs for this API's court family
+             */
+            family_note?: string | null;
             /** General Links */
             general_links: components["schemas"]["ReferenceLinkOut"][];
             /** Inputs */
@@ -18772,6 +19062,11 @@ export interface components {
             duration_ms: number;
             /** Facts */
             facts: components["schemas"]["FactOut"][];
+            /**
+             * Group
+             * @description the group key (design system-health-tabs, decision 16)
+             */
+            group: string;
             /** Headline */
             headline: string;
             /** Key */
@@ -18784,9 +19079,27 @@ export interface components {
              */
             status: "ok" | "warn" | "down" | "unknown";
         };
+        /** ServiceGroupOut */
+        ServiceGroupOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Status
+             * @description the worst known check status; unknown when none is known
+             * @enum {string}
+             */
+            status: "ok" | "warn" | "down" | "unknown";
+            /** Total */
+            total: number;
+            /** Working */
+            working: number;
+        };
         /**
          * ServicesOut
-         * @description `GET /admin/system-health/services`: the ten ASLMS service checks and the overall line. Never calls NAPIX.
+         * @description `GET /admin/system-health/services`: the ASLMS service checks, their groups and the overall line. Never calls
+         *     NAPIX.
          */
         ServicesOut: {
             /**
@@ -18794,6 +19107,8 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
+            /** Groups */
+            groups: components["schemas"]["ServiceGroupOut"][];
             overall: components["schemas"]["OverallOut"];
             /** Services */
             services: components["schemas"]["ServiceCheckOut"][];
@@ -19450,8 +19765,17 @@ export interface components {
              * Format: date-time
              */
             as_of: string;
+            /**
+             * Dc Groups
+             * @description the 11 District Court cards (keys `dc_…`) in three groups (design system-health-tabs)
+             */
+            dc_groups: components["schemas"]["ApiGroupOut"][];
+            dc_summary: components["schemas"]["CourtSummaryOut"];
             dc_window: components["schemas"]["NapixDcWindowOut"];
-            /** Groups */
+            /**
+             * Groups
+             * @description the 17 High Court cards in four groups
+             */
             groups: components["schemas"]["ApiGroupOut"][];
             /** Napix Enabled */
             napix_enabled: boolean;
@@ -19503,6 +19827,12 @@ export interface components {
         };
         /** TechnicalOut */
         TechnicalOut: {
+            /**
+             * Family
+             * @description the court family of the API's client
+             * @enum {string}
+             */
+            family: "hc" | "dc";
             /** Input Fields */
             input_fields: string[];
             /** Method */
@@ -19895,6 +20225,52 @@ export interface components {
         /** TypeIn */
         TypeIn: {
             role: components["schemas"]["Role"];
+        };
+        /**
+         * UnindexedChunkListOut
+         * @description `GET /admin/data-health/ai/research-unindexed`: research chunks not yet indexed, of cases the caller may
+         *     see.
+         */
+        UnindexedChunkListOut: {
+            /** Items */
+            items: components["schemas"]["UnindexedChunkOut"][];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /** UnindexedChunkOut */
+        UnindexedChunkOut: {
+            /** Attempts */
+            attempts: number;
+            case: components["schemas"]["CaseBriefOut"];
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Family
+             * @description why the model refused it: too_long, rejected, protocol, …
+             */
+            family: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "order_body" | "case_sheet";
+            /** Order Date */
+            order_date: string | null;
+            /** Order Id */
+            order_id: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "refused";
         };
         /** UnmappedCodeOut */
         UnmappedCodeOut: {
@@ -21947,6 +22323,243 @@ export interface operations {
             };
             /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    list_precedent_versions_admin_data_health_ai_precedent_versions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrecedentVersionListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    list_research_unindexed_admin_data_health_ai_research_unindexed_get: {
+        parameters: {
+            query?: {
+                state?: "all" | "waiting" | "refused";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnindexedChunkListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    list_ai_summaries_admin_data_health_ai_summaries_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSummaryListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    list_ai_summary_failures_admin_data_health_ai_summary_failures_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSummaryFailureListOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `search_timeout`. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
