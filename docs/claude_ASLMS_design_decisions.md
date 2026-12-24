@@ -5813,3 +5813,30 @@ check are the design's Verification 3 to 6.
 
 **Documents read outside the team.** `docs/operations.md` changed (the System Health line). The two Word guides and
 `docs/ASLMS_Process_Workflows.md` were not changed: their update is row 333.
+
+## Row 325 deployed, and the live District Court Sends (2026-12-24)
+
+Row 325 `system-health-tabs` deployed 24 Dec 2026 from `main` at 047467c (on the owner's go). The images were built
+from a clean worktree of `main`, then `api worker worker2 scheduler web ai-writer` were recreated with `--no-deps
+--force-recreate` and the court-data switch on (15:50:17 to 15:50:36). No migration. Checks: the web build ID equals the
+image's (`wYYWUVlKWwXjccEYTbm34`), `NAPIX_ENABLED` is true in api, worker and worker2, `SUMMARIES_ENABLED` and
+`PRECEDENT_NOTES_ENABLED` are true in api; `/` answered 307, `/login` 200, API health 200, 18 containers up and
+`aslms-backup-1` up.
+
+**Verification 4, the live District Court Sends (15:52, IST).** Sent with the super administrator's account through
+the real `POST /admin/system-health/napix/{api}/test` route, in a one-off client inside the api container (no sign-in
+session was opened). Three District Court calls, one at a time:
+1. `dc_state`, no input: `ok`, 36 rows, "ASLMS holds" 1, 611 ms, District Court allowance 999 of 1,000 left.
+2. `dc_case_type` with the held establishment AS0106 (Chief Judicial Magistrate): `ok`, 42 rows, "ASLMS holds" 42,
+   374 ms, 998 left.
+3. `dc_case_number` with ASKM01, type 44, 49 of 2023 typed in: `ok`, 1 row, `edited` true, 689 ms, 997 left. The stored
+   answer (`napix_responses`, the same payload as the 6 Dec sample, `last_seen_at` moved) holds CNR `ASKM010024792023`;
+   "Of them held by ASLMS" 0. As designed, the screen's input block leaves out the typed registration number (a case
+   number is shown only for a case the sender may see); the audit row's `params` keep it.
+4. The same Send again 10 s later: 429 `test_too_soon` ("the next test is possible in 52 s"); no call row written.
+
+Before and after: `napix_call_log` rows on `dc-%` paths 755 → 758, each with the sender's user id; `napix.api_tested`
+audit rows 6 → 9, the three new ones with `family` `dc`; the High Court window's remaining 99 before and after (no
+High Court call was spent). Every District Court answer logged the known `response_token` mismatch
+(`token_verified` false, notes §10), as expected. The District Court window still reads `unknown` (no reset seen yet);
+it is learnt from later calls. Still to come: the owner's browser check (design Verification 5 and 6).
