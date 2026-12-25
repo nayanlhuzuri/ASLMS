@@ -39,7 +39,7 @@ from aslms.domain.documents import (
 )
 from aslms.domain.org import Office, User
 from aslms.domain.reference import DocType, EventType, Permission, RecordType, RefDocType
-from aslms.services import access, inbox, visibility
+from aslms.services import access, inbox, list_sort, visibility
 from aslms.services.access import Member
 from aslms.services.audit import Actor, write_audit
 from aslms.services.cases import CaseNotFound, emit_event, ref_no_from_url, resolve_case_ref
@@ -1064,16 +1064,28 @@ def search(
     doc_type: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> Page:
     """Decision 15: word search over `document_text.search_vector`, restricted by the visibility rule, ranked by
-    `ts_rank` then `doc_date`; the snippet is computed for the returned page only."""
+    `ts_rank` then `doc_date`; the snippet is computed for the returned page only. `sort`/`dir` (design
+    list-search, round 2): `relevance` (the default) or `date`; the document's id ends every order."""
     q = (q or "").strip()
     if len(q) < MIN_QUERY:
         raise DocumentError(f"q must be at least {MIN_QUERY} characters")
     query = func.websearch_to_tsquery("english", q)
     rank = func.ts_rank(DocumentText.search_vector, query).label("rank")
+    spec = list_sort.SortSpec(
+        keys={
+            "relevance": list_sort.SortKey("relevance", (rank,), "number", "desc"),
+            "date": list_sort.SortKey("date", (Document.doc_date,), "date", "desc"),
+        },
+        default=(rank.desc(), Document.doc_date.desc().nulls_last()),
+        tiebreak=Document.id,
+    )
+    picked = list_sort.parse(spec, sort, dir)
     stmt = (
         select(Document, rank)
         .join(DocumentText, DocumentText.document_id == Document.id)
@@ -1097,11 +1109,7 @@ def search(
     limit = MAX_SEARCH_LIMIT if limit is None else max(1, min(int(limit), MAX_SEARCH_LIMIT))
     offset = max(0, int(offset or 0))
     total = _count(session, stmt)
-    rows = session.execute(
-        stmt.order_by(rank.desc(), Document.doc_date.desc().nulls_last(), Document.id)
-        .limit(limit)
-        .offset(offset)
-    ).all()
+    rows = session.execute(stmt.order_by(*list_sort.order_by(spec, picked)).limit(limit).offset(offset)).all()
     docs = [d for d, _ in rows]
     snippets: dict[uuid.UUID, str] = {}
     if docs:

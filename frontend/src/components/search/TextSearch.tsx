@@ -9,6 +9,7 @@
  * `DataTable`, cards on phones (design portal-ui-redesign, decision 26).
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar } from "@/components/filters/FilterBar";
 import {
   CaseLink,
@@ -31,6 +32,10 @@ import { formatDate } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
 import { serverLabel } from "@/lib/displayLabels";
+import { useUrlSort } from "@/lib/useListState";
+
+/** The server's sorts of `/documents/search` (design list-search, round 2): the best match first, or the date. */
+const TEXT_SORTS = ["date"] as const;
 
 export function TextSearch({ params }: { params: Params }) {
   const setFilters = useFilters(params);
@@ -38,12 +43,14 @@ export function TextSearch({ params }: { params: Params }) {
   const q = (params.q ?? "").trim();
   const offset = offsetOf(params);
   const group = params.group || undefined;
+  const sorting = useUrlSort(params, TEXT_SORTS);
   const query = {
     q,
     group,
     doc_type: params.doc_type || undefined,
     date_from: params.date_from || undefined,
     date_to: params.date_to || undefined,
+    ...sorting.query,
     limit: PAGE,
     offset,
   };
@@ -58,6 +65,7 @@ export function TextSearch({ params }: { params: Params }) {
       key: "document",
       header: T.search.document,
       primary: true,
+      sort: { key: "date", type: "date", label: T.list.sortNames.documentDate },
       cell: (it) => (
         <>
           <div>{serverLabel(it.document.doc_type_label)}</div>
@@ -106,10 +114,14 @@ export function TextSearch({ params }: { params: Params }) {
             <EmptyState>{T.search.textNone}</EmptyState>
           ) : (
             <>
+              <ListOrder columns={columns} sorting={sorting} defaultLabel={T.list.defaults.bestMatch} />
               <DataTable
                 caption={T.search.text}
                 showCaption
                 columns={columns}
+                sort={sorting.sort}
+                onSort={sorting.setSort}
+                onStackedChange={sorting.setStacked}
                 rows={list.data.items}
                 rowKey={(it) => it.document.id}
               />

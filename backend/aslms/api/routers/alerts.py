@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, current_user, current_user_pending, get_session, require, require_any
+from aslms.api.errors import list_error
 from aslms.api.filters import case_filter_query
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
@@ -24,6 +25,7 @@ from aslms.services.alerts import AlertConflict, AlertError, AlertNotFound
 from aslms.services.calendar import CalendarError
 from aslms.services.case_filters import CaseFilters
 from aslms.services.cases import CaseNotFound, resolve_case_ref
+from aslms.services.list_sort import ListSortError
 from aslms.services.next_dates import NextDateConfig
 from aslms.services.notifications import PreferenceError
 from aslms.services.visibility import NotVisibleCase
@@ -88,6 +90,8 @@ def list_alerts(
     unread: bool | None = None,
     case: str | None = None,
     filters: CaseFilters = Depends(case_filter_query),
+    sort: str | None = Query(None, description="raised or due; without it newest first"),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = alerts.DEFAULT_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -106,9 +110,13 @@ def list_alerts(
             unread=unread,
             case_ref=case,
             filters=filters,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.AlertListOut(items=page.items, total=page.total)

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, get_session, require, require_any
+from aslms.api.errors import list_error
 from aslms.api.filters import case_filter_query
 from aslms.domain.cases import Case
 from aslms.domain.org import User
@@ -21,6 +22,7 @@ from aslms.domain.reference import Permission
 from aslms.services import access, next_dates
 from aslms.services.case_filters import CaseFilters
 from aslms.services.cases import CaseNotFound, resolve_case_ref
+from aslms.services.list_sort import ListSortError
 from aslms.services.visibility import NotVisibleCase
 from aslms.services.workflow_common import WorkflowError
 
@@ -66,6 +68,10 @@ def review_queue(
     limit: int = 50,
     offset: int = 0,
     filters: CaseFilters = Depends(case_filter_query),
+    sort: str | None = Query(
+        None, description="act_by, order_date or case_no; without it the date to act by first, then the case"
+    ),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(review),
 ) -> schemas.NextDateReviewListOut:
@@ -75,8 +81,18 @@ def review_queue(
     accepted and always empty (design next-date-direct, decision 9)."""
     try:
         page = next_dates.review_items(
-            session, user, kind=kind, filters=filters, limit=limit, offset=offset, cfg=_cfg(request)
+            session,
+            user,
+            kind=kind,
+            filters=filters,
+            sort=sort,
+            dir=dir,
+            limit=limit,
+            offset=offset,
+            cfg=_cfg(request),
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.NextDateReviewListOut(items=page.items, total=page.total)

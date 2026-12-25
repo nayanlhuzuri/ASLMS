@@ -21,6 +21,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import inboxStyles from "@/components/inbox/inbox.module.css";
@@ -43,6 +44,8 @@ import { useDepartments, useMe, useOfficeNames } from "@/lib/api/hooks";
 import type { HeldItem, HeldList, Me } from "@/lib/api/types";
 import { cardHolder, cardSender, isNewSince, withText, type WithParty } from "@/lib/cases";
 import { toApiQuery, type SharedField } from "@/lib/filters";
+import type { SortState } from "@/lib/sort";
+import { useUrlSort } from "@/lib/useListState";
 import { formatDateTime } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
@@ -97,6 +100,12 @@ export function trackedDepartments(me: Me | undefined): { value: string; label: 
   return out;
 }
 
+/** The server's sorts of `/custody/held` shown as columns (design list-search, round 2); the tracker's list has no
+ * Next Hearing column. The default order is the due date first. */
+const HELD_SORTS = ["case_no", "next_hearing", "due"] as const;
+const HELD_SORTS_OWNED = ["case_no", "due"] as const;
+const HELD_DEFAULT: SortState = { key: "due", dir: "asc" };
+
 /**
  * `tab="with-me"`: With Me. `tab="pending"`: the tracker's Department list; `department` narrows it to that department
  * (sent as `owner`), and its overdue key is `action=overdue` (the Department tab's chip), sent as `overdue=true`.
@@ -125,12 +134,14 @@ export function Held({
   const holderDepartment = scope === "owned" ? params.holder_department || undefined : undefined;
   const departments = useDepartments(scope === "owned");
   const listKey = scope === "owned" ? "held_owned" : "held";
+  const sorting = useUrlSort(params, scope === "owned" ? HELD_SORTS_OWNED : HELD_SORTS);
   const query = {
     scope,
     overdue: overdue || undefined,
     holder_department: holderDepartment,
     ...toApiQuery(params, listKey),
     ...(scope === "owned" && department ? { owner: department } : {}),
+    ...sorting.query,
     limit: PAGE,
     offset,
   };
@@ -172,6 +183,7 @@ export function Held({
       key: "case",
       header: T.files.case,
       primary: true,
+      sort: { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo },
       cell: (r) => (
         <CaseCell
           c={r.case}
@@ -186,8 +198,20 @@ export function Held({
     // case (design portal-screen-fixes-work, decision 4)
     ...(scope === "owned"
       ? []
-      : [{ key: "next", header: T.inbox.nextHearingCol, cell: (r: HeldItem) => <HearingDate next={r.case.next_hearing} status={r.case.status} /> }]),
-    { key: "action", header: T.files.action, cell: (r) => <ActionDueCell action={custodyAction(r.card)} due={briefDue(r.card)} /> },
+      : [
+          {
+            key: "next",
+            header: T.inbox.nextHearingCol,
+            sort: { key: "next_hearing", type: "date" as const, firstDir: "asc" as const },
+            cell: (r: HeldItem) => <HearingDate next={r.case.next_hearing} status={r.case.status} />,
+          },
+        ]),
+    {
+      key: "action",
+      header: T.files.action,
+      sort: { key: "due", type: "date", firstDir: "asc", label: T.list.sortNames.due },
+      cell: (r) => <ActionDueCell action={custodyAction(r.card)} due={briefDue(r.card)} />,
+    },
     { key: "who", header: whoHeader, cell: (r) => <WithCell party={who(r)} meId={meId} /> },
     { key: "open", header: <span className="visually-hidden">{T.files.details}</span>, hideOnPhone: true, width: "var(--s6)", cell: () => <Chevron /> },
   ];
@@ -226,9 +250,14 @@ export function Held({
       {list.isPending ? <Loading /> : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length > 0 ? <ListOrder columns={columns} sorting={sorting} defaultLabel={T.list.defaults.withMe} /> : null}
           <DataTable
             caption={CAPTION[scope]}
             columns={columns}
+            sort={sorting.sort}
+            onSort={sorting.setSort}
+            defaultSort={HELD_DEFAULT}
+            onStackedChange={sorting.setStacked}
             rows={list.data.items}
             rowKey={(r) => r.case.id}
             onRowClick={setOpen}

@@ -337,7 +337,8 @@ describe("the custody lists of the Case inbox (case-workspace-admin, decisions 1
     );
     await screen.findByRole("table", { name: "Cases with Me" });
     await screen.findByRole("table", { name: "Cases I Sent or Recalled" });
-    for (const table of screen.getAllByRole("table")) expect(within(table).queryAllByRole("button")).toHaveLength(0);
+    // the rows hold no button; the headers' sort buttons order the list (design list-search, round 2)
+    for (const table of screen.getAllByRole("table")) expect(table.querySelectorAll("tbody button")).toHaveLength(0);
   });
 
   it("a row opens the side panel with the row's facts and the full remark; Close closes it (decision 20)", async () => {
@@ -474,5 +475,40 @@ describe("Ready to Close on With Me (design close-case, decision 15)", () => {
     renderWithClient(<Held tab="pending" params={{}} />);
     await waitFor(() => expect(api.calls.some((c) => c.path.startsWith("/custody/held?"))).toBe(true));
     expect(screen.queryByRole("button", { name: "Ready to Close" })).toBeNull();
+  });
+});
+
+describe("sorting (list-search, round 2)", () => {
+  it("With Me: Due Date First is the default (Action carries aria-sort); Case and Next Hearing write sort and dir", async () => {
+    const api = browserApi({ "GET /custody/held": held([{ case: summary("c1", "WP(C)/1/2026"), card: card() }, { case: summary("c2", "WP(C)/2/2026"), card: card() }]) });
+    renderWithClient(<Held tab="with-me" params={{ sort: "next_hearing", dir: "desc" }} />);
+    const table = await screen.findByRole("table", { name: "Cases with Me" });
+    expect(api.calls.at(-1)?.path).toContain("sort=next_hearing&dir=desc");
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Sorted by Next Hearing, Latest First");
+    await userEvent.click(within(table).getByRole("button", { name: "Case and Parties" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/inbox/with-me?sort=case_no&dir=asc");
+  });
+
+  it("With Me in its default order names Due Date First and marks the Action column", async () => {
+    browserApi({ "GET /custody/held": held([{ case: summary("c1", "WP(C)/1/2026"), card: card() }]) });
+    renderWithClient(<Held tab="with-me" params={{}} />);
+    const table = await screen.findByRole("table", { name: "Cases with Me" });
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Order: Due Date First");
+    expect(within(table).getByRole("columnheader", { name: /Action/ })).toHaveAttribute("aria-sort", "ascending");
+  });
+
+  it("Sent by Me: Overdue First by default, Newest First with Show Earlier; the due date sorts through the address", async () => {
+    const api = browserApi({ "GET /custody/sent": { items: [sentItem("c1", "WP(C)/1/2026", true), sentItem("c2", "WP(C)/2/2026", true)], total: 2 } });
+    const { unmount } = renderWithClient(<Sent params={{}} />);
+    const table = await screen.findByRole("table", { name: "Cases I Sent or Recalled" });
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Order: Overdue First");
+    await userEvent.click(within(table).getByRole("button", { name: "Action Needed" }));
+    // a press chooses the due date, earliest first, as an explicit sort
+    expect(nav.replace).toHaveBeenLastCalledWith("/inbox/with-me?sort=due&dir=asc");
+    unmount();
+    renderWithClient(<Sent params={{ earlier: "true", sort: "case_no", dir: "desc" }} />);
+    await screen.findByRole("table", { name: "Cases I Sent or Recalled" });
+    expect(api.calls.at(-1)?.path).toContain("sort=case_no&dir=desc");
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Sorted by Case Number, Reverse Number Order");
   });
 });

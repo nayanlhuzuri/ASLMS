@@ -3347,7 +3347,7 @@ export interface paths {
         };
         /**
          * List My Alerts
-         * @description The caller's own in-app alerts (the latest notice of each alert), newest first: hearings due, new orders, next-date changes, status changes, recommendations, ownership events, new documents and notes, and dates from orders. `status` is open and acknowledged by default (`all` for every state); `kind` narrows by kind. The shared case filters narrow the list; with any of them set, alerts without a case drop out. Paging with `limit` and `offset`.
+         * @description The caller's own in-app alerts (the latest notice of each alert), newest first: hearings due, new orders, next-date changes, status changes, recommendations, ownership events, new documents and notes, and dates from orders. `status` is open and acknowledged by default (`all` for every state); `kind` narrows by kind. The shared case filters narrow the list; with any of them set, alerts without a case drop out. `sort` (`raised`, `due`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). An alert the caller may not see answers 404 `not_found`.
          */
@@ -4241,7 +4241,7 @@ export interface paths {
         };
         /**
          * List My Visible Cases
-         * @description The cases the caller may open: the work list of officers, directorate users, standing counsel and State-wide readers. `q` is optional (a CNR, a case number, an ASLMS reference number or words from the parties and advocates; `field` narrows what it is matched against); the shared case filters, `case_state` (`active`, `disposed` or `all`) and `owner` narrow the list. `total` is counted up to 10,000 (`total_capped`). Paging with `limit` and `offset`; `total` counts every item.
+         * @description The cases the caller may open: the work list of officers, directorate users, standing counsel and State-wide readers. `q` is optional (a CNR, a case number, an ASLMS reference number or words from the parties and advocates; `field` narrows what it is matched against); the shared case filters, `case_state` (`active`, `disposed` or `all`) and `owner` narrow the list. `total` is counted up to 10,000 (`total_capped`). `sort` (`relevance` with words, `next_hearing`, `case_no`, `year`) with `dir` (`asc` or `desc`) orders the list; without it the best match first with words, else the next hearing. A key outside these (or `relevance` without words) answers 400 `bad_sort`. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Returns only cases the caller may open.
          */
@@ -4263,7 +4263,7 @@ export interface paths {
         };
         /**
          * Search All Cases
-         * @description One search box over every case held: a CNR, a case number (`WP(C) 4326/2025` or `WP(C)/4326/2025`), an ASLMS reference number, an id, or words from the parties and advocates. Every match comes back as a court-public summary with `visible` (whether the caller may open it), the owning department's code, `in_pool` and `claimable`. `visible_only=true` keeps only the cases the caller may open. The shared case filters narrow the list. Paging with `limit` and `offset`; `total` counts every item.
+         * @description One search box over every case held: a CNR, a case number (`WP(C) 4326/2025` or `WP(C)/4326/2025`), an ASLMS reference number, an id, or words from the parties and advocates. Every match comes back as a court-public summary with `visible` (whether the caller may open it), the owning department's code, `in_pool` and `claimable`. `visible_only=true` keeps only the cases the caller may open. The shared case filters narrow the list. `sort` (`relevance` with words, `next_hearing`, `case_no`, `year`) with `dir` (`asc` or `desc`) orders it; without it the best match first with words, else the next hearing. A key outside these (or `relevance` without words) answers 400 `bad_sort`. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Rows the caller may not open carry court-public summary data only.
          */
@@ -5579,7 +5579,7 @@ export interface paths {
         };
         /**
          * List Cases With Me
-         * @description Cases with the caller (`scope=me`, the default), with the caller's offices (`office`), or owned by a department the caller tracks (`owned`), ordered by due date then by how long they have been there. Only cases the caller may open. Paging with `limit` and `offset`.
+         * @description Cases with the caller (`scope=me`, the default), with the caller's offices (`office`), or owned by a department the caller tracks (`owned`), ordered by due date then by how long they have been there. Only cases the caller may open. `sort` (`due`, `since`, `case_no`, `next_hearing`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). `scope=owned` needs Track Pending Cases (`custody.track`) in the department (403 `forbidden`).
          */
@@ -5623,7 +5623,7 @@ export interface paths {
         };
         /**
          * List Cases I Sent
-         * @description The movements the caller made (sends and recalls), newest first, each with the case summary and `visible` (whether the caller can still open the case; the sender usually loses sight of a case sent on). `still_out` keeps only cases not yet back. The shared case filters narrow the list. Paging with `limit` and `offset`.
+         * @description The movements the caller made (sends and recalls), newest first, each with the case summary and `visible` (whether the caller can still open the case; the sender usually loses sight of a case sent on). `still_out` keeps only cases not yet back. The shared case filters narrow the list. `sort` (`sent`, `case_no`, `due`) with `dir` (`asc` or `desc`) orders it; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`).
          */
@@ -5755,7 +5755,7 @@ export interface paths {
         };
         /**
          * Search the Text of Documents
-         * @description Word search over the text read from orders and uploads the caller may see, each hit with a snippet. `q` needs at least a few characters. Scanned pages without a text layer are not searchable.
+         * @description Word search over the text read from orders and uploads the caller may see, each hit with a snippet. `q` needs at least a few characters. Scanned pages without a text layer are not searchable. `sort` (`relevance`, the default, or `date`) with `dir` (`asc` or `desc`) orders the hits; a key outside these answers 400 `bad_sort`.
          *
          *     **Who may call it.** Requires the function See Documents (`documents.view`). Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
          */
@@ -5893,7 +5893,7 @@ export interface paths {
         };
         /**
          * List the Department's Cases
-         * @description The cases the department has claimed. Holders of Claim Cases (`cases.claim`) or Assign Cases (`cases.allot`) (`cases.allot`) see the whole department; other members see the cases assigned to them or to a unit under them. `case_state` is `active` (default), `disposed` or `all`; further filters: `role` (primary or supporting), `unit`, `officer_user_id`, `unallotted`, `stage`, `holder`, `action` (overdue or due this week on the case) and `closure` (open, closed or all). Each item carries the case's stage and who has it. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         * @description The cases the department has claimed. Holders of Claim Cases (`cases.claim`) or Assign Cases (`cases.allot`) (`cases.allot`) see the whole department; other members see the cases assigned to them or to a unit under them. `case_state` is `active` (default), `disposed` or `all`; further filters: `role` (primary or supporting), `unit`, `officer_user_id`, `unallotted`, `stage`, `holder`, `action` (overdue or due this week on the case) and `closure` (open, closed or all). Each item carries the case's stage and who has it. `sort` (`next_hearing`, `case_no`, `claimed`) with `dir` (`asc` or `desc`) orders the list; without `sort`, active first with `case_state=all`, then the next hearing. A key outside these answers 400 `bad_sort` with the `allowed` keys. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
          *
          *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`).
          */
@@ -5937,7 +5937,7 @@ export interface paths {
         };
         /**
          * List My Cases
-         * @description The caller's own cases, by `view`: `working` (open cases assigned to me and every case with me, my own due date first), `files` (every case with me), `claimed` (cases I claimed or whose transfer I accepted), `disposed`, or `all` (the three sets whatever the court status, active first). Further filters: `stage`, `action` (overdue or due this week) and `closure`. Visibility applies; nothing is written. The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         * @description The caller's own cases, by `view`: `working` (open cases assigned to me and every case with me, my own due date first), `files` (every case with me), `claimed` (cases I claimed or whose transfer I accepted), `disposed`, or `all` (the three sets whatever the court status, active first). Further filters: `stage`, `action` (overdue or due this week) and `closure`. Visibility applies; nothing is written. `sort` (`due` (the caller's own due date), `next_hearing`, `case_no`, `claimed`, and `disposed` on the Disposed view) with `dir` (`asc` or `desc`) orders the list; without `sort`, the view's own order. A key outside these answers 400 `bad_sort` with the `allowed` keys. The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
          *
          *     **Who may call it.** Requires the function See the Office's Cases (`cases.view_scope`).
          */
@@ -5981,7 +5981,7 @@ export interface paths {
         };
         /**
          * List the Unclaimed Cases
-         * @description Cases no department has ever claimed (a claimed case never returns here), next hearing first. Further filters: `min_score`, `scored_for` (a department with a score), `state_party` (the State is a party) and `found_for` (cases found by a department's court searches). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         * @description Cases no department has ever claimed (a claimed case never returns here), next hearing first. Further filters: `min_score`, `scored_for` (a department with a score), `state_party` (the State is a party) and `found_for` (cases found by a department's court searches). `sort` (`next_hearing`, `best_score`, `case_no`) with `dir` (`asc` or `desc`) orders the list; without `sort`, the next hearing first. A key outside these answers 400 `bad_sort` with the `allowed` keys. The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
          *
          *     **Who may call it.** Requires one of the functions Claim Cases (`cases.claim`) or See All Cases (`cases.view_all`). `found_for` another department needs See All Cases (`cases.view_all`).
          */
@@ -6003,7 +6003,7 @@ export interface paths {
         };
         /**
          * List the Department's Recommended Cases
-         * @description The department's open recommendations, strongest first, each with its score, band (strong or possible) and the signals behind the score. A recommendation never assigns a case: the department claims it or dismisses it. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         * @description The department's open recommendations, strongest first, each with its score, band (strong or possible) and the signals behind the score. A recommendation never assigns a case: the department claims it or dismisses it. `sort` (`score`, `next_hearing`, `case_no`) with `dir` (`asc` or `desc`) orders the list; without `sort`, the best match first. A key outside these answers 400 `bad_sort` with the `allowed` keys. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
          *
          *     **Who may call it.** Requires one of the functions Claim Cases (`cases.claim`) or See All Cases (`cases.view_all`). Claim Cases (`cases.claim`) in the department, or See All Cases (`cases.view_all`).
          */
@@ -6025,7 +6025,7 @@ export interface paths {
         };
         /**
          * List the Department's Transfers
-         * @description Transfer requests into the department (`direction=to`) or out of it (`from`), newest first; `status` and `other_office` narrow them. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
+         * @description Transfer requests into the department (`direction=to`) or out of it (`from`), newest first; `status` and `other_office` narrow them. `sort` (`requested`, `case_no`) with `dir` (`asc` or `desc`) orders the list; without `sort`, newest first. A key outside these answers 400 `bad_sort` with the `allowed` keys. `office` names the department to read; without it the caller's own department is used. A caller working in more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading another department needs See All Cases (`cases.view_all`). The shared case filters narrow the list (see Conventions). Paging with `limit` and `offset`; `total` counts the filtered list.
          *
          *     **Who may call it.** Requires one of the functions Ask for a Transfer (`cases.transfer_request`), Decide Transfers (`cases.transfer_decide`) or See All Cases (`cases.view_all`). Ask for a Transfer (`cases.transfer_request`) or Decide Transfers (`cases.transfer_decide`) in the department, or See All Cases (`cases.view_all`).
          */
@@ -6367,7 +6367,7 @@ export interface paths {
         };
         /**
          * List Next Dates to Enter
-         * @description Orders whose next date a person must enter (the order gives no clear date, no date at all, is a scanned copy, or its date was marked wrong), on claimed cases with no next hearing from the court that the caller works on, sorted by the date to act by, then the case. `kind=confirm` is accepted and always empty. Paging with `limit` and `offset`.
+         * @description Orders whose next date a person must enter (the order gives no clear date, no date at all, is a scanned copy, or its date was marked wrong), on claimed cases with no next hearing from the court that the caller works on, sorted by the date to act by, then the case. `kind=confirm` is accepted and always empty. `sort` (`act_by`, `order_date`, `case_no`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.
          *
          *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
@@ -31302,6 +31302,10 @@ export interface operations {
                 severity?: string | null;
                 unread?: boolean | null;
                 case?: string | null;
+                /** @description raised or due; without it newest first */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -31344,7 +31348,7 @@ export interface operations {
                     "application/json": components["schemas"]["AlertListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_request`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_request`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -34046,6 +34050,10 @@ export interface operations {
                  * @description Use owner
                  */
                 office?: string | null;
+                /** @description relevance (only with words; the default then), next_hearing, case_no or year */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -34132,7 +34140,7 @@ export interface operations {
                     "application/json": components["schemas"]["CaseSearchListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`. It may also be a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -34185,6 +34193,10 @@ export interface operations {
                  */
                 office?: string | null;
                 visible_only?: boolean;
+                /** @description relevance (only with words; the default then), next_hearing, case_no or year */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -34271,7 +34283,7 @@ export interface operations {
                     "application/json": components["schemas"]["CaseSearchListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`. It may also be a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -39105,6 +39117,10 @@ export interface operations {
                 scope?: string;
                 overdue?: boolean | null;
                 holder_department?: string | null;
+                /** @description due, since, case_no or next_hearing; without it the due date first, then since */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -39147,7 +39163,7 @@ export interface operations {
                     "application/json": components["schemas"]["HeldListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -39251,6 +39267,10 @@ export interface operations {
             query?: {
                 /** @description true: only sends still the case's current leg, on a case you can open, not held by you; overdue first */
                 still_out?: boolean;
+                /** @description sent, case_no or due; without it newest first (with still_out, overdue first) */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -39293,7 +39313,7 @@ export interface operations {
                     "application/json": components["schemas"]["SentListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -39561,6 +39581,10 @@ export interface operations {
                 doc_type?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
+                /** @description relevance (the default) or date */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -39579,7 +39603,7 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentSearchOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_request`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_request`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -39991,6 +40015,10 @@ export interface operations {
                 action?: string | null;
                 /** @description open: leave closed cases out; closed: only closed cases, newest closure first; all (default): both (design close-case) */
                 closure?: string;
+                /** @description next_hearing, case_no or claimed; without it active first (with case_state=all), then the file's due date (with action), then the next hearing */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -40031,7 +40059,7 @@ export interface operations {
                     "application/json": components["schemas"]["OwnershipListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_sort`, `office_required`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -40089,7 +40117,7 @@ export interface operations {
                     "application/json": components["schemas"]["InboxCountsListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_sort`, `office_required`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -40138,6 +40166,10 @@ export interface operations {
                 action?: string | null;
                 /** @description open: leave closed cases out; closed: only closed cases, newest closure first; all (default): both (design close-case) */
                 closure?: string;
+                /** @description due, next_hearing, case_no, claimed or (view=disposed) disposed; without it the view's own order */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -40178,7 +40210,7 @@ export interface operations {
                     "application/json": components["schemas"]["MyCaseListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_sort`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -40257,6 +40289,10 @@ export interface operations {
     pool_inbox_pool_get: {
         parameters: {
             query?: {
+                /** @description next_hearing, best_score or case_no; without it the next hearing first */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 /**
                  * @deprecated
                  * @description Use case_status
@@ -40308,7 +40344,7 @@ export interface operations {
                     "application/json": components["schemas"]["PoolListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. The answer is a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_sort`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -40351,6 +40387,10 @@ export interface operations {
             query?: {
                 office?: string | null;
                 band?: string | null;
+                /** @description score, next_hearing or case_no; without it the best match first */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -40391,7 +40431,7 @@ export interface operations {
                     "application/json": components["schemas"]["RecommendationListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_sort`, `office_required`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -40438,6 +40478,10 @@ export interface operations {
                 status?: string | null;
                 /** @description The department on the other side (from for in, to for out, either without) */
                 other_office?: string | null;
+                /** @description requested or case_no; without it newest first */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
@@ -40478,7 +40522,7 @@ export interface operations {
                     "application/json": components["schemas"]["TransferListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `office_required`. It may also be a plain sentence. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_sort`, `office_required`. It may also be a plain sentence. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -41422,6 +41466,10 @@ export interface operations {
                 kind?: string | null;
                 limit?: number;
                 offset?: number;
+                /** @description act_by, order_date or case_no; without it the date to act by first, then the case */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 /** @description Words as the Search box (at least 3 characters): a CNR, a case number (`WP(C) 4326/2025`), a `ref_no`, or words matched as prefixes over parties, advocates, counsel codes and numbers */
                 q?: string | null;
                 /** @description The department holding the active primary ownership (a department code) */
@@ -41462,7 +41510,7 @@ export interface operations {
                     "application/json": components["schemas"]["NextDateReviewListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;

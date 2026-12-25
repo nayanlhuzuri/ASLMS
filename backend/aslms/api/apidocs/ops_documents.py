@@ -84,10 +84,12 @@ OPS: dict[str, Op] = {
     "GET /documents/search": Op(
         "Search the Text of Documents",
         "Word search over the text read from orders and uploads the caller may see, each hit with a snippet. "
-        "`q` needs at least a few characters. Scanned pages without a text layer are not searchable.",
+        "`q` needs at least a few characters. Scanned pages without a text layer are not searchable. `sort` "
+        "(`relevance`, the default, or `date`) with `dir` (`asc` or `desc`) orders the hits; a key outside these "
+        "answers 400 `bad_sort`.",
         fn("documents.view"),
         rule=DOC_RULE,
-        errors={400: "bad_request bad_field"},
+        errors={400: "bad_request bad_field bad_sort"},
     ),
     "GET /documents/{doc}": Op(
         "Read a Document's Details",

@@ -79,7 +79,7 @@ from aslms.domain.ops import JobRun, JobStatus
 from aslms.domain.org import Office, User
 from aslms.domain.ownership import CaseOwnership, OwnershipRole, OwnershipStatus
 from aslms.domain.reference import AlertKind, EventType, Permission, RecordType
-from aslms.services import access, calendar, case_filters, next_hearing, visibility
+from aslms.services import access, calendar, case_filters, list_sort, next_hearing, visibility
 from aslms.services import next_date_rules as rules
 from aslms.services.access import Member
 from aslms.services.alert_rules import IST
@@ -918,6 +918,25 @@ def review_alert_key(order_id: uuid.UUID | str) -> str:
     return f"{AlertKind.NEXT_DATE_REVIEW.value}:{order_id}"
 
 
+_REVIEW_ORDER = aliased(Order, name="review_order")
+
+
+def _review_spec(q: Any = None) -> list_sort.SortSpec:
+    """The review list's sorts (design list-search, round 2) over the queue subquery `q`: the date to act by (the
+    default, then the case), the order's date or the case number; the item's id ends every order. Without `q` only
+    the key names are meant (the request's sort is checked before the queue is built)."""
+    act_by = q.c.act_by if q is not None else Case.next_hearing_on
+    return list_sort.SortSpec(
+        keys={
+            "act_by": list_sort.SortKey("act_by", (act_by,), "date", "asc"),
+            "order_date": list_sort.SortKey("order_date", (_REVIEW_ORDER.order_date,), "date", "desc"),
+            "case_no": list_sort.case_no_key(Case),
+        },
+        default=(act_by, Case.ref_no),
+        tiebreak=q.c.id if q is not None else Case.id,
+    )
+
+
 def review_items(
     session: Session,
     user: User | Member,
@@ -928,8 +947,12 @@ def review_items(
     offset: int | None = None,
     today: date | None = None,
     cfg: NextDateConfig | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
 ) -> Page:
-    """`GET /next-dates/review` (decisions 7, 10, 17): sorted by `act_by`, then the case."""
+    """`GET /next-dates/review` (decisions 7, 10, 17): sorted by `act_by`, then the case. `sort`/`dir` (design
+    list-search, round 2): `act_by`, `order_date` or `case_no`; the item's id ends every order."""
+    picked = list_sort.parse(_review_spec(), sort, dir)
     require_function(session, user, Permission.NEXT_DATES_REVIEW)
     cfg = cfg or NextDateConfig.from_settings()
     today = today or today_ist()
@@ -938,10 +961,12 @@ def review_items(
     )
     total = int(session.scalar(select(func.count()).select_from(q)) or 0)
     limit, offset = clamp(limit, offset)
+    spec = _review_spec(q)
     rows = session.execute(
         select(q.c.kind, q.c.id, q.c.case_id, q.c.order_id, q.c.act_by, q.c.next_date, q.c.reason)
         .join(Case, Case.id == q.c.case_id)
-        .order_by(q.c.act_by, Case.ref_no, q.c.id)
+        .outerjoin(_REVIEW_ORDER, _REVIEW_ORDER.id == q.c.order_id)
+        .order_by(*list_sort.order_by(spec, picked))
         .limit(limit)
         .offset(offset)
     ).all()

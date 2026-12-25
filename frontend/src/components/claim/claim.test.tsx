@@ -888,3 +888,41 @@ describe("score lines and Transfers (portal-screen-fixes-work, decisions 20 and 
     expect(out.querySelector(".mono")).toBeNull();
   });
 });
+
+describe("sorting (list-search, round 2)", () => {
+  const last = (calls: BrowserCall[], prefix: string) => calls.filter((c) => c.path.startsWith(prefix)).at(-1)?.path ?? "";
+
+  it("Recommended: the toolbar names Best Match First; Match sorts by score, highest first, through the address", async () => {
+    const api = browserApi(routes());
+    renderWithClient(<Routed tab="recommended" initial={{}} />);
+    const table = await screen.findByRole("table", { name: "Recommended" });
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Order: Best Match First");
+    await userEvent.click(within(table).getByRole("button", { name: "Match" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/claim/recommended?sort=score&dir=desc");
+    await waitFor(() => expect(last(api.calls, "/inbox/recommended?")).toContain("sort=score&dir=desc"));
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Sorted by Match, Highest First");
+  });
+
+  it("Unclaimed Pool: the default column carries aria-sort; Best Score and Case Number send their keys", async () => {
+    resetNav("/claim/pool");
+    const api = browserApi(routes({ "GET /inbox/pool": { items: [poolItem(1), poolItem(2)], total: 2 } }));
+    renderWithClient(<Routed tab="pool" initial={{ sort: "best_score", dir: "desc" }} />);
+    const table = await screen.findByRole("table", { name: "Unclaimed Pool" });
+    expect(last(api.calls, "/inbox/pool?")).toContain("sort=best_score&dir=desc");
+    expect(within(table).getByRole("columnheader", { name: /Best Score|Best/ })).toHaveAttribute("aria-sort", "descending");
+    await userEvent.click(within(table).getByRole("button", { name: "Case" }));
+    await waitFor(() => expect(last(api.calls, "/inbox/pool?")).toContain("sort=case_no&dir=asc"));
+  });
+
+  it("Transfers: Requested sorts newest first by default and the other way on a press", async () => {
+    resetNav("/claim/transfers");
+    const api = browserApi(routes());
+    renderWithClient(<Routed tab="transfers" initial={{}} />);
+    const header = await screen.findByRole("columnheader", { name: /Requested/ });
+    expect(header).toHaveAttribute("aria-sort", "descending");
+    await userEvent.click(within(header).getByRole("button"));
+    await waitFor(() => expect(last(api.calls, "/inbox/transfers?")).toContain("sort=requested&dir=desc"));
+    await userEvent.click(within(await screen.findByRole("columnheader", { name: /Requested/ })).getByRole("button"));
+    await waitFor(() => expect(last(api.calls, "/inbox/transfers?")).toContain("sort=requested&dir=asc"));
+  });
+});

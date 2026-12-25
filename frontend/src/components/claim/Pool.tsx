@@ -10,6 +10,7 @@
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import { CaseCell } from "@/components/inbox/rows";
@@ -32,20 +33,28 @@ import type { PoolCase, PoolList } from "@/lib/api/types";
 import { toApiQuery } from "@/lib/filters";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
+import type { SortState } from "@/lib/sort";
+import { useUrlSort } from "@/lib/useListState";
 
 import type { RowContext } from "./CaseModal";
 import { partiesText } from "./Recommended";
 import { caseFiltersSet, NoCaseMatches } from "@/components/filters/NoCaseMatches";
 
+/** The server's sorts of `/inbox/pool` shown as columns (design list-search, round 2); the next hearing first by default. */
+const POOL_SORTS = ["case_no", "next_hearing", "best_score"] as const;
+const POOL_DEFAULT: SortState = { key: "next_hearing", dir: "asc" };
+
 export function Pool({ params, department, onOpen }: { params: Params; department: string | null; onOpen: (row: RowContext) => void }) {
   const setFilters = useFilters(params);
   const nameOf = useOfficeName();
   const offset = offsetOf(params);
+  const sorting = useUrlSort(params, POOL_SORTS);
   const query = {
     ...toApiQuery(params, "pool"),
     min_score: params.min_score || undefined,
     state_party: params.state_party || undefined,
     found_for: params.found_for || undefined,
+    ...sorting.query,
     limit: PAGE,
     offset,
   };
@@ -59,13 +68,20 @@ export function Pool({ params, department, onOpen }: { params: Params; departmen
       key: "case",
       header: T.inbox.case,
       primary: true,
+      sort: { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo },
       cell: (p) => <CaseCell c={{ ...p.case, petitioner_summary: null, respondent_summary: null }} />,
     },
     { key: "parties", header: T.claim.parties, cell: (p) => partiesText(p.case) },
-    { key: "next", header: T.claim.nextHearing, cell: (p) => <HearingDate next={p.case.next_hearing} status={p.case.status} /> },
+    {
+      key: "next",
+      header: T.claim.nextHearing,
+      sort: { key: "next_hearing", type: "date", firstDir: "asc" },
+      cell: (p) => <HearingDate next={p.case.next_hearing} status={p.case.status} />,
+    },
     {
       key: "best",
       header: T.claim.best,
+      sort: { key: "best_score", type: "number" },
       cell: (p) =>
         p.best_score !== null ? (
           <ScoreLine office={{ code: p.best_office_code }} score={p.best_score} band={p.best_band} />
@@ -115,9 +131,14 @@ export function Pool({ params, department, onOpen }: { params: Params; departmen
       {list.isPending ? <Loading /> : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length > 0 ? <ListOrder columns={columns} sorting={sorting} defaultLabel={T.list.defaults.nextHearing} /> : null}
           <DataTable
             caption={T.tabs.claim.pool}
             columns={columns}
+            sort={sorting.sort}
+            onSort={sorting.setSort}
+            defaultSort={POOL_DEFAULT}
+            onStackedChange={sorting.setStacked}
             rows={list.data.items}
             rowKey={(p) => p.case.id}
             onRowClick={(item) => onOpen({ kind: "pool", item })}

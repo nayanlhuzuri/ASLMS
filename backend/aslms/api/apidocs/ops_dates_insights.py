@@ -17,10 +17,11 @@ NEXT_DATES: dict[str, Op] = {
         "Orders whose next date a person must enter (the order gives no clear date, no date at all, is a scanned "
         "copy, or its date was marked wrong), on claimed cases with no next hearing from the court that the "
         "caller works on, sorted by the date to act by, then the case. `kind=confirm` is accepted and always "
-        "empty. Paging with `limit` and `offset`.",
+        "empty. `sort` (`act_by`, `order_date`, `case_no`) with `dir` (`asc` or `desc`) orders the list; a key "
+        "outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.",
         fn("next_dates.review"),
         rule=WORKS_ON,
-        errors={400: "bad_field", 403: "forbidden"},
+        errors={400: "bad_field bad_sort", 403: "forbidden"},
     ),
     "POST /next-dates/{id}/confirm": Op(
         "Confirm a Next Date From an Order",

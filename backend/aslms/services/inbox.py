@@ -44,7 +44,7 @@ from aslms.domain.ownership import (
 )
 from aslms.domain.reference import Permission
 from aslms.domain.workflow import Custody
-from aslms.services import access, case_filters, matching, scoring_settings
+from aslms.services import access, case_filters, list_sort, matching, scoring_settings
 from aslms.services.case_filters import CaseFilters
 from aslms.services.offices import find_office
 from aslms.services.visibility import (
@@ -289,6 +289,26 @@ def recommended_stmt(
     return _filtered(stmt, session, filters)
 
 
+# design list-search, decisions 31, 32 and 37 (round 2): the sorts of each case list; a chosen key replaces the
+# list's default order and the row's own id ends every order, so a page boundary never repeats or skips a row
+NEXT_HEARING_KEY = list_sort.SortKey("next_hearing", (Case.next_hearing_on,), "date", "asc")
+
+RECOMMENDED_SORT = list_sort.SortSpec(
+    keys={
+        "score": list_sort.SortKey("score", (Recommendation.score,), "number", "desc"),
+        "next_hearing": NEXT_HEARING_KEY,
+        "case_no": list_sort.case_no_key(Case),
+    },
+    default=(
+        (Recommendation.band == ScoreBand.HIGH).desc(),
+        Recommendation.score.desc(),
+        Case.next_hearing_on.asc().nulls_last(),
+        Recommendation.created_at,
+    ),
+    tiebreak=Recommendation.id,
+)
+
+
 def recommended(
     session: Session,
     user: User,
@@ -296,23 +316,21 @@ def recommended(
     office: str | None = None,
     band: ScoreBand | str | None = None,
     filters: CaseFilters | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> Page:
+    """`sort`/`dir` (design list-search, round 2): `score`, `next_hearing` or `case_no`; without them the best
+    match first, as before. The recommendation's id ends every order."""
+    picked = list_sort.parse(RECOMMENDED_SORT, sort, dir)
     dept, _ = target_department(session, user, office, own_permission=Permission.CASES_CLAIM)
     band_v = ScoreBand(band) if band else None
     limit, offset = clamp(limit, offset)
     stmt = recommended_stmt(dept, band=band_v, filters=_no_owner(filters), session=session)
     total = _count(session, stmt)
     rows = session.execute(
-        stmt.order_by(
-            (Recommendation.band == ScoreBand.HIGH).desc(),
-            Recommendation.score.desc(),
-            Case.next_hearing_on.asc().nulls_last(),
-            Recommendation.created_at,
-        )
-        .limit(limit)
-        .offset(offset)
+        stmt.order_by(*list_sort.order_by(RECOMMENDED_SORT, picked)).limit(limit).offset(offset)
     ).all()
     cases = [c for _, c in rows]
     ids = [c.id for c in cases]
@@ -453,6 +471,19 @@ def claimed_order(state: CaseState, action: str | None, closure: str | None = No
     return order
 
 
+CLAIMED_KEYS = {
+    "next_hearing": NEXT_HEARING_KEY,
+    "case_no": list_sort.case_no_key(Case),
+    "claimed": list_sort.SortKey("claimed", (CaseOwnership.claimed_at,), "date", "desc"),
+}
+
+
+def _claimed_spec(default: tuple[Any, ...]) -> list_sort.SortSpec:
+    """The Department list's sorts over its own default order (which depends on the case state, `action` and
+    `closure`); the ownership row's id ends every order."""
+    return list_sort.SortSpec(keys=CLAIMED_KEYS, default=default, tiebreak=CaseOwnership.id)
+
+
 def claimed(
     session: Session,
     user: User,
@@ -469,13 +500,17 @@ def claimed(
     action: str | None = None,
     closure: str | None = "all",
     claimed_since: datetime | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> Page:
     """The Department tab. `claimed_since` (design `assistant-ollama-work`, decision 5a): service-level only, no
-    route or portal filter; without it the list is unchanged."""
+    route or portal filter; without it the list is unchanged. `sort`/`dir` (design list-search, round 2):
+    `next_hearing`, `case_no` or `claimed`; without them `claimed_order`."""
     from aslms.services import my_cases
 
+    picked = list_sort.parse(_claimed_spec(()), sort, dir)
     access.require(session, user, Permission.CASES_VIEW_SCOPE)
     dept, view_all = target_department(session, user, office, own_permission=None)
     state = _case_state(case_state)
@@ -506,9 +541,8 @@ def claimed(
         claimed_since=claimed_since,
     )
     total = _count(session, stmt)
-    rows = session.execute(
-        stmt.order_by(*claimed_order(state, action, closure)).limit(limit).offset(offset)
-    ).all()
+    spec = _claimed_spec(tuple(claimed_order(state, action, closure)))
+    rows = session.execute(stmt.order_by(*list_sort.order_by(spec, picked)).limit(limit).offset(offset)).all()
     cases = [c for _, c in rows]
     summ = summaries(session, cases)
     briefs = my_cases.case_briefs(session, user, [c.id for c in cases])
@@ -601,6 +635,22 @@ def _pool_allowed(session: Session, user: User) -> None:
         raise access.Forbidden("cases.claim or cases.view_all is needed to search the unclaimed pool")
 
 
+# the best score of any department, the value the pool's Best Score column shows
+_BEST_SCORE = (
+    select(func.max(CaseOfficeScore.score)).where(CaseOfficeScore.case_id == Case.id).scalar_subquery()
+)
+
+POOL_SORT = list_sort.SortSpec(
+    keys={
+        "next_hearing": NEXT_HEARING_KEY,
+        "best_score": list_sort.SortKey("best_score", (_BEST_SCORE,), "number", "desc"),
+        "case_no": list_sort.case_no_key(Case),
+    },
+    default=(Case.next_hearing_on.asc().nulls_last(), Case.created_at),
+    tiebreak=Case.id,
+)
+
+
 def pool(
     session: Session,
     user: User,
@@ -610,9 +660,14 @@ def pool(
     scored_for: str | None = None,
     state_party: bool | None = None,
     found_for: str | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> Page:
+    """`sort`/`dir` (design list-search, round 2): `next_hearing`, `best_score` or `case_no`; without them the
+    next hearing first, as before."""
+    picked = list_sort.parse(POOL_SORT, sort, dir)
     _pool_allowed(session, user)
     scored = case_filters.department_code(session, "scored_for", case_filters.parse_office_code(scored_for))
     found = case_filters.department_code(session, "found_for", case_filters.parse_office_code(found_for))
@@ -631,9 +686,7 @@ def pool(
     total = _count(session, stmt)
     cases = list(
         session.scalars(
-            stmt.order_by(Case.next_hearing_on.asc().nulls_last(), Case.created_at, Case.id)
-            .limit(limit)
-            .offset(offset)
+            stmt.order_by(*list_sort.order_by(POOL_SORT, picked)).limit(limit).offset(offset)
         ).all()
     )
     ids = [c.id for c in cases]
@@ -721,6 +774,16 @@ def transfers_stmt(
     return _filtered(stmt, session, filters)
 
 
+TRANSFERS_SORT = list_sort.SortSpec(
+    keys={
+        "requested": list_sort.SortKey("requested", (OwnershipTransfer.created_at,), "date", "desc"),
+        "case_no": list_sort.case_no_key(Case),
+    },
+    default=(OwnershipTransfer.created_at.desc(),),
+    tiebreak=OwnershipTransfer.id,
+)
+
+
 def transfers(
     session: Session,
     user: User,
@@ -730,9 +793,13 @@ def transfers(
     status: TransferStatus | str | None = None,
     other_office: str | None = None,
     filters: CaseFilters | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> Page:
+    """`sort`/`dir` (design list-search, round 2): `requested` or `case_no`; without them newest first."""
+    picked = list_sort.parse(TRANSFERS_SORT, sort, dir)
     view_all = access.has(session, user, Permission.CASES_VIEW_ALL)
     if office:
         dept = find_office(session, office)
@@ -771,7 +838,7 @@ def transfers(
     )
     total = _count(session, stmt)
     rows = session.execute(
-        stmt.order_by(OwnershipTransfer.created_at.desc()).limit(limit).offset(offset)
+        stmt.order_by(*list_sort.order_by(TRANSFERS_SORT, picked)).limit(limit).offset(offset)
     ).all()
     cases = [c for _, c in rows]
     summ = summaries(session, cases)

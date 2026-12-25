@@ -15,10 +15,11 @@ OPS: dict[str, Op] = {
         "next-date changes, status changes, recommendations, ownership events, new documents and notes, and "
         "dates from orders. `status` is open and acknowledged by default (`all` for every state); `kind` narrows "
         "by kind. The shared case filters narrow the list; with any of them set, alerts without a case drop "
-        "out. Paging with `limit` and `offset`.",
+        "out. `sort` (`raised`, `due`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers "
+        "400 `bad_sort`. Paging with `limit` and `offset`.",
         READ,
         rule=VISIBLE,
-        errors={400: "bad_request bad_q"},
+        errors={400: "bad_request bad_q bad_sort"},
     ),
     "GET /alerts/counts": Op(
         "Count My Alerts",

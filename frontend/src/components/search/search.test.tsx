@@ -799,3 +799,56 @@ describe("a filter change keeps the results on screen (design filter-loading, de
     expect(nav.replace).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("sorting (list-search, round 2)", () => {
+  it("with words the default is Best Match First; Sort By offers Next Hearing, Case Number and Year and writes the address", async () => {
+    const api = browserApi({
+      "GET /me": me(READER),
+      "GET /reference/case-types": TYPES,
+      "GET /cases/search": { items: [item(1), item(2)], total: 2 },
+    });
+    renderWithClient(<Search params={{ q: "RAM KUMAR", sort: "next_hearing", dir: "asc" }} />);
+    const order = await screen.findByRole("group", { name: "List Order" });
+    expect(order).toHaveTextContent("Sorted by Next Hearing, Earliest First");
+    await waitFor(() => expect(api.calls.some((c) => c.path.startsWith("/cases/search?") && c.path.includes("sort=next_hearing&dir=asc"))).toBe(true));
+    const select = within(order).getByLabelText("Sort By");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Default (Best Match First)",
+      "Next Hearing",
+      "Case Number",
+      "Year",
+    ]);
+    await userEvent.selectOptions(select, "year");
+    expect(nav.replace).toHaveBeenLastCalledWith("/search?q=RAM+KUMAR&sort=year&dir=desc");
+  });
+
+  it("without words the default is Next Hearing First, and the Case header sorts by number", async () => {
+    browserApi({ "GET /me": me(READER), "GET /reference/case-types": TYPES, "GET /cases": { items: [item(1)], total: 1 } });
+    renderWithClient(<Search params={{}} />);
+    const order = await screen.findByRole("group", { name: "List Order" });
+    expect(order).toHaveTextContent("Order: Next Hearing First");
+    await userEvent.click(within(await screen.findByRole("table")).getByRole("button", { name: "Case" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/search?sort=case_no&dir=asc");
+  });
+
+  it("the text tab sorts by the document date", async () => {
+    const api = browserApi({
+      "GET /me": me(READER),
+      "GET /documents/search": {
+        items: [
+          {
+            document: { id: "d1", doc_type_label: "Order", doc_date: "2026-10-01", order: null },
+            case: null,
+            snippet: "an [[eviction]] order",
+            rank: 0.5,
+          },
+        ],
+        total: 1,
+      },
+    });
+    renderWithClient(<Search params={{ tab: "text", q: "eviction", sort: "date", dir: "asc" }} />);
+    const order = await screen.findByRole("group", { name: "List Order" });
+    expect(order).toHaveTextContent("Sorted by Document Date, Oldest First");
+    expect(api.calls.some((c) => c.path.startsWith("/documents/search?") && c.path.includes("sort=date&dir=asc"))).toBe(true);
+  });
+});

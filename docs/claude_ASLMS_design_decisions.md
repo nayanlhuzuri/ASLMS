@@ -5900,3 +5900,36 @@ equals the image's (`30KYHNq9MMmX6_IpQlqCH`), `NAPIX_ENABLED` is true in api, wo
 `/login` 200, API health 200, 18 containers up and `aslms-backup-1` up. The tag `feature/case-update-from-court-done`,
 which the integrator could not push (network error), was pushed on 25 Dec. Still to come: the owner's live check of
 Update From the Court and Fetch Order in the browser (design Verification), and the advisories of row 335.
+
+
+## Search and Sort, round 2: sorting on the case lists (2026-12-25)
+
+Row 179 `list-search-case-lists`, round 2 of 4 of the Search and Sort design (`docs/design/list-search.md`, section H),
+branch `feature/list-search-case-lists`, in review. No migration, no table or column change (`schema.md` unchanged).
+
+**What was built.** Server-side sorting on the case lists through an allow-listed `sort` and `dir` with a stable id
+tie-breaker (400 `bad_sort` for any other key, and for `dir` with no `sort`), in `services/inbox.py`, `my_cases.py`,
+`custody.py`, `case_search.py`, `alerts.py`, `next_dates.py`, `documents.py` and the routers (`workflow.py` among them);
+the API reference (`docs/api/openapi.json`, the HTML and Word copies) and `frontend/openapi.json` were regenerated.
+Portal: sortable `DataTable` headers on Department, My Cases, With Me, Sent by Me, Recommended, Unclaimed Pool,
+Transfers, Next Dates to Enter, Search and Inside Documents; Sort By on Search and Alerts at every width; an order line
+per list (`components/filters/ListOrder.tsx`); the sort kept in the address (`useUrlSort` in `lib/useListState.ts`);
+`sort.label` on the kit's `ColumnSort`.
+
+**Decisions and reasons** (the ten deviations are in the design note, "Deviations, round 2").
+- The lists follow today's portal, not the 26 Oct note: the four-tab Case Inbox (row 206) replaced Working On and
+  Pending Action, so With Me sorts on `GET /custody/held`, which also offers `next_hearing`.
+- A sort is offered in the portal only on a column the list shows (decision 36); keys such as `claimed`, `disposed`,
+  `since` and `sent` exist in the API but have no portal control.
+- Next Dates to Enter keeps its answer-deadline default; keys are `act_by`, `order_date`, `case_no`.
+- Search shows Sort By at every width because its next hearing and year sit inside the case cell.
+- Review fix: `GET /cases/search` lists cases the caller cannot open, so ordering by raw `next_hearing_on` would have
+  told a department's hidden date to within a day. It orders by the date each row shows
+  (`case_search.shown_next_hearing`); lists holding only openable cases are unchanged.
+
+**Tests.** `backend/tests/db/test_case_list_sort.py` (pages of 2 for every endpoint, key and direction with scope
+unchanged; case number, date and score orders; `bad_sort` 400; relevance only with words; sign-in required; the hidden
+case ordered by the date it shows) and portal tests in the claim, inbox, files, alerts, next dates and search suites;
+uicheck states added to `frontend/e2e/uicheck.spec.ts`.
+
+**Left for later.** Rounds 3 (Administration and other pages, row 180) and 4 (case page tabs, row 181). Guides: row 336.

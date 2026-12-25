@@ -11,6 +11,7 @@
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import { CaseCell } from "@/components/inbox/rows";
@@ -34,6 +35,8 @@ import { toApiQuery } from "@/lib/filters";
 import { formatDate } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
+import type { SortState } from "@/lib/sort";
+import { useUrlSort } from "@/lib/useListState";
 import { labelFor } from "@/lib/displayLabels";
 
 import type { RowContext } from "./CaseModal";
@@ -52,16 +55,22 @@ export function transferStatusOf(params: Params): string {
   return params.status || (direction === "in" ? "requested" : ANY_STATUS);
 }
 
+/** The server's sorts of `/inbox/transfers` shown as columns (design list-search, round 2); newest first by default. */
+const TRANSFER_SORTS = ["case_no", "requested"] as const;
+const TRANSFER_DEFAULT: SortState = { key: "requested", dir: "desc" };
+
 export function Transfers({ params, department, onOpen }: { params: Params; department: string; onOpen: (row: RowContext) => void }) {
   const setFilters = useFilters(params);
   const direction = params.direction === "out" ? "out" : "in";
   const status = transferStatusOf(params);
   const offset = offsetOf(params);
+  const sorting = useUrlSort(params, TRANSFER_SORTS);
   const query = {
     office: department,
     direction,
     status: status === ANY_STATUS ? undefined : status,
     ...toApiQuery(params, "transfers"),
+    ...sorting.query,
     limit: PAGE,
     offset,
   };
@@ -71,7 +80,7 @@ export function Transfers({ params, department, onOpen }: { params: Params; depa
     placeholderData: keepPreviousData,
   });
   const columns: Column<Transfer>[] = [
-    { key: "case", header: T.inbox.case, primary: true, cell: (t) => <CaseCell c={t.case} /> },
+    { key: "case", header: T.inbox.case, primary: true, sort: { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo }, cell: (t) => <CaseCell c={t.case} /> },
     {
       key: "other",
       header: direction === "in" ? T.inbox.fromDepartmentCol : T.inbox.toDepartmentCol,
@@ -81,6 +90,7 @@ export function Transfers({ params, department, onOpen }: { params: Params; depa
     {
       key: "requested",
       header: T.claim.requested,
+      sort: { key: "requested", type: "date" },
       cell: (t) => (
         <span className={s.requested}>
           <span>{T.inbox.requestedCell(t.requested_by?.full_name ?? "—", formatDate(t.requested_at))}</span>
@@ -126,10 +136,15 @@ export function Transfers({ params, department, onOpen }: { params: Params; depa
       {list.isPending ? <Loading /> : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length > 0 ? <ListOrder columns={columns} sorting={sorting} defaultLabel={T.list.defaults.newest} /> : null}
           <DataTable
             caption={T.claim.directions[direction]}
             showCaption
             columns={columns}
+            sort={sorting.sort}
+            onSort={sorting.setSort}
+            defaultSort={TRANSFER_DEFAULT}
+            onStackedChange={sorting.setStacked}
             rows={list.data.items}
             rowKey={(t) => t.id}
             onRowClick={(transfer) => onOpen({ kind: "transfer", transfer })}

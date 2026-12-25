@@ -1019,3 +1019,54 @@ describe("a filter change keeps the cases on screen (design filter-loading, deci
     await waitFor(() => expect(updatingBars()).toHaveLength(0));
   });
 });
+
+describe("sorting the case lists (list-search, round 2)", () => {
+  it("My Cases sends sort and dir from the address, marks the sorted header and names the sort", async () => {
+    resetNav("/inbox/my-cases");
+    const api = browserApi(routes({ "GET /inbox/mine": { items: [myCase(1), myCase(2)], total: 2 } }));
+    renderWithClient(<InboxFrame tab="mine" params={{ sort: "case_no", dir: "desc" }} />);
+    const table = await screen.findByRole("table", { name: "My Cases" });
+    const url = lastUrl(api.calls, "/inbox/mine?");
+    expect(url).toContain("sort=case_no");
+    expect(url).toContain("dir=desc");
+    expect(within(table).getByRole("columnheader", { name: /Case/ })).toHaveAttribute("aria-sort", "descending");
+    const order = screen.getByRole("group", { name: "List Order" });
+    expect(order).toHaveTextContent("Sorted by Case Number, Reverse Number Order");
+    await userEvent.click(within(order).getByRole("button", { name: "Default Order" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/inbox/my-cases");
+  });
+
+  it("the toolbar names the default order, and a header press writes sort and dir with router.replace, dropping offset", async () => {
+    resetNav("/inbox/my-cases");
+    browserApi(routes({ "GET /inbox/mine": { items: [myCase(1), myCase(2)], total: 2 } }));
+    renderWithClient(<InboxFrame tab="mine" params={{ offset: "50", stage: "none" }} />);
+    const table = await screen.findByRole("table", { name: "My Cases" });
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Order: Active First, Then Next Hearing");
+    await userEvent.click(within(table).getByRole("button", { name: "Next Hearing" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/inbox/my-cases?stage=none&sort=next_hearing&dir=asc");
+    // the Action column sorts by the due date it shows
+    await userEvent.click(within(table).getByRole("button", { name: "Action Needed" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/inbox/my-cases?stage=none&sort=due&dir=asc");
+  });
+
+  it("an unknown key from an old link is the default order, quietly, and never sent", async () => {
+    resetNav("/inbox/my-cases");
+    const api = browserApi(routes({ "GET /inbox/mine": { items: [myCase(1)], total: 1 } }));
+    renderWithClient(<InboxFrame tab="mine" params={{ sort: "claimed", dir: "asc" }} />);
+    await screen.findByRole("table", { name: "My Cases" });
+    expect(lastUrl(api.calls, "/inbox/mine?")).not.toContain("sort=");
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Order: Active First, Then Next Hearing");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("Department sends its sort and names its default; Case and Next Hearing headers sort", async () => {
+    resetNav("/inbox/department");
+    const api = browserApi(routes({ "GET /inbox/claimed": { items: [ownership(1), ownership(2)], total: 2 } }));
+    renderWithClient(<InboxFrame tab="department" params={{ sort: "next_hearing", dir: "asc" }} />);
+    const table = await screen.findByRole("table", { name: "Department" });
+    expect(lastUrl(api.calls, "/inbox/claimed?")).toContain("sort=next_hearing&dir=asc");
+    expect(within(table).getByRole("columnheader", { name: /Next Hearing/ })).toHaveAttribute("aria-sort", "ascending");
+    expect(within(table).getByRole("button", { name: "Case" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Sorted by Next Hearing, Earliest First");
+  });
+});

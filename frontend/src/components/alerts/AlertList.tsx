@@ -12,6 +12,7 @@
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { useFilters } from "@/components/inbox/common";
 import {
@@ -25,6 +26,7 @@ import {
   Loading,
   Pagination,
   SeverityBadge,
+  type SortOption,
   Updating,
 } from "@/components/ui";
 import { AlertActions } from "@/components/workflow/CaseAlerts";
@@ -32,6 +34,7 @@ import { api } from "@/lib/api/client";
 import { useAlertCounts, useLabels } from "@/lib/api/hooks";
 import type { AlertItem, AlertList as AlertListOut } from "@/lib/api/types";
 import { hasCaseFilter, toApiQuery } from "@/lib/filters";
+import { useUrlSort } from "@/lib/useListState";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
@@ -172,10 +175,20 @@ function CountsHeader() {
   );
 }
 
+/** The server's sorts of `/alerts` (design list-search, round 2): a list, not a table, so Sort By always shows. */
+const ALERT_SORTS: SortOption[] = [
+  { key: "raised", label: T.alerts.sortRaised, type: "date" },
+  { key: "due", label: T.alerts.sortDue, type: "date", firstDir: "asc" },
+];
+
 export function AlertList({ params }: { params: Params }) {
   const setFilters = useFilters(params);
   const labels = useLabels();
   const offset = offsetOf(params);
+  const sorting = useUrlSort(
+    params,
+    ALERT_SORTS.map((o) => o.key),
+  );
   const caseFilters = toApiQuery(params, "alerts");
   const filters = {
     status: params.status || undefined,
@@ -183,6 +196,7 @@ export function AlertList({ params }: { params: Params }) {
     severity: params.severity || undefined,
     unread: params.unread === "true" ? true : undefined,
     ...caseFilters,
+    ...sorting.query,
     offset,
   };
   const list = useQuery({
@@ -242,6 +256,7 @@ export function AlertList({ params }: { params: Params }) {
             )
           ) : (
             <>
+              <ListOrder options={ALERT_SORTS} sorting={sorting} defaultLabel={T.list.defaults.newest} />
               <ul className="stack" style={{ listStyle: "none", padding: 0 }} aria-label={T.alerts.list}>
                 {list.data.items.map((a) => (
                   <AlertRow key={a.id} alert={a} />

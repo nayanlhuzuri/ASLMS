@@ -29,10 +29,12 @@ OPS: dict[str, Op] = {
         "State-wide readers. `q` is optional (a CNR, a case number, an ASLMS reference number or words from the "
         "parties and advocates; `field` narrows what it is matched against); the shared case filters, "
         "`case_state` (`active`, `disposed` or `all`) and `owner` narrow the list. `total` is counted up to "
-        "10,000 (`total_capped`)." + PAGED,
+        "10,000 (`total_capped`). `sort` (`relevance` with words, `next_hearing`, `case_no`, `year`) with `dir` "
+        "(`asc` or `desc`) orders the list; without it the best match first with words, else the next hearing. A "
+        "key outside these (or `relevance` without words) answers 400 `bad_sort`." + PAGED,
         READ,
         rule="Returns only cases the caller may open.",
-        errors={400: f"bad_q {PLAIN}"},
+        errors={400: f"bad_q bad_sort {PLAIN}"},
         response_example=ex.CASE_SEARCH_ANSWER,
     ),
     "GET /cases/search": Op(
@@ -41,10 +43,12 @@ OPS: dict[str, Op] = {
         "ASLMS reference number, an id, or words from the parties and advocates. Every match comes back as a "
         "court-public summary with `visible` (whether the caller may open it), the owning department's code, "
         "`in_pool` and `claimable`. `visible_only=true` keeps only the cases the caller may open. The shared case "
-        "filters narrow the list." + PAGED,
+        "filters narrow the list. `sort` (`relevance` with words, `next_hearing`, `case_no`, `year`) with `dir` "
+        "(`asc` or `desc`) orders it; without it the best match first with words, else the next hearing. A key "
+        "outside these (or `relevance` without words) answers 400 `bad_sort`." + PAGED,
         READ,
         rule="Rows the caller may not open carry court-public summary data only.",
-        errors={400: f"bad_q {PLAIN}"},
+        errors={400: f"bad_q bad_sort {PLAIN}"},
         response_example=ex.CASE_SEARCH_ANSWER,
     ),
     "GET /cases/{ref}": Op(

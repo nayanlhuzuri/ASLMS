@@ -18,14 +18,16 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar } from "@/components/filters/FilterBar";
-import { EmptyState, ErrorBanner, isUpdating, Loading, PageHeader, Pagination, Tabs, Updating } from "@/components/ui";
+import { EmptyState, ErrorBanner, isUpdating, Loading, PageHeader, Pagination, type SortOption, Tabs, Updating } from "@/components/ui";
 import { useFilters } from "@/components/inbox/common";
 import { api } from "@/lib/api/client";
 import { useMe } from "@/lib/api/hooks";
 import type { CaseSearchList } from "@/lib/api/types";
 import { can } from "@/lib/can";
 import { checkIsOn, legacyParams, MIN_WORDS, toApiQuery, type SharedField } from "@/lib/filters";
+import { useUrlSort } from "@/lib/useListState";
 import { formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, queryString, type Params } from "@/lib/params";
@@ -42,6 +44,14 @@ const SEARCH_FIELDS: readonly string[] = ["cnr", "number", "party", "advocate", 
 /** Layout B's More Filters on Search (design portal-ui-polish-2, decision 23): Case Type, Year and Department stay on
  * the right zone. */
 const SEARCH_MORE: readonly SharedField[] = ["listed", "next", "case_status", "court_no", "bench"];
+
+/** The server's sorts of `/cases` and `/cases/search` (design list-search, round 2). The next hearing and the year are
+ * read inside the case cell, so Sort By always shows; the default is the best match with words, else the next hearing. */
+const CASE_SORTS: SortOption[] = [
+  { key: "next_hearing", label: T.list.sortNames.nextHearing, type: "date", firstDir: "asc" },
+  { key: "case_no", label: T.list.sortNames.caseNo, type: "caseNo" },
+  { key: "year", label: T.list.sortNames.year, type: "number", labels: T.list.yearLabels },
+];
 
 export function Search({ params }: { params: Params }) {
   const me = useMe();
@@ -74,9 +84,21 @@ function CaseSearch({ params }: { params: Params }) {
   delete shared.q; // the words go to /cases/search only (at least 3 characters)
   // the API's `field` when a link names one (`advocate` also opens the court search on "Advocate name")
   const field = params.field && SEARCH_FIELDS.includes(params.field) ? params.field : undefined;
+  const sorting = useUrlSort(
+    params,
+    CASE_SORTS.map((o) => o.key),
+  );
   const query = words
-    ? { ...shared, q, field, visible_only: checkIsOn(params.visible_only, true) ? true : undefined, limit: PAGE, offset }
-    : { ...shared, limit: PAGE, offset };
+    ? {
+        ...shared,
+        q,
+        field,
+        visible_only: checkIsOn(params.visible_only, true) ? true : undefined,
+        ...sorting.query,
+        limit: PAGE,
+        offset,
+      }
+    : { ...shared, ...sorting.query, limit: PAGE, offset };
   const path = words ? "/cases/search" : "/cases";
   const list = useQuery({
     queryKey: ["cases", path, query],
@@ -136,7 +158,18 @@ function CaseSearch({ params }: { params: Params }) {
           <h2>{words ? T.search.results : T.search.myCases}</h2>
           {found ? (
             <>
-              <CaseResults items={list.data.items} caption={words ? T.search.results : T.search.myCases} />
+              <ListOrder
+                options={CASE_SORTS}
+                sorting={sorting}
+                defaultLabel={words ? T.list.defaults.bestMatch : T.list.defaults.nextHearing}
+              />
+              <CaseResults
+                items={list.data.items}
+                caption={words ? T.search.results : T.search.myCases}
+                sort={sorting.sort}
+                onSort={sorting.setSort}
+                onStackedChange={sorting.setStacked}
+              />
               <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={(o) => setFilters({ offset: String(o) })} />
             </>
           ) : (

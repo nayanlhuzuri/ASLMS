@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, apart_factory, get_session, napix_request, require, require_any
-from aslms.api.errors import detail
+from aslms.api.errors import detail, list_error
 from aslms.api.filters import case_filter_query, search_filter_query, with_legacy
 from aslms.domain.cases import Case
 from aslms.domain.org import User
@@ -34,10 +34,12 @@ from aslms.services.court_search import (
     CourtSearchFailure,
     NotFoundAtCourt,
 )
+from aslms.services.list_sort import ListSortError
 from aslms.services.napix_store import NapixRecorder
 from aslms.services.visibility import NotVisibleCase
 
 log = logging.getLogger(__name__)
+
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -70,6 +72,10 @@ def list_cases(
     case_state: str = "all",
     status_: str | None = Query(None, alias="status", deprecated=True, description="Use case_status"),
     office: str | None = Query(None, deprecated=True, description="Use owner"),
+    sort: str | None = Query(
+        None, description="relevance (only with words; the default then), next_hearing, case_no or year"
+    ),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = case_search.DEFAULT_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -80,8 +86,18 @@ def list_cases(
     filters = with_legacy(filters, status=status_, office=office)
     try:
         page = case_search.list_visible(
-            session, user, field_=field, case_state=case_state, filters=filters, limit=limit, offset=offset
+            session,
+            user,
+            field_=field,
+            case_state=case_state,
+            filters=filters,
+            sort=sort,
+            dir=dir,
+            limit=limit,
+            offset=offset,
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except (SearchError, ValueError) as exc:
         raise _http(exc) from exc
     return schemas.CaseSearchListOut(items=page.items, total=page.total, total_capped=page.total_capped)
@@ -94,6 +110,10 @@ def search_cases(
     status_: str | None = Query(None, alias="status", deprecated=True, description="Use case_status"),
     office: str | None = Query(None, deprecated=True, description="Use owner"),
     visible_only: bool = False,
+    sort: str | None = Query(
+        None, description="relevance (only with words; the default then), next_hearing, case_no or year"
+    ),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = case_search.DEFAULT_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -110,9 +130,13 @@ def search_cases(
             field_=field,
             filters=filters,
             visible_only=visible_only,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except (SearchError, ValueError) as exc:
         raise _http(exc) from exc
     return schemas.CaseSearchListOut(items=page.items, total=page.total, total_capped=page.total_capped)

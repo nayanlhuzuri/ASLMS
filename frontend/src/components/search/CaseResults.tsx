@@ -28,6 +28,7 @@ import { statusTone } from "@/lib/cases";
 import { T } from "@/lib/messages";
 import { casePath } from "@/lib/refs";
 import { labelFor } from "@/lib/displayLabels";
+import type { SortState } from "@/lib/sort";
 
 import s from "./search.module.css";
 
@@ -94,17 +95,30 @@ export function CaseResults({
   items,
   caption,
   extra,
+  sort,
+  onSort,
+  onStackedChange,
 }: {
   items: CaseSearchItem[];
   caption: string;
   extra?: (item: CaseSearchItem) => ReactNode;
+  /** The server sort of `/cases` and `/cases/search` (design list-search, round 2): the Case header sorts by number. */
+  sort?: SortState | null;
+  onSort?: (next: SortState | null) => void;
+  onStackedChange?: (stacked: boolean) => void;
 }) {
   const [claiming, setClaiming] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   // the panel follows the row's latest facts (a court result may be replaced by "Fetch details")
   const open = items.find((i) => i.case.id === openId) ?? null;
   const columns: Column<CaseSearchItem>[] = [
-    { key: "case", header: T.inbox.case, primary: true, cell: (it) => <CaseCell it={it} /> },
+    {
+      key: "case",
+      header: T.inbox.case,
+      primary: true,
+      sort: onSort ? { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo } : undefined,
+      cell: (it) => <CaseCell it={it} />,
+    },
     { key: "status", header: T.inbox.status, width: "calc(2 * var(--lead-w))", cell: (it) => <StatusCell it={it} /> },
     {
       key: "actions",
@@ -128,6 +142,9 @@ export function CaseResults({
       <DataTable
         caption={caption}
         columns={columns}
+        sort={sort}
+        onSort={onSort}
+        onStackedChange={onStackedChange}
         rows={items}
         rowKey={(it) => it.case.id}
         onRowClick={(it) => setOpenId(it.case.id)}

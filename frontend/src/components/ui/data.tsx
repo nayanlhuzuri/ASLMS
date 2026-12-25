@@ -58,6 +58,8 @@ export interface ColumnSort<Row> {
   firstDir?: SortDir;
   value?: (row: Row) => Sortable;
   labels?: readonly [string, string];
+  /** The sort's name where it differs from the column's (the Action column sorts by its Due Date). */
+  label?: string;
 }
 
 /** The sort key of a sortable column. */
@@ -79,7 +81,7 @@ export function sortOptionsOf<Row>(columns: Column<Row>[]): ColumnSortOption[] {
     .filter((c) => c.sort)
     .map((c) => ({
       key: sortKeyOf(c),
-      label: c.label ?? (typeof c.header === "string" ? c.header : sortKeyOf(c)),
+      label: c.sort!.label ?? c.label ?? (typeof c.header === "string" ? c.header : sortKeyOf(c)),
       type: c.sort!.type,
       firstDir: c.sort!.firstDir,
       labels: c.sort!.labels,
@@ -304,7 +306,7 @@ export function DataTable<Row>({
                     defaultSort={defaultSort}
                     onSort={onSort}
                     onAnnounce={setSaid}
-                    label={c.label}
+                    label={c.sort.label ?? c.label}
                     className={className}
                     style={style}
                   >

@@ -118,19 +118,21 @@ OPS: dict[str, Op] = {
         "List Cases With Me",
         "Cases with the caller (`scope=me`, the default), with the caller's offices (`office`), or owned by "
         "a department the caller tracks (`owned`), ordered by due date then by how long they have been there. "
-        "Only cases the caller may open. Paging with `limit` and `offset`.",
+        "Only cases the caller may open. `sort` (`due`, `since`, `case_no`, `next_hearing`) with `dir` (`asc` or `desc`) orders the "
+        "list; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.",
         READ,
         rule="`scope=owned` needs Track Pending Cases (`custody.track`) in the department (403 `forbidden`).",
-        errors={400: "bad_field", 403: "forbidden"},
+        errors={400: "bad_field bad_sort", 403: "forbidden"},
     ),
     "GET /custody/sent": Op(
         "List Cases I Sent",
         "The movements the caller made (sends and recalls), newest first, each with the case summary and "
         "`visible` (whether the caller can still open the case; the sender usually loses sight of a case sent "
-        "on). `still_out` keeps only cases not yet back. The shared case filters narrow the list. Paging with "
-        "`limit` and `offset`.",
+        "on). `still_out` keeps only cases not yet back. The shared case filters narrow the list. `sort` (`sent`, "
+        "`case_no`, `due`) with `dir` (`asc` or `desc`) orders it; a key outside these answers 400 `bad_sort`. "
+        "Paging with `limit` and `offset`.",
         READ,
-        errors={400: "bad_field"},
+        errors={400: "bad_field bad_sort"},
     ),
     "GET /cases/{ref}/stages": Op(
         "Read a Case's Stages",

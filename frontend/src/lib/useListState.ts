@@ -126,3 +126,39 @@ export function useListState(options: ListStateOptions): ListState {
     setStacked,
   };
 }
+
+export interface UrlSortState {
+  sort: SortState | null;
+  setSort: (next: SortState | null) => void;
+  resetSort: () => void;
+  stacked: boolean;
+  setStacked: (stacked: boolean) => void;
+  /** `sort` and `dir` for the API query (both undefined in the default order). */
+  query: { sort?: string; dir?: SortDir };
+}
+
+/**
+ * The sort of a filter-form case list (design list-search, round 2: decisions 5, 32 and 35): `sort` and `dir` in the
+ * page's address beside its filters, written with `router.replace` and dropping `offset` (a new sort goes back to the
+ * first page). A key outside `sortKeys` (an old link) is the default order, quietly, and is never sent. The list's
+ * Words stay with its filter form; this hook only orders.
+ */
+export function useUrlSort(params: Params, sortKeys: readonly string[]): UrlSortState {
+  const router = useRouter();
+  const pathname = usePathname() ?? "/";
+  const [stacked, setStacked] = useState(false);
+  const sort = validSort(sortKeys, params.sort, params.dir);
+  function setSort(next: SortState | null) {
+    const updated: Params = { ...params, sort: next?.key, dir: next?.dir };
+    delete updated.offset;
+    router.replace(pathname + queryString(updated));
+  }
+  return {
+    sort,
+    setSort,
+    resetSort: () => setSort(null),
+    stacked,
+    setStacked,
+    query: sort ? { sort: sort.key, dir: sort.dir } : {},
+  };
+}

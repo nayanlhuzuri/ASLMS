@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, get_scanner, get_session, require, require_any
+from aslms.api.errors import list_error
 from aslms.api.filters import case_filter_query
 from aslms.api.routers.documents import dispatch_extract
 from aslms.core.config import Settings
@@ -31,6 +32,7 @@ from aslms.services import custody as custody_svc
 from aslms.services.case_filters import CaseFilters
 from aslms.services.cases import CaseNotFound, resolve_case_ref
 from aslms.services.documents import DocumentError, UploadRefused
+from aslms.services.list_sort import ListSortError
 from aslms.services.notes import DraftNotFound
 from aslms.services.scanner import Scanner
 from aslms.services.storage import LocalStore
@@ -369,6 +371,10 @@ def custody_held(
     overdue: bool | None = None,
     holder_department: str | None = None,
     filters: CaseFilters = Depends(case_filter_query),
+    sort: str | None = Query(
+        None, description="due, since, case_no or next_hearing; without it the due date first, then since"
+    ),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = 50,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -384,9 +390,13 @@ def custody_held(
             overdue=overdue,
             holder_department=holder_department,
             filters=filters,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.HeldListOut(items=page.items, total=page.total)
@@ -400,6 +410,10 @@ def custody_sent(
         "overdue first",
     ),
     filters: CaseFilters = Depends(case_filter_query),
+    sort: str | None = Query(
+        None, description="sent, case_no or due; without it newest first (with still_out, overdue first)"
+    ),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = 50,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -410,8 +424,17 @@ def custody_sent(
     `still_out` keeps the files still out (design case-inbox-simplify, decisions 6 and 7)."""
     try:
         page = custody_svc.sent(
-            session, user, still_out=still_out, filters=filters, limit=limit, offset=offset
+            session,
+            user,
+            still_out=still_out,
+            filters=filters,
+            sort=sort,
+            dir=dir,
+            limit=limit,
+            offset=offset,
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.SentListOut(items=page.items, total=page.total)

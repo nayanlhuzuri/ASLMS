@@ -392,3 +392,21 @@ describe("a filter change keeps the alerts on screen (design filter-loading, dec
     await waitFor(() => expect(updatingBars()).toHaveLength(0));
   });
 });
+
+describe("sorting (list-search, round 2)", () => {
+  it("the list is not a table, so Sort By always shows; choosing Due writes sort and dir; the sort is sent", async () => {
+    const api = browserApi(routes([alert(), alert({ id: "a2", ref_no: "ASLMS/GOA/ALR/2026/000002" })]));
+    const { unmount } = renderWithClient(<AlertList params={{}} />);
+    const order = await screen.findByRole("group", { name: "List Order" });
+    expect(order).toHaveTextContent("Order: Newest First");
+    await userEvent.selectOptions(within(order).getByLabelText("Sort By"), "due");
+    expect(nav.replace).toHaveBeenLastCalledWith("/alerts?sort=due&dir=asc");
+    unmount();
+    renderWithClient(<AlertList params={{ sort: "raised", dir: "asc" }} />);
+    const again = await screen.findByRole("group", { name: "List Order" });
+    expect(again).toHaveTextContent("Sorted by Raised On, Oldest First");
+    expect(alertCalls(api.calls).at(-1)?.path).toContain("sort=raised&dir=asc");
+    await userEvent.click(within(again).getByRole("button", { name: "Oldest First" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/alerts?sort=raised&dir=desc");
+  });
+});

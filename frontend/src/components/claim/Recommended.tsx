@@ -10,6 +10,7 @@
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { CaseCell } from "@/components/inbox/rows";
 import { useFilters } from "@/components/inbox/common";
@@ -33,6 +34,7 @@ import type { Recommendation, RecommendationList } from "@/lib/api/types";
 import { toApiQuery } from "@/lib/filters";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
+import { useUrlSort } from "@/lib/useListState";
 
 import type { RowContext } from "./CaseModal";
 import { caseFiltersSet, NoCaseMatches } from "@/components/filters/NoCaseMatches";
@@ -46,13 +48,18 @@ export function partiesText(c: { petitioner_summary: string | null; respondent_s
   );
 }
 
+/** The server's sorts of `/inbox/recommended` shown as columns (design list-search, round 2). */
+const RECOMMENDED_SORTS = ["case_no", "next_hearing", "score"] as const;
+
 export function Recommended({ params, department, onOpen }: { params: Params; department: string; onOpen: (row: RowContext) => void }) {
   const setFilters = useFilters(params);
   const offset = offsetOf(params);
+  const sorting = useUrlSort(params, RECOMMENDED_SORTS);
   const query = {
     office: department,
     band: params.band || undefined,
     ...toApiQuery(params, "recommended"),
+    ...sorting.query,
     limit: PAGE,
     offset,
   };
@@ -68,11 +75,23 @@ export function Recommended({ params, department, onOpen }: { params: Params; de
       key: "case",
       header: T.inbox.case,
       primary: true,
+      sort: { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo },
       cell: (r) => <CaseCell c={{ ...r.case, petitioner_summary: null, respondent_summary: null }} />,
     },
     { key: "parties", header: T.claim.parties, cell: (r) => partiesText(r.case) },
-    { key: "next", header: T.claim.nextHearing, cell: (r) => <HearingDate next={r.case.next_hearing} status={r.case.status} /> },
-    { key: "match", header: T.claim.match, width: "180px", cell: (r) => <ScoreBadge score={r.score} band={r.band} /> },
+    {
+      key: "next",
+      header: T.claim.nextHearing,
+      sort: { key: "next_hearing", type: "date", firstDir: "asc" },
+      cell: (r) => <HearingDate next={r.case.next_hearing} status={r.case.status} />,
+    },
+    {
+      key: "match",
+      header: T.claim.match,
+      width: "180px",
+      sort: { key: "score", type: "number" },
+      cell: (r) => <ScoreBadge score={r.score} band={r.band} />,
+    },
   ];
   return (
     <section className="stack" aria-label={T.tabs.claim.recommended}>
@@ -107,9 +126,13 @@ export function Recommended({ params, department, onOpen }: { params: Params; de
       {list.isPending ? <Loading /> : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length > 0 ? <ListOrder columns={columns} sorting={sorting} defaultLabel={T.list.defaults.recommended} /> : null}
           <DataTable
             caption={T.tabs.claim.recommended}
             columns={columns}
+            sort={sorting.sort}
+            onSort={sorting.setSort}
+            onStackedChange={sorting.setStacked}
             rows={list.data.items}
             rowKey={(r) => r.id}
             onRowClick={(rec) => onOpen({ kind: "recommended", rec })}

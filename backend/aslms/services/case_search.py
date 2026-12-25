@@ -13,12 +13,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from aslms.domain.cases import Case
+from aslms.domain.cases import Case, NextHearingBasis
 from aslms.domain.org import User
-from aslms.services import case_filters, inbox
+from aslms.services import case_filters, inbox, list_sort
 from aslms.services.audit_search import to_ist
 from aslms.services.case_filters import CaseFilterError, CaseFilters
 from aslms.services.visibility import (
@@ -100,12 +100,49 @@ def _count_capped(session: Session, stmt: Select) -> tuple[int, bool]:
     return (COUNT_CAP, True) if n > COUNT_CAP else (n, False)
 
 
-def _order(stmt: Select, rank) -> Select:
-    cols = []
+SORT_KEYS = ("relevance", "next_hearing", "case_no", "year")
+# `next_hearing.PRIVATE_BASES`: a department's own date, blanked on a row the caller cannot open
+PRIVATE_BASES = (NextHearingBasis.MANUAL, NextHearingBasis.CONFIRMED)
+
+
+def shown_next_hearing(visible: Any) -> Any:
+    """The next hearing a row shows (`inbox.summaries` with `hidden`): the stored date on a case the caller can
+    open, only a court-public date (`next_hearing.court_public`) on one they cannot. Ordering by the raw column would
+    place a hidden case among the dated rows by a department's own date and so leak it (decision 36)."""
+    return case(
+        (or_(visible, Case.next_hearing_basis.notin_(PRIVATE_BASES)), Case.next_hearing_on),
+        else_=None,
+    )
+
+
+def _spec(rank, visible: Any = None) -> list_sort.SortSpec:
+    """The sorts of the case search and the work list (design list-search, round 2): `relevance` only with words
+    (it is the default then), `next_hearing`, `case_no` and `year`; the case id ends every order. `visible`, when
+    the rows may include cases the caller cannot open, orders the next hearing by what each row shows."""
+    hearing = Case.next_hearing_on if visible is None else shown_next_hearing(visible)
+    keys = {
+        "next_hearing": list_sort.SortKey("next_hearing", (hearing,), "date", "asc"),
+        "case_no": list_sort.case_no_key(Case),
+        "year": list_sort.SortKey("year", (Case.reg_year,), "number", "desc"),
+    }
+    default: list[Any] = []
     if rank is not None:
-        cols.append(rank.desc())
-    cols.extend([Case.next_hearing_on.asc().nulls_last(), Case.reg_year.desc().nulls_last(), Case.id])
-    return stmt.order_by(*cols)
+        keys = {"relevance": list_sort.SortKey("relevance", (rank,), "number", "desc"), **keys}
+        default.append(rank.desc())
+    default += [hearing.asc().nulls_last(), Case.reg_year.desc().nulls_last()]
+    return list_sort.SortSpec(keys=keys, default=tuple(default), tiebreak=Case.id)
+
+
+def _order(
+    stmt: Select,
+    rank,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
+    visible: Any = None,
+) -> Select:
+    """The list's order; `relevance` without words is 400 `bad_sort` (it is not among the keys then)."""
+    spec = _spec(rank, visible)
+    return stmt.order_by(*list_sort.order_by(spec, list_sort.parse(spec, sort, dir)))
 
 
 def _items(
@@ -173,6 +210,8 @@ def search(
     field_: str | None = "auto",
     filters: CaseFilters | None = None,
     visible_only: bool = False,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
     **values: Any,
@@ -191,7 +230,8 @@ def search(
     if visible_only:
         stmt = stmt.where(visible)
     total, capped = _count_capped(session, stmt)
-    rows = session.execute(_order(stmt, rank).limit(limit).offset(offset)).all()
+    ordered = _order(stmt, rank, sort, dir, None if visible_only else visible)
+    rows = session.execute(ordered.limit(limit).offset(offset)).all()
     return Page(_items(session, user, [(c, v, i) for c, v, i in rows], match), total, capped)
 
 
@@ -202,6 +242,8 @@ def list_visible(
     field_: str | None = "auto",
     case_state: str | None = "all",
     filters: CaseFilters | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
     **values: Any,
@@ -223,5 +265,5 @@ def list_visible(
     if sc is not None:
         stmt = stmt.where(sc)
     total, capped = _count_capped(session, stmt)
-    rows = session.execute(_order(stmt, rank).limit(limit).offset(offset)).all()
+    rows = session.execute(_order(stmt, rank, sort, dir).limit(limit).offset(offset)).all()
     return Page(_items(session, user, [(c, v, i) for c, v, i in rows], match), total, capped)

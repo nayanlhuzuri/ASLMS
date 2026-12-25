@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, exists, false, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, false, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased
 
@@ -52,7 +52,7 @@ from aslms.domain.workflow import (
     CustodyHistory,
     PendingAction,
 )
-from aslms.services import access, case_closure, case_filters, inbox, visibility
+from aslms.services import access, case_closure, case_filters, inbox, list_sort, visibility
 from aslms.services.case_filters import CaseFilters
 from aslms.services.inbox import InboxError, Page
 from aslms.services.workflow_common import today_ist
@@ -269,6 +269,46 @@ def _require(session: Session, user: User) -> None:
     access.require(session, user, Permission.CASES_VIEW_SCOPE)
 
 
+_CLAIM_ROW = aliased(CaseOwnership, name="mine_claim")
+
+
+def _my_due(user: User) -> Any:
+    """The caller's own due date on the case: the custody row's due date while the caller holds it with an action,
+    the value My Cases shows (decision 36: no sort by another holder's due date)."""
+    return (
+        select(_DUE.due_date)
+        .where(
+            _DUE.case_id == Case.id,
+            _DUE.holder_user_id == user.id,
+            _DUE.pending_action != PendingAction.NONE,
+        )
+        .scalar_subquery()
+    )
+
+
+def _mine_spec(user: User, view: str, default: tuple[Any, ...]) -> list_sort.SortSpec:
+    """The sorts of `/inbox/mine` (design list-search, round 2); `disposed` only on the Disposed view. The case id
+    ends every order."""
+    claimed_on = (
+        select(func.min(_CLAIM_ROW.claimed_at))
+        .where(
+            _CLAIM_ROW.case_id == Case.id,
+            _CLAIM_ROW.role == OwnershipRole.PRIMARY,
+            _CLAIM_ROW.status == OwnershipStatus.ACTIVE,
+        )
+        .scalar_subquery()
+    )
+    keys = {
+        "due": list_sort.SortKey("due", (_my_due(user),), "date", "asc"),
+        "next_hearing": inbox.NEXT_HEARING_KEY,
+        "case_no": list_sort.case_no_key(Case),
+        "claimed": list_sort.SortKey("claimed", (claimed_on,), "date", "desc"),
+    }
+    if view == "disposed":
+        keys["disposed"] = list_sort.SortKey("disposed", (Case.disposal_date,), "date", "desc")
+    return list_sort.SortSpec(keys=keys, default=default, tiebreak=Case.id)
+
+
 def mine(
     session: Session,
     user: User,
@@ -278,12 +318,17 @@ def mine(
     stage: str | None = None,
     action: str | None = None,
     closure: str | None = "all",
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> Page:
     """A1: one view of the caller's own cases, each row with its owner, stage, file holder, allotment and the
     reasons (`allotted`, `file`, `claimed`) that put it here. `closure` (design close-case, decision 16): `open`,
-    `closed` (newest closure first) or `all`."""
+    `closed` (newest closure first) or `all`. `sort`/`dir` (design list-search, round 2): `due` (the caller's own
+    due date, the only one the row shows), `next_hearing`, `case_no`, `claimed` (the primary claim's date) and, on
+    the `disposed` view, `disposed`; without them the view's own order."""
+    picked = list_sort.parse(_mine_spec(user, view, ()), sort, dir)
     _require(session, user)
     c = my_conditions(session, user)
     stmt = mine_stmt(
@@ -297,15 +342,7 @@ def mine(
         order = [due.asc().nulls_last(), since, Case.id]
     elif view == "working":
         # design case-inbox-merge, decision 4: my own due date first (overdue first), then the next hearing
-        my_due = (
-            select(_DUE.due_date)
-            .where(
-                _DUE.case_id == Case.id,
-                _DUE.holder_user_id == user.id,
-                _DUE.pending_action != PendingAction.NONE,
-            )
-            .scalar_subquery()
-        )
+        my_due = _my_due(user)
         order = [
             my_due.asc().nulls_last(),
             Case.next_hearing_on.asc().nulls_last(),
@@ -325,9 +362,10 @@ def mine(
     if (closure or "").strip().lower() == "closed":
         # design close-case, decision 16: the newest closure first, then the case number
         order = [case_closure.closed_at_column(Case.id).desc().nulls_last(), Case.case_no_text, Case.id]
+    order_by = list_sort.order_by(_mine_spec(user, view, tuple(order[:-1])), picked)
     rows = session.execute(
         stmt.add_columns(c.allotted.label("r_allotted"), c.file.label("r_file"), c.claimed.label("r_claimed"))
-        .order_by(*order)
+        .order_by(*order_by)
         .limit(limit)
         .offset(offset)
     ).all()

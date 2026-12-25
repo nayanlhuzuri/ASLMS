@@ -13,14 +13,26 @@ DEPARTMENT = (
     "more than one qualifying department must name one (400 `office_required`, with the `candidates`). Reading "
     "another department needs See All Cases (`cases.view_all`)."
 )
-ERRORS = {400: f"office_required {PLAIN}", 403: PLAIN}
+ERRORS = {400: f"office_required bad_sort {PLAIN}", 403: PLAIN}
+
+
+def sorts(keys: str, default: str) -> str:
+    """The list's `sort` keys and its default order (design list-search, round 2)."""
+    return (
+        f" `sort` ({keys}) with `dir` (`asc` or `desc`) orders the list; without `sort`, {default}. A key outside "
+        "these answers 400 `bad_sort` with the `allowed` keys."
+    )
+
 
 OPS: dict[str, Op] = {
     "GET /inbox/recommended": Op(
         "List the Department's Recommended Cases",
         "The department's open recommendations, strongest first, each with its score, band (strong or possible) "
         "and the signals behind the score. A recommendation never assigns a case: the department claims it or "
-        "dismisses it." + DEPARTMENT + FILTERS,
+        "dismisses it."
+        + sorts("`score`, `next_hearing`, `case_no`", "the best match first")
+        + DEPARTMENT
+        + FILTERS,
         fn("cases.claim", "cases.view_all"),
         rule="Claim Cases (`cases.claim`) in the department, or See All Cases (`cases.view_all`).",
         errors=ERRORS,
@@ -32,7 +44,13 @@ OPS: dict[str, Op] = {
         "under them. `case_state` is `active` (default), `disposed` or `all`; further filters: `role` (primary "
         "or supporting), `unit`, `officer_user_id`, `unallotted`, `stage`, `holder`, `action` (overdue or due "
         "this week on the case) and `closure` (open, closed or all). Each item carries the case's stage and who "
-        "has it." + DEPARTMENT + FILTERS,
+        "has it."
+        + sorts(
+            "`next_hearing`, `case_no`, `claimed`",
+            "active first with `case_state=all`, then the next hearing",
+        )
+        + DEPARTMENT
+        + FILTERS,
         fn("cases.view_scope"),
         errors=ERRORS,
     ),
@@ -42,9 +60,14 @@ OPS: dict[str, Op] = {
         "my own due date first), `files` (every case with me), `claimed` (cases I claimed or whose transfer I "
         "accepted), `disposed`, or `all` (the three sets whatever the court status, active first). Further "
         "filters: `stage`, `action` (overdue or due this week) and `closure`. Visibility applies; nothing is "
-        "written." + FILTERS,
+        "written."
+        + sorts(
+            "`due` (the caller's own due date), `next_hearing`, `case_no`, `claimed`, and `disposed` on the Disposed view",
+            "the view's own order",
+        )
+        + FILTERS,
         fn("cases.view_scope"),
-        errors={400: PLAIN, 403: PLAIN},
+        errors={400: f"bad_sort {PLAIN}", 403: PLAIN},
     ),
     "GET /inbox/mine/counts": Op(
         "Count My Cases",
@@ -57,15 +80,20 @@ OPS: dict[str, Op] = {
         "List the Unclaimed Cases",
         "Cases no department has ever claimed (a claimed case never returns here), next hearing first. Further "
         "filters: `min_score`, `scored_for` (a department with a score), `state_party` (the State is a party) "
-        "and `found_for` (cases found by a department's court searches)." + FILTERS,
+        "and `found_for` (cases found by a department's court searches)."
+        + sorts("`next_hearing`, `best_score`, `case_no`", "the next hearing first")
+        + FILTERS,
         fn("cases.claim", "cases.view_all"),
         rule="`found_for` another department needs See All Cases (`cases.view_all`).",
-        errors={400: PLAIN, 403: PLAIN},
+        errors={400: f"bad_sort {PLAIN}", 403: PLAIN},
     ),
     "GET /inbox/transfers": Op(
         "List the Department's Transfers",
         "Transfer requests into the department (`direction=to`) or out of it (`from`), newest first; `status` "
-        "and `other_office` narrow them." + DEPARTMENT + FILTERS,
+        "and `other_office` narrow them."
+        + sorts("`requested`, `case_no`", "newest first")
+        + DEPARTMENT
+        + FILTERS,
         fn("cases.transfer_request", "cases.transfer_decide", "cases.view_all"),
         rule="Ask for a Transfer (`cases.transfer_request`) or Decide Transfers (`cases.transfer_decide`) in the department, or See All Cases (`cases.view_all`).",
         errors=ERRORS,

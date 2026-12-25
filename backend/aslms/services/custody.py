@@ -42,7 +42,7 @@ from aslms.domain.workflow import (
     CustodyHistory,
     PendingAction,
 )
-from aslms.services import access, case_closure, case_filters, inbox, visibility
+from aslms.services import access, case_closure, case_filters, inbox, list_sort, visibility
 from aslms.services.access import Member
 from aslms.services.audit import Actor, snapshot, write_audit
 from aslms.services.case_filters import CaseFilters
@@ -703,6 +703,20 @@ def _held_stmt(session: Session, user: User | Member, scope: str) -> Select:
     return stmt.where(_owned_by(depts, HELD))
 
 
+# design list-search, round 2: one custody row per case, so its case id ends every order
+HELD_SORT = list_sort.SortSpec(
+    keys={
+        "due": list_sort.SortKey("due", (HELD.due_date,), "date", "asc"),
+        "since": list_sort.SortKey("since", (HELD.since,), "date", "desc"),
+        "case_no": list_sort.case_no_key(Case),
+        # With Me shows the next hearing (it took Working On's place, design case-inbox-simplify)
+        "next_hearing": inbox.NEXT_HEARING_KEY,
+    },
+    default=(HELD.due_date.asc().nulls_last(), HELD.since),
+    tiebreak=HELD.case_id,
+)
+
+
 def held(
     session: Session,
     user: User | Member,
@@ -711,12 +725,16 @@ def held(
     overdue: bool | None = None,
     holder_department: str | None = None,
     filters: CaseFilters | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> inbox.Page:
     """Decision 24: the cases held by the caller (`me`), by their offices (`office`), or owned by a department
     they track, wherever held (`owned`, decision 24a); always ANDed with the case visibility rule; ordered by
-    due date, then since. `filters`: the shared case filters (design `portal-filters`), on the held case."""
+    due date, then since. `filters`: the shared case filters (design `portal-filters`), on the held case.
+    `sort`/`dir` (design list-search, round 2): `due`, `since`, `case_no` or `next_hearing`."""
+    picked = list_sort.parse(HELD_SORT, sort, dir)
     if scope not in HELD_SCOPES:
         raise bad("scope must be me, office or owned")
     stmt = _held_stmt(session, user, scope)
@@ -735,7 +753,7 @@ def held(
     limit, offset = inbox.clamp(limit, offset)
     total = int(session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0)
     rows = session.execute(
-        stmt.order_by(HELD.due_date.asc().nulls_last(), HELD.since, HELD.case_id).limit(limit).offset(offset)
+        stmt.order_by(*list_sort.order_by(HELD_SORT, picked)).limit(limit).offset(offset)
     ).all()
     summaries = inbox.summaries(session, [c for _, c in rows])
     return inbox.Page([{"case": summaries[c.id], "card": card(session, user, c)} for _, c in rows], total)
@@ -745,6 +763,17 @@ def held(
 SENT_CUR = aliased(Custody, name="sent_current")
 
 
+SENT_KEYS = {
+    "sent": list_sort.SortKey("sent", (CustodyHistory.created_at,), "date", "desc"),
+    "case_no": list_sort.case_no_key(Case),
+    "due": list_sort.SortKey("due", (CustodyHistory.due_date,), "date", "asc"),
+}
+
+
+def _sent_spec(default: tuple[Any, ...]) -> list_sort.SortSpec:
+    return list_sort.SortSpec(keys=SENT_KEYS, default=default, tiebreak=CustodyHistory.id)
+
+
 def sent(
     session: Session,
     user: User | Member,
@@ -752,6 +781,8 @@ def sent(
     still_out: bool = False,
     filters: CaseFilters | None = None,
     since: datetime | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> inbox.Page:
@@ -764,7 +795,11 @@ def sent(
     nulls last), then newest first. Without it the list and order are unchanged.
 
     `since` (design `assistant-ollama-work`, decision 5a; service-level only, no route or portal filter): only legs
-    written at or after it. Without it the list is unchanged."""
+    written at or after it. Without it the list is unchanged.
+
+    `sort`/`dir` (design list-search, round 2): `sent`, `case_no` or `due` (the leg's due date); without them the
+    order above. The leg's id ends every order."""
+    picked = list_sort.parse(_sent_spec(()), sort, dir)
     stmt = (
         select(CustodyHistory, Case)
         .join(Case, Case.id == CustodyHistory.case_id)
@@ -792,7 +827,9 @@ def sent(
         order = [CustodyHistory.created_at.desc(), CustodyHistory.id.desc()]
     limit, offset = inbox.clamp(limit, offset)
     total = int(session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0)
-    rows = session.execute(stmt.order_by(*order).limit(limit).offset(offset)).all()
+    rows = session.execute(
+        stmt.order_by(*list_sort.order_by(_sent_spec(tuple(order)), picked)).limit(limit).offset(offset)
+    ).all()
     summaries = inbox.summaries(session, [c for _, c in rows])
     ids = list({c.id for _, c in rows})
     current_legs = (

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextDateReviewItem, Permission } from "@/lib/api/types";
 import { addDays } from "@/lib/format";
 import { todayIst } from "@/lib/workflow";
-import { resetNav } from "@/test/nav";
+import { nav, resetNav } from "@/test/nav";
 import { browserApi, expectDataTable, json, makeMe, renderWithClient, type BrowserCall } from "@/test/render";
 
 import { ReviewList } from "./ReviewList";
@@ -197,7 +197,10 @@ describe("Enter Date (portal-next-dates, decisions 7, 9, 16, 17)", () => {
     await userEvent.type(field, SOON);
     await userEvent.type(within(dialog).getByLabelText("Note (Optional)"), "As told in court");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/is the next date of WA\/55\/2026\./));
+    // the toast; the sortable table's own live region is a second, empty status (design list-search, round 2)
+    await waitFor(() =>
+      expect(screen.getAllByRole("status").some((el) => /is the next date of WA\/55\/2026\./.test(el.textContent ?? ""))).toBe(true),
+    );
     const post = api.calls.find((c) => c.method === "POST")!;
     expect(post.path).toBe("/cases/ASLMS-GHC-CASE-2026-000002/next-dates");
     expect(post.body).toEqual({ next_date: SOON, note: "As told in court", order: "o-9" });
@@ -270,5 +273,22 @@ describe("Waiting for You easier to read (portal-screen-fixes-work, decisions 11
     expect(headers.map((h) => h.textContent)).not.toContain("Actions");
     const next = headers.find((h) => h.textContent === "Next Date")!;
     expect(next.getAttribute("style")).toContain("calc(2 * var(--lead-w))");
+  });
+});
+
+describe("sorting (list-search, round 2)", () => {
+  it("Answer Deadline First is the default; the Case, Order and Next Date headers sort through the address", async () => {
+    const api = browserApi(routes([unclearItem(), enterItem()]));
+    const { unmount } = renderWithClient(<ReviewList params={{}} />);
+    const table = await screen.findByRole("table", { name: "Next Dates to Enter" });
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Order: Answer Deadline First");
+    expect(within(table).getByRole("columnheader", { name: /Next Date/ })).toHaveAttribute("aria-sort", "ascending");
+    await userEvent.click(within(table).getByRole("button", { name: "Order" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/alerts/next-dates?sort=order_date&dir=desc");
+    unmount();
+    renderWithClient(<ReviewList params={{ sort: "case_no", dir: "asc" }} />);
+    await screen.findByRole("table", { name: "Next Dates to Enter" });
+    expect(reviewCalls(api.calls).at(-1)?.path).toContain("sort=case_no&dir=asc");
+    expect(screen.getByRole("group", { name: "List Order" })).toHaveTextContent("Sorted by Case Number, In Number Order");
   });
 });

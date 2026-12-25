@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, get_scanner, get_session, require, require_any
+from aslms.api.errors import list_error
 from aslms.core.config import Settings
 from aslms.domain.cases import Case
 from aslms.domain.org import User
@@ -31,11 +32,13 @@ from aslms.services.documents import (
     ServedFile,
     UploadRefused,
 )
+from aslms.services.list_sort import ListSortError
 from aslms.services.scanner import Scanner
 from aslms.services.storage import LocalStore
 from aslms.services.visibility import NotVisibleCase, NotVisibleDocument
 
 log = logging.getLogger(__name__)
+
 router = APIRouter(tags=["documents"])
 
 MULTIPART_OVERHEAD = 64 * 1024
@@ -326,6 +329,8 @@ def search_documents(
     doc_type: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    sort: str | None = Query(None, description="relevance (the default) or date"),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = svc.MAX_SEARCH_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -342,9 +347,13 @@ def search_documents(
             doc_type=doc_type,
             date_from=date_from,
             date_to=date_to,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.DocumentSearchOut(items=page.items, total=page.total)

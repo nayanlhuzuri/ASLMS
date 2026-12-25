@@ -857,6 +857,10 @@ flowchart TD
   - The case lists of the Case inbox have a **Search Words** box, and their columns can be sorted. Search words and
     sort are applied **on the server**, inside what the person may already see: neither can widen visibility, and an
     unknown sort key is refused ("bad_sort"). A search needs 2 to 100 characters and accepts words and five date forms.
+  - Every Case inbox list, Recommended, the Unclaimed Pool, Transfers, Next Dates to Enter, Alerts and Search also sort
+    by the column headers (a Sort By choice on phones and where the list is not a table) with a line above the list
+    naming the order. The sort is kept in the address; the third click returns to the default order. Search orders a
+    case the person cannot open by the date it shows, never by a date it hides.
 - **Search the court** needs the "search the court" function: department heads, admins, officers and the central
   operator have it by default. The person picks CNR, case number, filing number, party name or advocate name.
   - A **held case that already has its full record** is answered from our database, with no NAPIX call.

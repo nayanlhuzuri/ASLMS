@@ -1831,6 +1831,33 @@ const STATES: State[] = [
     },
   },
   {
+    // design list-search, round 2: Department sorted by Case Number, the header marked and the order line naming it
+    name: "/inbox/department (sorted by Case Number)",
+    path: "/inbox/department?sort=case_no&dir=asc",
+    open: async (page) => {
+      await page.locator("tbody tr").first().waitFor();
+      await page.getByText("Sorted by Case Number, In Number Order").first().waitFor();
+    },
+  },
+  {
+    // design list-search, round 2: the pool sorted by Best Score (the Sort By select where the table is cards)
+    name: "/claim/pool (sorted by Best Score)",
+    path: "/claim/pool?sort=best_score&dir=desc",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Unclaimed Pool" }).or(page.getByText("Nothing waiting")).first().waitFor();
+      await page.getByRole("group", { name: "List Order" }).or(page.getByText("Nothing waiting")).first().waitFor();
+    },
+  },
+  {
+    // design list-search, round 2: a word search sorted by Next Hearing; Sort By always shows (the hearing is in the cell)
+    name: "/search?q=… (sorted by Next Hearing)",
+    path: "/search?q=kumar&sort=next_hearing&dir=asc",
+    open: async (page) => {
+      const order = page.getByRole("group", { name: "List Order" });
+      await order.or(page.getByText(/No case matches|No cases match/)).first().waitFor();
+    },
+  },
+  {
     // decision 25: two switches changed, so the Save bar counts them
     name: `/admin/access/${SAMPLE.userType} (two switches changed, Save bar)`,
     path: `/admin/access/${SAMPLE.userType}`,

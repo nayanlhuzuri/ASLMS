@@ -1129,6 +1129,30 @@ export const T = {
     orderLine: (name: string) => `Order: ${name}`,
     sortedBy: (column: string, dir: string) => `Sorted by ${column}, ${dir}`,
     sortedDefaultNote: "Back to the default order",
+    // design list-search, round 2: the order line's group name above a filter-form case list
+    orderGroup: "List Order",
+    // a sort named apart from its column (the Action column sorts by the due date it shows)
+    sortNames: {
+      due: "Due Date",
+      nextHearing: "Next Hearing",
+      caseNo: "Case Number",
+      year: "Year",
+      documentDate: "Document Date",
+    },
+    yearLabels: ["Oldest Year First", "Newest Year First"] as const,
+    // the default order of each case list, named on its order line and in the Sort By select
+    defaults: {
+      department: "Active First, Then Next Hearing",
+      newestClosure: "Newest Closure First",
+      mine: "Active First, Then Next Hearing",
+      withMe: "Due Date First",
+      sentStillOut: "Overdue First",
+      newest: "Newest First",
+      recommended: "Best Match First",
+      nextHearing: "Next Hearing First",
+      answerBy: "Answer Deadline First",
+      bestMatch: "Best Match First",
+    },
     // decision 29: the words of each direction, in Title Case
     dirLabels: {
       textAsc: "A to Z",
@@ -4543,6 +4567,9 @@ export const T = {
     title: "Alerts",
     tabs: "Alerts Sections",
     list: "Alerts",
+    // design list-search, round 2: the sorts of the alerts list
+    sortRaised: "Raised On",
+    sortDue: "Due",
     counts: "Alert Counts",
     unread: (n: string) => `Unread ${n}`,
     open: (sev: string, n: string) => `${sev} ${n}`,
@@ -4914,6 +4941,9 @@ export const T = {
   },
   // next dates from orders (design portal-next-dates, decision 12)
   nd: {
+    // design list-search, round 2: the review list's sorts
+    sortOrderDate: "Order Date",
+    sortAnswerBy: "Answer Deadline",
     // design next-date-direct, decision 9: enter items only
     tab: "Next Dates to Enter",
     list: "Next Dates to Enter",

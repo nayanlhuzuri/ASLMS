@@ -19,6 +19,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
+import { ListOrder } from "@/components/filters/ListOrder";
 import {
   Chip,
   ChipGroup,
@@ -41,6 +42,7 @@ import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
 import { casePath } from "@/lib/refs";
 import { nameOptions } from "@/lib/officeNames";
+import { useUrlSort } from "@/lib/useListState";
 
 import { useFilters } from "./common";
 import { isFiltered, useStageOptions } from "./MyCases";
@@ -53,6 +55,9 @@ const DEPARTMENT_MORE: readonly SharedField[] = ["year", "court_no"];
 
 /** `officer=none` in the URL is "Not Assigned Yet" (no dealing officer; sent as `unallotted=true`). */
 export const NOT_ALLOTTED = "none";
+
+/** The server's sorts of `/inbox/claimed` shown as columns (design list-search, round 2). */
+const DEPARTMENT_SORTS = ["case_no", "next_hearing"] as const;
 
 const DEPARTMENT_KEYS = [
   ...LIST_FILTERS.department.fields.flatMap((f) => FIELD_KEYS[f]),
@@ -118,6 +123,7 @@ export function DepartmentCases({ params, department, block }: { params: Params;
   const offset = offsetOf(params);
   const closure = params.closure === "closed" ? "closed" : "open";
   const moving = closure === "closed" ? { holder: undefined, action: undefined } : {};
+  const sorting = useUrlSort(params, DEPARTMENT_SORTS);
   // an incoming `case_state` (an old link) is ignored: the tab always reads both, active first
   const query = {
     office: department,
@@ -126,6 +132,7 @@ export function DepartmentCases({ params, department, block }: { params: Params;
     ...departmentQuery(params),
     ...moving,
     ...toApiQuery(params, "department"),
+    ...sorting.query,
     limit: PAGE,
     offset,
   };
@@ -176,10 +183,21 @@ export function DepartmentCases({ params, department, block }: { params: Params;
   ];
   const columns: Column<Ownership>[] = [
     // design portal-screen-fixes-work, decision 4: Ready to Close and Closed are marks of the case, under its number
-    { key: "case", header: T.inbox.case, primary: true, cell: (r) => <CaseCell c={r.case} marks={[closureMark(r.case)]} /> },
+    {
+      key: "case",
+      header: T.inbox.case,
+      primary: true,
+      sort: { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo },
+      cell: (r) => <CaseCell c={r.case} marks={[closureMark(r.case)]} />,
+    },
     { key: "allot", header: T.inbox.unitOfficer, cell: (r) => <AllotmentCell row={r} /> },
     { key: "stage", header: T.inbox.stage, cell: (r) => <StageCell stage={r.stage} /> },
-    { key: "next", header: T.inbox.nextHearingCol, cell: (r) => <HearingDate next={r.case.next_hearing} status={r.case.status} /> },
+    {
+      key: "next",
+      header: T.inbox.nextHearingCol,
+      sort: { key: "next_hearing", type: "date", firstDir: "asc" },
+      cell: (r) => <HearingDate next={r.case.next_hearing} status={r.case.status} />,
+    },
     { key: "holder", header: T.inbox.fileWith, cell: (r) => <HolderCell custody={r.custody} /> },
     { key: "open", header: <span className="visually-hidden">{T.inbox.actions}</span>, hideOnPhone: true, width: "var(--s6)", cell: () => <Chevron /> },
   ];
@@ -214,9 +232,19 @@ export function DepartmentCases({ params, department, block }: { params: Params;
       {list.isPending ? <Loading /> : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length > 0 ? (
+            <ListOrder
+              columns={columns}
+              sorting={sorting}
+              defaultLabel={closure === "closed" ? T.list.defaults.newestClosure : T.list.defaults.department}
+            />
+          ) : null}
           <DataTable
             caption={T.tabs.inbox.department}
             columns={columns}
+            sort={sorting.sort}
+            onSort={sorting.setSort}
+            onStackedChange={sorting.setStacked}
             rows={list.data.items}
             rowKey={(r) => r.id}
             onRowClick={(r) => router.push(casePath(r.case.ref_no))}

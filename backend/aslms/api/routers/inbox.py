@@ -14,17 +14,24 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import current_user, get_session
+from aslms.api.errors import list_error
 from aslms.api.filters import inbox_filter_query, with_legacy
 from aslms.domain.org import User
 from aslms.services import inbox, my_cases
 from aslms.services.access import Forbidden
 from aslms.services.case_filters import CaseFilters
 from aslms.services.inbox import InboxError, OfficeRequired
+from aslms.services.list_sort import ListSortError
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
 
 
+DIR_HELP = "asc or desc; without `sort` it is refused (400 `bad_sort`)"
+
+
 def _http(exc: Exception) -> HTTPException:
+    if isinstance(exc, ListSortError):
+        return list_error(exc)
     if isinstance(exc, Forbidden):
         return HTTPException(status.HTTP_403_FORBIDDEN, str(exc))
     if isinstance(exc, OfficeRequired) and exc.candidates:
@@ -42,6 +49,10 @@ def recommended(
     office: str | None = None,
     band: str | None = None,
     filters: CaseFilters = Depends(inbox_filter_query),
+    sort: str | None = Query(
+        None, description="score, next_hearing or case_no; without it the best match first"
+    ),
+    dir: str | None = Query(None, description=DIR_HELP),  # noqa: A002
     limit: int = inbox.DEFAULT_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -51,7 +62,15 @@ def recommended(
     the shared case filters narrow them."""
     try:
         page = inbox.recommended(
-            session, user, office=office, band=band, filters=filters, limit=limit, offset=offset
+            session,
+            user,
+            office=office,
+            band=band,
+            filters=filters,
+            sort=sort,
+            dir=dir,
+            limit=limit,
+            offset=offset,
         )
     except (Forbidden, ValueError) as exc:
         raise _http(exc) from exc
@@ -79,6 +98,11 @@ def claimed(
         "both (design close-case)",
     ),
     filters: CaseFilters = Depends(inbox_filter_query),
+    sort: str | None = Query(
+        None,
+        description="next_hearing, case_no or claimed; without it active first (with case_state=all), then the file's due date (with action), then the next hearing",
+    ),
+    dir: str | None = Query(None, description=DIR_HELP),  # noqa: A002
     limit: int = inbox.DEFAULT_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -104,6 +128,8 @@ def claimed(
             action=action,
             closure=closure,
             filters=filters,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )
@@ -127,6 +153,11 @@ def mine(
         "both (design close-case)",
     ),
     filters: CaseFilters = Depends(inbox_filter_query),
+    sort: str | None = Query(
+        None,
+        description="due, next_hearing, case_no, claimed or (view=disposed) disposed; without it the view's own order",
+    ),
+    dir: str | None = Query(None, description=DIR_HELP),  # noqa: A002
     limit: int = inbox.DEFAULT_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -146,6 +177,8 @@ def mine(
             stage=stage,
             action=action,
             closure=closure,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )
@@ -170,6 +203,10 @@ def mine_counts(
 @router.get("/pool", response_model=schemas.PoolListOut)
 def pool(
     filters: CaseFilters = Depends(inbox_filter_query),
+    sort: str | None = Query(
+        None, description="next_hearing, best_score or case_no; without it the next hearing first"
+    ),
+    dir: str | None = Query(None, description=DIR_HELP),  # noqa: A002
     status_: str | None = Query(None, alias="status", deprecated=True, description="Use case_status"),
     scored_for: str | None = Query(
         None, description="Keep cases with a score row for this department (with min_score: on that row)"
@@ -195,6 +232,8 @@ def pool(
             min_score=min_score,
             state_party=state_party,
             found_for=found_for,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )
@@ -212,6 +251,8 @@ def transfers(
         None, description="The department on the other side (from for in, to for out, either without)"
     ),
     filters: CaseFilters = Depends(inbox_filter_query),
+    sort: str | None = Query(None, description="requested or case_no; without it newest first"),
+    dir: str | None = Query(None, description=DIR_HELP),  # noqa: A002
     limit: int = inbox.DEFAULT_LIMIT,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -227,6 +268,8 @@ def transfers(
             status=status_,
             other_office=other_office,
             filters=filters,
+            sort=sort,
+            dir=dir,
             limit=limit,
             offset=offset,
         )

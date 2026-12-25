@@ -18,6 +18,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
+import { ListOrder } from "@/components/filters/ListOrder";
 import {
   Badge,
   Chip,
@@ -39,6 +40,7 @@ import { FIELD_KEYS, LIST_FILTERS, toApiQuery, type SharedField } from "@/lib/fi
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
 import { casePath } from "@/lib/refs";
+import { useUrlSort } from "@/lib/useListState";
 
 import { useFilters } from "./common";
 import s from "./inbox.module.css";
@@ -64,6 +66,9 @@ const MINE_KEYS = [...LIST_FILTERS.mine.fields.flatMap((f) => FIELD_KEYS[f]), "s
 /** My Cases' More Filters in Layout B (design portal-screen-fixes-work, decision 1): Case Type stays on the right. */
 const MINE_MORE: readonly SharedField[] = ["year", "court_no", "next_differs"];
 
+/** The server's sorts of `/inbox/mine` shown as columns (design list-search, round 2): `due` is the caller's own. */
+const MINE_SORTS = ["case_no", "next_hearing", "due"] as const;
+
 /** The order of the Reason badges (design case-inbox-simplify, decision 4). */
 export const REASON_ORDER = ["allotted", "claimed", "file"] as const;
 
@@ -88,12 +93,14 @@ export function MyCases({ params, counts }: { params: Params; counts: MyCaseCoun
   const stages = useStageOptions();
   const offset = offsetOf(params);
   const closure = params.closure === "closed" ? "closed" : "open";
+  const sorting = useUrlSort(params, MINE_SORTS);
   // no `case_state` and no `action`: there is no status switch, and overdue work is With Me's
   const query = {
     view: "all",
     closure,
     stage: params.stage || undefined,
     ...toApiQuery(params, "mine"),
+    ...sorting.query,
     limit: PAGE,
     offset,
   };
@@ -107,13 +114,26 @@ export function MyCases({ params, counts }: { params: Params; counts: MyCaseCoun
   ];
   const weekOn = params.next === "n7" && !params.next_from && !params.next_to;
   const columns: Column<MyCase>[] = [
-    { key: "case", header: T.inbox.case, primary: true, cell: (r) => <CaseCell c={r.case} marks={[closureMark(r.case)]} /> },
+    {
+      key: "case",
+      header: T.inbox.case,
+      primary: true,
+      sort: { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo },
+      cell: (r) => <CaseCell c={r.case} marks={[closureMark(r.case)]} />,
+    },
     { key: "reason", header: T.inbox.reasonCol, cell: (r) => <ReasonBadges reasons={r.reasons} /> },
     { key: "stage", header: T.inbox.stage, cell: (r) => <StageCell stage={r.stage} /> },
-    { key: "next", header: T.inbox.nextHearingCol, cell: (r) => <HearingDate next={r.case.next_hearing} status={r.case.status} /> },
+    {
+      key: "next",
+      header: T.inbox.nextHearingCol,
+      sort: { key: "next_hearing", type: "date", firstDir: "asc" },
+      cell: (r) => <HearingDate next={r.case.next_hearing} status={r.case.status} />,
+    },
     {
       key: "action",
       header: T.files.action,
+      // the caller's own due date, the only one the row shows (design list-search, decision 36)
+      sort: { key: "due", type: "date", firstDir: "asc", label: T.list.sortNames.due },
       cell: (r) => {
         const mine = r.custody?.with_me ? r.custody : null;
         return <ActionDueCell action={custodyAction(mine)} due={briefDue(mine)} />;
@@ -154,9 +174,19 @@ export function MyCases({ params, counts }: { params: Params; counts: MyCaseCoun
       {list.isPending ? <Loading /> : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length > 0 ? (
+            <ListOrder
+              columns={columns}
+              sorting={sorting}
+              defaultLabel={closure === "closed" ? T.list.defaults.newestClosure : T.list.defaults.mine}
+            />
+          ) : null}
           <DataTable
             caption={T.tabs.inbox.mine}
             columns={columns}
+            sort={sorting.sort}
+            onSort={sorting.setSort}
+            onStackedChange={sorting.setStacked}
             rows={list.data.items}
             rowKey={(r) => r.case.id}
             onRowClick={(r) => router.push(casePath(r.case.ref_no))}

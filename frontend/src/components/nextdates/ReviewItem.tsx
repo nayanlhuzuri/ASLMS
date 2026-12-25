@@ -33,6 +33,8 @@ export interface ReviewColumnsOptions extends DialogOutcome {
   showDepartment: boolean;
   /** The login holds `documents.view`. */
   canViewOrder: boolean;
+  /** The review list's server sort (design list-search, round 2): Case, Order and Next Date headers sort. */
+  sortable?: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ export function AnswerBy({ actBy }: { actBy: string | null | undefined }) {
 }
 
 export function reviewColumns(
-  { showCase, showDepartment, canViewOrder, onDone, onStale }: ReviewColumnsOptions,
+  { showCase, showDepartment, canViewOrder, sortable = false, onDone, onStale }: ReviewColumnsOptions,
   items: readonly NextDateReviewItem[] = [],
 ): Column<NextDateReviewItem>[] {
   const columns: Column<NextDateReviewItem>[] = [];
@@ -82,6 +84,7 @@ export function reviewColumns(
       key: "case",
       header: T.nd.case,
       primary: true,
+      sort: sortable ? { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo } : undefined,
       cell: (item) => (
         <>
           <CaseLink value={item.case} />
@@ -95,6 +98,7 @@ export function reviewColumns(
       key: "order",
       header: T.nd.order,
       primary: !showCase,
+      sort: sortable ? { key: "order_date", type: "date", label: T.nd.sortOrderDate } : undefined,
       cell: (item) =>
         item.order ? (
           <>
@@ -118,6 +122,7 @@ export function reviewColumns(
     {
       key: "next",
       header: T.nd.nextDate,
+      sort: sortable ? { key: "act_by", type: "date", firstDir: "asc", label: T.nd.sortAnswerBy } : undefined,
       // two lead columns (192 px), so the reason wraps between a few words, not one per line
       width: "calc(2 * var(--lead-w))",
       cell: (item) => (

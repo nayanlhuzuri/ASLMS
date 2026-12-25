@@ -19,6 +19,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { FilterBar, type OwnControl } from "@/components/filters/FilterBar";
+import { ListOrder } from "@/components/filters/ListOrder";
 import { useFilters } from "@/components/inbox/common";
 import { ActionDueCell, CaseCell, Chevron, CountLine, DueLine } from "@/components/inbox/rows";
 import { type Column, DataTable, EmptyState, ErrorBanner, isUpdating, Loading, Pagination, Updating } from "@/components/ui";
@@ -30,18 +31,23 @@ import { formatDateTime } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, PAGE, type Params } from "@/lib/params";
 import { serverLabel } from "@/lib/displayLabels";
+import { useUrlSort } from "@/lib/useListState";
 
 import { FilePanel } from "./FilePanel";
 import { CUSTODY_MORE, WithCell } from "./Held";
 import s from "./files.module.css";
 import { caseFiltersSet, NoCaseMatches } from "@/components/filters/NoCaseMatches";
 
+/** The server's sorts of `/custody/sent` shown as columns (design list-search, round 2): the leg's due date. */
+const SENT_SORTS = ["case_no", "due"] as const;
+
 export function Sent({ params }: { params: Params }) {
   const setFilters = useFilters(params);
   const [open, setOpen] = useState<SentItem | null>(null);
   const offset = offsetOf(params);
   const earlier = params.earlier === "true";
-  const query = { still_out: earlier ? undefined : true, ...toApiQuery(params, "sent"), limit: PAGE, offset };
+  const sorting = useUrlSort(params, SENT_SORTS);
+  const query = { still_out: earlier ? undefined : true, ...toApiQuery(params, "sent"), ...sorting.query, limit: PAGE, offset };
   const own: OwnControl[] = [{ key: "earlier", kind: "check", label: T.files.showEarlier, first: true }];
   const list = useQuery({
     queryKey: ["files", "sent", query],
@@ -53,11 +59,13 @@ export function Sent({ params }: { params: Params }) {
       key: "case",
       header: T.files.case,
       primary: true,
+      sort: { key: "case_no", type: "caseNo", label: T.list.sortNames.caseNo },
       cell: (r) => <CaseCell c={r.case} marks={[r.leg.reason === "recalled" ? { label: T.cases.recalledMark } : null]} />,
     },
     {
       key: "action",
       header: T.files.action,
+      sort: { key: "due", type: "date", firstDir: "asc", label: T.list.sortNames.due },
       cell: (r) => (
         <ActionDueCell
           action={r.leg.pending_action && r.leg.pending_action !== "none" ? (serverLabel(r.leg.pending_action_label) ?? r.leg.pending_action) : null}
@@ -88,9 +96,16 @@ export function Sent({ params }: { params: Params }) {
       {list.isPending ? <Loading /> : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
+          {list.data.items.length > 0 ? (
+            <ListOrder columns={columns} sorting={sorting} defaultLabel={earlier ? T.list.defaults.newest : T.list.defaults.sentStillOut} />
+          ) : null}
           <DataTable
             caption={T.files.captionSent}
             columns={columns}
+            sort={sorting.sort}
+            onSort={sorting.setSort}
+            defaultSort={earlier ? null : { key: "due", dir: "asc" }}
+            onStackedChange={sorting.setStacked}
             rows={list.data.items}
             rowKey={(r) => `${r.case.id}-${r.leg.seq_no}`}
             onRowClick={setOpen}

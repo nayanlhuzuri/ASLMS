@@ -90,7 +90,7 @@ from aslms.domain.workflow import (
     NoteSource,
     PendingAction,
 )
-from aslms.services import access, calendar, case_filters, notifications, visibility
+from aslms.services import access, calendar, case_filters, list_sort, notifications, visibility
 from aslms.services import alert_rules as rules
 from aslms.services.audit import Actor, write_audit
 from aslms.services.case_filters import CaseFilters
@@ -1958,14 +1958,26 @@ def list_for_user(
     unread: bool | None = None,
     case_ref: str | None = None,
     filters: CaseFilters | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
     limit: int | None = None,
     offset: int | None = None,
 ) -> Page:
     """The caller's own in-app notifications (the latest per alert), newest first, their cases filtered by
     the visibility rule in SQL. `filters`: the shared case filters (design `portal-filters`); with any set,
-    alerts without a case drop out (decision 8)."""
+    alerts without a case drop out (decision 8). `sort`/`dir` (design list-search, round 2): `raised` (when the
+    caller was notified, the Raised On the row shows) or `due`; the alert's id ends every order."""
     limit, offset = clamp(limit, offset)
     n = _latest_in_app(user)
+    spec = list_sort.SortSpec(
+        keys={
+            "raised": list_sort.SortKey("raised", (n.c.created_at,), "date", "desc"),
+            "due": list_sort.SortKey("due", (Alert.due_at,), "date", "asc"),
+        },
+        default=(n.c.created_at.desc(), Alert.id.desc()),
+        tiebreak=Alert.id,
+    )
+    picked = list_sort.parse(spec, sort, dir)
     conds = [notification_visible_condition(session, user)]
     statuses = parse_statuses(status)
     if statuses is not None:
@@ -1999,9 +2011,7 @@ def list_for_user(
     )
     base = base.where(*conds)
     total = int(session.scalar(select(func.count()).select_from(base.subquery())) or 0)
-    rows = session.execute(
-        base.order_by(n.c.created_at.desc(), Alert.id.desc()).limit(limit).offset(offset)
-    ).all()
+    rows = session.execute(base.order_by(*list_sort.order_by(spec, picked)).limit(limit).offset(offset)).all()
     labels = _labels(session)
     users = _users_for(session, [r[0] for r in rows])
     # the caller's own list: a recipient by construction, so the function and the status decide (20d)
