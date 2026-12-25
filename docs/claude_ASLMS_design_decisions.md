@@ -5933,3 +5933,14 @@ case ordered by the date it shows) and portal tests in the claim, inbox, files, 
 uicheck states added to `frontend/e2e/uicheck.spec.ts`.
 
 **Left for later.** Rounds 3 (Administration and other pages, row 180) and 4 (case page tabs, row 181). Guides: row 336.
+
+## Order PDFs waiting behind the case refreshes; the machine stays on overnight (owner, 2026-12-25)
+
+From 22 Dec no order PDF was fetched (409,062 stored; 5,406 waiting on 25 Dec). The dev machine had been shut down each
+night, so it ran only about 11:00 to 17:00. The 22:00 IST nightly refresh queued 5,000 to 8,000 case refreshes a day
+(`dossier`, priorities 57 to 59) that then ran in the daytime and took every court call of the hourly allowance ahead
+of the order PDFs (priorities 60 and 80), because the queue takes work strictly by priority. Options put to the owner:
+(a) leave the machine on overnight, as the nightly refresh assumes; (b) lower `ROLLING_REFRESH_DAILY_MAX`; (c) a backlog
+row giving order PDFs a fixed share of each hour's calls. **The owner chose (a) on 25 Dec 2026: the machine stays on
+overnight.** By 20:00 IST on 25 Dec the case refreshes waiting were down from about 6,000 to 21, so the order PDFs come
+next. If PDFs still do not move once the refreshes are cleared, (c) is raised again.
