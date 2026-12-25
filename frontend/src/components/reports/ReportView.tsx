@@ -6,22 +6,73 @@
  * "—"; the totals row in `<tfoot>`; the section note; the truncated line; wide tables in a keyboard-scrollable region
  * with a sticky first column (`data-scroll-x`: the browser check of design portal-ui-polish allows it to scroll). Rows that name a case (they carry `ref_no`, only cases the caller may open) link the
  * case number to the case page and are paged by 50 in the browser. Nothing beyond what the API sent is shown.
+ * Find in This Report filters every section's rows in the browser on the cell texts as shown, and hides the totals
+ * row while set; each column header sorts its section in the browser (design list-search, decision 22). Neither
+ * touches the downloads, which stay the whole report.
  */
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { EmptyState, Notice, numCell, Pagination, useOfficeName } from "@/components/ui";
+import {
+  EmptyState,
+  ListCount,
+  ListSearch,
+  ListToolbar,
+  NoMatches,
+  Notice,
+  numCell,
+  OrderLine,
+  Pagination,
+  SortHeader,
+  type SortOption,
+  useOfficeName,
+} from "@/components/ui";
 import u from "@/components/ui/data.module.css";
 import type { Report, ReportDepartment, ReportSection } from "@/lib/api/types";
 import { formatDateTime, formatNumber } from "@/lib/format";
+import { matchesWords, searchShown } from "@/lib/listSearch";
 import { T } from "@/lib/messages";
 import { PAGE } from "@/lib/params";
+import { sortRows, type SortState, type SortType } from "@/lib/sort";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import type { ListState } from "@/lib/useListState";
 import { casePath } from "@/lib/refs";
 import { cellText, departmentLabel, periodText, scopeLabel } from "@/lib/reports";
 
 import s from "./reports.module.css";
 
 const NUMERIC = new Set(["int", "days"]);
+const LR = T.list.admin.reports;
+
+type Row = Record<string, unknown>;
+type ReportColumn = ReportSection["columns"][number];
+
+/** How a report column sorts: numbers by value, dates by date, the case number by its parts, the rest as text. */
+export function columnSortType(c: Pick<ReportColumn, "key" | "kind">): SortType {
+  if (NUMERIC.has(c.kind)) return "number";
+  if (c.kind === "date") return "date";
+  if (c.key === "case_no") return "caseNo";
+  return "text";
+}
+
+/** The text a cell shows, as Find in This Report reads it (the case number falls back to the reference). */
+function shownText(row: Row, c: Pick<ReportColumn, "key" | "kind">): string {
+  const value = row[c.key];
+  if (c.key === "case_no" && (value === null || value === undefined || value === "") && typeof row.ref_no === "string") {
+    return row.ref_no;
+  }
+  return cellText(value, c.kind);
+}
+
+function sortValue(row: Row, c: ReportColumn): string | number | null {
+  const v = row[c.key];
+  if (v === null || v === undefined || v === "") return null;
+  if (NUMERIC.has(c.kind)) {
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return String(v);
+}
 
 /** A cell's class by kind: numbers right-aligned; text columns with a minimum width, so a name or a pending action
  * wraps between a few words, not one per line (design portal-screen-fixes-oversight, decision 5). */
@@ -36,6 +87,7 @@ export function ReportView({
   departments,
   holderNames,
   actions,
+  find,
 }: {
   report: Report;
   departments: readonly ReportDepartment[] | undefined;
@@ -43,6 +95,8 @@ export function ReportView({
   holderNames?: Record<string, string>;
   /** Shown under the header (the download links). */
   actions?: ReactNode;
+  /** Find in This Report (`find` in the address); left out, the report has no find field. */
+  find?: ListState;
 }) {
   const p = report.params as Record<string, unknown>;
   const nameOf = useOfficeName();
@@ -57,6 +111,7 @@ export function ReportView({
     keptFrom && typeof p.from === "string" && p.from < keptFrom
       ? T.reports.callsKept(Number(meta.calls_kept_days ?? 730))
       : null;
+  const allRows = report.sections.reduce((n, sec) => n + sec.rows.length, 0);
   return (
     <div className="stack">
       <section className={s.header} aria-label={report.title}>
@@ -79,8 +134,16 @@ export function ReportView({
         {callsNote ? <Notice tone="warning">{callsNote}</Notice> : null}
       </section>
       {actions}
+      {find && searchShown(allRows, find.q) ? (
+        <ListToolbar
+          search={
+            <ListSearch label={LR.findLabel} placeholder={LR.placeholder} value={find.q} onChange={find.setQ} onEnter={find.apply} />
+          }
+        />
+      ) : null}
+      {find?.applied ? <Notice>{LR.totalsHidden}</Notice> : null}
       {report.sections.map((section) => (
-        <SectionTable key={section.key} section={section} />
+        <SectionTable key={section.key} section={section} find={find?.applied ?? ""} onClear={find?.clear} />
       ))}
     </div>
   );
@@ -99,23 +162,41 @@ function Cell({ row, column }: { row: Record<string, unknown>; column: { key: st
   return <>{cellText(value, column.kind)}</>;
 }
 
-export function SectionTable({ section }: { section: ReportSection }) {
-  const [offset, setOffset] = useState(0);
-  const rows = section.rows as Record<string, unknown>[];
-  const paged = rows.some((r) => typeof r.ref_no === "string");
-  const shown = paged ? rows.slice(offset, offset + PAGE) : rows;
-  const totals = section.totals as Record<string, unknown> | null;
+export function SectionTable({ section, find = "", onClear }: { section: ReportSection; find?: string; onClear?: () => void }) {
+  const [sort, setSort] = useState<SortState | null>(null);
+  const [offset, setOffset] = useKeyedOffset(`${find}|${sort?.key ?? ""}|${sort?.dir ?? ""}`);
+  const all = section.rows as Row[];
   // decision 26: the code columns are for Excel only
   const columns = section.columns.filter((c) => c.screen !== false);
+  const matched = find ? all.filter((r) => matchesWords(find, ...columns.map((c) => shownText(r, c)))) : all;
+  const sortColumn = sort ? columns.find((c) => c.key === sort.key) : undefined;
+  const rows = sort && sortColumn ? sortRows(matched, (r) => sortValue(r, sortColumn), columnSortType(sortColumn), sort.dir) : matched;
+  const paged = all.some((r) => typeof r.ref_no === "string");
+  const shown = paged ? rows.slice(offset, offset + PAGE) : rows;
+  // decision 22: totals of every row under filtered rows would mislead, so they wait for the search to clear
+  const totals = find ? null : (section.totals as Row | null);
+  const options: SortOption[] = columns.map((c) => ({ key: c.key, label: c.label, type: columnSortType(c) }));
   return (
     <div className="stack">
-      {rows.length === 0 ? (
+      {all.length === 0 ? (
         <>
           <h3>{section.title}</h3>
           <EmptyState compact>{T.reports.sectionEmpty}</EmptyState>
         </>
+      ) : find && rows.length === 0 ? (
+        <>
+          <h3>{section.title}</h3>
+          <NoMatches q={find} onClear={onClear ?? (() => undefined)} />
+        </>
       ) : (
         <>
+          {find || sort ? (
+            <ListToolbar
+              label={section.title}
+              order={<OrderLine options={options} sort={sort} defaultLabel={LR.defaultOrder} onReset={() => setSort(null)} />}
+              count={find ? <ListCount shown={rows.length} total={all.length} noun={LR.noun} nounOne={LR.nounOne} searching /> : null}
+            />
+          ) : null}
           {/* the wide report table scrolls sideways in its own region: one of the three places the browser check allows
               (`data-scroll-x`, design portal-ui-polish, decision 21), because a report's columns are the server's and
               its totals row only reads as a table */}
@@ -125,9 +206,17 @@ export function SectionTable({ section }: { section: ReportSection }) {
               <thead>
                 <tr>
                   {columns.map((c) => (
-                    <th key={c.key} scope="col" className={kindClass(c.kind)}>
+                    <SortHeader
+                      key={c.key}
+                      sortKey={c.key}
+                      type={columnSortType(c)}
+                      sort={sort}
+                      onSort={setSort}
+                      label={c.label}
+                      className={kindClass(c.kind)}
+                    >
                       {c.label}
-                    </th>
+                    </SortHeader>
                   ))}
                 </tr>
               </thead>
@@ -163,7 +252,7 @@ export function SectionTable({ section }: { section: ReportSection }) {
       )}
       {section.note ? <p className="muted">{section.note}</p> : null}
       {section.truncated ? (
-        <p>{T.reports.truncated(formatNumber(rows.length), formatNumber(section.total_rows))}</p>
+        <p>{T.reports.truncated(formatNumber(all.length), formatNumber(section.total_rows))}</p>
       ) : null}
     </div>
   );

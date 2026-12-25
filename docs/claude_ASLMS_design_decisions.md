@@ -5956,3 +5956,37 @@ in api, worker and worker2, `SUMMARIES_ENABLED` and `PRECEDENT_NOTES_ENABLED` tr
 409,901 stored at 21:00 (839 more than the 409,062 held since 22 Dec), 4,567 waiting, 879 Show Order calls in the last
 30 minutes. Still to come: the owner's check of the sortable headers on the case lists (design Verification 4) and the
 advisories of row 337.
+
+## Search and Sort, round 3: Administration and the other pages (2026-12-25)
+
+Row 180 `list-search-admin`, round 3 of 4 of the Search and Sort design (`docs/design/list-search.md`, section H),
+branch `feature/list-search-admin`, in review. No migration, no table or column change (`schema.md` unchanged).
+
+**What was built.** Server-side `q` (400 `bad_q`, with `total_all` the count without it) and allow-listed `sort` and
+`dir` (400 `bad_sort`) on the Users list (`email`, `name`, `last_login`; default e-mail A to Z), admin Tickets
+(`opened`, `department`, `kind`), Conversations (`last_message`, `started`, `title`), the Data Collection queue (`priority`,
+`created`, `attempts`, `not_before`), a request's items (`ref`, `state`, `attempts`; `items_total` added beside `total`),
+Possible Duplicates and the Audit Log and Court Calls log (`dir`, with the direction written into the cursor), in the
+services (`tickets`, `assistant`, `audit_search`, `collect`, `data_health`, `data_load`) and the routers. Portal: a kit
+`BrowserTable` for the tables searched in the browser (Designations, the tracking summaries, By Department), the
+`useKeyedOffset` hook, `ListSearch` gaining `title`, `NoMatches` a `clearLabel`, and search and sort on Administration,
+the Audit Log, Offices tree, Department Hearings, Search the Court, Reports, View Cause List, Failed Fetches and the Court
+Calls log.
+
+**Decisions and reasons** (the fourteen deviations are in the design note, "Deviations, round 3").
+- The Data Collection lists named in the 26 Oct note have moved (rows 173 and 174): Failed Fetches offers the one sort
+  that fits its columns, Tries; Duplicates and Court Calls are on Problems and Fixes and System Health.
+- The Users list gained a Last Signed In column so each sort sits on a shown column (decision 36 of the note).
+- Cursors carry the direction (`dir|time|id`); a cursor of the other direction is 400 `bad_cursor`, an old two-part cursor
+  reads as newest first.
+- A search or sort only narrows or orders what the person may already see; none widens visibility.
+- The Court Calls service filter offers the High Court services only; the District Court services are not in it yet.
+- The layout signature was regenerated once for one added rule.
+
+**Tests.** `backend/tests/db/test_list_search_admin.py` (pages, every key and direction, `bad_q`, `bad_sort`, the old and a
+garbled audit cursor, the ticket `total_all`), two existing data-load and head-change tests adjusted, and portal tests in
+`listSearchAdmin.test.tsx` and the audit, reports, data, causelist, assistant suites; four new uicheck states.
+
+**Left for later.** Round 4, the case page tabs (row 181). The run of the four new uicheck states (row 339). Guides: row 338.
+`docs/ASLMS_Process_Workflows.md` 4.3 was updated; the Software Documentation and Hosting Guide were not changed.
+

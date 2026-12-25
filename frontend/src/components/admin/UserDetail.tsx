@@ -20,7 +20,11 @@ import {
   Dialog,
   EmptyState,
   ErrorBanner,
+  ListCount,
+  ListSearch,
+  ListToolbar,
   Loading,
+  NoMatches,
   Notice,
   SelectField,
   TextArea,
@@ -42,12 +46,16 @@ import type {
 } from "@/lib/api/types";
 import { can } from "@/lib/can";
 import { formatDate } from "@/lib/format";
+import { matchesWords, searchShown } from "@/lib/listSearch";
 import { T } from "@/lib/messages";
 import { useAction } from "@/lib/useAction";
+import { useListState } from "@/lib/useListState";
 import { officeName } from "@/lib/officeNames";
 import { useOfficeNames } from "@/lib/api/hooks";
 
 import { assignableOptions, DesignationInput, MembershipFields, type MembershipDraft } from "./Users";
+
+const LF = T.list.admin.functions;
 
 export function userKey(id: string) {
   return ["admin", "user", id] as const;
@@ -362,6 +370,8 @@ export function MembershipFunctionsPanel({ userId, membershipId, me }: { userId:
   const [reason, setReason] = useState("");
   const action = useAction();
   const mayGrant = can(me, "users.grant");
+  // design list-search, round 3: the function list filtered in the browser by name and code
+  const search = useListState({ mode: "local", search: "browser" });
 
   async function setOverride(permission: Permission, effect: "grant" | "deny" | null) {
     const out = await action.run(() =>
@@ -377,14 +387,24 @@ export function MembershipFunctionsPanel({ userId, membershipId, me }: { userId:
   if (functions.error || !functions.data) return <ErrorBanner error={functions.error} onRetry={() => functions.refetch()} />;
   const data = functions.data;
   const overrides = new Map(data.overrides.filter((o) => o.is_active).map((o) => [o.permission, o]));
+  const all = (permissions.data ?? []).filter((p) => p.is_active);
+  const q = search.applied;
+  const rows = all.filter((p) => matchesWords(q, p.label, p.code));
   return (
     <section className="stack" aria-label={T.users.functions}>
       {mayGrant ? <TextField label={T.users.reason} value={reason} onChange={(e) => setReason(e.target.value)} /> : null}
       <ErrorBanner error={action.error} />
+      {searchShown(all.length, search.q) ? (
+        <ListToolbar
+          search={<ListSearch label={LF.searchLabel} placeholder={LF.placeholder} value={search.q} onChange={search.setQ} />}
+          count={<ListCount shown={rows.length} total={all.length} noun={LF.noun} nounOne={LF.nounOne} searching={q !== ""} />}
+        />
+      ) : null}
+      {q && rows.length === 0 ? <NoMatches q={q} onClear={search.clear} /> : null}
       <DataTable
         caption={T.users.functions}
         showCaption
-        rows={(permissions.data ?? []).filter((p) => p.is_active)}
+        rows={rows}
         rowKey={(p) => p.code}
         columns={[
           {

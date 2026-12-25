@@ -16,12 +16,19 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   Badge,
   Button,
+  type Column,
   DataTable,
   EmptyState,
   ErrorBanner,
   isUpdating,
+  ListCount,
+  ListSearch,
+  ListSort,
+  ListToolbar,
   Loading,
+  NoMatches,
   OfficeName,
+  OrderLine,
   OfficePicker,
   Pagination,
   SelectField,
@@ -30,17 +37,22 @@ import {
   TextField,
   Updating,
   UserPicker,
+  sortOptionsOf,
 } from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useLabels, useMe, useOfficeNames } from "@/lib/api/hooks";
 import { labelFor, labelOf } from "@/lib/displayLabels";
-import type { TicketDetail, TicketDocument, TicketList, UserChoice, UserLookup, UserOut } from "@/lib/api/types";
+import type { TicketDetail, TicketDocument, TicketItem, TicketList, UserChoice, UserLookup, UserOut } from "@/lib/api/types";
 import { can, isSuperAdmin, usersStateWide } from "@/lib/can";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
+import { searchShown } from "@/lib/listSearch";
 import { T } from "@/lib/messages";
+import type { Params } from "@/lib/params";
 import { refPath } from "@/lib/refs";
+import type { SortState } from "@/lib/sort";
 import { STATUSES, type TicketStatus } from "@/lib/tickets";
 import { useAction } from "@/lib/useAction";
+import { useListState } from "@/lib/useListState";
 
 import a from "./admin.module.css";
 
@@ -61,21 +73,78 @@ export function ticketTitle(
   return t.target.user_name ? `${kind}: ${t.target.user_name}` : kind;
 }
 
-export function TicketsList({ status }: { status: TicketStatus }) {
+const TICKET_SORTS = ["opened", "department", "kind"] as const;
+const LT = T.list.admin.tickets;
+/** The list's own order, Oldest First on the Age column: its header carries `aria-sort` until another sort is chosen. */
+const TICKETS_DEFAULT: SortState = { key: "opened", dir: "asc" };
+
+export function TicketsList({ status, params = {} }: { status: TicketStatus; params?: Params }) {
   const me = useMe();
   const router = useRouter();
   const labels = useLabels();
   const names = useOfficeNames();
   const [offset, setOffset] = useState(0);
+  // design list-search, round 3: the search and the sort in the address beside the status
+  const state = useListState({ mode: "url", search: "server", params, sortKeys: TICKET_SORTS });
+  const q = state.applied;
+  const sort = state.sort;
+  const searching = q !== "";
+  // a new search or a new sort goes back to the first page
+  const asked = `${q}|${sort?.key ?? ""}|${sort?.dir ?? ""}`;
+  const [seen, setSeen] = useState(asked);
+  if (seen !== asked) {
+    setSeen(asked);
+    setOffset(0);
+  }
   const list = useQuery({
-    queryKey: ["admin", "tickets", status, offset],
+    queryKey: ["admin", "tickets", status, offset, q, sort?.key ?? null, sort?.dir ?? null],
     placeholderData: keepPreviousData,
-    queryFn: () => api<TicketList>("/admin/tickets", { query: { status, limit: PAGE_SIZE, offset } }),
+    queryFn: () =>
+      api<TicketList>("/admin/tickets", {
+        query: { status, limit: PAGE_SIZE, offset, q: q || undefined, sort: sort?.key, dir: sort?.dir },
+      }),
   });
+  const unfiltered = list.data ? (list.data.total_all ?? list.data.total) : 0;
   // the rows change when the kind labels or the office names arrive, so the table measures again whether it still fits
   // (a department's name is longer than its code; design portal-screen-fixes-oversight, Deviations)
   const items = list.data?.items;
   const rows = useMemo(() => (items ? [...items] : []), [items, labels.data, names.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const columns: Column<TicketItem>[] = [
+    {
+      key: "ticket",
+      header: T.tickets.ticket,
+      primary: true,
+      sort: { key: "kind", type: "text", label: LT.kind },
+      cell: (t) => (
+        <span className={a.ticketCell}>
+          <span>
+            <Link href={`/admin/tickets/${refPath(t.ref_no)}`}>{ticketTitle(t, labels.data?.ticket_kinds)}</Link>
+            {t.operation ? <span className="muted"> · {t.operation}</span> : null}
+          </span>
+          <span className={a.ticketRef}>{t.ref_no}</span>
+        </span>
+      ),
+    },
+    {
+      key: "department",
+      header: T.tickets.department,
+      sort: { key: "department", type: "text" },
+      cell: (t) => <OfficeName code={t.department_code} />,
+    },
+    { key: "target", header: T.tickets.target, cell: (t) => t.target.user_name ?? "—" },
+    { key: "by", header: T.tickets.requestedBy, cell: (t) => t.requested_by.name ?? "—" },
+    {
+      key: "age",
+      header: T.tickets.age,
+      align: "right",
+      // the age counts from the day it was opened: Oldest First is the largest age and the list's default (marked by
+      // `defaultSort`), so the first click asks for Newest First
+      sort: { key: "opened", type: "date", firstDir: "desc", labels: LT.openedLabels, label: LT.opened },
+      cell: (t) => formatNumber(t.age_days),
+    },
+    { key: "status", header: T.tickets.status, width: "var(--lead-w)", cell: (t) => statusBadge(t.status) },
+  ];
+  const options = sortOptionsOf(columns);
   return (
     <section className="stack" aria-label={T.tickets.title}>
       <div className={a.groupHead}>
@@ -97,12 +166,36 @@ export function TicketsList({ status }: { status: TicketStatus }) {
           active: st === status,
         }))}
       />
+      {list.data && unfiltered > 0 ? (
+        <ListToolbar
+          search={
+            searchShown(unfiltered, state.q) ? (
+              <ListSearch
+                label={LT.searchLabel}
+                placeholder={LT.placeholder}
+                value={state.q}
+                onChange={state.setQ}
+                onEnter={state.apply}
+                minChars={2}
+                busy={list.isFetching && searching}
+              />
+            ) : null
+          }
+          sort={state.stacked ? <ListSort options={options} sort={sort} onSort={state.setSort} defaultLabel={LT.defaultOrder} /> : null}
+          order={<OrderLine options={options} sort={sort} defaultLabel={LT.defaultOrder} onReset={state.resetSort} />}
+          count={<ListCount shown={list.data.total} total={list.data.total_all} noun={LT.noun} nounOne={LT.nounOne} searching={searching} />}
+        />
+      ) : null}
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
           {list.data.items.length === 0 ? (
-            <EmptyState title={T.tickets.emptyTitle}>{T.tickets.empty}</EmptyState>
+            searching ? (
+              <NoMatches q={q} onClear={state.clear} />
+            ) : (
+              <EmptyState title={T.tickets.emptyTitle}>{T.tickets.empty}</EmptyState>
+            )
           ) : (
             <>
               <DataTable
@@ -111,27 +204,11 @@ export function TicketsList({ status }: { status: TicketStatus }) {
                 rowKey={(t) => t.ref_no}
                 rowLabel={(t) => ticketTitle(t, labels.data?.ticket_kinds)}
                 onRowClick={(t) => router.push(`/admin/tickets/${refPath(t.ref_no)}`)}
-                columns={[
-                  {
-                    key: "ticket",
-                    header: T.tickets.ticket,
-                    primary: true,
-                    cell: (t) => (
-                      <span className={a.ticketCell}>
-                        <span>
-                          <Link href={`/admin/tickets/${refPath(t.ref_no)}`}>{ticketTitle(t, labels.data?.ticket_kinds)}</Link>
-                          {t.operation ? <span className="muted"> · {t.operation}</span> : null}
-                        </span>
-                        <span className={a.ticketRef}>{t.ref_no}</span>
-                      </span>
-                    ),
-                  },
-                  { key: "department", header: T.tickets.department, cell: (t) => <OfficeName code={t.department_code} /> },
-                  { key: "target", header: T.tickets.target, cell: (t) => t.target.user_name ?? "—" },
-                  { key: "by", header: T.tickets.requestedBy, cell: (t) => t.requested_by.name ?? "—" },
-                  { key: "age", header: T.tickets.age, align: "right", cell: (t) => formatNumber(t.age_days) },
-                  { key: "status", header: T.tickets.status, width: "var(--lead-w)", cell: (t) => statusBadge(t.status) },
-                ]}
+                columns={columns}
+                sort={sort}
+                onSort={state.setSort}
+                defaultSort={TICKETS_DEFAULT}
+                onStackedChange={state.setStacked}
               />
               <Pagination offset={offset} limit={PAGE_SIZE} total={list.data.total} onChange={setOffset} />
             </>

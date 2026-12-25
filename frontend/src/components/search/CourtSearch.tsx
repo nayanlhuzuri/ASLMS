@@ -12,22 +12,86 @@
  * while a search runs and a court search is never repeated automatically. The button is secondary: the page keeps one primary,
  * the filter bar's Apply (design portal-ui-redesign, decision 16). When a CNR, case-number or filing search finds
  * nothing, a holder of `cases.enter` is offered "Not Found? Enter This Case" (design manual-case-entry, decision 55).
+ * An answer is narrowed with Search These Results and sorted in the browser (design list-search, decision 21): neither
+ * sends the court search again, since each court search spends the hourly allowance.
  */
 import Link from "next/link";
 import { useState } from "react";
 
-import { Button, CaseLink, EmptyState, ErrorBanner, Notice, SelectField, TextField } from "@/components/ui";
+import {
+  Button,
+  CaseLink,
+  EmptyState,
+  ErrorBanner,
+  ListCount,
+  ListSearch,
+  ListSort,
+  ListToolbar,
+  NoMatches,
+  Notice,
+  OrderLine,
+  SelectField,
+  TextField,
+  type SortOption,
+} from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useCaseTypes, useMe } from "@/lib/api/hooks";
 import type { CaseSearchItem, CourtSearchOut } from "@/lib/api/types";
 import { enterDepartments, enterFromSearch } from "@/lib/caseEntry";
+import { formatDate } from "@/lib/format";
+import { matchesWords, searchShown } from "@/lib/listSearch";
 import { T } from "@/lib/messages";
+import { sortRows, type Sortable, type SortState } from "@/lib/sort";
+import { useListState } from "@/lib/useListState";
 import { apiCasePath } from "@/lib/refs";
 import { useAction } from "@/lib/useAction";
 
 import { CaseResults } from "./CaseResults";
 
 type Kind = "cnr" | "case_number" | "filing" | "party" | "advocate";
+type Unmatched = CourtSearchOut["unmatched"][number];
+
+const LC = T.list.admin.court;
+
+/** The court answer's orders besides the court's own (design list-search, A15). */
+export const COURT_SORTS: SortOption[] = [
+  { key: "case_no", label: T.list.sortNames.caseNo, type: "caseNo" },
+  { key: "next_hearing", label: T.list.sortNames.nextHearing, type: "date", firstDir: "asc" },
+  { key: "year", label: T.list.sortNames.year, type: "number", labels: T.list.yearLabels },
+];
+const COURT_SORT_KEYS = COURT_SORTS.map((o) => o.key);
+
+/** The year of a case number as printed ("WP(C)/123/2024" is 2024). */
+function yearOf(caseNo: string | null | undefined): number | null {
+  const m = /(\d{4})\D*$/.exec(caseNo ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+function courtSortValue(key: string): (it: CaseSearchItem) => Sortable {
+  if (key === "case_no") return (it) => it.case.case_no_text;
+  if (key === "next_hearing") return (it) => it.case.next_hearing?.date;
+  return (it) => yearOf(it.case.case_no_text);
+}
+
+/** The court answer sorted in the browser; null keeps the court's order. */
+export function sortCourtItems(items: CaseSearchItem[], sort: SortState | null): CaseSearchItem[] {
+  const option = sort ? COURT_SORTS.find((o) => o.key === sort.key) : undefined;
+  if (!sort || !option) return items;
+  return sortRows(items, courtSortValue(option.key), option.type, sort.dir);
+}
+
+/** The texts a result row shows, as the search reads them. */
+function itemTexts(it: CaseSearchItem): (string | null | undefined)[] {
+  const c = it.case;
+  return [c.case_no_text, c.cnr, c.ref_no, c.petitioner_summary, c.respondent_summary, c.next_hearing ? formatDate(c.next_hearing.date) : null];
+}
+
+function unmatchedText(u: Unmatched): string {
+  return (
+    [u.type_name, u.reg_no && u.reg_year ? `${u.reg_no}/${u.reg_year}` : null].filter(Boolean).join(" ") +
+    (u.pet_name || u.res_name ? ` — ${u.pet_name ?? "—"} vs ${u.res_name ?? "—"}` : "")
+  );
+}
 
 function FetchDetails({ item, onFetched }: { item: CaseSearchItem; onFetched: (next: CaseSearchItem) => void }) {
   const action = useAction();
@@ -77,6 +141,7 @@ export function CourtSearch({
   const enters = enterDepartments(me.data).length > 0;
   const types = useCaseTypes(kind === "case_number" || kind === "filing");
   const action = useAction();
+  const narrow = useListState({ mode: "local", search: "browser", sortKeys: COURT_SORT_KEYS });
 
   function body(): Record<string, unknown> {
     if (kind === "cnr") return { kind, cnr: cnr.trim().toUpperCase() };
@@ -107,6 +172,8 @@ export function CourtSearch({
     if (out.ok) {
       setResult(out.value);
       setSearched(sent);
+      narrow.clear();
+      narrow.resetSort();
     }
   }
 
@@ -115,6 +182,11 @@ export function CourtSearch({
   }
 
   const err = action.error;
+  const nq = narrow.applied;
+  const items = result ? sortCourtItems(result.items.filter((it) => matchesWords(nq, ...itemTexts(it))), narrow.sort) : [];
+  const unmatched = result ? result.unmatched.filter((u) => matchesWords(nq, unmatchedText(u))) : [];
+  const answered = result ? result.items.length + result.unmatched.length : 0;
+  const showNarrow = result !== null && (searchShown(answered, narrow.q) || result.items.length > 1);
   return (
     <section className="card stack" aria-label={T.search.court}>
       <h2>{T.search.court}</h2>
@@ -215,6 +287,23 @@ export function CourtSearch({
           <Notice>{T.search.courtFound(result.items.length, result.created)}</Notice>
           {result.queued ? <Notice>{T.search.courtQueued(result.queued)}</Notice> : null}
           {result.not_stored ? <Notice>{T.search.courtNotStored(result.court_cases ?? 0, result.created)}</Notice> : null}
+          {showNarrow ? (
+            <ListToolbar
+              search={
+                searchShown(answered, narrow.q) ? (
+                  <ListSearch label={LC.searchLabel} placeholder={LC.placeholder} value={narrow.q} onChange={narrow.setQ} />
+                ) : null
+              }
+              sort={<ListSort options={COURT_SORTS} sort={narrow.sort} onSort={narrow.setSort} defaultLabel={LC.defaultOrder} />}
+              order={<OrderLine options={COURT_SORTS} sort={narrow.sort} defaultLabel={LC.defaultOrder} onReset={narrow.resetSort} />}
+              count={
+                nq ? (
+                  <ListCount shown={items.length + unmatched.length} total={answered} noun={LC.noun} nounOne={LC.nounOne} searching />
+                ) : null
+              }
+            />
+          ) : null}
+          {nq && items.length === 0 && unmatched.length === 0 ? <NoMatches q={nq} onClear={narrow.clear} /> : null}
           {result.items.length === 0 ? (
             <EmptyState title={T.search.noneTitle}>
               {T.search.none}
@@ -226,24 +315,24 @@ export function CourtSearch({
                 </>
               ) : null}
             </EmptyState>
-          ) : (
+          ) : items.length > 0 ? (
             <CaseResults
-              items={result.items}
+              items={items}
               caption={T.search.results}
+              sort={narrow.sort}
+              onSort={(next) => narrow.setSort(next)}
+              onStackedChange={narrow.setStacked}
               extra={(it) =>
                 it.dossier_status !== "fetched" ? <FetchDetails item={it} onFetched={replaceItem} /> : null
               }
             />
-          )}
-          {result.unmatched.length > 0 ? (
+          ) : null}
+          {unmatched.length > 0 ? (
             <div>
               <h3>{T.search.unmatched}</h3>
               <ul>
-                {result.unmatched.map((u, i) => (
-                  <li key={i}>
-                    {[u.type_name, u.reg_no && u.reg_year ? `${u.reg_no}/${u.reg_year}` : null].filter(Boolean).join(" ")}
-                    {u.pet_name || u.res_name ? ` — ${u.pet_name ?? "—"} vs ${u.res_name ?? "—"}` : ""}
-                  </li>
+                {unmatched.map((u, i) => (
+                  <li key={i}>{unmatchedText(u)}</li>
                 ))}
               </ul>
             </div>

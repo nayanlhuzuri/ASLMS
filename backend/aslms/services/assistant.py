@@ -72,7 +72,7 @@ from aslms.integration.sourcetrace import (
     connector_state,
     get_assistant_connector,
 )
-from aslms.services import access, cited_writing, visibility
+from aslms.services import access, cited_writing, list_search, list_sort, visibility
 from aslms.services import assistant_facts as quick_facts
 from aslms.services import assistant_internal as internal_records
 from aslms.services import assistant_ollama as ollama
@@ -2007,6 +2007,53 @@ def _sighted_case(session: Session, user: User):
     )
 
 
+# design list-search, round 3 (decision 32): the conversations' sorts; the default stays the latest message first
+CONVERSATION_SORT = list_sort.SortSpec(
+    keys={
+        "last_message": list_sort.SortKey(
+            "last_message", (AssistantConversation.last_message_at,), type="date", first_dir="desc"
+        ),
+        "started": list_sort.SortKey(
+            "started", (AssistantConversation.created_at,), type="date", first_dir="desc"
+        ),
+        "title": list_sort.SortKey("title", (AssistantConversation.title,), type="text"),
+    },
+    default=(
+        AssistantConversation.last_message_at.desc().nulls_last(),
+        AssistantConversation.created_at.desc(),
+    ),
+    tiebreak=AssistantConversation.id,
+)
+
+
+def conversation_search_condition(lq: list_search.ListQuery | None):
+    """Design list-search, round 3: every word in the title or the case's number or CNR (each case conversation is
+    of a case the caller can still open); a date query also matches the day of the latest message (IST)."""
+    if lq is None:
+        return literal(True)
+    per_word = []
+    for word in lq.words:
+        one = list_search.ListQuery(raw=word, words=(word,), day=None)
+        per_word.append(
+            or_(
+                list_search.condition(one, text=[AssistantConversation.title]),
+                exists(
+                    select(literal(1))
+                    .select_from(Case)
+                    .where(
+                        Case.id == AssistantConversation.case_id,
+                        list_search.condition(one, text=[Case.case_no_text, Case.cnr]),
+                    )
+                ),
+            )
+        )
+    cond = and_(*per_word)
+    if lq.day is not None:
+        day_only = list_search.ListQuery(raw=lq.raw, words=(), day=lq.day)
+        cond = or_(cond, list_search.condition(day_only, timestamps=[AssistantConversation.last_message_at]))
+    return cond
+
+
 def conversations(
     session: Session,
     user: User,
@@ -2015,9 +2062,15 @@ def conversations(
     case: Case | None = None,
     limit: int | None = None,
     offset: int | None = None,
+    q: str | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
 ) -> Page:
     """The caller's own conversations, newest first; case conversations of cases they can no longer see are left
-    out. Writes nothing."""
+    out. `q` only narrows them, with `total_all` (the count without it, None without `q`) in `extra`; `sort` is
+    `last_message`, `started` or `title` (design list-search, round 3). Writes nothing."""
+    lq = list_search.parse(q)
+    picked = list_sort.parse(CONVERSATION_SORT, sort, dir)
     stmt = select(AssistantConversation).where(
         AssistantConversation.user_id == user.id, _sighted_case(session, user)
     )
@@ -2028,16 +2081,14 @@ def conversations(
     if case is not None:
         stmt = stmt.where(AssistantConversation.case_id == case.id)
     limit, offset = clamp(limit, offset)
+    total_all = None
+    if lq is not None:
+        total_all = int(session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0)
+        stmt = stmt.where(conversation_search_condition(lq))
     total = int(session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0)
     rows = list(
         session.scalars(
-            stmt.order_by(
-                AssistantConversation.last_message_at.desc().nulls_last(),
-                AssistantConversation.created_at.desc(),
-                AssistantConversation.id,
-            )
-            .limit(limit)
-            .offset(offset)
+            stmt.order_by(*list_sort.order_by(CONVERSATION_SORT, picked)).limit(limit).offset(offset)
         ).all()
     )
     counts = _message_counts(session, [c.id for c in rows])
@@ -2050,6 +2101,7 @@ def conversations(
     return Page(
         [conversation_out(session, r, count=counts.get(r.id, 0), case=cases.get(r.case_id)) for r in rows],
         total,
+        {"total_all": total_all},
     )
 
 

@@ -31,7 +31,7 @@ from aslms.domain.documents import DocKind, Document
 from aslms.domain.org import Office, User, UserMembership
 from aslms.domain.reference import AlertKind, DocType, Permission, RecordType, RefTicketKind, Role, TicketKind
 from aslms.domain.tickets import AdminTicket, AdminTicketDocument, MembershipDocument, TicketStatus
-from aslms.services import access, admin_files, memberships
+from aslms.services import access, admin_files, list_search, list_sort, memberships
 from aslms.services.access import DELEGABLE_ROLES, Conflict, Forbidden, Member
 from aslms.services.admin_files import IncomingFile
 from aslms.services.audit import Actor, snapshot, write_audit
@@ -1101,6 +1101,56 @@ def counts(session: Session, user: User | Member) -> dict[str, Any]:
     return out
 
 
+def _ticket_department_code():
+    return select(Office.code).where(Office.id == AdminTicket.department_id).scalar_subquery()
+
+
+# design list-search, round 3 (decision 32): the head-change requests' sorts; the default stays oldest first
+TICKET_SORT = list_sort.SortSpec(
+    keys={
+        "opened": list_sort.SortKey("opened", (AdminTicket.created_at,), type="date", first_dir="desc"),
+        "department": list_sort.SortKey("department", (_ticket_department_code(),), type="text"),
+        "kind": list_sort.SortKey("kind", (AdminTicket.kind,), type="text"),
+    },
+    default=(AdminTicket.created_at.asc(),),
+    tiebreak=AdminTicket.id,
+)
+
+
+def ticket_search_condition(lq: list_search.ListQuery | None) -> ColumnElement[bool]:
+    """Design list-search, round 3: every word in one of the columns a person reads on a request (its reference,
+    the operation, the department's code and name, the target's and the requester's names); a date query also
+    matches the day it was opened (IST)."""
+    if lq is None:
+        return true()
+    own = [AdminTicket.ref_no, AdminTicket.payload["operation"].astext, AdminTicket.actor_name]
+    per_word = []
+    for word in lq.words:
+        one = list_search.ListQuery(raw=word, words=(word,), day=None)
+        per_word.append(
+            or_(
+                list_search.condition(one, text=own),
+                exists(
+                    select(Office.id).where(
+                        Office.id == AdminTicket.department_id,
+                        list_search.condition(one, text=[Office.code, Office.name]),
+                    )
+                ),
+                exists(
+                    select(User.id).where(
+                        User.id == AdminTicket.target_user_id,
+                        list_search.condition(one, text=[User.full_name]),
+                    )
+                ),
+            )
+        )
+    cond: ColumnElement[bool] = and_(*per_word)
+    if lq.day is not None:
+        day_only = list_search.ListQuery(raw=lq.raw, words=(), day=lq.day)
+        cond = or_(cond, list_search.condition(day_only, timestamps=[AdminTicket.created_at]))
+    return cond
+
+
 def list_tickets(
     session: Session,
     user: User | Member,
@@ -1111,15 +1161,26 @@ def list_tickets(
     mine: bool = False,
     limit: int | None = None,
     offset: int | None = None,
-) -> tuple[list[dict[str, Any]], int]:
+    q: str | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
+) -> tuple[list[dict[str, Any]], int, int | None]:
+    """The requests the caller may see, oldest first by default; `q` (design list-search, round 3) only narrows
+    them and `total_all` is the count without it (None without `q`); `sort` is `opened`, `department` or `kind`."""
     limit = 50 if limit is None else max(1, min(int(limit), 200))
     offset = max(0, int(offset or 0))
+    lq = list_search.parse(q)
+    picked = list_sort.parse(TICKET_SORT, sort, dir)
     stmt = _filtered(session, user, status=status, kind=kind, department=department, mine=mine)
+    total_all = None
+    if lq is not None:
+        total_all = int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+        stmt = stmt.where(ticket_search_condition(lq))
     total = int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
     rows = session.scalars(
-        stmt.order_by(AdminTicket.created_at, AdminTicket.id).limit(limit).offset(offset)
+        stmt.order_by(*list_sort.order_by(TICKET_SORT, picked)).limit(limit).offset(offset)
     ).all()
-    return [ticket_item(session, t) for t in rows], total
+    return [ticket_item(session, t) for t in rows], total, total_all
 
 
 def _documents_count(session: Session, t: AdminTicket) -> int:

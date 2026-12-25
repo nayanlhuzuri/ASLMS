@@ -30,7 +30,11 @@ import {
   Dialog,
   EmptyState,
   ErrorBanner,
+  ListCount,
+  ListSearch,
+  ListToolbar,
   Loading,
+  NoMatches,
   OfficePicker,
   SelectField,
   TextArea,
@@ -45,12 +49,16 @@ import type { Designation, OfficeDetail, OfficeKind, OfficeNode, UserChoice, Use
 import { can, isSuperAdmin, readsAudit } from "@/lib/can";
 import { formatDate, formatNumber } from "@/lib/format";
 import { T } from "@/lib/messages";
+import { matchesWords, searchShown } from "@/lib/listSearch";
 import { queryString } from "@/lib/params";
 import { useAction } from "@/lib/useAction";
+import { useListState } from "@/lib/useListState";
 
 import a from "./admin.module.css";
 
 import { DesignationInput, useDesignations } from "./Users";
+
+const LO = T.list.admin.offices;
 
 export const DEPARTMENT_TIER: readonly string[] = ["department", "central", "advocate_general"];
 
@@ -69,13 +77,49 @@ export function kindsForParent(kinds: readonly KindLabel[] | undefined, parentKi
   return (kinds ?? []).filter((k) => k.code !== "state" && (!parentKind || (k.parents ?? []).includes(parentKind)));
 }
 
-function TreeItems({ nodes, kinds }: { nodes: OfficeNode[]; kinds: { code: string; label: string }[] | undefined }) {
+/** The query's words marked in a text (design list-search, decision 20); the text as it is without a query. */
+export function Marked({ text, q }: { text: string; q: string }) {
+  const words = q.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return <>{text}</>;
+  const pattern = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  const parts = text.split(pattern);
+  return (
+    <>
+      {parts.map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part))}
+    </>
+  );
+}
+
+/** Every office of the tree, parents before children. */
+export function flattenTree(nodes: OfficeNode[]): OfficeNode[] {
+  return nodes.flatMap((n) => [n, ...flattenTree(n.children ?? [])]);
+}
+
+/**
+ * The offices matching `q` (name or code) with their parents, so each match keeps its place in the tree (design
+ * list-search, decision 20); a branch with no match is left out.
+ */
+export function filterTree(nodes: OfficeNode[], q: string): OfficeNode[] {
+  if (!q.trim()) return nodes;
+  return nodes.flatMap((n) => {
+    const children = filterTree(n.children ?? [], q);
+    if (matchesWords(q, n.name, n.code) || children.length > 0) return [{ ...n, children }];
+    return [];
+  });
+}
+
+function TreeItems({ nodes, kinds, q }: { nodes: OfficeNode[]; kinds: { code: string; label: string }[] | undefined; q: string }) {
   return (
     <ul className="tree">
       {nodes.map((n) => (
         <li key={n.id}>
-          <Link href={`/admin/offices/${encodeURIComponent(n.code)}`}>{n.name}</Link>{" "}
-          <span className="mono muted">{n.code}</span> · {labelOf(kinds, n.kind)} · {T.offices.users(n.users_active)}
+          <Link href={`/admin/offices/${encodeURIComponent(n.code)}`}>
+            <Marked text={n.name} q={matchesWords(q, n.name, n.code) ? q : ""} />
+          </Link>{" "}
+          <span className="mono muted">
+            <Marked text={n.code} q={matchesWords(q, n.name, n.code) ? q : ""} />
+          </span>{" "}
+          · {labelOf(kinds, n.kind)} · {T.offices.users(n.users_active)}
           {n.no_head ? (
             <>
               {" "}
@@ -88,7 +132,7 @@ function TreeItems({ nodes, kinds }: { nodes: OfficeNode[]; kinds: { code: strin
               <Badge tone="warning">{T.inactive}</Badge>
             </>
           ) : null}
-          {n.children && n.children.length > 0 ? <TreeItems nodes={n.children} kinds={kinds} /> : null}
+          {n.children && n.children.length > 0 ? <TreeItems nodes={n.children} kinds={kinds} q={q} /> : null}
         </li>
       ))}
     </ul>
@@ -104,6 +148,12 @@ export function OfficesTree() {
     placeholderData: keepPreviousData,
     queryFn: () => api<OfficeNode[]>("/admin/offices/tree", { query: { include_inactive: inactive || undefined } }),
   });
+  // design list-search, decision 20: the tree filtered in the browser, each match with its parents
+  const search = useListState({ mode: "local", search: "browser" });
+  const all = tree.data ? flattenTree(tree.data) : [];
+  const q = search.applied;
+  const shown = tree.data && q ? filterTree(tree.data, q) : (tree.data ?? []);
+  const matched = q ? all.filter((n) => matchesWords(q, n.name, n.code)).length : all.length;
   return (
     <section className="stack" aria-label={T.offices.title}>
       <div className={a.groupHead}>
@@ -114,14 +164,30 @@ export function OfficesTree() {
           </Link>
         ) : null}
       </div>
-      <CheckField label={T.offices.includeInactive} checked={inactive} onChange={(e) => setInactive(e.target.checked)} />
+      <ListToolbar
+        label={T.offices.tree}
+        search={
+          searchShown(all.length, search.q) ? (
+            <ListSearch label={LO.searchLabel} placeholder={LO.placeholder} value={search.q} onChange={search.setQ} />
+          ) : null
+        }
+        count={
+          tree.data && searchShown(all.length, search.q) ? (
+            <ListCount shown={matched} total={all.length} noun={LO.noun} nounOne={LO.nounOne} searching={q !== ""} />
+          ) : null
+        }
+      >
+        <CheckField label={T.offices.includeInactive} checked={inactive} onChange={(e) => setInactive(e.target.checked)} />
+      </ListToolbar>
       {tree.isPending ? <Loading /> : null}
       <ErrorBanner error={tree.error} onRetry={() => tree.refetch()} />
       {tree.data ? (
         <Updating active={isUpdating(tree)} className="stack">
-          {tree.data.length ? (
+          {q && shown.length === 0 ? (
+            <NoMatches q={q} onClear={search.clear} />
+          ) : tree.data.length ? (
             <nav aria-label={T.offices.tree} className="card">
-              <TreeItems nodes={tree.data} kinds={labels.data?.office_kinds} />
+              <TreeItems nodes={shown} kinds={labels.data?.office_kinds} q={q} />
             </nav>
           ) : (
             <EmptyState title={T.offices.emptyTitle}>{T.none}</EmptyState>

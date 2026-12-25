@@ -1858,6 +1858,42 @@ const STATES: State[] = [
     },
   },
   {
+    // design list-search, round 3: Admin Tickets searched on the server and sorted by Department, both in the address
+    name: "/admin/tickets (search and sort)",
+    path: "/admin/tickets?status=all&q=TKT&sort=department&dir=asc",
+    open: async (page) => {
+      await page.getByRole("table", { name: "Tickets" }).or(page.getByText(/No matches for/)).first().waitFor();
+    },
+  },
+  {
+    // design list-search, decision 20: the Offices tree filtered in the browser, each match with its parents and marked
+    name: "/admin/offices (tree search)",
+    path: "/admin/offices",
+    open: async (page) => {
+      await page.getByRole("navigation", { name: "Office Tree" }).or(page.getByText("Nothing here yet.")).first().waitFor();
+      const box = page.getByRole("searchbox", { name: "Search Offices" });
+      if (await box.isVisible().catch(() => false)) await box.fill("education");
+    },
+  },
+  {
+    // design list-search, decision 34: the Audit Log at Oldest First, the order line naming it
+    name: "/audit (Oldest First)",
+    path: "/audit?dir=asc",
+    open: async (page) => {
+      await page.getByText("Sorted by When, Oldest First").first().or(page.getByText("No entries match these filters.")).first().waitFor();
+    },
+  },
+  {
+    // design list-search, decision 22: Find in This Report with the totals line, and a section sorted by a header
+    name: "/reports/pending-cases (find and a sorted section)",
+    path: "/reports/pending-cases?find=court",
+    open: async (page) => {
+      await page.getByRole("searchbox", { name: "Find in This Report" }).waitFor();
+      const header = page.locator("table thead button").nth(1);
+      if (await header.isVisible().catch(() => false)) await header.click();
+    },
+  },
+  {
     // decision 25: two switches changed, so the Save bar counts them
     name: `/admin/access/${SAMPLE.userType} (two switches changed, Save bar)`,
     path: `/admin/access/${SAMPLE.userType}`,

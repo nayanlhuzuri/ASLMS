@@ -16,13 +16,16 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, apart_factory, get_session, napix_request, require, require_any
-from aslms.api.errors import detail
+from aslms.api.errors import detail, list_error
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
 from aslms.services import case_search, collect, data_load, schedules
 from aslms.services.access import Forbidden
 from aslms.services.audit_search import to_ist
+from aslms.services.case_filters import CaseFilterError
 from aslms.services.court_search import CourtSearchError, CourtSearchFailure
+from aslms.services.list_search import ListSearchError
+from aslms.services.list_sort import ListSortError
 from aslms.services.napix_store import NapixRecorder
 
 router = APIRouter(prefix="/admin/data-load", tags=["data-load"])
@@ -153,17 +156,27 @@ def get_schedule(
 @router.get("/duplicates", response_model=schemas.DuplicatesOut, responses=ERRORS)
 def get_duplicates(
     kind: str = Query("review", pattern="^(merged|court|review)$"),
+    q: str | None = Query(
+        None, description="the case search (CNR, reference, case number or words), either case"
+    ),
+    dir: str | None = Query(None, description="desc (newest first, the default) or asc"),  # noqa: A002
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
     user: User = Depends(load_reader),
 ) -> schemas.DuplicatesOut:
-    """Merged rows, court-duplicate links, or provisional rows waiting for review; ref, CNR and case number only."""
+    """Merged rows, court-duplicate links, or provisional rows waiting for review; ref, CNR and case number only.
+    Design list-search, round 3: `q` keeps a row when either of its cases matches (400 `bad_q`), with `total_all` the
+    count without it; `dir` orders by when (400 `bad_sort`)."""
     try:
-        total, items = data_load.duplicates(session, kind, limit=limit, offset=offset)
+        total, items, total_all = data_load.duplicates(
+            session, kind, limit=limit, offset=offset, q=q, dir=dir
+        )
+    except (CaseFilterError, ListSortError) as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
-    return schemas.DuplicatesOut(total=total, items=items)
+    return schemas.DuplicatesOut(total=total, total_all=total_all, items=items)
 
 
 @router.get("/gaps", response_model=schemas.DataGapsOut, responses=ERRORS)
@@ -497,17 +510,30 @@ def get_requests(
 def get_request(
     request_id: uuid.UUID,
     request: Request,
+    q: str | None = Query(None, description="words of the item's reference, or the case search on its case"),
+    sort: str | None = Query(None, description="ref, state or attempts; without it as queued"),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
     user: User = Depends(load_reader),
 ) -> schemas.CollectRequestOut:
     """One request: its items paged with their states, the per-case result of a small request and the steps for the
-    progress panel; 404 `not_found`."""
+    progress panel; 404 `not_found`. Design list-search, round 3: `q` narrows the items (400 `bad_q`; `items_total`
+    the items listed, `total_all` without `q`), `sort` and `dir` order them (400 `bad_sort`)."""
     try:
         out = collect.request_detail(
-            session, request.app.state.settings, request_id, limit=limit, offset=offset
+            session,
+            request.app.state.settings,
+            request_id,
+            limit=limit,
+            offset=offset,
+            q=q,
+            sort=sort,
+            dir=dir,
         )
+    except (ListSearchError, ListSortError) as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.CollectRequestOut(**out)

@@ -12,6 +12,7 @@ import { useState, type ReactNode } from "react";
 
 import {
   Badge,
+  BrowserTable,
   Card,
   CaseLink,
   DataTable,
@@ -490,6 +491,8 @@ export function PersonalExtras({ data }: { data: DashboardMe }) {
   );
 }
 
+const LB = T.list.admin.byDepartment;
+
 export function StateBlock({ data }: { data: DashboardState }) {
   const me = useMe();
   const n = formatNumber;
@@ -523,13 +526,21 @@ export function StateBlock({ data }: { data: DashboardState }) {
         ]}
       </Kpis>
       <Card title={T.dash.byDepartment}>
-        <DataTable
+        {/* design list-search, round 3: searched and sorted in the browser; Not Claimed stays the last row */}
+        <BrowserTable
           caption={T.dash.byDepartment}
           rows={[
             ...data.by_department.map((d) => ({ key: d.code, d })),
             { key: "__not_claimed", d: null as DashboardState["by_department"][number] | null },
           ]}
           rowKey={(r) => r.key}
+          pinLast={(r) => r.d === null}
+          texts={({ d }) => (d ? [d.name, d.code] : [T.dash.notClaimed])}
+          searchLabel={LB.searchLabel}
+          placeholder={LB.placeholder}
+          noun={LB.noun}
+          nounOne={LB.nounOne}
+          defaultLabel={LB.defaultOrder}
           columns={[
             {
               key: "department",
@@ -544,17 +555,43 @@ export function StateBlock({ data }: { data: DashboardState }) {
                 ) : (
                   T.dash.notClaimed
                 ),
+              sort: { type: "text", value: ({ d }) => d?.name ?? d?.code },
             },
-            { key: "claimed", header: T.dash.claimedCol, align: "right", cell: ({ d }) => n(d ? d.claimed_active : nc.active) },
+            {
+              key: "claimed",
+              header: T.dash.claimedCol,
+              align: "right",
+              cell: ({ d }) => n(d ? d.claimed_active : nc.active),
+              sort: { type: "number", value: ({ d }) => d?.claimed_active },
+            },
             {
               key: "recommended",
               header: T.dash.recommendedCol,
               align: "right",
               cell: ({ d }) => n(d ? d.recommended_high + d.recommended_medium : nc.recommended),
+              sort: { type: "number", value: ({ d }) => (d ? d.recommended_high + d.recommended_medium : null) },
             },
-            { key: "hearings", header: T.dash.hearingsCol, align: "right", cell: ({ d }) => n(d ? d.hearings_7d : nc.hearing_7d) },
-            { key: "pending", header: T.dash.pendingCol, align: "right", cell: ({ d }) => (d ? n(d.pending_actions) : "—") },
-            { key: "overdue", header: T.dash.overdueCol, align: "right", cell: ({ d }) => (d ? n(d.overdue_actions) : "—") },
+            {
+              key: "hearings",
+              header: T.dash.hearingsCol,
+              align: "right",
+              cell: ({ d }) => n(d ? d.hearings_7d : nc.hearing_7d),
+              sort: { type: "number", value: ({ d }) => d?.hearings_7d },
+            },
+            {
+              key: "pending",
+              header: T.dash.pendingCol,
+              align: "right",
+              cell: ({ d }) => (d ? n(d.pending_actions) : "—"),
+              sort: { type: "number", value: ({ d }) => d?.pending_actions },
+            },
+            {
+              key: "overdue",
+              header: T.dash.overdueCol,
+              align: "right",
+              cell: ({ d }) => (d ? n(d.overdue_actions) : "—"),
+              sort: { type: "number", value: ({ d }) => d?.overdue_actions },
+            },
             {
               key: "compliance",
               header: T.dash.complianceCol,
@@ -567,6 +604,7 @@ export function StateBlock({ data }: { data: DashboardState }) {
                 ) : (
                   "—"
                 ),
+              sort: { type: "number", value: ({ d }) => d?.compliance_overdue, label: T.dash.complianceCol },
             },
           ]}
         />

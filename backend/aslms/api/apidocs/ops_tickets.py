@@ -37,10 +37,13 @@ OPS: dict[str, Op] = {
     "GET /admin/tickets": Op(
         "List Head-Change Requests",
         "Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` "
-        "or `all`.",
+        "or `all`. `q` (2 to 100 characters) keeps the requests whose reference, operation, department code or "
+        "name, target or requester holds every word, or opened on a date given as one; `total_all` is the count "
+        "without `q` (null without it). `sort` (`opened`, `department`, `kind`) with `dir` (`asc` or `desc`) "
+        "orders the list; a key outside these answers 400 `bad_sort`.",
         PANEL,
         rule=SEE,
-        errors={400: "bad_field"},
+        errors={400: "bad_field bad_q bad_sort"},
     ),
     "GET /admin/tickets/counts": Op(
         "Count Head-Change Requests",

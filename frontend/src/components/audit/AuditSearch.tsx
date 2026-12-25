@@ -12,7 +12,22 @@
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
-import { Button, EmptyState, ErrorBanner, isUpdating, Loading, PageHeader, Updating } from "@/components/ui";
+import { useState } from "react";
+
+import {
+  Button,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  ListSort,
+  ListToolbar,
+  Loading,
+  NoMatches,
+  OrderLine,
+  PageHeader,
+  type SortOption,
+  Updating,
+} from "@/components/ui";
 import { api, ApiError } from "@/lib/api/client";
 import { useAuditActions } from "@/lib/api/hooks";
 import type { AuditPage } from "@/lib/api/types";
@@ -20,9 +35,13 @@ import { AUDIT_PAGE, auditParams, checkFilters, fieldOfError, type ErrorField } 
 import { formatNumber, istDay } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { queryString, type Params } from "@/lib/params";
+import type { SortState } from "@/lib/sort";
 
 import { AuditFilters } from "./AuditFilters";
-import { AuditTable } from "./AuditTable";
+import { AuditTable, WHEN_SORT } from "./AuditTable";
+
+/** The one order offered (decision 34): When, newest first by default or oldest first. */
+const WHEN_OPTIONS: SortOption[] = [{ ...WHEN_SORT, label: T.audit.when }];
 
 /** The API's refusals that a field shows, by code (else the banner shows the API's message). */
 function fieldMessage(error: ApiError): string {
@@ -53,11 +72,21 @@ export function AuditSearch({ params }: { params: Params }) {
   const today = istDay();
   const apiParams = auditParams(params);
   const urlProblems = checkFilters(apiParams, today);
-  const key = ["audit", apiParams] as const;
+  // design list-search, decision 34: newest first, or oldest first (`dir=asc` in the address; the cursor carries it)
+  const oldest = params.dir === "asc";
+  const sort: SortState | null = oldest ? { key: "when", dir: "asc" } : null;
+  const [stacked, setStacked] = useState(false);
+  const keep: Params = oldest ? { dir: "asc" } : {};
+  function setSort(next: SortState | null) {
+    router.replace("/audit" + queryString({ ...apiParams, dir: next?.dir === "asc" ? "asc" : undefined }));
+  }
+  const key = ["audit", apiParams, oldest ? "asc" : "desc"] as const;
   const search = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam }) =>
-      api<AuditPage>("/audit", { query: { ...apiParams, limit: AUDIT_PAGE, cursor: pageParam } }),
+      api<AuditPage>("/audit", {
+        query: { ...apiParams, dir: oldest ? "asc" : undefined, limit: AUDIT_PAGE, cursor: pageParam },
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 30_000,
@@ -96,8 +125,8 @@ export function AuditSearch({ params }: { params: Params }) {
         apiErrors={apiErrors}
         initialProblems={urlProblems}
         busy={search.isFetching}
-        onSearch={(next) => router.push("/audit" + queryString(next))}
-        onClear={() => router.push("/audit")}
+        onSearch={(next) => router.push("/audit" + queryString({ ...next, ...keep }))}
+        onClear={() => router.push("/audit" + queryString(keep))}
         onRefresh={() => void queryClient.resetQueries({ queryKey: key, exact: true })}
       />
       {error && fields.length === 0 ? <ErrorBanner error={error} messages={ERROR_TEXTS} onRetry={() => void search.refetch()} /> : null}
@@ -105,13 +134,27 @@ export function AuditSearch({ params }: { params: Params }) {
       {!urlProblems && search.data && fields.length === 0 ? (
         <Updating active={isUpdating(search)} className="stack">
           {items.length === 0 ? (
-            <EmptyState title={T.audit.emptyTitle}>{T.audit.empty}</EmptyState>
+            Object.keys(apiParams).length > 0 ? (
+              // design list-search, decision 19: the no-match state, with Clear All keeping the order
+              <NoMatches q="" onClear={() => router.push("/audit" + queryString(keep))} clearLabel={T.filters.clearAll}>
+                {T.list.admin.audit.noMatches}
+              </NoMatches>
+            ) : (
+              <EmptyState title={T.audit.emptyTitle}>{T.audit.empty}</EmptyState>
+            )
           ) : (
             <>
-              <p className="muted" aria-live="polite">
-                {T.audit.shown(formatNumber(items.length), !!search.hasNextPage)}
-              </p>
-              <AuditTable rows={items} params={apiParams} />
+              <ListToolbar
+                label={T.list.orderGroup}
+                sort={stacked ? <ListSort options={WHEN_OPTIONS} sort={sort} onSort={setSort} defaultLabel={T.list.admin.audit.defaultOrder} /> : null}
+                order={<OrderLine options={WHEN_OPTIONS} sort={sort} defaultLabel={T.list.admin.audit.defaultOrder} onReset={() => setSort(null)} />}
+                count={
+                  <span className="muted" aria-live="polite">
+                    {T.audit.shown(formatNumber(items.length), !!search.hasNextPage)}
+                  </span>
+                }
+              />
+              <AuditTable rows={items} params={{ ...apiParams, ...keep }} sort={sort} onSort={setSort} onStackedChange={setStacked} />
             </>
           )}
         </Updating>

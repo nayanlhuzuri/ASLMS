@@ -339,6 +339,16 @@ const COURT_SERVICES: Record<string, string> = {
   "dc-filing-number-api": "dc_filing_number",
 };
 
+/**
+ * The High Court services the Court Calls log filters on (design list-search, decision 24): each sent as the call
+ * log's `api` key, which the server reads as the service's path; in the order of the services list.
+ */
+export function courtServiceOptions(): { value: string; label: string }[] {
+  return Object.values(COURT_SERVICES)
+    .filter((key) => !key.startsWith("dc_"))
+    .map((key) => ({ value: key, label: labelFor({ ...T.system.callsApis, ...T.system.apis }, key) }));
+}
+
 export function courtServiceName(path: string): string {
   const key = COURT_SERVICES[path.split("/")[0] ?? ""];
   if (!key) return path;

@@ -1854,6 +1854,8 @@ function collectRequest(url: URL): S["CollectRequestOut"] {
         problem: STRESS.error,
       }),
     ],
+    items_total: 3,
+    total_all: null,
     limit: 100,
     offset: 0,
     results: [

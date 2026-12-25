@@ -34,9 +34,16 @@ from aslms.domain.ops import (
 from aslms.domain.org import Channel, User
 from aslms.domain.reference import Permission
 from aslms.integration.napix.hc import API
-from aslms.services import access, napix_window, order_sections, sourcetrace_ingest
+from aslms.services import access, list_sort, napix_window, order_sections, sourcetrace_ingest
 from aslms.services.access import Member
-from aslms.services.audit_search import AuditInputError, decode_cursor, encode_cursor, like_escape, to_ist
+from aslms.services.audit_search import (
+    AuditInputError,
+    check_direction,
+    decode_cursor,
+    encode_cursor,
+    like_escape,
+    to_ist,
+)
 from aslms.services.filetypes import DOC_MIME, JPEG_MIME, PDF_MIME, PNG_MIME
 from aslms.services.queue import STALE_RUNNING
 from aslms.services.reporting_common import (
@@ -687,6 +694,24 @@ def insights_block(session: Session, settings: Settings) -> dict[str, Any] | Non
 # ------------------------------------------------------------------------------------------------ detail lists
 
 
+# design list-search, round 3 (decision 32): the queue's sorts; the default stays the run order (priority, then the
+# oldest first)
+QUEUE_SORT = list_sort.SortSpec(
+    keys={
+        "priority": list_sort.SortKey("priority", (FetchQueueItem.priority,), type="number", first_dir="asc"),
+        "created": list_sort.SortKey("created", (FetchQueueItem.created_at,), type="date", first_dir="desc"),
+        "attempts": list_sort.SortKey(
+            "attempts", (FetchQueueItem.attempts,), type="number", first_dir="desc"
+        ),
+        "not_before": list_sort.SortKey(
+            "not_before", (FetchQueueItem.not_before,), type="date", first_dir="asc"
+        ),
+    },
+    default=(FetchQueueItem.priority.asc(), FetchQueueItem.created_at.asc()),
+    tiebreak=FetchQueueItem.id,
+)
+
+
 def queue_rows(
     session: Session,
     *,
@@ -696,8 +721,12 @@ def queue_rows(
     limit: int = 50,
     offset: int = 0,
     lane: FetchLane | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
 ) -> tuple[list[dict[str, Any]], int]:
-    """Queue rows by kind, status, lane and ref prefix, highest priority and oldest first, with `total`."""
+    """Queue rows by kind, status, lane and ref prefix, highest priority and oldest first, with `total`; `sort`
+    (`priority`, `created`, `attempts`, `not_before`) and `dir` order them (design list-search, round 3)."""
+    picked = list_sort.parse(QUEUE_SORT, sort, dir)
     q = FetchQueueItem
     conds = []
     if lane is not None:
@@ -712,7 +741,7 @@ def queue_rows(
     rows = session.scalars(
         select(q)
         .where(*conds)
-        .order_by(q.priority, q.created_at, q.id)
+        .order_by(*list_sort.order_by(QUEUE_SORT, picked))
         .limit(_limit(limit))
         .offset(max(0, int(offset)))
     ).all()
@@ -767,11 +796,13 @@ def call_rows(
     now: datetime | None = None,
     user_id: uuid.UUID | None = None,
     operator: bool = False,
+    dir: str | None = None,  # noqa: A002
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Call log rows of an IST period (default today), newest first, keyset like the audit search. Selects the
     columns by name: never `params` (the call log has only `params_sha256`, which is not shown either). Each row has
     its lane; the user who caused it (`user_id`, `user_name`) and the `user_id` filter only for an operator (design
     `napix-window`, decision 11): a non-operator's filter is `Forbidden`."""
+    direction = check_direction(dir)  # design list-search, decision 34: newest first, or oldest first
     if user_id is not None and not operator:
         raise access.Forbidden("admin.napix_refetch or admin.masters_sync is needed to filter calls by user")
     today = today_ist(_now(now))
@@ -790,8 +821,9 @@ def call_rows(
     if user_id is not None:
         conds.append(NapixCallLog.user_id == user_id)
     if cursor:
-        at, row_id = decode_cursor(cursor)
-        conds.append(tuple_(NapixCallLog.called_at, NapixCallLog.id) < tuple_(at, row_id))
+        at, row_id = decode_cursor(cursor, direction)
+        key, mark = tuple_(NapixCallLog.called_at, NapixCallLog.id), tuple_(at, row_id)
+        conds.append(key < mark if direction == "desc" else key > mark)
     n = _limit(limit)
     stmt = select(*CALL_COLUMNS)
     if operator:
@@ -799,7 +831,15 @@ def call_rows(
             User, User.id == NapixCallLog.user_id
         )
     rows = session.execute(
-        stmt.where(*conds).order_by(NapixCallLog.called_at.desc(), NapixCallLog.id.desc()).limit(n + 1)
+        stmt.where(*conds)
+        .order_by(
+            *(
+                (NapixCallLog.called_at.desc(), NapixCallLog.id.desc())
+                if direction == "desc"
+                else (NapixCallLog.called_at.asc(), NapixCallLog.id.asc())
+            )
+        )
+        .limit(n + 1)
     ).all()
     more = len(rows) > n
     rows = rows[:n]
@@ -823,7 +863,7 @@ def call_rows(
         }
         for r in rows
     ]
-    return items, (encode_cursor(rows[-1].called_at, rows[-1].id) if more and rows else None)
+    return items, (encode_cursor(rows[-1].called_at, rows[-1].id, direction) if more and rows else None)
 
 
 def failure_condition(session: Session, user: User | Member):

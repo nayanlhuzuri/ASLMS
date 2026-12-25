@@ -2442,6 +2442,7 @@ class TicketCountsOut(BaseModel):
 class TicketListOut(BaseModel):
     items: list[TicketItemOut]
     total: int
+    total_all: int | None = None
     counts: TicketCountsOut
 
 
@@ -4298,6 +4299,7 @@ class DuplicateItemOut(BaseModel):
 
 class DuplicatesOut(BaseModel):
     total: int
+    total_all: int | None = None
     items: list[DuplicateItemOut]
 
 
@@ -4605,6 +4607,8 @@ class CollectRequestOut(CollectRequestSummaryOut):
     most 20 cases, the steps for the progress panel, the collector and the court's limit."""
 
     items: list[CollectItemOut]
+    items_total: int = Field(0, description="the items listed: every item, or those matching `q`")
+    total_all: int | None = Field(None, description="the items without `q`; null when no `q` was sent")
     limit: int
     offset: int
     results: list[CollectCaseResultOut]
@@ -5697,6 +5701,7 @@ class AssistantConversationOut(BaseModel):
 
 class AssistantConversationListOut(BaseModel):
     total: int
+    total_all: int | None = None
     items: list[AssistantConversationOut]
 
 

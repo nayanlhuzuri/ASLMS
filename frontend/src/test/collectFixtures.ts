@@ -52,6 +52,8 @@ export function detail(over: Partial<CollectRequest> = {}): CollectRequest {
   return {
     ...summary(),
     items: [],
+    items_total: over.items?.length ?? 0,
+    total_all: null,
     limit: 100,
     offset: 0,
     results: [],

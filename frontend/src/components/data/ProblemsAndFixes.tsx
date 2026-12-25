@@ -20,11 +20,18 @@ import {
   EmptyState,
   ErrorBanner,
   isUpdating,
+  ListCount,
+  ListSearch,
+  ListSort,
+  ListToolbar,
   Loading,
+  NoMatches,
   Notice,
+  OrderLine,
   Pagination,
   ScrollBox,
   SegmentedSwitch,
+  type SortOption,
   TabToolbar,
   Updating,
 } from "@/components/ui";
@@ -59,7 +66,11 @@ import {
   type GapOrderCheck,
 } from "@/lib/dataCollection";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
+import { CASE_MIN_CHARS } from "@/lib/listSearch";
 import { COLLECT_ERRORS, T } from "@/lib/messages";
+import type { SortState } from "@/lib/sort";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import { useListState } from "@/lib/useListState";
 import { casePath } from "@/lib/refs";
 import { HEALTH_READERS } from "@/lib/routes";
 import { useAction } from "@/lib/useAction";
@@ -200,18 +211,25 @@ function CourtConnection({ healthReader }: { healthReader: boolean }) {
 
 // ------------------------------------------------------------------------------------------------ failed fetches
 
+const FAILED_SORTS: SortOption[] = [{ key: "attempts", label: T.pf.cols.tries, type: "number" }];
+
 function FailedFetches({ data, healthReader }: { data: DataOverview; healthReader: boolean }) {
   const me = useMe();
   const qc = useQueryClient();
   const action = useAction();
   const [message, setMessage] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
+  // design list-search, A21: the failed rows sort by Tries on the queue API's own `sort`; Runs First by default
+  const [sort, setSort] = useState<SortState | null>(null);
   const total = data.problems.failed;
   const byKind = data.waiting_work.filter((r) => r.failed > 0);
   const rows = useQuery({
-    queryKey: [...DC_KEYS.failed, offset],
+    queryKey: [...DC_KEYS.failed, offset, sort],
     placeholderData: keepPreviousData,
-    queryFn: () => api<QueueList>("/admin/napix/queue", { query: { status: "failed", limit: LIMIT, offset } }),
+    queryFn: () =>
+      api<QueueList>("/admin/napix/queue", {
+        query: { status: "failed", limit: LIMIT, offset, sort: sort?.key, dir: sort?.dir },
+      }),
     enabled: healthReader && total > 0,
   });
   async function refresh() {
@@ -277,9 +295,30 @@ function FailedFetches({ data, healthReader }: { data: DataOverview; healthReade
               {rows.isPending ? <Loading /> : null}
               {rows.data ? (
                 <Updating active={isUpdating(rows)} className="stack">
+                  {sort ? (
+                    <ListToolbar
+                      label={T.pf.failedTitle}
+                      order={
+                        <OrderLine
+                          options={FAILED_SORTS}
+                          sort={sort}
+                          defaultLabel={T.list.admin.failed.defaultOrder}
+                          onReset={() => {
+                            setSort(null);
+                            setOffset(0);
+                          }}
+                        />
+                      }
+                    />
+                  ) : null}
                   <ScrollBox label={T.pf.failedTitle}>
                     <DataTable
                       caption={T.pf.failedTitle}
+                      sort={sort}
+                      onSort={(next) => {
+                        setSort(next);
+                        setOffset(0);
+                      }}
                       rows={rows.data.items}
                       rowKey={(r) => r.id}
                       empty={<EmptyState title={T.pf.failedNoneTitle}>{T.pf.failedNone}</EmptyState>}
@@ -287,7 +326,13 @@ function FailedFetches({ data, healthReader }: { data: DataOverview; healthReade
                         { key: "when", header: T.pf.cols.when, cell: (r) => formatDateTime(r.finished_at ?? r.updated_at) },
                         { key: "what", header: T.pf.cols.what, primary: true, cell: (r) => <span title={r.ref}>{failedWhat(r.kind, r.ref)}</span> },
                         { key: "kind", header: T.pf.cols.kindOfWork, cell: (r) => labelFor(T.dc.kinds, r.kind) },
-                        { key: "tries", header: T.pf.cols.tries, align: "right", cell: (r) => r.attempts },
+                        {
+                          key: "tries",
+                          header: T.pf.cols.tries,
+                          align: "right",
+                          cell: (r) => r.attempts,
+                          sort: { key: "attempts", type: "number" },
+                        },
                         {
                           key: "problem",
                           header: T.pf.cols.problem,
@@ -394,19 +439,30 @@ function brief(c: DuplicateItem["case"] | GapCase["case"] | null | undefined) {
   );
 }
 
+// Newest First is the default, so the first click on When asks for Oldest First (as on the Audit Log)
+const DUP_WHEN_LABELS = T.list.admin.duplicates.whenLabels;
+const DUP_SORTS: SortOption[] = [{ key: "when", label: T.pf.cols.when, type: "date", firstDir: "asc", labels: DUP_WHEN_LABELS }];
+
 function PossibleDuplicates({ review }: { review: number }) {
   const me = useMe();
   const qc = useQueryClient();
   const action = useAction();
   const explainId = useId();
   const [kind, setKind] = useState<DupKind>("review");
-  const [offset, setOffset] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
+  // design list-search, decision 24: the case search over either case of a row, and When as Newest or Oldest First
+  const search = useListState({ mode: "local", search: "server", sortKeys: ["when"], minChars: CASE_MIN_CHARS });
+  const q = search.applied;
+  const dir = search.sort?.dir;
+  const [offset, setOffset] = useKeyedOffset(`${kind}|${q}|${dir ?? ""}`);
   const list = useQuery({
-    queryKey: [...DC_KEYS.duplicates, kind, offset],
+    queryKey: [...DC_KEYS.duplicates, kind, offset, q, dir],
     placeholderData: keepPreviousData,
-    queryFn: () => api<DuplicatesList>("/admin/data-load/duplicates", { query: { kind, limit: LIMIT, offset } }),
+    queryFn: () =>
+      api<DuplicatesList>("/admin/data-load/duplicates", { query: { kind, limit: LIMIT, offset, q: q || undefined, dir } }),
   });
+  const LD = T.list.admin.duplicates;
+  const all = list.data ? (list.data.total_all ?? list.data.total) : 0;
   async function scan() {
     setMessage(null);
     const out = await action.run(() => api<DedupeScan>("/admin/data-load/duplicates/scan", { method: "POST" }));
@@ -443,21 +499,51 @@ function PossibleDuplicates({ review }: { review: number }) {
       <ErrorBanner error={action.error ?? list.error} onRetry={() => list.refetch()} />
       {message ? <Notice>{message}</Notice> : null}
       {list.isPending ? <Loading /> : null}
+      {list.data && (all > 0 || search.q) ? (
+        <ListToolbar
+          search={
+            <ListSearch
+              label={LD.searchLabel}
+              placeholder={LD.placeholder}
+              value={search.q}
+              onChange={search.setQ}
+              onEnter={search.apply}
+              minChars={CASE_MIN_CHARS}
+            />
+          }
+          sort={
+            search.stacked ? <ListSort options={DUP_SORTS} sort={search.sort} onSort={search.setSort} defaultLabel={LD.defaultOrder} /> : null
+          }
+          order={<OrderLine options={DUP_SORTS} sort={search.sort} defaultLabel={LD.defaultOrder} onReset={search.resetSort} />}
+          count={<ListCount shown={list.data.total} total={all} noun={LD.noun} nounOne={LD.nounOne} searching={q !== ""} />}
+        />
+      ) : null}
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
-          {list.data.items.length === 0 ? (
+          {q && list.data.items.length === 0 ? (
+            <NoMatches q={q} onClear={search.clear} />
+          ) : list.data.items.length === 0 ? (
             <EmptyState title={T.pf.dupNoneTitle}>{T.pf.dupNone[kind]}</EmptyState>
           ) : (
             <>
               <ScrollBox label={T.pf.dupKinds[kind]!}>
                 <DataTable
                   caption={T.pf.dupKinds[kind]}
+                  sort={search.sort}
+                  onSort={search.setSort}
+                  defaultSort={{ key: "when", dir: "desc" }}
+                  onStackedChange={search.setStacked}
                   rows={list.data.items}
                   rowKey={(d) => `${d.case?.id ?? ""}-${d.other?.id ?? ""}-${d.at}`}
                   columns={[
                     { key: "case", header: T.pf.cols.case, primary: true, cell: (d) => brief(d.case) },
                     { key: "other", header: T.pf.cols.otherCase, cell: (d) => brief(d.other) },
-                    { key: "at", header: T.pf.cols.when, cell: (d) => formatDateTime(d.at) },
+                    {
+                      key: "at",
+                      header: T.pf.cols.when,
+                      cell: (d) => formatDateTime(d.at),
+                      sort: { key: "when", type: "date", firstDir: "asc", labels: DUP_WHEN_LABELS },
+                    },
                     { key: "reason", header: T.pf.cols.reason, cell: (d) => <span data-free-text="">{d.reasons ?? "—"}</span> },
                   ]}
                 />

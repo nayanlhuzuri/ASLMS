@@ -21,7 +21,11 @@ import {
   EmptyState,
   ErrorBanner,
   isUpdating,
+  ListCount,
+  ListSearch,
+  ListToolbar,
   Loading,
+  NoMatches,
   SelectField,
   Updating,
 } from "@/components/ui";
@@ -29,7 +33,10 @@ import { api, ApiError } from "@/lib/api/client";
 import { useDepartments, useMe } from "@/lib/api/hooks";
 import type { CalendarItem, CalendarList } from "@/lib/api/types";
 import { can } from "@/lib/can";
+import { formatDate } from "@/lib/format";
+import { matchesWords, searchShown } from "@/lib/listSearch";
 import { T, type ErrorTexts } from "@/lib/messages";
+import { useListState } from "@/lib/useListState";
 import type { Params } from "@/lib/params";
 import { monthGrid, monthOf, monthRange, parseMonth, shiftMonth, todayIst } from "@/lib/workflow";
 
@@ -161,6 +168,23 @@ export function Agenda({ items }: { items: CalendarItem[] }) {
   );
 }
 
+const LH = T.list.admin.hearings;
+
+/** The texts an agenda item shows, as the search reads them (the day in the portal's format). */
+export function hearingTexts(item: CalendarItem): (string | null | undefined)[] {
+  return [
+    item.case.case_no_text,
+    item.case.cnr,
+    item.case.ref_no,
+    item.court_no,
+    item.item_no,
+    item.purpose,
+    sourceLabel(item.source),
+    formatDate(item.date),
+    DAY_FULL.format(utc(item.date)),
+  ];
+}
+
 export function DepartmentHearings({ params }: { params: Params }) {
   const me = useMe();
   const setFilters = useFilters(params);
@@ -180,6 +204,12 @@ export function DepartmentHearings({ params }: { params: Params }) {
     placeholderData: keepPreviousData,
   });
   const today = todayIst();
+  // design list-search, round 3: the agenda filtered in the browser (case, court, item, purpose, source and date); the
+  // month grid keeps every hearing
+  const search = useListState({ mode: "local", search: "browser" });
+  const all = list.data?.items ?? [];
+  const q = search.applied;
+  const agenda = q ? all.filter((i) => matchesWords(q, ...hearingTexts(i))) : all;
   if (me.isPending) return <Loading />;
   return (
     <div className="stack">
@@ -220,7 +250,13 @@ export function DepartmentHearings({ params }: { params: Params }) {
           {list.data ? (
             <Updating active={isUpdating(list)} className="stack">
               {month ? <MonthGrid month={month} items={list.data.items} today={today} /> : null}
-              <Agenda items={list.data.items} />
+              {searchShown(all.length, search.q) ? (
+                <ListToolbar
+                  search={<ListSearch label={LH.searchLabel} placeholder={LH.placeholder} value={search.q} onChange={search.setQ} />}
+                  count={<ListCount shown={agenda.length} total={all.length} noun={LH.noun} nounOne={LH.nounOne} searching={q !== ""} />}
+                />
+              ) : null}
+              {q && agenda.length === 0 ? <NoMatches q={q} onClear={search.clear} /> : <Agenda items={agenda} />}
             </Updating>
           ) : null}
         </>

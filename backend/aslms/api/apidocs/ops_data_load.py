@@ -53,9 +53,11 @@ OPS: dict[str, Op] = {
     "GET /admin/data-load/duplicates": Op(
         "List Possible Duplicate Cases",
         "Merged cases, court-duplicate links, or provisional cases waiting for review (`kind`), with ASLMS "
-        "reference number, CNR and case number only. Paging with `limit` and `offset`." + NO_CALL,
+        "reference number, CNR and case number only. `q` is the case search (CNR, reference, case number or "
+        "words) and keeps a row when either of its cases matches; `total_all` is the count without it. `dir` "
+        "is `desc` (newest first, the default) or `asc`. Paging with `limit` and `offset`." + NO_CALL,
         READERS,
-        errors={400: "bad_input"},
+        errors={400: "bad_input bad_q bad_sort"},
     ),
     "GET /admin/data-load/gaps": Op(
         "List Data Gaps",
@@ -167,9 +169,12 @@ OPS: dict[str, Op] = {
     "GET /admin/data-load/requests/{request_id}": Op(
         "Read a Collection Request",
         "One request: its items, paged, with their states, the per-case result of a small request and the steps "
-        "of its progress.",
+        "of its progress. `q` (2 to 100 characters) keeps the items whose reference holds every word or whose "
+        "case matches the case search; `items_total` counts the items listed and `total_all` those without "
+        "`q`. `sort` (`ref`, `state`, `attempts`) with `dir` orders them (as queued by default; another key 400 "
+        "`bad_sort`).",
         READERS,
-        errors={404: "not_found"},
+        errors={400: "bad_q bad_sort", 404: "not_found"},
     ),
     "POST /admin/data-load/requests/{request_id}/stop": Op(
         "Stop a Data Collection Request",

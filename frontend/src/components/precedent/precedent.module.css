@@ -253,8 +253,10 @@
 }
 
 /* the list card on All Court Orders */
+/* one track no wider than the card, so a long badge is cut by the kit's badge rule, never widening the card */
 .list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s1);
   margin: 0;
   padding: 0;

@@ -393,6 +393,13 @@
   flex: 1 1 200px;
 }
 
+/* design list-search, round 3: the Name or E-mail field's "Type at least 2 letters." under the kit search field */
+.toolbarError {
+  margin: var(--s1) 0 0;
+  font-size: var(--t-sm);
+  color: var(--red-text);
+}
+
 .toolbarType {
   flex: 0 1 200px;
 }

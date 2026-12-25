@@ -21,12 +21,19 @@ import {
   ErrorBanner,
   isUpdating,
   keepPreviousWithin,
+  ListCount,
+  ListSearch,
+  ListSort,
+  ListToolbar,
   Loading,
+  NoMatches,
   Notice,
+  OrderLine,
   Pagination,
   ProgressBar,
   ScrollBox,
   SidePanel,
+  type SortOption,
   StatusDot,
   Updating,
   useToast,
@@ -48,7 +55,11 @@ import {
   type CollectSummary,
 } from "@/lib/dataCollection";
 import { formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import { CASE_MIN_CHARS, searchShown } from "@/lib/listSearch";
 import { COLLECT_ERRORS, T } from "@/lib/messages";
+import type { SortState } from "@/lib/sort";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import { useListState } from "@/lib/useListState";
 import { casePath } from "@/lib/refs";
 import { useAction } from "@/lib/useAction";
 import { labelFor } from "@/lib/displayLabels";
@@ -68,14 +79,21 @@ export function useRequests(enabled = true) {
   });
 }
 
-/** One request, watched every 2 s until it has finished. */
-export function useRequest(id: string | null, offset = 0) {
-  const key = [...DC_KEYS.request(id ?? ""), offset];
+/**
+ * One request, watched every 2 s until it has finished; Show Items narrows its items with `q` and orders them with
+ * `sort` (design list-search, round 3).
+ */
+export function useRequest(id: string | null, offset = 0, q = "", sort: SortState | null = null) {
+  const base = DC_KEYS.request(id ?? "");
+  const key = q || sort ? [...base, offset, q, sort?.key ?? "", sort?.dir ?? ""] : [...base, offset];
   return useQuery({
     queryKey: key,
     // the request's earlier page stays on screen while the next loads, never another request's (design filter-loading)
-    placeholderData: keepPreviousWithin(key, key.length - 1),
-    queryFn: () => api<CollectRequest>(`/admin/data-load/requests/${id}?limit=${ITEMS_PAGE}&offset=${offset}`),
+    placeholderData: keepPreviousWithin(key, base.length),
+    queryFn: () =>
+      api<CollectRequest>(`/admin/data-load/requests/${id}`, {
+        query: { limit: ITEMS_PAGE, offset, q: q || undefined, sort: sort?.key, dir: sort?.dir },
+      }),
     enabled: !!id,
     refetchInterval: (q) => (q.state.data && q.state.data.finished ? false : REQUEST_POLL.watched),
     refetchIntervalInBackground: false,
@@ -313,10 +331,20 @@ function RequestState({ r }: { r: CollectSummary }) {
 }
 
 /** Show Items (decision 32): the request's items paged by 100 in a side panel, each with its state in words. */
+const LI = T.list.admin.items;
+const ITEM_SORTS: SortOption[] = [
+  { key: "ref", label: T.dc.itemCols.what!, type: "text" },
+  { key: "state", label: T.dc.itemCols.state!, type: "text" },
+  { key: "attempts", label: T.dc.itemCols.tries!, type: "number" },
+];
+
 function ItemsPanel({ summary, onClose }: { summary: CollectSummary; onClose: () => void }) {
-  const [offset, setOffset] = useState(0);
-  const q = useRequest(summary.request_id, offset);
+  const search = useListState({ mode: "local", search: "server", sortKeys: ITEM_SORTS.map((o) => o.key), minChars: CASE_MIN_CHARS });
+  const words = search.applied;
+  const [offset, setOffset] = useKeyedOffset(`${words}|${search.sort?.key ?? ""}|${search.sort?.dir ?? ""}`);
+  const q = useRequest(summary.request_id, offset, words, search.sort);
   const what = requestWhat(summary);
+  const all = q.data ? (q.data.total_all ?? q.data.items_total) : 0;
   return (
     <SidePanel open title={T.dc.itemsTitle(what)} onClose={onClose} wide>
       <div className="stack">
@@ -326,16 +354,48 @@ function ItemsPanel({ summary, onClose }: { summary: CollectSummary; onClose: ()
           <Updating active={isUpdating(q)} className="stack">
             <RequestProgress data={q.data} />
             {q.data.finished ? <RequestResult data={q.data} /> : null}
+            {searchShown(all, search.q) || all > 1 ? (
+              <ListToolbar
+                search={
+                  searchShown(all, search.q) ? (
+                    <ListSearch
+                      label={LI.searchLabel}
+                      placeholder={LI.placeholder}
+                      value={search.q}
+                      onChange={search.setQ}
+                      onEnter={search.apply}
+                      minChars={CASE_MIN_CHARS}
+                    />
+                  ) : null
+                }
+                sort={search.stacked ? <ListSort options={ITEM_SORTS} sort={search.sort} onSort={search.setSort} defaultLabel={LI.defaultOrder} /> : null}
+                order={<OrderLine options={ITEM_SORTS} sort={search.sort} defaultLabel={LI.defaultOrder} onReset={search.resetSort} />}
+                count={
+                  words ? <ListCount shown={q.data.items_total} total={all} noun={LI.noun} nounOne={LI.nounOne} searching /> : null
+                }
+              />
+            ) : null}
+            {words && q.data.items_total === 0 ? <NoMatches q={words} onClear={search.clear} /> : null}
             <DataTable
               caption={T.dc.itemsTitle(what)}
+              sort={search.sort}
+              onSort={search.setSort}
+              onStackedChange={search.setStacked}
               rows={q.data.items}
               rowKey={(i) => `${i.kind}:${i.ref}`}
               columns={[
-                { key: "what", header: T.dc.itemCols.what, primary: true, cell: (i) => <span title={i.ref}>{failedWhat(i.kind, i.ref)}</span> },
+                {
+                  key: "what",
+                  header: T.dc.itemCols.what,
+                  primary: true,
+                  cell: (i) => <span title={i.ref}>{failedWhat(i.kind, i.ref)}</span>,
+                  sort: { key: "ref", type: "text" },
+                },
                 { key: "kind", header: T.dc.itemCols.kind, cell: (i) => labelFor(T.dc.kinds, i.kind) },
                 {
                   key: "state",
                   header: T.dc.itemCols.state,
+                  sort: { type: "text" },
                   cell: (i) => (
                     <>
                       <span className={i.state === "fetching" ? ds.pulse : undefined}>{labelFor(T.kit.collect.states, i.state)}</span>
@@ -348,12 +408,12 @@ function ItemsPanel({ summary, onClose }: { summary: CollectSummary; onClose: ()
                     </>
                   ),
                 },
-                { key: "tries", header: T.dc.itemCols.tries, align: "right", cell: (i) => n(i.attempts) },
+                { key: "tries", header: T.dc.itemCols.tries, align: "right", cell: (i) => n(i.attempts), sort: { key: "attempts", type: "number" } },
                 { key: "problem", header: T.dc.itemCols.problem, cell: (i) => i.problem ?? "—" },
               ]}
               empty={<EmptyState>{T.dc.requestsEmpty}</EmptyState>}
             />
-            <Pagination offset={offset} limit={ITEMS_PAGE} total={q.data.total} onChange={setOffset} />
+            <Pagination offset={offset} limit={ITEMS_PAGE} total={q.data.items_total} onChange={setOffset} />
           </Updating>
         ) : null}
       </div>

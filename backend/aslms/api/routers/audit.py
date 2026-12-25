@@ -13,12 +13,13 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import get_session, require
-from aslms.api.errors import detail
+from aslms.api.errors import detail, list_error
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
 from aslms.services import audit_search as svc
 from aslms.services.access import Forbidden
 from aslms.services.cases import CaseNotFound
+from aslms.services.list_sort import ListSortError
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 audit_view = require(Permission.AUDIT_VIEW)
@@ -39,10 +40,12 @@ def _http(exc: Exception) -> HTTPException:
         return HTTPException(status.HTTP_404_NOT_FOUND, detail("not_found", str(exc)))
     if isinstance(exc, svc.SearchTimeout):
         return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail("search_timeout", str(exc)))
+    if isinstance(exc, ListSortError):
+        return list_error(exc)
     raise exc
 
 
-HANDLED = (Forbidden, svc.AuditInputError, CaseNotFound, svc.AuditNotFound, svc.SearchTimeout)
+HANDLED = (Forbidden, svc.AuditInputError, CaseNotFound, svc.AuditNotFound, svc.SearchTimeout, ListSortError)
 
 
 def _user_ref(value: str | None) -> tuple[uuid.UUID | None, str | None]:
@@ -71,10 +74,15 @@ def search(
     to: date | None = None,
     limit: int = Query(svc.DEFAULT_LIMIT, ge=1, le=svc.MAX_LIMIT),
     cursor: str | None = Query(None, max_length=200),
+    dir: str | None = Query(
+        None, description="desc (newest first, the default) or asc; the cursor carries it"
+    ),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(audit_view),
 ) -> schemas.AuditPageOut:
-    """Newest first; filters AND together; pass `next_cursor` back as `cursor` for the next page (no total)."""
+    """Newest first (oldest first with `dir=asc`, design list-search, decision 34); filters AND together; pass
+    `next_cursor` back as `cursor` with the same `dir` for the next page (no total); a cursor of the other direction
+    is 400 `bad_cursor`, another `dir` 400 `bad_sort`."""
     user_id, user_email = _user_ref(user_)
     about_id, about_email = _user_ref(about_user)
     q = svc.AuditQuery(
@@ -93,6 +101,7 @@ def search(
         to=to,
         cursor=cursor,
         limit=limit,
+        dir=dir or "desc",
     )
     try:
         page = svc.search(session, user, q, settings=request.app.state.settings)

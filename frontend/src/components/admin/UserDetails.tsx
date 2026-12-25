@@ -27,9 +27,13 @@ import {
   Dialog,
   EmptyState,
   ErrorBanner,
+  ListCount,
+  ListSearch,
+  ListToolbar,
   Loading,
   Menu,
   Modal,
+  NoMatches,
   Notice,
   SelectField,
   SidePanel,
@@ -43,9 +47,11 @@ import type { AuditPage, Me, MembershipFunctions, MembershipOut, UserOut, UserTy
 import { actionName } from "@/lib/audit";
 import { can, canAny, readsAudit } from "@/lib/can";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { matchesWords, searchShown } from "@/lib/listSearch";
 import { T } from "@/lib/messages";
 import { queryString, type Params } from "@/lib/params";
 import { useAction } from "@/lib/useAction";
+import { useListState } from "@/lib/useListState";
 import { OVERLAY_MARK } from "@/lib/useUrlOverlay";
 
 import a from "./admin.module.css";
@@ -64,6 +70,8 @@ import {
   userKey,
 } from "./UserDetail";
 import { initials, StatusBadge } from "./Users";
+
+const LF = T.list.admin.functions;
 
 export const USER_TABS = ["overview", "offices", "functions", "activity"] as const;
 export type UserTab = (typeof USER_TABS)[number];
@@ -481,6 +489,8 @@ function FunctionsTab({
   });
   const permissions = usePermissions();
   const [exceptions, setExceptions] = useState(false);
+  // design list-search, round 3: the held functions filtered in the browser by name, description and code
+  const search = useListState({ mode: "local", search: "browser" });
   if (loading) return <Loading />;
   if (!membership) return <EmptyState>{T.userDetails.noActiveOfficeNote}</EmptyState>;
   const data = functions.data;
@@ -494,6 +504,12 @@ function FunctionsTab({
       items: g.items.filter((p) => data?.effective.includes(p.code) || overrides.get(p.code) === "deny"),
     }))
     .filter((g) => g.items.length > 0);
+  const held = groups.reduce((n, g) => n + g.items.length, 0);
+  const q = search.applied;
+  const shownGroups = groups
+    .map((g) => ({ ...g, items: g.items.filter((p) => matchesWords(q, p.label, p.description, p.code, g.label)) }))
+    .filter((g) => g.items.length > 0);
+  const shown = shownGroups.reduce((n, g) => n + g.items.length, 0);
 
   return (
     <div className="stack">
@@ -511,10 +527,17 @@ function FunctionsTab({
           </Button>
         ) : null}
       </div>
+      {data && searchShown(held, search.q) ? (
+        <ListToolbar
+          search={<ListSearch label={LF.searchLabel} placeholder={LF.placeholder} value={search.q} onChange={search.setQ} />}
+          count={<ListCount shown={shown} total={held} noun={LF.noun} nounOne={LF.nounOne} searching={q !== ""} />}
+        />
+      ) : null}
       {functions.isPending || permissions.isPending ? <Loading /> : null}
       <ErrorBanner error={functions.error ?? permissions.error} onRetry={() => functions.refetch()} />
+      {data && q && shown === 0 ? <NoMatches q={q} onClear={search.clear} /> : null}
       {data
-        ? groups.map((g) => (
+        ? shownGroups.map((g) => (
             <Card key={g.code} title={g.label}>
               <ul className={a.fnList}>
                 {g.items.map((p) => {

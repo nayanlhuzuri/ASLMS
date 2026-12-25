@@ -584,3 +584,23 @@ describe("the list's cells never split a word (design portal-ui-kit-fixes, decis
     expect(table).not.toMatch(/className=\{s\.code\}/);
   });
 });
+
+describe("Oldest First (design list-search, decisions 19 and 34)", () => {
+  it("reads dir from the address, sends it and names the order", async () => {
+    resetNav("/audit", "dir=asc");
+    const api = routes();
+    renderWithClient(<AuditSearch params={{ dir: "asc" }} />);
+    await screen.findByRole("table");
+    await waitFor(() => expect(auditCalls(api).length).toBeGreaterThan(0));
+    expect(queryOf(auditCalls(api).at(-1)!).dir).toBe("asc");
+    expect(screen.getByText(/Oldest First/)).toBeInTheDocument();
+  });
+
+  it("a no-match search says so with Clear All", async () => {
+    resetNav("/audit", "action=custody.");
+    routes({ items: [], next_cursor: null });
+    renderWithClient(<AuditSearch params={{ action: "custody." }} />);
+    const none = (await screen.findByText("No entries match these filters.")).closest<HTMLElement>("[data-ui='no-matches']")!;
+    expect(within(none).getByRole("button", { name: "Clear All" })).toBeInTheDocument();
+  });
+});

@@ -6,15 +6,36 @@
  * own guards: the recent quota resets (`GET /admin/napix/health`), the e-mail waiting and failed (`GET
  * /admin/data-health`) and today's court call log (`GET /admin/napix/calls`, with More) in its own scrolling box. The
  * person who caused a call is shown only where the API returns it (the court operators). No call is made to the court.
+ * The log filters by Court Service (`api`) and Failed Only (`ok=false`) and reads Newest or Oldest First (`dir`), all
+ * existing parameters of the call log (design list-search, decisions 24 and 34).
  */
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
-import { Button, Card, DataTable, EmptyState, ErrorBanner, KvList, Loading, ScrollBox } from "@/components/ui";
+import {
+  Button,
+  Card,
+  CheckField,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  isUpdating,
+  KvList,
+  ListSort,
+  ListToolbar,
+  Loading,
+  OrderLine,
+  ScrollBox,
+  SelectField,
+  type SortOption,
+  Updating,
+} from "@/components/ui";
 import { api } from "@/lib/api/client";
 import type { CallList, DataHealth, NapixHealth } from "@/lib/api/types";
-import { courtServiceName, familyWords } from "@/lib/dataCollection";
+import { courtServiceName, courtServiceOptions, familyWords } from "@/lib/dataCollection";
 import { formatDateTime, formatNumber, formatTime } from "@/lib/format";
 import { T } from "@/lib/messages";
+import type { SortState } from "@/lib/sort";
 
 import s from "./system.module.css";
 
@@ -73,53 +94,96 @@ export function CourtCalls() {
   );
 }
 
+const LC = T.list.admin.calls;
+// Newest First is the default, so the first click on When asks for Oldest First (as on the Audit Log)
+const CALL_SORTS: SortOption[] = [{ key: "when", label: T.system.callCols.when, type: "date", firstDir: "asc", labels: LC.whenLabels }];
+
 function CallLog() {
+  const [service, setService] = useState("");
+  const [failedOnly, setFailedOnly] = useState(false);
+  const [sort, setSort] = useState<SortState | null>(null);
+  const [stacked, setStacked] = useState(false);
+  const dir = sort?.dir;
   const calls = useInfiniteQuery({
-    queryKey: ["system-health", "calls"],
-    queryFn: ({ pageParam }) => api<CallList>("/admin/napix/calls", { query: { cursor: pageParam, limit: LIMIT } }),
+    queryKey: ["system-health", "calls", service, failedOnly, dir],
+    placeholderData: keepPreviousData,
+    queryFn: ({ pageParam }) =>
+      api<CallList>("/admin/napix/calls", {
+        query: { cursor: pageParam, limit: LIMIT, api: service || undefined, ok: failedOnly ? "false" : undefined, dir },
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
   const items = calls.data?.pages.flatMap((p) => p.items) ?? [];
   const showPeople = items.some((c) => c.user_name);
+  const filtered = service !== "" || failedOnly;
   return (
     <Card title={T.system.callLogTitle}>
       <div className="stack">
+        <ListToolbar
+          label={T.system.callLogTitle}
+          sort={stacked ? <ListSort options={CALL_SORTS} sort={sort} onSort={setSort} defaultLabel={LC.defaultOrder} /> : null}
+          order={<OrderLine options={CALL_SORTS} sort={sort} defaultLabel={LC.defaultOrder} onReset={() => setSort(null)} />}
+        >
+          <SelectField
+            label={LC.serviceLabel}
+            options={courtServiceOptions()}
+            placeholder={LC.anyService}
+            value={service}
+            onChange={(e) => setService(e.target.value)}
+          />
+          {/* the checkbox alignment rule (design portal-ui-polish-2, decision 26): on the box line, not the label line */}
+          <CheckField inline label={LC.failedOnly} checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} />
+        </ListToolbar>
         <ErrorBanner error={calls.error} onRetry={() => void calls.refetch()} />
         {calls.isPending ? <Loading /> : null}
         {calls.data ? (
           items.length === 0 ? (
-            <EmptyState>{T.system.callLogNone}</EmptyState>
+            <EmptyState>{filtered ? LC.noMatches : T.system.callLogNone}</EmptyState>
           ) : (
-            <ScrollBox label={T.system.callLogTitle}>
-              <DataTable
-                caption={T.system.callLogTitle}
-                rows={items}
-                rowKey={(c) => c.id}
-                columns={[
-                  { key: "when", header: T.system.callCols.when, cell: (c) => formatDateTime(c.called_at) },
-                  {
-                    key: "service",
-                    header: T.system.callCols.service,
-                    primary: true,
-                    cell: (c) => <span title={c.api}>{courtServiceName(c.api)}</span>,
-                  },
-                  {
-                    key: "lane",
-                    header: T.system.callCols.kindOfWork,
-                    cell: (c) => T.dc.lanes[c.lane ?? "outside_queue"] ?? c.lane,
-                  },
-                  { key: "result", header: T.system.callCols.result, cell: (c) => resultWords(c) },
-                  {
-                    key: "left",
-                    header: T.system.callCols.left,
-                    align: "right",
-                    cell: (c) => (c.rate_limit_remaining === null || c.rate_limit_remaining === undefined ? "—" : formatNumber(c.rate_limit_remaining)),
-                  },
-                  ...(showPeople ? [{ key: "person", header: T.system.callCols.person, cell: (c: Call) => c.user_name ?? "—" }] : []),
-                ]}
-              />
-            </ScrollBox>
+            <Updating active={isUpdating(calls)}>
+              <ScrollBox label={T.system.callLogTitle}>
+                <DataTable
+                  caption={T.system.callLogTitle}
+                  sort={sort}
+                  onSort={setSort}
+                  defaultSort={{ key: "when", dir: "desc" }}
+                  onStackedChange={setStacked}
+                  rows={items}
+                  rowKey={(c) => c.id}
+                  columns={[
+                    {
+                      key: "when",
+                      header: T.system.callCols.when,
+                      cell: (c) => formatDateTime(c.called_at),
+                      sort: { type: "date", firstDir: "asc", labels: LC.whenLabels },
+                    },
+                    {
+                      key: "service",
+                      header: T.system.callCols.service,
+                      primary: true,
+                      cell: (c) => <span title={c.api}>{courtServiceName(c.api)}</span>,
+                    },
+                    {
+                      key: "lane",
+                      header: T.system.callCols.kindOfWork,
+                      cell: (c) => T.dc.lanes[c.lane ?? "outside_queue"] ?? c.lane,
+                    },
+                    { key: "result", header: T.system.callCols.result, cell: (c) => resultWords(c) },
+                    {
+                      key: "left",
+                      header: T.system.callCols.left,
+                      align: "right",
+                      cell: (c) =>
+                        c.rate_limit_remaining === null || c.rate_limit_remaining === undefined
+                          ? "—"
+                          : formatNumber(c.rate_limit_remaining),
+                    },
+                    ...(showPeople ? [{ key: "person", header: T.system.callCols.person, cell: (c: Call) => c.user_name ?? "—" }] : []),
+                  ]}
+                />
+              </ScrollBox>
+            </Updating>
           )
         ) : null}
         {calls.hasNextPage ? (

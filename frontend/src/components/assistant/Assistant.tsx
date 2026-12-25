@@ -63,7 +63,7 @@
  * dialog with the issue kept while the page is open (decision 6), and the "Precedent Notes" card under Conversations
  * (decision 8).
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -82,12 +82,20 @@ import {
   Dialog,
   EmptyState,
   ErrorBanner,
+  isUpdating,
+  ListCount,
+  ListSearch,
+  ListSort,
+  ListToolbar,
   Loading,
+  NoMatches,
   Notice,
   OfficeName,
   PageHeader,
+  type SortOption,
   Tabs,
   TextArea,
+  Updating,
   useToast,
   type Column,
 } from "@/components/ui";
@@ -135,9 +143,11 @@ import {
 } from "@/lib/assistant";
 import { canAny } from "@/lib/can";
 import { formatDateTime } from "@/lib/format";
+import { searchShown } from "@/lib/listSearch";
 import { ASSISTANT_ERRORS, ASSISTANT_FAILURES, T } from "@/lib/messages";
 import { CASE_READERS, showsAssistant } from "@/lib/routes";
 import { labelFor, serverLabel } from "@/lib/displayLabels";
+import { useListState } from "@/lib/useListState";
 import { ApiError } from "@/lib/api/client";
 import {
   addressHasFilters,
@@ -197,6 +207,96 @@ function fetchList(screen: "case" | "page", scope: AssistantScope, caseRef: stri
   return api<AssistantConversationList>("/assistant/conversations", {
     query: { scope, case: caseRef ?? undefined, limit: screen === "page" ? 50 : 1 },
   });
+}
+
+const CONVERSATION_SORTS = ["last_message", "started", "title"] as const;
+const LC = T.list.admin.conversations;
+const CONVERSATION_OPTIONS: SortOption[] = [
+  { key: "last_message", label: LC.lastMessage, type: "date" },
+  { key: "started", label: LC.started, type: "date" },
+  { key: "title", label: LC.title, type: "text" },
+];
+
+/**
+ * The page's Conversations (design list-search, round 3): the caller's own, searched on the server by title, case
+ * number or CNR and sorted by Latest Message (the default), Started or Title. The list without a search or a sort is
+ * the page's own (`base`), which also names the conversation opened first, so a search never changes what is open.
+ */
+function ConversationList({
+  base,
+  scope,
+  current,
+  onOpen,
+}: {
+  base: AssistantConversationList;
+  scope: AssistantScope;
+  current: string | null;
+  onOpen: (id: string) => void;
+}) {
+  const state = useListState({ mode: "local", search: "server", sortKeys: CONVERSATION_SORTS });
+  const q = state.applied;
+  const sort = state.sort;
+  const narrowed = q !== "" || sort !== null;
+  const searched = useQuery({
+    queryKey: ["assistant", "conversations", "page", scope, "list", q, sort?.key ?? null, sort?.dir ?? null],
+    queryFn: () =>
+      api<AssistantConversationList>("/assistant/conversations", {
+        query: { scope, limit: 50, q: q || undefined, sort: sort?.key, dir: sort?.dir },
+      }),
+    enabled: narrowed,
+    placeholderData: keepPreviousData,
+  });
+  const data = narrowed ? searched.data : base;
+  const all = base.total;
+  return (
+    <div className="stack">
+      <ListToolbar
+        search={
+          searchShown(all, state.q) ? (
+            <ListSearch
+              label={LC.searchLabel}
+              placeholder={LC.placeholder}
+              value={state.q}
+              onChange={state.setQ}
+              onEnter={state.apply}
+              minChars={2}
+              busy={searched.isFetching && q !== ""}
+            />
+          ) : null
+        }
+        sort={<ListSort options={CONVERSATION_OPTIONS} sort={sort} onSort={state.setSort} defaultLabel={LC.defaultOrder} />}
+        count={
+          q !== "" && data ? <ListCount shown={data.total} total={data.total_all} noun={LC.noun} nounOne={LC.nounOne} searching /> : null
+        }
+      />
+      <ErrorBanner error={narrowed ? searched.error : null} onRetry={() => searched.refetch()} />
+      {!data ? (
+        <Loading lines={2} />
+      ) : q !== "" && data.items.length === 0 ? (
+        <NoMatches q={q} onClear={state.clear} />
+      ) : (
+        <Updating active={narrowed && isUpdating(searched)}>
+          <ul className={s.conversations}>
+            {data.items.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  className={s.conv}
+                  aria-current={c.id === current ? "true" : undefined}
+                  aria-label={A.openConversation(c.title ?? A.conversation)}
+                  onClick={() => onOpen(c.id)}
+                >
+                  {c.title ?? A.conversation}
+                  {c.internal_included_at ? <Badge tone="warning">{A.includedMark}</Badge> : null}
+                  <small>{formatDateTime(c.last_message_at ?? c.created_at)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Updating>
+      )}
+    </div>
+  );
 }
 
 /** The banner of every Assistant screen (decision 14). */
@@ -1408,23 +1508,7 @@ function Workspace({
                   {A.noConversations}
                 </EmptyState>
               ) : (
-                <ul className={s.conversations}>
-                  {list.data!.items.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        className={s.conv}
-                        aria-current={c.id === current ? "true" : undefined}
-                        aria-label={A.openConversation(c.title ?? A.conversation)}
-                        onClick={() => openConversation(c.id)}
-                      >
-                        {c.title ?? A.conversation}
-                        {c.internal_included_at ? <Badge tone="warning">{A.includedMark}</Badge> : null}
-                        <small>{formatDateTime(c.last_message_at ?? c.created_at)}</small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <ConversationList base={list.data!} scope={scope} current={current} onOpen={openConversation} />
               )}
               <p className={s.lockline}>{A.private}</p>
             </Card>

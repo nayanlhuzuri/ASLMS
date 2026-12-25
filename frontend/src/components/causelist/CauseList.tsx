@@ -106,7 +106,7 @@ export function CauseList({ params }: { params: Params }) {
   const me = useMe();
   const queryClient = useQueryClient();
   const setFilters = useFilters(params);
-  const overlay = useUrlOverlay("view", params, PATH, ["vtab"]);
+  const overlay = useUrlOverlay("view", params, PATH, ["vtab", "vq"]);
   const urlDate = validDate(params.date);
   const dates = useCauselistDates(undefined, undefined, !urlDate);
   const date = urlDate ?? dates.data?.default_date;
@@ -368,6 +368,7 @@ export function CauseList({ params }: { params: Params }) {
               canDownload={canDownload}
               hrefOf={(tab) => PATH + queryString({ ...params, view: overlay.value ?? undefined, vtab: tab })}
               onClose={overlay.close}
+              params={params}
             />
           ) : null}
           {choosing ? (

@@ -464,9 +464,9 @@ def test_requester_limits_and_visibility(world, io):
         for key in ("health_admin", "edu_off1", "edu_head"):
             with pytest.raises(tickets.TicketNotFound):
                 tickets.get(s, world.user(s, key), t.ref_no)
-        items, total = tickets.list_tickets(s, world.user(s, "health_admin"))
+        items, total, _ = tickets.list_tickets(s, world.user(s, "health_admin"))
         assert total == 0 and items == []
-        items, total = tickets.list_tickets(s, admin)
+        items, total, _ = tickets.list_tickets(s, admin)
         assert total == 1 and items[0]["ref_no"] == t.ref_no and items[0]["target"]["role_to"] == "dept_head"
         counts = tickets.counts(s, world.user(s, "root"))
         assert (

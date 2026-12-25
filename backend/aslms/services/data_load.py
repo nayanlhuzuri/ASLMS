@@ -34,9 +34,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import Uuid, and_, cast, exists, func, literal, or_, select, text
+from sqlalchemy import case as sql_case
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, aliased, sessionmaker
 from uuid6 import uuid7
 
 from aslms.core.config import Settings
@@ -61,6 +62,7 @@ from aslms.integration.napix.hc import API, NapixHighCourt
 from aslms.services import (
     access,
     case_dedupe,
+    case_filters,
     collect,
     court_search,
     data_health,
@@ -70,7 +72,7 @@ from aslms.services import (
 )
 from aslms.services.access import Member
 from aslms.services.audit import Actor, write_audit
-from aslms.services.audit_search import to_ist
+from aslms.services.audit_search import check_direction, to_ist
 from aslms.services.cases import CaseNotFound, normalise_name, resolve_case_ref
 from aslms.services.load_policy import (
     DEFAULTS,
@@ -2175,55 +2177,141 @@ def _brief(case: Case | None) -> dict[str, Any] | None:
     return {"id": case.id, "ref_no": case.ref_no, "cnr": case.cnr, "case_no_text": case.case_no_text}
 
 
+def _case_matches(session: Session, parsed: case_filters.ParsedQuery, case_id: Any):
+    """A case of the row (its id column or expression) matches the case search."""
+    other = aliased(Case)
+    return exists(
+        select(literal(1))
+        .select_from(other)
+        .where(other.id == case_id, case_filters.query_condition(session, parsed, other))
+    )
+
+
+_UUID_TEXT = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+
+
+def _review_case_matches(session: Session, parsed: case_filters.ParsedQuery, part: int):
+    """A case named by a review row's `ref` (`<provisional id>|<court case id>`) matches the case search. The part is
+    cast to uuid so the cases' primary key is used; a part that is not a uuid compares as NULL and matches nothing
+    (a CASE, so the cast is never tried on it)."""
+    other = aliased(Case)
+    named = func.split_part(SourceFailure.ref, "|", part)
+    named_id = sql_case((named.op("~")(_UUID_TEXT), cast(named, Uuid)), else_=None)
+    return exists(
+        select(literal(1))
+        .select_from(other)
+        .where(
+            other.id == named_id,
+            case_filters.query_condition(session, parsed, other),
+        )
+    )
+
+
+def _when_order(col: Any, row_id: Any, direction: str) -> tuple[Any, Any]:
+    """Newest first (today's order: the time, then the id), or its exact reverse."""
+    return (col.desc(), row_id.asc()) if direction == "desc" else (col.asc(), row_id.desc())
+
+
 def duplicates(
-    session: Session, kind: str, *, limit: int = 50, offset: int = 0
-) -> tuple[int, list[dict[str, Any]]]:
-    """Decision 16: merged rows, court-duplicate links and pairs needing review; ref, CNR and case number only."""
+    session: Session,
+    kind: str,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    q: str | None = None,
+    dir: str | None = None,  # noqa: A002
+) -> tuple[int, list[dict[str, Any]], int | None]:
+    """Decision 16: merged rows, court-duplicate links and pairs needing review; ref, CNR and case number only.
+    Design list-search, round 3: `q` is the case search and keeps a row when either of its cases matches (for a
+    review, either case it names); `dir` is `desc` (newest first, the default) or `asc`. Returns `total`, the items
+    and `total_all` (the count without `q`, None without it)."""
     limit = max(1, min(int(limit), 200))
     offset = max(0, int(offset))
+    direction = check_direction(dir)
+    parsed = case_filters.parse_query(q) if q is not None and q.strip() else None
+
+    def counted(model: Any, cond: Any, searched: Any) -> tuple[int, int | None, Any]:
+        total_all = None
+        if parsed is not None:
+            total_all = int(session.scalar(select(func.count()).select_from(model).where(cond)) or 0)
+            cond = and_(cond, searched())
+        total = int(session.scalar(select(func.count()).select_from(model).where(cond)) or 0)
+        return total, total_all, cond
+
     if kind == "merged":
-        cond = Case.merged_into_case_id.isnot(None)
-        total = int(session.scalar(select(func.count()).select_from(Case).where(cond)) or 0)
+
+        def searched() -> Any:
+            return or_(
+                case_filters.query_condition(session, parsed, Case),
+                _case_matches(session, parsed, Case.merged_into_case_id),
+            )
+
+        total, total_all, cond = counted(Case, Case.merged_into_case_id.isnot(None), searched)
         rows = session.scalars(
-            select(Case).where(cond).order_by(Case.updated_at.desc(), Case.id).limit(limit).offset(offset)
-        ).all()
-        return total, [
-            {
-                "kind": "merged",
-                "case": _brief(r),
-                "other": _brief(session.get(Case, r.merged_into_case_id)),
-                "at": to_ist(r.updated_at),
-                "reasons": None,
-            }
-            for r in rows
-        ]
-    if kind == "court":
-        cond = CaseLink.kind == LinkKind.COURT_DUPLICATE
-        total = int(session.scalar(select(func.count()).select_from(CaseLink).where(cond)) or 0)
-        rows = session.scalars(
-            select(CaseLink)
+            select(Case)
             .where(cond)
-            .order_by(CaseLink.created_at.desc(), CaseLink.id)
+            .order_by(*_when_order(Case.updated_at, Case.id, direction))
             .limit(limit)
             .offset(offset)
         ).all()
-        return total, [
-            {
-                "kind": "court",
-                "case": _brief(session.get(Case, r.from_case_id)),
-                "other": _brief(session.get(Case, r.to_case_id) if r.to_case_id else None),
-                "at": to_ist(r.created_at),
-                "reasons": None,
-            }
-            for r in rows
-        ]
+        return (
+            total,
+            [
+                {
+                    "kind": "merged",
+                    "case": _brief(r),
+                    "other": _brief(session.get(Case, r.merged_into_case_id)),
+                    "at": to_ist(r.updated_at),
+                    "reasons": None,
+                }
+                for r in rows
+            ],
+            total_all,
+        )
+    if kind == "court":
+
+        def searched() -> Any:
+            return or_(
+                _case_matches(session, parsed, CaseLink.from_case_id),
+                _case_matches(session, parsed, CaseLink.to_case_id),
+            )
+
+        total, total_all, cond = counted(CaseLink, CaseLink.kind == LinkKind.COURT_DUPLICATE, searched)
+        rows = session.scalars(
+            select(CaseLink)
+            .where(cond)
+            .order_by(*_when_order(CaseLink.created_at, CaseLink.id, direction))
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        return (
+            total,
+            [
+                {
+                    "kind": "court",
+                    "case": _brief(session.get(Case, r.from_case_id)),
+                    "other": _brief(session.get(Case, r.to_case_id) if r.to_case_id else None),
+                    "at": to_ist(r.created_at),
+                    "reasons": None,
+                }
+                for r in rows
+            ],
+            total_all,
+        )
     if kind == "review":
-        cond = and_(SourceFailure.kind == case_dedupe.FAILURE_KIND, SourceFailure.resolved_at.is_(None))
-        total = int(session.scalar(select(func.count()).select_from(SourceFailure).where(cond)) or 0)
+
+        def searched() -> Any:
+            return or_(_review_case_matches(session, parsed, 1), _review_case_matches(session, parsed, 2))
+
+        total, total_all, cond = counted(
+            SourceFailure,
+            and_(SourceFailure.kind == case_dedupe.FAILURE_KIND, SourceFailure.resolved_at.is_(None)),
+            searched,
+        )
         rows = session.scalars(
             select(SourceFailure)
             .where(cond)
-            .order_by(SourceFailure.last_seen.desc(), SourceFailure.id)
+            .order_by(*_when_order(SourceFailure.last_seen, SourceFailure.id, direction))
             .limit(limit)
             .offset(offset)
         ).all()
@@ -2239,7 +2327,7 @@ def duplicates(
                     "reasons": r.error,
                 }
             )
-        return total, items
+        return total, items, total_all
     raise LoadInputError("bad_input", "kind is merged, court or review")
 
 

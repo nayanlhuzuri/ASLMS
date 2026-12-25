@@ -719,7 +719,7 @@ export interface paths {
         };
         /**
          * List Possible Duplicate Cases
-         * @description Merged cases, court-duplicate links, or provisional cases waiting for review (`kind`), with ASLMS reference number, CNR and case number only. Paging with `limit` and `offset`. Never calls the court; writes nothing.
+         * @description Merged cases, court-duplicate links, or provisional cases waiting for review (`kind`), with ASLMS reference number, CNR and case number only. `q` is the case search (CNR, reference, case number or words) and keeps a row when either of its cases matches; `total_all` is the count without it. `dir` is `desc` (newest first, the default) or `asc`. Paging with `limit` and `offset`. Never calls the court; writes nothing.
          *
          *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
@@ -963,7 +963,7 @@ export interface paths {
         };
         /**
          * Read a Collection Request
-         * @description One request: its items, paged, with their states, the per-case result of a small request and the steps of its progress.
+         * @description One request: its items, paged, with their states, the per-case result of a small request and the steps of its progress. `q` (2 to 100 characters) keeps the items whose reference holds every word or whose case matches the case search; `items_total` counts the items listed and `total_all` those without `q`. `sort` (`ref`, `state`, `attempts`) with `dir` orders them (as queued by default; another key 400 `bad_sort`).
          *
          *     **Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
@@ -1615,7 +1615,7 @@ export interface paths {
         };
         /**
          * List Court Calls
-         * @description The court call log of an IST period (`from` and `to`, default today), newest first, with each call's API, outcome, timing and queue lane; never its parameters. The person who caused each call (`user_id`, `user_name`) and the `user_id` filter only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`): for other readers the person fields are null and the filter answers 403 `forbidden`. Paging with `limit` and `offset`.
+         * @description The court call log of an IST period (`from` and `to`, default today), newest first, with each call's API, outcome, timing and queue lane; never its parameters. The person who caused each call (`user_id`, `user_name`) and the `user_id` filter only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`): for other readers the person fields are null and the filter answers 403 `forbidden`. `dir=asc` reads oldest first (`desc` is the default); pass `next_cursor` back as `cursor` with the same `dir` (a cursor of the other direction answers 400 `bad_cursor`, another `dir` 400 `bad_sort`).
          *
          *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
@@ -1683,7 +1683,7 @@ export interface paths {
         };
         /**
          * List the Court Queue
-         * @description Court-data queue entries filtered by `kind`, `status`, `lane` and reference prefix, in the order they will run, with `total`. Paging with `limit` and `offset`.
+         * @description Court-data queue entries filtered by `kind`, `status`, `lane` and reference prefix, in the order they will run, with `total`. `sort` (`priority`, `created`, `attempts`, `not_before`) with `dir` orders them; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.
          *
          *     **Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).
          */
@@ -2503,7 +2503,7 @@ export interface paths {
         };
         /**
          * List Head-Change Requests
-         * @description Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`.
+         * @description Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`. `q` (2 to 100 characters) keeps the requests whose reference, operation, department code or name, target or requester holds every word, or opened on a date given as one; `total_all` is the count without `q` (null without it). `sort` (`opened`, `department`, `kind`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.
          *
          *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
          */
@@ -2839,7 +2839,7 @@ export interface paths {
         };
         /**
          * List Logins
-         * @description Logins with an active membership in the caller's offices, each with all of its memberships. Filters: `office` (that office and the offices under it, or that office alone with `subtree=false`), `q` (at least 2 characters, matched against name and e-mail), `role` (the user type of an active membership), `status` (`active`: sign-in on and signed in at least once; `not_signed_in`; `off`: sign-in turned off), `include_ended` (also logins with no active membership) and `no_office` (only logins with no office yet). Paging with `limit` (1 to 200) and `offset`; the `X-Total-Count` header counts the same filters. Without `limit` every row is returned.
+         * @description Logins with an active membership in the caller's offices, each with all of its memberships. Filters: `office` (that office and the offices under it, or that office alone with `subtree=false`), `q` (at least 2 characters, matched against name and e-mail), `role` (the user type of an active membership), `status` (`active`: sign-in on and signed in at least once; `not_signed_in`; `off`: sign-in turned off), `include_ended` (also logins with no active membership) and `no_office` (only logins with no office yet). Paging with `limit` (1 to 200) and `offset`; the `X-Total-Count` header counts the same filters. Without `limit` every row is returned. `sort` (`email`, the default A to Z, `name`, `last_login`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.
          *
          *     **Who may call it.** Requires the function See Users (`users.view`). `include_ended` and `no_office` need a State-wide view (403 `scope`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
@@ -3501,7 +3501,7 @@ export interface paths {
         };
         /**
          * List My Assistant Conversations
-         * @description The caller's own conversations, newest first, narrowed by `scope` and `case`; case conversations of cases the caller can no longer open are left out. Paging with `limit` and `offset`.
+         * @description The caller's own conversations, newest first, narrowed by `scope` and `case`; case conversations of cases the caller can no longer open are left out. `q` (2 to 100 characters) keeps those whose title or case number or CNR holds every word, or whose latest message is on a date given as one; `total_all` is the count without `q`. `sort` (`last_message`, `started`, `title`) with `dir` orders them (another key 400 `bad_sort`). Paging with `limit` and `offset`.
          *
          *     **Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Conversations are private: no operation reads another person's conversations, whoever asks.
          */
@@ -3793,7 +3793,7 @@ export interface paths {
         };
         /**
          * Search the Audit Log
-         * @description Audit entries newest first. Filters, all applied together: `user` (the acting login, by id or e-mail), `actor` (words of the actor's name), `about_user`, `case` (with the cases merged into it), `office` (the actor's office and, unless `office_subtree=false`, the offices under it), `action` (an exact code or a prefix ending in `.`), `entity_type`, `entity_id`, `from` and `to` (IST dates). Pages of up to `limit` entries; pass `next_cursor` back as `cursor` for the next page (there is no total). Reading the log is not itself audited. A search that runs too long answers 503 `search_timeout`.
+         * @description Audit entries newest first. Filters, all applied together: `user` (the acting login, by id or e-mail), `actor` (words of the actor's name), `about_user`, `case` (with the cases merged into it), `office` (the actor's office and, unless `office_subtree=false`, the offices under it), `action` (an exact code or a prefix ending in `.`), `entity_type`, `entity_id`, `from` and `to` (IST dates). Pages of up to `limit` entries; pass `next_cursor` back as `cursor` for the next page (there is no total). `dir=asc` reads oldest first (`desc`, newest first, is the default); the cursor carries its direction, so a cursor sent with the other one answers 400 `bad_cursor`, and another `dir` 400 `bad_sort`. Reading the log is not itself audited. A search that runs too long answers 503 `search_timeout`.
          *
          *     **Who may call it.** Requires the function Read the Audit Log (`audit.view`). Read the Audit Log (`audit.view`) must be held in a State-wide membership (the Super Administrator, or a membership with See All Cases (`cases.view_all`)): otherwise 403 `audit_scope`.
          */
@@ -8034,6 +8034,8 @@ export interface components {
             items: components["schemas"]["AssistantConversationOut"][];
             /** Total */
             total: number;
+            /** Total All */
+            total_all?: number | null;
         };
         /** AssistantConversationOut */
         AssistantConversationOut: {
@@ -11225,6 +11227,12 @@ export interface components {
             finished: boolean;
             /** Items */
             items: components["schemas"]["CollectItemOut"][];
+            /**
+             * Items Total
+             * @description the items listed: every item, or those matching `q`
+             * @default 0
+             */
+            items_total: number;
             /** Kind */
             kind: string;
             /** Left Out */
@@ -11257,6 +11265,11 @@ export interface components {
             stopped_by?: string | null;
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description the items without `q`; null when no `q` was sent
+             */
+            total_all?: number | null;
             /** Using Everything */
             using_everything: boolean;
             window: components["schemas"]["CollectWindowOut"];
@@ -13612,6 +13625,8 @@ export interface components {
             items: components["schemas"]["DuplicateItemOut"][];
             /** Total */
             total: number;
+            /** Total All */
+            total_all?: number | null;
         };
         /** EmailPrefIn */
         EmailPrefIn: {
@@ -20170,6 +20185,8 @@ export interface components {
             items: components["schemas"]["TicketItemOut"][];
             /** Total */
             total: number;
+            /** Total All */
+            total_all?: number | null;
         };
         /** TicketPersonOut */
         TicketPersonOut: {
@@ -23058,6 +23075,10 @@ export interface operations {
         parameters: {
             query?: {
                 kind?: string;
+                /** @description the case search (CNR, reference, case number or words), either case */
+                q?: string | null;
+                /** @description desc (newest first, the default) or asc */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -23076,7 +23097,7 @@ export interface operations {
                     "application/json": components["schemas"]["DuplicatesOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23713,6 +23734,12 @@ export interface operations {
     get_request_admin_data_load_requests__request_id__get: {
         parameters: {
             query?: {
+                /** @description words of the item's reference, or the case search on its case */
+                q?: string | null;
+                /** @description ref, state or attempts; without it as queued */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -23731,6 +23758,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectRequestOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -25926,6 +25962,8 @@ export interface operations {
                 cursor?: string | null;
                 /** @description calls caused by this user (NAPIX operators only) */
                 user_id?: string | null;
+                /** @description desc (newest first, the default) or asc; the cursor carries it */
+                dir?: string | null;
             };
             header?: never;
             path?: never;
@@ -25942,7 +25980,7 @@ export interface operations {
                     "application/json": components["schemas"]["CallListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_period`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_cursor`, `bad_period`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26091,6 +26129,10 @@ export interface operations {
                 /** @description ref prefix */
                 ref?: string | null;
                 lane?: components["schemas"]["FetchLane"] | null;
+                /** @description priority, created, attempts or not_before; without it run order */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -26107,6 +26149,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -28391,6 +28442,12 @@ export interface operations {
                 kind?: string | null;
                 department?: string | null;
                 mine?: boolean;
+                /** @description words of the reference, operation, department, target or requester */
+                q?: string | null;
+                /** @description opened, department or kind; without it oldest first */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -28409,7 +28466,7 @@ export interface operations {
                     "application/json": components["schemas"]["TicketListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29536,6 +29593,10 @@ export interface operations {
                 include_ended?: boolean;
                 /** @description only logins with no office yet (State-wide scope only) */
                 no_office?: boolean;
+                /** @description email, name or last_login; without it by e-mail, A to Z */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number | null;
                 offset?: number;
             };
@@ -29554,7 +29615,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"][];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31828,6 +31889,12 @@ export interface operations {
             query?: {
                 scope?: string | null;
                 case?: string | null;
+                /** @description words of the title, or the case's number or CNR */
+                q?: string | null;
+                /** @description last_message, started or title; without it the latest first */
+                sort?: string | null;
+                /** @description asc or desc; without `sort` it is refused (400 `bad_sort`) */
+                dir?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -31844,6 +31911,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantConversationListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -32718,6 +32794,8 @@ export interface operations {
                 to?: string | null;
                 limit?: number;
                 cursor?: string | null;
+                /** @description desc (newest first, the default) or asc; the cursor carries it */
+                dir?: string | null;
             };
             header?: never;
             path?: never;
@@ -32734,7 +32812,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditPageOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_actor`, `bad_cursor`, `bad_office`, `bad_period`, `unknown_user`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_actor`, `bad_cursor`, `bad_office`, `bad_period`, `bad_sort`, `unknown_user`. */
             400: {
                 headers: {
                     [name: string]: unknown;

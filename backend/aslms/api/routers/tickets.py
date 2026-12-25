@@ -18,15 +18,19 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, get_scanner, get_session, require_any
-from aslms.api.errors import HANDLED, http_error
+from aslms.api.errors import HANDLED, http_error, list_error
 from aslms.api.routers.documents import _serve, dispatch_extract
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
 from aslms.domain.tickets import TicketStatus
 from aslms.services import tickets
 from aslms.services.documents import FileMissing, UploadRefused
+from aslms.services.list_search import ListSearchError
+from aslms.services.list_sort import ListSortError
 from aslms.services.scanner import Scanner
 from aslms.services.storage import LocalStore
+
+LIST_ERRORS = (ListSearchError, ListSortError)
 
 router = APIRouter(prefix="/admin/tickets", tags=["tickets"])
 panel = require_any(Permission.ADMIN_TICKETS, Permission.USERS_PROPOSE_HEAD)
@@ -136,14 +140,21 @@ def list_tickets(
     kind: str | None = None,
     department: str | None = None,
     mine: bool = False,
+    q: str | None = Query(
+        None, description="words of the reference, operation, department, target or requester"
+    ),
+    sort: str | None = Query(None, description="opened, department or kind; without it oldest first"),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = 50,
     offset: int = 0,
     session: Session = Depends(get_session),
     user: User = Depends(panel),
 ) -> schemas.TicketListOut:
-    """Oldest first; `status` = `open` (default), `approved`, `rejected`, `withdrawn` or `all`."""
+    """Oldest first; `status` = `open` (default), `approved`, `rejected`, `withdrawn` or `all`. Design list-search,
+    round 3: `q` narrows (400 `bad_q`), `total_all` is the count without it; `sort` and `dir` order (400
+    `bad_sort`)."""
     try:
-        items, total = tickets.list_tickets(
+        items, total, total_all = tickets.list_tickets(
             session,
             user,
             status=status_,
@@ -152,11 +163,18 @@ def list_tickets(
             mine=mine,
             limit=limit,
             offset=offset,
+            q=q,
+            sort=sort,
+            dir=dir,
         )
         counts = tickets.counts(session, user)
+    except LIST_ERRORS as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise http_error(exc) from exc
-    return schemas.TicketListOut(items=items, total=total, counts=schemas.TicketCountsOut(**counts))
+    return schemas.TicketListOut(
+        items=items, total=total, total_all=total_all, counts=schemas.TicketCountsOut(**counts)
+    )
 
 
 @router.get("/counts", response_model=schemas.TicketCountsOut)

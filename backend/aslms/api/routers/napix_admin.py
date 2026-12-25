@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, apart_factory, get_session, napix_request, require, require_any
-from aslms.api.errors import detail
+from aslms.api.errors import detail, list_error
 from aslms.domain.cases import Case
 from aslms.domain.ops import FetchKind, FetchLane, FetchStatus
 from aslms.domain.org import User
@@ -25,6 +25,7 @@ from aslms.services import ai_activity, data_health, napix_admin
 from aslms.services.access import Forbidden
 from aslms.services.audit_search import AuditInputError
 from aslms.services.cases import CaseNotFound, resolve_case_ref
+from aslms.services.list_sort import ListSortError
 from aslms.services.visibility import NotVisibleCase
 
 router = APIRouter(prefix="/admin", tags=["data-health"])
@@ -203,15 +204,31 @@ def list_queue(
     status_: FetchStatus | None = Query(None, alias="status"),
     ref: str | None = Query(None, max_length=300, description="ref prefix"),
     lane: FetchLane | None = None,
+    sort: str | None = Query(
+        None, description="priority, created, attempts or not_before; without it run order"
+    ),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
     user: User = Depends(health_reader),
 ) -> schemas.QueueListOut:
-    """Queue rows by kind, status, lane and ref prefix, in run order, with `total`."""
-    items, total = data_health.queue_rows(
-        session, kind=kind, status=status_, ref_prefix=ref, limit=limit, offset=offset, lane=lane
-    )
+    """Queue rows by kind, status, lane and ref prefix, in run order, with `total`; `sort` and `dir` order them
+    (design list-search, round 3; 400 `bad_sort`)."""
+    try:
+        items, total = data_health.queue_rows(
+            session,
+            kind=kind,
+            status=status_,
+            ref_prefix=ref,
+            limit=limit,
+            offset=offset,
+            lane=lane,
+            sort=sort,
+            dir=dir,
+        )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     return schemas.QueueListOut(total=total, items=items)
 
 
@@ -224,13 +241,17 @@ def list_calls(
     limit: int = Query(50, ge=1, le=200),
     cursor: str | None = Query(None, max_length=200),
     user_id: uuid.UUID | None = Query(None, description="calls caused by this user (NAPIX operators only)"),
+    dir: str | None = Query(
+        None, description="desc (newest first, the default) or asc; the cursor carries it"
+    ),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(health_reader),
 ) -> schemas.CallListOut:
     """Call log rows of an IST period (default today), newest first, with their lane; never the parameters. The
     user who caused each call (`user_id`, `user_name`) and the `user_id` filter only for `admin.napix_refetch` /
     `admin.masters_sync` holders: the user fields are null for other readers, and their `user_id` filter answers 403
-    `forbidden`."""
+    `forbidden`. Design list-search, decision 34: `dir=asc` reads oldest first; pass `next_cursor` back with the same
+    `dir` (a cursor of the other direction is 400 `bad_cursor`, another `dir` 400 `bad_sort`)."""
     try:
         items, next_cursor = data_health.call_rows(
             session,
@@ -242,7 +263,10 @@ def list_calls(
             limit=limit,
             user_id=user_id,
             operator=data_health.is_operator(session, user),
+            dir=dir,
         )
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.CallListOut(items=items, next_cursor=next_cursor)

@@ -333,12 +333,13 @@ describe("Problems and Fixes (decisions 42-46)", () => {
     expect(only.calls.some((c) => c.path === "/admin/data-health")).toBe(false);
   });
 
-  it("a reader sees every failed item and no button", async () => {
+  it("a reader sees every failed item and no button but the Tries sort", async () => {
     problemRoutes(READER);
     renderWithClient(<ProblemsAndFixes />);
     const section = await screen.findByRole("region", { name: "Failed Fetches (12)" });
     await within(section).findByRole("table", { name: "Failed Fetches" });
-    expect(within(section).queryByRole("button")).toBeNull();
+    // design list-search, A21: the Tries header sorts; no action button
+    expect(within(section).getAllByRole("button").map((b) => b.textContent)).toEqual(["Tries"]);
     expect(screen.getByText(/You can see every problem/)).toBeInTheDocument();
   });
 
@@ -363,6 +364,21 @@ describe("Problems and Fixes (decisions 42-46)", () => {
     await userEvent.click(within(kinds).getByRole("radio", { name: "Court Duplicates" }));
     await waitFor(() => expect(api.calls.some((c) => c.url.includes("kind=court"))).toBe(true));
     expect(within(manager).getByText(/never merged/)).toBeInTheDocument();
+  });
+
+  it("Possible Duplicates: the case search as q, When as Oldest First, the Tries sort of Failed Fetches (list-search, round 3)", async () => {
+    const api = problemRoutes(READER);
+    renderWithClient(<ProblemsAndFixes />);
+    const section = await screen.findByRole("region", { name: "Possible Duplicates (3)" });
+    await within(section).findByRole("table");
+    await userEvent.type(within(section).getByRole("searchbox", { name: "Search Duplicates" }), "GAHC01");
+    await waitFor(() => expect(api.calls.some((c) => c.url.includes("/duplicates") && c.url.includes("q=GAHC01"))).toBe(true));
+    await userEvent.click(within(section).getByRole("button", { name: /When/ }));
+    await waitFor(() => expect(api.calls.some((c) => c.url.includes("/duplicates") && c.url.includes("dir=asc"))).toBe(true));
+    expect(section.querySelector("[data-ui='order-line']")!.textContent).toContain("Sorted by When, Oldest First");
+    const failed = screen.getByRole("region", { name: "Failed Fetches (12)" });
+    await userEvent.click(await within(failed).findByRole("button", { name: /Tries/ }));
+    await waitFor(() => expect(api.calls.some((c) => c.url.includes("/napix/queue") && c.url.includes("sort=attempts"))).toBe(true));
   });
 
   it("Data Gaps: the cases with their state and Collect These for the ones not being fetched (admin.data_load)", async () => {

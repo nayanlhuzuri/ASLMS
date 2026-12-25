@@ -62,6 +62,9 @@ export function ListSearch({
   onEnter,
   minChars,
   busy,
+  landmark = true,
+  onClear,
+  title,
 }: {
   label: string;
   placeholder?: string;
@@ -72,15 +75,22 @@ export function ListSearch({
   /** Shown as a tooltip ("Type at least 2 letters."). */
   minChars?: number;
   busy?: boolean;
+  /** False inside a form that is already the search landmark (the Users toolbar): no nested `role="search"`. */
+  landmark?: boolean;
+  /** Clear Search and Escape: after the field is emptied (a filter form applies the cleared search at once). */
+  onClear?: () => void;
+  /** The field's own tooltip in place of the minimum's (the Users toolbar keeps its "Enter at least 2 characters."). */
+  title?: string;
 }) {
   const id = useId();
   const own = useRef<HTMLInputElement | null>(null);
   function clear() {
     onChange("");
+    onClear?.();
     own.current?.focus();
   }
   return (
-    <div role="search" aria-label={label} className={s.search} data-ui="list-search">
+    <div role={landmark ? "search" : undefined} aria-label={landmark ? label : undefined} className={s.search} data-ui="list-search">
       <label htmlFor={id} className="visually-hidden">
         {label}
       </label>
@@ -90,7 +100,7 @@ export function ListSearch({
         type="search"
         className={cx(s.input, value && s.withClear, busy && s.withBusy)}
         placeholder={placeholder ?? label}
-        title={minChars ? T.list.minCharsTooltip(minChars) : undefined}
+        title={title ?? (minChars ? T.list.minCharsTooltip(minChars) : undefined)}
         value={value}
         autoComplete="off"
         spellCheck={false}
@@ -153,13 +163,26 @@ export function ListCount({
   );
 }
 
-/** Instead of the list's own empty state while a search is set and nothing matches. */
-export function NoMatches({ q, onClear, children }: { q: string; onClear: () => void; children?: ReactNode }) {
+/**
+ * Instead of the list's own empty state while a search is set and nothing matches. A filter-form list names its own
+ * words (`children`, "No users match these filters.") and its button (`clearLabel`, "Clear All").
+ */
+export function NoMatches({
+  q,
+  onClear,
+  children,
+  clearLabel,
+}: {
+  q: string;
+  onClear: () => void;
+  children?: ReactNode;
+  clearLabel?: string;
+}) {
   return (
     <div className={s.noMatches} data-ui="no-matches">
       <p>{children ?? T.list.noMatches(q.trim())}</p>
       <Button variant="secondary" onClick={onClear}>
-        {T.list.clearSearchLabel}
+        {clearLabel ?? T.list.clearSearchLabel}
       </Button>
     </div>
   );

@@ -597,3 +597,45 @@ describe("Layout B on Reports (portal-ui-polish-2, decision 23)", () => {
     expect(nav.push).toHaveBeenCalledWith("/reports/pending-actions?department=EDU&include_cases=true");
   });
 });
+
+describe("Find in This Report and the section sorts (design list-search, decision 22)", () => {
+  it("find filters the rows, hides the totals with a line and leaves the downloads whole", async () => {
+    resetNav("/reports/pending-cases", "find=educ");
+    const api = browserApi({
+      "GET /me": stateMe(),
+      "GET /reports": catalogue(true),
+      "GET /reports/pending-cases": report("pending-cases"),
+    });
+    renderWithClient(<ReportPage reportKey="pending-cases" params={{ find: "educ" }} />);
+    const table = await screen.findByRole("table", { name: "By department" });
+    expect(screen.getByRole("searchbox", { name: "Find in This Report" })).toHaveValue("educ");
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(table.querySelector("tfoot")).toBeNull();
+    expect(screen.getByText("Totals cover the whole report. Clear the search to see them.")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 rows")).toBeInTheDocument();
+    // never sent to the API, nor to the downloads
+    expect(reportCalls(api).every((c) => !c.path.includes("find"))).toBe(true);
+    expect(await screen.findByRole("link", { name: "Download Excel" })).toHaveAttribute(
+      "href",
+      "/api/backend/reports/pending-cases?format=xlsx",
+    );
+  });
+
+  it("each header sorts its section in the browser; the totals stay", async () => {
+    browserApi({
+      "GET /me": stateMe(),
+      "GET /reports": catalogue(true),
+      "GET /reports/pending-cases": report("pending-cases"),
+    });
+    renderWithClient(<ReportPage reportKey="pending-cases" params={{}} />);
+    const table = await screen.findByRole("table", { name: "By department" });
+    const first = () => within(within(table).getAllByRole("row")[1]!).getAllByRole("cell")[1]!.textContent;
+    expect(first()).toBe("1,28,400");
+    const header = within(table).getByRole("button", { name: /Active Cases/ });
+    await userEvent.click(header);
+    await userEvent.click(header);
+    await waitFor(() => expect(first()).toBe("3"));
+    expect(within(table).getByRole("columnheader", { name: /Active Cases/ })).toHaveAttribute("aria-sort", "ascending");
+    expect(table.querySelector("tfoot")).not.toBeNull();
+  });
+});

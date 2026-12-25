@@ -2555,6 +2555,17 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "total_all": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total All"
           }
         },
         "required": [
@@ -12531,6 +12542,12 @@
             "title": "Items",
             "type": "array"
           },
+          "items_total": {
+            "default": 0,
+            "description": "the items listed: every item, or those matching `q`",
+            "title": "Items Total",
+            "type": "integer"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -12640,6 +12657,18 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "total_all": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the items without `q`; null when no `q` was sent",
+            "title": "Total All"
           },
           "using_everything": {
             "title": "Using Everything",
@@ -19436,6 +19465,17 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "total_all": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total All"
           }
         },
         "required": [
@@ -39168,6 +39208,17 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "total_all": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total All"
           }
         },
         "required": [
@@ -45161,7 +45212,7 @@
     },
     "/admin/data-load/duplicates": {
       "get": {
-        "description": "Merged cases, court-duplicate links, or provisional cases waiting for review (`kind`), with ASLMS reference number, CNR and case number only. Paging with `limit` and `offset`. Never calls the court; writes nothing.\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "Merged cases, court-duplicate links, or provisional cases waiting for review (`kind`), with ASLMS reference number, CNR and case number only. `q` is the case search (CNR, reference, case number or words) and keeps a row when either of its cases matches; `total_all` is the count without it. `dir` is `desc` (newest first, the default) or `asc`. Paging with `limit` and `offset`. Never calls the court; writes nothing.\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "get_duplicates_admin_data_load_duplicates_get",
         "parameters": [
           {
@@ -45173,6 +45224,42 @@
               "pattern": "^(merged|court|review)$",
               "title": "Kind",
               "type": "string"
+            }
+          },
+          {
+            "description": "the case search (CNR, reference, case number or words), either case",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the case search (CNR, reference, case number or words), either case",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "desc (newest first, the default) or asc",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "desc (newest first, the default) or asc",
+              "title": "Dir"
             }
           },
           {
@@ -45218,9 +45305,11 @@
                 }
               }
             },
-            "description": "Refused: the request is not acceptable as sent. Codes: `bad_input`.",
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_input`, `bad_q`, `bad_sort`.",
             "x-aslms-codes": [
-              "bad_input"
+              "bad_input",
+              "bad_q",
+              "bad_sort"
             ]
           },
           "401": {
@@ -46290,7 +46379,7 @@
     },
     "/admin/data-load/requests/{request_id}": {
       "get": {
-        "description": "One request: its items, paged, with their states, the per-case result of a small request and the steps of its progress.\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "One request: its items, paged, with their states, the per-case result of a small request and the steps of its progress. `q` (2 to 100 characters) keeps the items whose reference holds every word or whose case matches the case search; `items_total` counts the items listed and `total_all` those without `q`. `sort` (`ref`, `state`, `attempts`) with `dir` orders them (as queued by default; another key 400 `bad_sort`).\n\n**Who may call it.** Requires one of the functions Data Collection (`admin.data_load`), State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "get_request_admin_data_load_requests__request_id__get",
         "parameters": [
           {
@@ -46301,6 +46390,60 @@
               "format": "uuid",
               "title": "Request Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "words of the item's reference, or the case search on its case",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "words of the item's reference, or the case search on its case",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "ref, state or attempts; without it as queued",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ref, state or attempts; without it as queued",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+              "title": "Dir"
             }
           },
           {
@@ -46337,6 +46480,20 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`.",
+            "x-aslms-codes": [
+              "bad_q",
+              "bad_sort"
+            ]
           },
           "401": {
             "content": {
@@ -50167,7 +50324,7 @@
     },
     "/admin/napix/calls": {
       "get": {
-        "description": "The court call log of an IST period (`from` and `to`, default today), newest first, with each call's API, outcome, timing and queue lane; never its parameters. The person who caused each call (`user_id`, `user_name`) and the `user_id` filter only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`): for other readers the person fields are null and the filter answers 403 `forbidden`. Paging with `limit` and `offset`.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "The court call log of an IST period (`from` and `to`, default today), newest first, with each call's API, outcome, timing and queue lane; never its parameters. The person who caused each call (`user_id`, `user_name`) and the `user_id` filter only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`): for other readers the person fields are null and the filter answers 403 `forbidden`. `dir=asc` reads oldest first (`desc` is the default); pass `next_cursor` back as `cursor` with the same `dir` (a cursor of the other direction answers 400 `bad_cursor`, another `dir` 400 `bad_sort`).\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "list_calls_admin_napix_calls_get",
         "parameters": [
           {
@@ -50284,6 +50441,24 @@
               "description": "calls caused by this user (NAPIX operators only)",
               "title": "User Id"
             }
+          },
+          {
+            "description": "desc (newest first, the default) or asc; the cursor carries it",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "desc (newest first, the default) or asc; the cursor carries it",
+              "title": "Dir"
+            }
           }
         ],
         "responses": {
@@ -50305,9 +50480,11 @@
                 }
               }
             },
-            "description": "Refused: the request is not acceptable as sent. Codes: `bad_period`.",
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_cursor`, `bad_period`, `bad_sort`.",
             "x-aslms-codes": [
-              "bad_period"
+              "bad_cursor",
+              "bad_period",
+              "bad_sort"
             ]
           },
           "401": {
@@ -50535,7 +50712,7 @@
     },
     "/admin/napix/queue": {
       "get": {
-        "description": "Court-data queue entries filtered by `kind`, `status`, `lane` and reference prefix, in the order they will run, with `total`. Paging with `limit` and `offset`.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
+        "description": "Court-data queue entries filtered by `kind`, `status`, `lane` and reference prefix, in the order they will run, with `total`. `sort` (`priority`, `created`, `attempts`, `not_before`) with `dir` orders them; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.\n\n**Who may call it.** Requires one of the functions State Reports (`reports.state`), Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`).",
         "operationId": "list_queue_admin_napix_queue_get",
         "parameters": [
           {
@@ -50606,6 +50783,42 @@
             }
           },
           {
+            "description": "priority, created, attempts or not_before; without it run order",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "priority, created, attempts or not_before; without it run order",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+              "title": "Dir"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -50639,6 +50852,19 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_sort`.",
+            "x-aslms-codes": [
+              "bad_sort"
+            ]
           },
           "401": {
             "content": {
@@ -54575,7 +54801,7 @@
     },
     "/admin/tickets": {
       "get": {
-        "description": "Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`. `q` (2 to 100 characters) keeps the requests whose reference, operation, department code or name, target or requester holds every word, or opened on a date given as one; `total_all` is the count without `q` (null without it). `sort` (`opened`, `department`, `kind`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
         "operationId": "list_tickets_admin_tickets_get",
         "parameters": [
           {
@@ -54638,6 +54864,60 @@
             }
           },
           {
+            "description": "words of the reference, operation, department, target or requester",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "words of the reference, operation, department, target or requester",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "opened, department or kind; without it oldest first",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "opened, department or kind; without it oldest first",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+              "title": "Dir"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -54677,9 +54957,11 @@
                 }
               }
             },
-            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`.",
             "x-aslms-codes": [
-              "bad_field"
+              "bad_field",
+              "bad_q",
+              "bad_sort"
             ]
           },
           "401": {
@@ -56612,7 +56894,7 @@
     },
     "/admin/users": {
       "get": {
-        "description": "Logins with an active membership in the caller's offices, each with all of its memberships. Filters: `office` (that office and the offices under it, or that office alone with `subtree=false`), `q` (at least 2 characters, matched against name and e-mail), `role` (the user type of an active membership), `status` (`active`: sign-in on and signed in at least once; `not_signed_in`; `off`: sign-in turned off), `include_ended` (also logins with no active membership) and `no_office` (only logins with no office yet). Paging with `limit` (1 to 200) and `offset`; the `X-Total-Count` header counts the same filters. Without `limit` every row is returned.\n\n**Who may call it.** Requires the function See Users (`users.view`). `include_ended` and `no_office` need a State-wide view (403 `scope`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.",
+        "description": "Logins with an active membership in the caller's offices, each with all of its memberships. Filters: `office` (that office and the offices under it, or that office alone with `subtree=false`), `q` (at least 2 characters, matched against name and e-mail), `role` (the user type of an active membership), `status` (`active`: sign-in on and signed in at least once; `not_signed_in`; `off`: sign-in turned off), `include_ended` (also logins with no active membership) and `no_office` (only logins with no office yet). Paging with `limit` (1 to 200) and `offset`; the `X-Total-Count` header counts the same filters. Without `limit` every row is returned. `sort` (`email`, the default A to Z, `name`, `last_login`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.\n\n**Who may call it.** Requires the function See Users (`users.view`). `include_ended` and `no_office` need a State-wide view (403 `scope`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.",
         "operationId": "list_users_admin_users_get",
         "parameters": [
           {
@@ -56719,6 +57001,42 @@
             }
           },
           {
+            "description": "email, name or last_login; without it by e-mail, A to Z",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "email, name or last_login; without it by e-mail, A to Z",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+              "title": "Dir"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -56768,9 +57086,10 @@
                 }
               }
             },
-            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_sort`.",
             "x-aslms-codes": [
-              "bad_field"
+              "bad_field",
+              "bad_sort"
             ]
           },
           "401": {
@@ -60841,7 +61160,7 @@
     },
     "/assistant/conversations": {
       "get": {
-        "description": "The caller's own conversations, newest first, narrowed by `scope` and `case`; case conversations of cases the caller can no longer open are left out. Paging with `limit` and `offset`.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Conversations are private: no operation reads another person's conversations, whoever asks.",
+        "description": "The caller's own conversations, newest first, narrowed by `scope` and `case`; case conversations of cases the caller can no longer open are left out. `q` (2 to 100 characters) keeps those whose title or case number or CNR holds every word, or whose latest message is on a date given as one; `total_all` is the count without `q`. `sort` (`last_message`, `started`, `title`) with `dir` orders them (another key 400 `bad_sort`). Paging with `limit` and `offset`.\n\n**Who may call it.** Requires the function Use the Case Assistant (`assistant.use`). Conversations are private: no operation reads another person's conversations, whoever asks.",
         "operationId": "list_conversations_assistant_conversations_get",
         "parameters": [
           {
@@ -60878,6 +61197,60 @@
             }
           },
           {
+            "description": "words of the title, or the case's number or CNR",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "words of the title, or the case's number or CNR",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "last_message, started or title; without it the latest first",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "last_message, started or title; without it the latest first",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "asc or desc; without `sort` it is refused (400 `bad_sort`)",
+              "title": "Dir"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -60911,6 +61284,20 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`.",
+            "x-aslms-codes": [
+              "bad_q",
+              "bad_sort"
+            ]
           },
           "401": {
             "content": {
@@ -62542,7 +62929,7 @@
     },
     "/audit": {
       "get": {
-        "description": "Audit entries newest first. Filters, all applied together: `user` (the acting login, by id or e-mail), `actor` (words of the actor's name), `about_user`, `case` (with the cases merged into it), `office` (the actor's office and, unless `office_subtree=false`, the offices under it), `action` (an exact code or a prefix ending in `.`), `entity_type`, `entity_id`, `from` and `to` (IST dates). Pages of up to `limit` entries; pass `next_cursor` back as `cursor` for the next page (there is no total). Reading the log is not itself audited. A search that runs too long answers 503 `search_timeout`.\n\n**Who may call it.** Requires the function Read the Audit Log (`audit.view`). Read the Audit Log (`audit.view`) must be held in a State-wide membership (the Super Administrator, or a membership with See All Cases (`cases.view_all`)): otherwise 403 `audit_scope`.",
+        "description": "Audit entries newest first. Filters, all applied together: `user` (the acting login, by id or e-mail), `actor` (words of the actor's name), `about_user`, `case` (with the cases merged into it), `office` (the actor's office and, unless `office_subtree=false`, the offices under it), `action` (an exact code or a prefix ending in `.`), `entity_type`, `entity_id`, `from` and `to` (IST dates). Pages of up to `limit` entries; pass `next_cursor` back as `cursor` for the next page (there is no total). `dir=asc` reads oldest first (`desc`, newest first, is the default); the cursor carries its direction, so a cursor sent with the other one answers 400 `bad_cursor`, and another `dir` 400 `bad_sort`. Reading the log is not itself audited. A search that runs too long answers 503 `search_timeout`.\n\n**Who may call it.** Requires the function Read the Audit Log (`audit.view`). Read the Audit Log (`audit.view`) must be held in a State-wide membership (the Super Administrator, or a membership with See All Cases (`cases.view_all`)): otherwise 403 `audit_scope`.",
         "operationId": "search_audit_get",
         "parameters": [
           {
@@ -62764,6 +63151,24 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "description": "desc (newest first, the default) or asc; the cursor carries it",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "desc (newest first, the default) or asc; the cursor carries it",
+              "title": "Dir"
+            }
           }
         ],
         "responses": {
@@ -62785,12 +63190,13 @@
                 }
               }
             },
-            "description": "Refused: the request is not acceptable as sent. Codes: `bad_actor`, `bad_cursor`, `bad_office`, `bad_period`, `unknown_user`.",
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_actor`, `bad_cursor`, `bad_office`, `bad_period`, `bad_sort`, `unknown_user`.",
             "x-aslms-codes": [
               "bad_actor",
               "bad_cursor",
               "bad_office",
               "bad_period",
+              "bad_sort",
               "unknown_user"
             ]
           },

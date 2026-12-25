@@ -571,7 +571,7 @@ def test_duplicates_endpoints_and_scan(api, world):
     assert court_dups["total"] == 1 and court_dups["items"][0]["case"]["cnr"] == "GAHC010000632025"
     assert set(court_dups["items"][0]["case"]) == {"id", "ref_no", "cnr", "case_no_text"}
     review = api.get("/admin/data-load/duplicates?kind=review", headers=ds.login(api, "oversight")).json()
-    assert review == {"total": 0, "items": []}
+    assert review == {"total": 0, "total_all": None, "items": []}
     assert api.get("/admin/data-load/duplicates?kind=other", headers=h).status_code == 422
 
 

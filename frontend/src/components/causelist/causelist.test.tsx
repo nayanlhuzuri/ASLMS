@@ -921,3 +921,26 @@ describe("the cause-list caption and card rows (design portal-ui-kit-fixes, deci
     expect(phone).toContain(".entry td[data-label]:has(> .value:empty) {");
   });
 });
+
+describe("Search Entries in View Cause List (design list-search, decision 23)", () => {
+  it("sends vq from the address as the entries API's q and counts the matches against the place", async () => {
+    const api = browserApi(
+      routes({
+        [`GET /causelists/${D}/entries`]: (call: { path: string }) => {
+          const sp = new URL(call.path, "http://x").searchParams;
+          return sp.get("limit") === "100" ? page([ITEMS[2]!], 1) : page(ITEMS);
+        },
+      }),
+    );
+    renderWithClient(<CauseList params={{ date: D, bench_id: "1854", view: "1854", vtab: "entries", vq: "2087" }} />);
+    const dialog = await screen.findByRole("dialog", { name: nb("Cause List: HONOURABLE THE CHIEF JUSTICE · 13 Oct 2026") });
+    expect(await within(dialog).findByRole("searchbox", { name: "Search Entries" })).toHaveValue("2087");
+    await within(dialog).findByText("1 of 55 entries");
+    const sent = api.calls.filter((c) => c.path.includes("limit=100"));
+    expect(new URL(sent.at(-1)!.path, "http://x").searchParams.get("q")).toBe("2087");
+    // the page's own search is not touched
+    const own = api.calls.filter((c) => c.path.startsWith(`/causelists/${D}/entries`) && !c.path.includes("limit=100"));
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((c) => new URL(c.path, "http://x").searchParams.get("q") === null)).toBe(true);
+  });
+});

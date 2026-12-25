@@ -23,6 +23,7 @@ import { istDay } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { queryString, type Params } from "@/lib/params";
 import { exportUrl, reportParams, scopeLabel, type ReportKey } from "@/lib/reports";
+import { useListState } from "@/lib/useListState";
 
 import { ReportForm } from "./ReportForm";
 import { DownloadsSlot, ReportDownloads } from "./ReportsFrame";
@@ -41,6 +42,8 @@ export function ReportPage({ reportKey, params }: { reportKey: ReportKey; params
       : undefined;
   const apiParams = reportParams(reportKey, params, today);
   const holders = useDepartments(reportKey === "pending-actions" && !!item);
+  // design list-search, decision 22: Find in This Report, kept as `find` in the address and never sent to the API
+  const find = useListState({ mode: "url", search: "browser", params, qKey: "find" });
   const key = ["reports", reportKey, apiParams];
   const query = useQuery({
     queryKey: key,
@@ -81,7 +84,7 @@ export function ReportPage({ reportKey, params }: { reportKey: ReportKey; params
   return (
     <div className="stack">
       <ReportForm
-        key={queryString(params)}
+        key={queryString({ ...params, find: undefined })}
         reportKey={reportKey}
         item={item}
         departments={departments}
@@ -90,7 +93,7 @@ export function ReportPage({ reportKey, params }: { reportKey: ReportKey; params
         today={today}
         periodError={periodError}
         busy={query.isFetching}
-        onShow={(next) => router.push(pathname + queryString(next))}
+        onShow={(next) => router.push(pathname + queryString({ ...next, find: params.find }))}
         onRefresh={() => void query.refetch()}
         summary={shown ? <span>{T.reports.scopeLine(scopeLabel(query.data, departments))}</span> : null}
       />
@@ -108,6 +111,7 @@ export function ReportPage({ reportKey, params }: { reportKey: ReportKey; params
             report={query.data}
             departments={departments}
             holderNames={holderNames}
+            find={find}
             actions={
               <div className="stack">
                 {setDownloads ? null : <ReportDownloads downloads={{ xlsx, pdf }} />}

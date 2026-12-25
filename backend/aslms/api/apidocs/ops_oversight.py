@@ -114,12 +114,14 @@ AUDIT: dict[str, Op] = {
         "`actor` (words of the actor's name), `about_user`, `case` (with the cases merged into it), `office` "
         "(the actor's office and, unless `office_subtree=false`, the offices under it), `action` (an exact code "
         "or a prefix ending in `.`), `entity_type`, `entity_id`, `from` and `to` (IST dates). Pages of up to "
-        "`limit` entries; pass `next_cursor` back as `cursor` for the next page (there is no total). Reading the "
+        "`limit` entries; pass `next_cursor` back as `cursor` for the next page (there is no total). `dir=asc` "
+        "reads oldest first (`desc`, newest first, is the default); the cursor carries its direction, so a cursor "
+        "sent with the other one answers 400 `bad_cursor`, and another `dir` 400 `bad_sort`. Reading the "
         "log is not itself audited. A search that runs too long answers 503 `search_timeout`.",
         fn("audit.view"),
         rule=AUDIT_RULE,
         errors={
-            400: "bad_actor bad_cursor bad_office bad_period unknown_user",
+            400: "bad_actor bad_cursor bad_office bad_period bad_sort unknown_user",
             403: "audit_scope",
             404: "not_found",
             503: "search_timeout",

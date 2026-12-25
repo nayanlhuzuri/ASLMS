@@ -861,6 +861,12 @@ flowchart TD
     by the column headers (a Sort By choice on phones and where the list is not a table) with a line above the list
     naming the order. The sort is kept in the address; the third click returns to the default order. Search orders a
     case the person cannot open by the date it shows, never by a date it hides.
+  - Administration (Users, Designations, Tickets, the Offices tree), the Audit Log, Conversations in the Case
+    Assistant, the Reports sections, Search the Court answers, the Department Hearings agenda, the tracking summaries,
+    Data Collection lists (Failed Fetches, a request's items, Possible Duplicates) and the Court Calls log also have a
+    search box and sort headers. As on the case lists, the server applies them inside what the person may already
+    see, and an unknown key is refused ("bad_sort", "bad_q"). The Audit Log and the Court Calls log can be read
+    oldest first as well as newest first.
 - **Search the court** needs the "search the court" function: department heads, admins, officers and the central
   operator have it by default. The person picks CNR, case number, filing number, party name or advocate name.
   - A **held case that already has its full record** is answered from our database, with no NAPIX call.

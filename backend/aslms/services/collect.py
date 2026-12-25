@@ -50,7 +50,7 @@ from aslms.domain.events import AuditLog
 from aslms.domain.ops import FetchKind, FetchLane, FetchStatus
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
-from aslms.services import access, napix_window, queue
+from aslms.services import access, list_search, list_sort, napix_window, queue
 from aslms.services.access import Member
 from aslms.services.audit import Actor, write_audit
 from aslms.services.audit_search import to_ist
@@ -1135,6 +1135,34 @@ def _case_results(
     return out
 
 
+# design list-search, round 3: a request's items, as queued by default, or by what is fetched, state or tries
+ITEM_SORT_KEYS = {"ref": "asc", "state": "asc", "attempts": "desc"}
+
+
+def _items_matching(session: Session, rows: list[Any], q: str) -> list[Any]:
+    """The items whose reference holds every word of `q`, or whose case (by the CNR the reference starts with)
+    matches the case search (CNR, reference, case number or words)."""
+    lq = list_search.parse(q)
+    try:
+        parsed = parse_query(q)
+    except CaseFilterError:
+        parsed = None
+    hits: set[str] = set()
+    if parsed is not None:
+        cnrs = {r.ref.split("|", 1)[0].upper() for r in rows if r.ref}
+        if cnrs:
+            hits = {
+                c.upper()
+                for c in session.scalars(
+                    select(Case.cnr).where(Case.cnr.in_(sorted(cnrs)), query_condition(session, parsed, Case))
+                ).all()
+                if c
+            }
+    return [
+        r for r in rows if list_search.matches(lq, [r.ref]) or (r.ref or "").split("|", 1)[0].upper() in hits
+    ]
+
+
 def request_detail(
     session: Session,
     cfg: Settings,
@@ -1143,10 +1171,18 @@ def request_detail(
     limit: int = 100,
     offset: int = 0,
     now: datetime | None = None,
+    q: str | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
 ) -> dict[str, Any]:
     """`GET /admin/data-load/requests/{id}`: the request's summary, its items paged (each with its state, attempts,
     when it is tried again and the problem in short), the per-case result of a small request, and the steps (case
-    details, order PDFs) for the progress panel."""
+    details, order PDFs) for the progress panel. Design list-search, round 3: `q` narrows the items (their reference,
+    or their case by the case search) with `items_total` the items listed and `total_all` the count without `q`;
+    `sort` (`ref`, `state`, `attempts`) and `dir` order them (as queued by default)."""
+    picked = list_sort.parse_keys(ITEM_SORT_KEYS, sort, dir)
+    if q is not None and q.strip():
+        list_search.parse(q)  # 400 bad_q before any read
     now = _now(now)
     with_timeout(session, cfg.report_statement_timeout_seconds)
     req = get_request(session, request_id)
@@ -1157,17 +1193,47 @@ def request_detail(
     params = _params(req)
     items: list[dict[str, Any]] = []
     all_items: list[dict[str, Any]] = []
+    items_total = counts["total"]
+    searching = q is not None and bool(q.strip())
+    # the count without `q` whenever `q` is sent, also for a request with no item rows (the API reference)
+    total_all: int | None = items_total if searching else None
     if req.has_items:
-        rows = session.execute(
-            text(
-                _ITEMS_CTE
-                + """
+        if searching or picked is not None:
+            every = session.execute(
+                text(
+                    _ITEMS_CTE
+                    + " SELECT n, kind, ref, state, attempts, not_before, last_error, priority FROM items ORDER BY n"
+                ),
+                params,
+            ).all()
+            if searching:
+                total_all = len(every)
+                every = _items_matching(session, every, q or "")
+            if picked is not None:
+                name, direction = picked
+                every = list_sort.sort_python(
+                    every,
+                    lambda r, name=name: getattr(r, name),
+                    direction,
+                    tiebreak=lambda r: r.n,
+                    text=name != "attempts",
+                )
+            items_total = len(every)
+            rows = [
+                (r.kind, r.ref, r.state, r.attempts, r.not_before, r.last_error, r.priority)
+                for r in every[offset : offset + limit]
+            ]
+        else:
+            rows = session.execute(
+                text(
+                    _ITEMS_CTE
+                    + """
                 SELECT kind, ref, state, attempts, not_before, last_error, priority FROM items
                 ORDER BY n LIMIT :limit OFFSET :offset
                 """
-            ),
-            {**params, "limit": limit, "offset": offset},
-        ).all()
+                ),
+                {**params, "limit": limit, "offset": offset},
+            ).all()
         items = [
             {
                 "kind": k,
@@ -1201,6 +1267,8 @@ def request_detail(
     out.update(
         {
             "items": [{**i, "not_before": to_ist(i["not_before"])} for i in items],
+            "items_total": items_total,
+            "total_all": total_all,
             "limit": limit,
             "offset": offset,
             "results": cases,

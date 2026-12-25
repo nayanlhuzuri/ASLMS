@@ -74,6 +74,7 @@ class AuditQuery:
     to: date | None = None
     cursor: str | None = None
     limit: int = DEFAULT_LIMIT
+    dir: str = "desc"
 
 
 @dataclass
@@ -128,22 +129,42 @@ def day_bounds(from_: date | None, to: date | None) -> tuple[datetime | None, da
     return start, end
 
 
-def encode_cursor(created_at: datetime, row_id: uuid.UUID) -> str:
-    raw = f"{created_at.astimezone(UTC).isoformat()}|{row_id}".encode()
+def encode_cursor(created_at: datetime, row_id: uuid.UUID, direction: str = "desc") -> str:
+    """An opaque keyset cursor that carries its direction (design list-search, decision 34)."""
+    raw = f"{direction}|{created_at.astimezone(UTC).isoformat()}|{row_id}".encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+def decode_cursor(cursor: str, direction: str = "desc") -> tuple[datetime, uuid.UUID]:
+    """The cursor's row; `bad_cursor` for a cursor that does not parse or was made for the other direction. A cursor
+    of the earlier form (no direction) is a newest-first cursor."""
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
-        at_s, id_s = base64.urlsafe_b64decode(padded.encode()).decode().split("|", 1)
+        parts = base64.urlsafe_b64decode(padded.encode()).decode().split("|")
+        if len(parts) == 2:
+            parts = ["desc", *parts]
+        if len(parts) != 3:
+            raise ValueError("cursor parts")
+        made_for, at_s, id_s = parts
         at = datetime.fromisoformat(at_s)
         row_id = uuid.UUID(id_s)
     except (ValueError, binascii.Error, UnicodeDecodeError) as exc:
         raise AuditInputError("bad_cursor", "the cursor is not valid") from exc
     if at.tzinfo is None:
         raise AuditInputError("bad_cursor", "the cursor is not valid")
+    if made_for != direction:
+        raise AuditInputError("bad_cursor", "the cursor was made for the other direction")
     return at, row_id
+
+
+def check_direction(direction: str | None) -> str:
+    """`desc` (newest first, the default) or `asc`; any other value is `bad_sort` (decision 34)."""
+    from aslms.services.list_sort import ListSortError
+
+    d = direction or "desc"
+    if d not in ("asc", "desc"):
+        raise ListSortError("dir is asc or desc", ["asc", "desc"])
+    return d
 
 
 def to_ist(value: datetime | None) -> datetime | None:
@@ -261,24 +282,30 @@ def _timed(session: Session, settings: Settings | None, fn):
 def search(
     session: Session, user: User | Member, q: AuditQuery, *, settings: Settings | None = None
 ) -> AuditPage:
-    """Decision 1: the filters AND together; newest first; `limit + 1` rows decide `next_cursor`."""
+    """Decision 1: the filters AND together; newest first (or oldest first with `dir=asc`, design list-search,
+    decision 34); `limit + 1` rows decide `next_cursor`, which carries the direction."""
     auditor_member(session, user)
+    direction = check_direction(q.dir)
     limit = max(1, min(int(q.limit or DEFAULT_LIMIT), MAX_LIMIT))
     conds = _conditions(session, q)
     if q.cursor:
-        at, row_id = decode_cursor(q.cursor)
-        conds.append(tuple_(AuditLog.created_at, AuditLog.id) < tuple_(at, row_id))
+        at, row_id = decode_cursor(q.cursor, direction)
+        key, mark = tuple_(AuditLog.created_at, AuditLog.id), tuple_(at, row_id)
+        conds.append(key < mark if direction == "desc" else key > mark)
+    order = (
+        (AuditLog.created_at.desc(), AuditLog.id.desc())
+        if direction == "desc"
+        else (AuditLog.created_at.asc(), AuditLog.id.asc())
+    )
 
     def run():
-        return session.execute(
-            _select().where(*conds).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit + 1)
-        ).all()
+        return session.execute(_select().where(*conds).order_by(*order).limit(limit + 1)).all()
 
     rows = _timed(session, settings, run)
     more = len(rows) > limit
     rows = rows[:limit]
     items = [_item(*r) for r in rows]
-    next_cursor = encode_cursor(rows[-1][0].created_at, rows[-1][0].id) if more and rows else None
+    next_cursor = encode_cursor(rows[-1][0].created_at, rows[-1][0].id, direction) if more and rows else None
     return AuditPage(items=items, next_cursor=next_cursor)
 
 

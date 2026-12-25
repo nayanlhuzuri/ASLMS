@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, get_session, require
+from aslms.api.errors import list_error
 from aslms.api.routers.documents import _serve
 from aslms.domain.assistant import AssistantConversation
 from aslms.domain.org import User
@@ -27,6 +28,8 @@ from aslms.services import research_search as rsearch
 from aslms.services import visibility
 from aslms.services.cases import CaseNotFound, resolve_case_ref
 from aslms.services.documents import DocumentError, FileMissing
+from aslms.services.list_search import ListSearchError
+from aslms.services.list_sort import ListSortError
 from aslms.services.storage import LocalStore
 from aslms.services.visibility import NotVisibleCase
 
@@ -227,13 +230,17 @@ def include_internal(
 def list_conversations(
     scope: str | None = Query(None, pattern="^(case|my_cases|research|my_work)$"),
     case: str | None = None,
+    q: str | None = Query(None, description="words of the title, or the case's number or CNR"),
+    sort: str | None = Query(None, description="last_message, started or title; without it the latest first"),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
     user: User = Depends(use),
 ) -> schemas.AssistantConversationListOut:
     """The caller's own conversations, newest first; case conversations of cases the caller can no longer see are
-    left out. Nobody reads another user's conversations."""
+    left out. Nobody reads another user's conversations. Design list-search, round 3: `q` narrows (400 `bad_q`) with
+    `total_all` the count without it; `sort` and `dir` order (400 `bad_sort`)."""
     case_row = None
     if case:
         try:
@@ -241,10 +248,16 @@ def list_conversations(
         except CaseNotFound:
             return schemas.AssistantConversationListOut(total=0, items=[])
     try:
-        page = svc.conversations(session, user, scope=scope, case=case_row, limit=limit, offset=offset)
+        page = svc.conversations(
+            session, user, scope=scope, case=case_row, limit=limit, offset=offset, q=q, sort=sort, dir=dir
+        )
+    except (ListSearchError, ListSortError) as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
-    return schemas.AssistantConversationListOut(total=page.total, items=page.items)
+    return schemas.AssistantConversationListOut(
+        total=page.total, total_all=page.extra.get("total_all"), items=page.items
+    )
 
 
 @router.get("/conversations/{conversation_id}", response_model=schemas.AssistantThreadOut, responses=ERRORS)

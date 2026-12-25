@@ -18,14 +18,36 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { Badge, buttonClass, DataTable, EmptyState, ErrorBanner, Lead, Loading, Modal, Notice, Pagination, SelectField, Tabs, type Column } from "@/components/ui";
+import {
+  Badge,
+  buttonClass,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  Lead,
+  ListCount,
+  ListSearch,
+  ListToolbar,
+  Loading,
+  Modal,
+  NoMatches,
+  Notice,
+  Pagination,
+  SelectField,
+  Tabs,
+  type Column,
+} from "@/components/ui";
 import { ApiError, probeFile } from "@/lib/api/client";
 import { useCauselistEntries } from "@/lib/api/hooks";
 import type { Causelist, CauselistBench, CauselistEntry } from "@/lib/api/types";
 import { VIEW_PAGE, viewQuery, viewValue, type ViewTab } from "@/lib/causelist";
 import { canViewInline } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
+import { CASE_MIN_CHARS, searchShown } from "@/lib/listSearch";
 import { T } from "@/lib/messages";
+import type { Params } from "@/lib/params";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import { useListState } from "@/lib/useListState";
 
 import { CaseCell, caseNo, Parties } from "./EntryTable";
 import { listFileUrl } from "./ListStrip";
@@ -49,6 +71,7 @@ export function ViewCauseList({
   canDownload,
   hrefOf,
   onClose,
+  params = {},
 }: {
   date: string;
   bench: CauselistBench;
@@ -59,6 +82,8 @@ export function ViewCauseList({
   /** The address of the modal on a tab. */
   hrefOf: (tab: ViewTab) => string;
   onClose: () => void;
+  /** The page's params, where the entries' search lives as `vq` (design list-search, round 3). */
+  params?: Params;
 }) {
   const [tab, setTab] = useState<ViewTab>(initialTab);
 
@@ -95,15 +120,31 @@ export function ViewCauseList({
       {tab === "pdf" ? (
         <PdfTab bench={bench} canView={canView} canDownload={canDownload} />
       ) : (
-        <PrintedEntries date={date} bench={bench} names={names} />
+        <PrintedEntries date={date} bench={bench} names={names} params={params} />
       )}
     </Modal>
   );
 }
 
-function PrintedEntries({ date, bench, names }: { date: string; bench: CauselistBench; names: Record<string, string> }) {
-  const [offset, setOffset] = useState(0);
-  const entries = useCauselistEntries(date, viewQuery(viewValue(bench), offset));
+const LE = T.list.admin.entries;
+
+function PrintedEntries({
+  date,
+  bench,
+  names,
+  params,
+}: {
+  date: string;
+  bench: CauselistBench;
+  names: Record<string, string>;
+  params: Params;
+}) {
+  // the entries API's own `q` (a case number, a CNR or words), kept in the address as `vq`; court order stays
+  const search = useListState({ mode: "url", search: "server", params, qKey: "vq", minChars: CASE_MIN_CHARS });
+  const q = search.applied;
+  const [offset, setOffset] = useKeyedOffset(q);
+  const entries = useCauselistEntries(date, { ...viewQuery(viewValue(bench), offset), q: q || undefined }, { keepPrevious: true });
+  const all = entries.data?.counts.entries ?? 0;
   const columns: Column<CauselistEntry>[] = [
     {
       key: "item",
@@ -144,7 +185,23 @@ function PrintedEntries({ date, bench, names }: { date: string; bench: Causelist
     <div className="stack">
       <ErrorBanner error={entries.error} onRetry={() => entries.refetch()} />
       {entries.isPending ? <Loading /> : null}
-      {entries.data ? (
+      {entries.data && searchShown(all, search.q) ? (
+        <ListToolbar
+          search={
+            <ListSearch
+              label={LE.searchLabel}
+              placeholder={LE.placeholder}
+              value={search.q}
+              onChange={search.setQ}
+              onEnter={search.apply}
+              minChars={CASE_MIN_CHARS}
+            />
+          }
+          count={<ListCount shown={entries.data.total} total={all} noun={LE.noun} nounOne={LE.nounOne} searching={q !== ""} />}
+        />
+      ) : null}
+      {entries.data && q && entries.data.total === 0 ? <NoMatches q={q} onClear={search.clear} /> : null}
+      {entries.data && !(q && entries.data.total === 0) ? (
         <>
           <DataTable
             caption={T.causelist.table}

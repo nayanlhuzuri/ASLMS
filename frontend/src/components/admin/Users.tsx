@@ -22,16 +22,24 @@ import {
   Badge,
   Button,
   CheckField,
+  type Column,
   DataTable,
   EmptyState,
   ErrorBanner,
   isUpdating,
+  ListCount,
+  ListSearch,
+  ListSort,
+  ListToolbar,
   Loading,
+  NoMatches,
   OfficeName,
   OfficePicker,
+  OrderLine,
   Pagination,
   SelectField,
   SidePanel,
+  sortOptionsOf,
   TextField,
   Updating,
 } from "@/components/ui";
@@ -40,10 +48,12 @@ import { useLabels, useMe } from "@/lib/api/hooks";
 import { labelOf } from "@/lib/displayLabels";
 import type { Designation, MembershipOut, Role, UserLookup, UserOut, UserTypeLabel } from "@/lib/api/types";
 import { can, isSuperAdmin } from "@/lib/can";
+import { formatDate } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { offsetOf, queryString, type Params } from "@/lib/params";
 import { safeNext } from "@/lib/safeNext";
 import { useAction } from "@/lib/useAction";
+import { useUrlSort } from "@/lib/useListState";
 import { useUrlOverlay } from "@/lib/useUrlOverlay";
 
 import a from "./admin.module.css";
@@ -124,7 +134,11 @@ function NewUserPanel({ open, onClose, onCreated }: { open: boolean; onClose: ()
 }
 
 /** The list's own filters in the address (design portal-ui-polish-2, decision 31: the modal keeps the list behind). */
-export const USER_LIST_KEYS = ["q", "role", "office", "subtree", "status", "include_ended", "no_office", "offset"] as const;
+export const USER_LIST_KEYS = ["q", "role", "office", "subtree", "status", "include_ended", "no_office", "offset", "sort", "dir"] as const;
+
+/** Design list-search, round 3: the logins' server sorts (`GET /admin/users`), by e-mail A to Z by default. */
+const USER_SORTS = ["email", "name", "last_login"] as const;
+const LU = T.list.admin.users;
 
 export function listParamsOf(params: Params): Params {
   const out: Params = {};
@@ -181,8 +195,10 @@ export function UsersList({ params = {}, userId }: { params?: Params; userId?: s
   const overlay = useUrlOverlay("user", params, listPath);
   const filters = filtersOf(params);
   const offset = offsetOf(params);
+  const sorting = useUrlSort(params, USER_SORTS);
+  const sort = sorting.sort;
   const users = useQuery({
-    queryKey: ["admin", "users", filters, offset],
+    queryKey: ["admin", "users", filters, offset, sort?.key ?? null, sort?.dir ?? null],
     placeholderData: keepPreviousData,
     queryFn: () =>
       apiPage<UserOut[]>("/admin/users", {
@@ -195,6 +211,7 @@ export function UsersList({ params = {}, userId }: { params?: Params; userId?: s
           status: filters.status || undefined,
           include_ended: filters.includeEnded || undefined,
           no_office: filters.noOffice || undefined,
+          ...sorting.query,
           limit: PAGE_SIZE,
           offset,
         },
@@ -204,9 +221,55 @@ export function UsersList({ params = {}, userId }: { params?: Params; userId?: s
   const list = listParamsOf(params);
   const superAdmin = isSuperAdmin(me.data);
 
+  // a new search keeps the chosen order (design list-search, decision 35: a sort is not a filter)
   function go(next: Params) {
-    router.push(listPath + queryString(next));
+    router.push(listPath + queryString({ ...next, sort: params.sort, dir: params.dir }));
   }
+  const filtered = Object.values(paramsOf(filters)).some(Boolean);
+  const columns: Column<UserOut>[] = [
+    {
+      key: "person",
+      header: T.users.person,
+      primary: true,
+      sort: { key: "name", type: "text", label: LU.name },
+      // design portal-screen-fixes-oversight, decision 10: the avatar leads the person in the one cell, so
+      // a card shows no labelled "Initials" row
+      cell: (u) => {
+        const m = primaryMembership(u);
+        const post = [m?.designation ?? u.designation, m?.office.name ?? u.office?.name].filter(Boolean).join(", ");
+        return (
+          <span className={a.personRow}>
+            <span className={a.avatar} data-lead="avatar" aria-hidden="true">
+              {initials(u.full_name)}
+            </span>
+            <span className={a.person}>
+              <span>{u.full_name}</span>
+              <span className="muted">{post || u.email}</span>
+            </span>
+          </span>
+        );
+      },
+    },
+    { key: "types", header: T.users.types, cell: (u) => <TypeBadges user={u} types={types} /> },
+    { key: "status", header: T.users.status, width: "var(--lead-w)", cell: (u) => <StatusBadge user={u} /> },
+    {
+      key: "last_login",
+      header: LU.lastSignedIn,
+      sort: { key: "last_login", type: "date" },
+      cell: (u) => (u.last_login_at ? formatDate(u.last_login_at) : LU.never),
+    },
+    {
+      key: "open",
+      header: <span className="visually-hidden">{T.users.open}</span>,
+      label: T.users.open,
+      hideOnPhone: true,
+      width: "var(--s6)",
+      cell: () => <Chevron />,
+    },
+  ];
+  // E-mail (the default) is offered in Sort By beside the headers: each person's e-mail is read on the row or its
+  // details, never hidden from a reader of the list
+  const options = [{ key: "email", label: LU.email, type: "text" as const }, ...sortOptionsOf(columns)];
 
   return (
     <section className="stack" aria-label={T.users.title}>
@@ -225,12 +288,28 @@ export function UsersList({ params = {}, userId }: { params?: Params; userId?: s
         superAdmin={superAdmin}
         onSearch={(f) => go(paramsOf(f))}
       />
+      {users.data ? (
+        <ListToolbar
+          label={T.list.orderGroup}
+          sort={<ListSort options={options} sort={sort} onSort={sorting.setSort} defaultLabel={LU.defaultOrder} />}
+          order={<OrderLine options={options} sort={sort} defaultLabel={LU.defaultOrder} onReset={sorting.resetSort} />}
+          count={<ListCount shown={users.data.total} noun={LU.noun} nounOne={LU.nounOne} searching={filtered} />}
+        />
+      ) : null}
       {users.isPending ? <Loading /> : null}
       <ErrorBanner error={users.error} onRetry={() => users.refetch()} />
       {users.data ? (
         <Updating active={isUpdating(users)} className="stack">
           {users.data.items.length === 0 ? (
-            <EmptyState title={T.users.emptyTitle}>{T.users.empty}</EmptyState>
+            filters.q.trim() ? (
+              <NoMatches q={filters.q} onClear={() => go(paramsOf({ ...filters, q: "" }))} />
+            ) : filtered ? (
+              <NoMatches q="" onClear={() => go({})} clearLabel={T.filters.clearAll}>
+                {LU.noMatches}
+              </NoMatches>
+            ) : (
+              <EmptyState title={T.users.emptyTitle}>{T.users.empty}</EmptyState>
+            )
           ) : (
             <>
               <DataTable
@@ -239,40 +318,11 @@ export function UsersList({ params = {}, userId }: { params?: Params; userId?: s
                 rowKey={(u) => u.id}
                 rowLabel={(u) => T.users.openUser(u.full_name)}
                 onRowClick={(u) => openUserDetails(router, u.id, list)}
-                columns={[
-                  {
-                    key: "person",
-                    header: T.users.person,
-                    primary: true,
-                    // design portal-screen-fixes-oversight, decision 10: the avatar leads the person in the one cell, so
-                    // a card shows no labelled "Initials" row
-                    cell: (u) => {
-                      const m = primaryMembership(u);
-                      const post = [m?.designation ?? u.designation, m?.office.name ?? u.office?.name].filter(Boolean).join(", ");
-                      return (
-                        <span className={a.personRow}>
-                          <span className={a.avatar} data-lead="avatar" aria-hidden="true">
-                            {initials(u.full_name)}
-                          </span>
-                          <span className={a.person}>
-                            <span>{u.full_name}</span>
-                            <span className="muted">{post || u.email}</span>
-                          </span>
-                        </span>
-                      );
-                    },
-                  },
-                  { key: "types", header: T.users.types, cell: (u) => <TypeBadges user={u} types={types} /> },
-                  { key: "status", header: T.users.status, width: "var(--lead-w)", cell: (u) => <StatusBadge user={u} /> },
-                  {
-                    key: "open",
-                    header: <span className="visually-hidden">{T.users.open}</span>,
-                    label: T.users.open,
-                    hideOnPhone: true,
-                    width: "var(--s6)",
-                    cell: () => <Chevron />,
-                  },
-                ]}
+                columns={columns}
+                sort={sort}
+                onSort={sorting.setSort}
+                defaultSort={null}
+                onStackedChange={sorting.setStacked}
               />
               <Pagination
                 offset={offset}
@@ -311,29 +361,41 @@ function UsersToolbar({
   const [moreOpen, setMoreOpen] = useState(moreCount > 0);
   const moreId = useId();
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (draft.q.trim().length === 1) {
+  function submitDraft(next: Filters) {
+    if (next.q.trim().length === 1) {
       setShortQuery(true);
       return;
     }
     setShortQuery(false);
-    onSearch(draft);
+    onSearch(next);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    submitDraft(draft);
   }
 
   return (
     <form className={a.toolbar} onSubmit={submit} role="search" aria-label={T.users.title}>
       <div className={a.toolbarLine}>
         <div className={a.toolbarSearch}>
-          <TextField
+          {/* design list-search, decision 19: the kit field with Clear Search; the form applies it (Enter or Apply) */}
+          <ListSearch
             label={T.users.search}
-            hideLabel
             placeholder={T.users.searchPlaceholder}
-            title={T.users.shortQuery}
             value={draft.q}
-            error={shortQuery ? T.users.shortQuery : undefined}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            minChars={2}
+            title={T.users.shortQuery}
+            landmark={false}
+            onChange={(q) => setDraft({ ...draft, q })}
+            onEnter={() => submitDraft(draft)}
+            onClear={() => submitDraft({ ...draft, q: "" })}
           />
+          {shortQuery ? (
+            <p className={a.toolbarError} role="alert">
+              {T.users.shortQuery}
+            </p>
+          ) : null}
         </div>
         <div className={a.toolbarType}>
           <SelectField

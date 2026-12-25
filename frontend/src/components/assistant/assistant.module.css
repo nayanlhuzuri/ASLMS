@@ -30,8 +30,11 @@
   }
 }
 
+/* one track no wider than the column: a card's toolbar (Conversations' search and Sort By) shrinks to the 232 px column
+   instead of widening an auto track past it (design list-search-admin, deviation 15) */
 .column {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s3);
   min-width: 0;
 }

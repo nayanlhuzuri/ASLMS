@@ -1235,3 +1235,29 @@ describe("My Work and the three tabs (design assistant-ollama-work)", () => {
     await waitFor(() => expect(within(tabs).getByRole("link", { name: "My Work" })).toHaveAttribute("aria-current", "page"));
   });
 });
+
+describe("the Conversations list (design list-search, decision 23 and A9)", () => {
+  it("sorts on the server by Started and searches on the server above 10 conversations, keeping the one open", async () => {
+    const items = Array.from({ length: 12 }, (_, i) => conv({ id: i === 0 ? "k-1" : `k-${i + 1}`, title: `conversation ${i + 1}` }));
+    const api = browserApi(
+      pageRoutes(items, [question(), answer()], {
+        "GET /assistant/conversations": (c: { path: string }) => {
+          const sp = new URL(c.path, "http://x").searchParams;
+          if (sp.get("q")) return { total: 1, total_all: 12, items: [items[4]!] };
+          return { total: items.length, total_all: null, items };
+        },
+      }),
+    );
+    renderWithClient(<AssistantPage />);
+    await screen.findByRole("log", { name: "Conversation" });
+    await userEvent.selectOptions(await screen.findByLabelText("Sort By"), "started");
+    await waitFor(() =>
+      expect(api.calls.some((c) => c.path.startsWith("/assistant/conversations?") && c.path.includes("sort=started"))).toBe(true),
+    );
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search Conversations" }), "conversation 5");
+    expect(await screen.findByText("1 of 12 conversations")).toBeInTheDocument();
+    expect(api.calls.some((c) => c.path.includes("q=conversation+5") || c.path.includes("q=conversation%205"))).toBe(true);
+    // the conversation open first is the page's own, so a search never changes it
+    expect(api.calls.filter((c) => c.path.startsWith("/assistant/conversations/")).every((c) => c.path.split("?")[0]!.endsWith("/k-1"))).toBe(true);
+  });
+});

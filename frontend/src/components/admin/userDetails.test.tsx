@@ -379,6 +379,47 @@ describe("Functions (decision 35)", () => {
     expect(await within(panel).findByRole("table", { name: "Functions" })).toBeInTheDocument();
   });
 
+  it("searches the held functions above 10 in the browser, with the count and the no-match state (list-search A5)", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      code: i === 3 ? "custody.move" : `cases.f${i}`,
+      module: "cases",
+      label: i === 3 ? "Send Cases" : `Case Function ${i}`,
+      description: i === 5 ? "Reads the hearing calendar." : null,
+      is_active: true,
+      group: i < 6 ? "cases" : "work",
+      group_label: i < 6 ? "Cases" : "Case Work",
+      sort_in_group: i,
+    }));
+    routes(makeMe(DEPT_ADMIN, "dept_admin"), {
+      "GET /admin/permissions": many,
+      "GET /admin/users/u-9/memberships/m-9/permissions": {
+        membership_id: "m-9",
+        role: "directorate_user",
+        type_functions: many.map((p) => p.code),
+        overrides: [],
+        effective: many.map((p) => p.code),
+      },
+    });
+    const dialog = await openModal({ tab: "functions" });
+    const box = await within(dialog).findByRole("searchbox", { name: "Search Functions" });
+    // by the description: the one function, kept in its group
+    await userEvent.type(box, "calendar");
+    await waitFor(() => expect(within(dialog).getByText("1 of 12 functions")).toBeInTheDocument());
+    expect(within(dialog).getByText("Case Function 5")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("heading", { name: "Case Work" })).toBeNull();
+    // by the code
+    await userEvent.clear(box);
+    await userEvent.type(box, "custody.move");
+    await waitFor(() => expect(within(dialog).getByText("Send Cases")).toBeInTheDocument());
+    expect(within(dialog).queryByRole("heading", { name: "Case Work" })).toBeNull(); // Send Cases is in Cases
+    await userEvent.clear(box);
+    await userEvent.type(box, "zzzz");
+    const none = (await within(dialog).findByText("No matches for “zzzz”.")).closest("[data-ui='no-matches']") as HTMLElement;
+    await userEvent.click(within(none).getByRole("button", { name: "Clear Search" }));
+    await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Case Work" })).toBeInTheDocument());
+    expect(within(dialog).getByRole("heading", { name: "Cases" })).toBeInTheDocument();
+  });
+
   it("no Change Exceptions without users.grant; a login with no active office holds nothing", async () => {
     routes(makeMe(["users.view"], "state_oversight"), { "GET /admin/users/u-9/memberships": [ENDED] });
     const dialog = await openModal({ tab: "functions" });

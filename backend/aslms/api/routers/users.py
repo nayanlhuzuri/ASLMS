@@ -15,11 +15,12 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, get_mailer, get_session, require, require_any
-from aslms.api.errors import HANDLED, http_error
+from aslms.api.errors import HANDLED, http_error, list_error
 from aslms.api.routers.auth import user_out
 from aslms.domain.org import Office, PermissionEffect, User, UserMembership
 from aslms.domain.reference import Permission, Role
-from aslms.services import access, memberships, tickets
+from aslms.services import access, list_sort, memberships, tickets
+from aslms.services.list_sort import ListSortError
 from aslms.services.mailer import Mailer
 from aslms.services.users import create_user, set_password, update_profile
 
@@ -83,6 +84,18 @@ def _like(text: str) -> str:
     return f"%{escaped}%"
 
 
+# design list-search, round 3 (decision 32): the logins' sorts; the default stays by e-mail, A to Z
+USER_SORT = list_sort.SortSpec(
+    keys={
+        "email": list_sort.SortKey("email", (User.email,), type="text"),
+        "name": list_sort.SortKey("name", (User.full_name,), type="text"),
+        "last_login": list_sort.SortKey("last_login", (User.last_login_at,), type="date", first_dir="desc"),
+    },
+    default=(User.email.asc(),),
+    tiebreak=User.id,
+)
+
+
 @router.get("", response_model=list[schemas.UserOut])
 def list_users(
     response: Response,
@@ -93,6 +106,8 @@ def list_users(
     status_: Literal["active", "not_signed_in", "off"] | None = Query(None, alias="status"),
     include_ended: bool = False,
     no_office: bool = Query(False, description="only logins with no office yet (State-wide scope only)"),
+    sort: str | None = Query(None, description="email, name or last_login; without it by e-mail, A to Z"),
+    dir: str | None = Query(None, description="asc or desc; without `sort` it is refused (400 `bad_sort`)"),  # noqa: A002
     limit: int | None = None,
     offset: int = 0,
     session: Session = Depends(get_session),
@@ -107,7 +122,12 @@ def list_users(
     `subtree=false` narrows `office` to that office exactly (default `true`, its whole subtree). Design
     `office-head-picker`, decision 17: a State-wide caller's list without `office` or `role` also lists logins with
     no office yet; `no_office=true` lists only those (State-wide scope only, else 403 `scope`; 400 `bad_field` with
-    `office` or `role`)."""
+    `office` or `role`). Design list-search, round 3: `sort` (`email`, `name`, `last_login`) and `dir` order the
+    list (400 `bad_sort`); the order never changes which logins are listed."""
+    try:
+        picked = list_sort.parse(USER_SORT, sort, dir)
+    except ListSortError as exc:
+        raise list_error(exc) from exc
     if q is not None and len(q.strip()) < 2:
         raise _bad_field("q needs at least 2 characters")
     if limit is not None and not 1 <= limit <= 200:
@@ -169,7 +189,7 @@ def list_users(
         stmt = stmt.where(User.is_active.is_(False))
     total = session.scalar(select(func.count()).select_from(stmt.subquery()))
     response.headers["X-Total-Count"] = str(total)
-    stmt = stmt.order_by(User.email, User.id)
+    stmt = stmt.order_by(*list_sort.order_by(USER_SORT, picked))
     if limit is not None:
         stmt = stmt.limit(limit).offset(offset)
     elif offset:

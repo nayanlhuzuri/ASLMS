@@ -71,18 +71,21 @@ OPS: dict[str, Op] = {
     "GET /admin/napix/queue": Op(
         "List the Court Queue",
         "Court-data queue entries filtered by `kind`, `status`, `lane` and reference prefix, in the order they "
-        "will run, with `total`. Paging with `limit` and `offset`.",
+        "will run, with `total`. `sort` (`priority`, `created`, `attempts`, `not_before`) with `dir` orders "
+        "them; a key outside these answers 400 `bad_sort`. Paging with `limit` and `offset`.",
         READERS,
+        errors={400: "bad_sort"},
     ),
     "GET /admin/napix/calls": Op(
         "List Court Calls",
         "The court call log of an IST period (`from` and `to`, default today), newest first, with each call's "
         "API, outcome, timing and queue lane; never its parameters. The person who caused each call (`user_id`, "
         "`user_name`) and the `user_id` filter only for holders of Fetch Court Data Again (`admin.napix_refetch`) or Refresh Court Masters (`admin.masters_sync`): for other "
-        "readers the person fields are null and the filter answers 403 `forbidden`. Paging with `limit` and "
-        "`offset`.",
+        "readers the person fields are null and the filter answers 403 `forbidden`. `dir=asc` reads oldest "
+        "first (`desc` is the default); pass `next_cursor` back as `cursor` with the same `dir` (a cursor of the "
+        "other direction answers 400 `bad_cursor`, another `dir` 400 `bad_sort`).",
         READERS,
-        errors={400: "bad_period", 403: "forbidden"},
+        errors={400: "bad_cursor bad_period bad_sort", 403: "forbidden"},
     ),
     "GET /admin/failures": Op(
         "List Source Failures",

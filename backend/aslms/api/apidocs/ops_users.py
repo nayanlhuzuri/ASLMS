@@ -20,10 +20,11 @@ OPS: dict[str, Op] = {
         "`status` (`active`: sign-in on and signed in at least once; `not_signed_in`; `off`: sign-in turned off), "
         "`include_ended` (also logins with no active membership) and `no_office` (only logins with no office "
         "yet). Paging with `limit` (1 to 200) and `offset`; the `X-Total-Count` header counts the same filters. "
-        "Without `limit` every row is returned.",
+        "Without `limit` every row is returned. `sort` (`email`, the default A to Z, `name`, `last_login`) with "
+        "`dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.",
         fn("users.view"),
         rule="`include_ended` and `no_office` need a State-wide view (403 `scope`). " + SCOPE,
-        errors={400: "bad_field", 403: "scope", 404: PLAIN},
+        errors={400: "bad_field bad_sort", 403: "scope", 404: PLAIN},
     ),
     "GET /admin/users/lookup": Op(
         "Find a Person by E-Mail",

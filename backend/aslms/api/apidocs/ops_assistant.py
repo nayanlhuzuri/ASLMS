@@ -116,10 +116,13 @@ OPS: dict[str, Op] = {
     "GET /assistant/conversations": Op(
         "List My Assistant Conversations",
         "The caller's own conversations, newest first, narrowed by `scope` and `case`; case conversations of "
-        "cases the caller can no longer open are left out. Paging with `limit` and `offset`.",
+        "cases the caller can no longer open are left out. `q` (2 to 100 characters) keeps those whose title or "
+        "case number or CNR holds every word, or whose latest message is on a date given as one; `total_all` is "
+        "the count without `q`. `sort` (`last_message`, `started`, `title`) with `dir` orders them (another key "
+        "400 `bad_sort`). Paging with `limit` and `offset`.",
         USE,
         rule=OWN,
-        errors={404: "not_found"},
+        errors={400: "bad_q bad_sort", 404: "not_found"},
     ),
     "GET /assistant/conversations/{conversation_id}": Op(
         "Read an Assistant Conversation",

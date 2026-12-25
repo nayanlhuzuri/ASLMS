@@ -1,16 +1,21 @@
 "use client";
 
-/** Designations (design portal-shell, decision 15): the list for everyone signed in; changes with `admin.designations`. */
+/**
+ * Designations (design portal-shell, decision 15): the list for everyone signed in; changes with `admin.designations`.
+ * Design list-search, round 3: searched by code and name and sorted by Order (the default), Code or Name, in the browser.
+ */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
-import { Badge, Button, DataTable, EmptyState, ErrorBanner, Loading, TextField } from "@/components/ui";
+import { Badge, BrowserTable, Button, EmptyState, ErrorBanner, Loading, TextField } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { useMe } from "@/lib/api/hooks";
 import type { Designation } from "@/lib/api/types";
 import { can } from "@/lib/can";
 import { T } from "@/lib/messages";
 import { useAction } from "@/lib/useAction";
+
+const L = T.list.admin.designations;
 
 export function Designations() {
   const me = useMe();
@@ -86,16 +91,29 @@ export function Designations() {
         list.data.length === 0 ? (
           <EmptyState title={T.designations.emptyTitle}>{T.designations.empty}</EmptyState>
         ) : (
-          <DataTable
+          <BrowserTable
             caption={T.designations.title}
             rows={list.data}
             rowKey={(d) => d.id}
+            texts={(d) => [d.code, d.name]}
+            searchLabel={L.searchLabel}
+            placeholder={L.placeholder}
+            noun={L.noun}
+            nounOne={L.nounOne}
+            defaultLabel={L.defaultOrder}
+            defaultSort={{ key: "order", dir: "asc" }}
             columns={[
-              { key: "code", header: T.designations.code, cell: (d) => <span className="mono">{d.code}</span> },
+              {
+                key: "code",
+                header: T.designations.code,
+                sort: { key: "code", type: "text", value: (d) => d.code },
+                cell: (d) => <span className="mono">{d.code}</span>,
+              },
               {
                 key: "name",
                 header: T.designations.name,
                 primary: true,
+                sort: { key: "name", type: "text", value: (d) => d.name },
                 cell: (d) =>
                   editing === d.code ? (
                     <TextField label={T.designations.name} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
@@ -107,6 +125,7 @@ export function Designations() {
                 key: "order",
                 header: T.designations.order,
                 align: "right",
+                sort: { key: "order", type: "number", firstDir: "asc", value: (d) => d.sort_order },
                 cell: (d) =>
                   editing === d.code ? (
                     <TextField
