@@ -5944,3 +5944,15 @@ of the order PDFs (priorities 60 and 80), because the queue takes work strictly 
 row giving order PDFs a fixed share of each hour's calls. **The owner chose (a) on 25 Dec 2026: the machine stays on
 overnight.** By 20:00 IST on 25 Dec the case refreshes waiting were down from about 6,000 to 21, so the order PDFs come
 next. If PDFs still do not move once the refreshes are cleared, (c) is raised again.
+
+## Row 179 deployed (2026-12-25)
+
+Row 179 `list-search-case-lists` deployed 25 Dec 2026 from `main` at dc75eb9 (row 179 merged as 2ded411, CI green; on
+the owner's go). The images were built from a clean worktree of `main`, then `api worker worker2 scheduler web
+ai-writer` were recreated with `--no-deps --force-recreate` and the court-data switch on (21:00:00 to 21:00:19). No
+migration, no seed change. Checks: the web build ID equals the image's (`wrJ_4xpcv5OT1b7mXLqON`), `NAPIX_ENABLED` is true
+in api, worker and worker2, `SUMMARIES_ENABLED` and `PRECEDENT_NOTES_ENABLED` true in api; `/` answered 307, `/login`
+200, API health 200, 18 containers up and `aslms-backup-1` up. Order PDFs moving again once the case refreshes cleared:
+409,901 stored at 21:00 (839 more than the 409,062 held since 22 Dec), 4,567 waiting, 879 Show Order calls in the last
+30 minutes. Still to come: the owner's check of the sortable headers on the case lists (design Verification 4) and the
+advisories of row 337.
