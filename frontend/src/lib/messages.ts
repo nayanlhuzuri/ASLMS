@@ -297,6 +297,16 @@ export const REQUEST_ERRORS: ErrorTexts = {
   not_found: () => "No such request, or it is not open to you.",
 };
 
+/** Update From the Court and Fetch Order on the case (design data-collection-redesign, decision 53). */
+export const COURT_UPDATE_ERRORS: ErrorTexts = {
+  forbidden: () => "Updating a case from the court is not among your functions.",
+  not_found: () => "No such case or order, or it is not open to you.",
+  merged: (x) => (x.ref_no ? `This case was merged into ${String(x.ref_no)}; update that case instead.` : "This case was merged into another case."),
+  no_reference: () => "This case has no court reference yet, so the court cannot be asked for it.",
+  manual_entry: () => "This case was entered by hand; it joins its court record only through This Is Our Case.",
+  already_stored: () => "This order's PDF is already stored.",
+};
+
 /** Collect Now (design data-collection-redesign, decisions 25-31). */
 export const COLLECT_ERRORS: ErrorTexts = {
   too_many: (x) =>
@@ -2521,6 +2531,33 @@ export const T = {
   },
   case: {
     refNo: "Ref",
+    // design data-collection-redesign, decisions 51-53: Update From the Court and Fetch Order on the case
+    courtUpdate: {
+      button: "Update From the Court",
+      railTitle: "Court Record",
+      tooltip:
+        "Fetches this case's details and every order PDF not yet stored, at once and ahead of other work. Each use spends court calls from the hourly allowance. A stored PDF is never fetched again: the court gives no sign of a revised order under the same number and date.",
+      lastUpdated: (when: string) => `Last updated from the court: ${when}`,
+      neverUpdated: "Not yet updated from the court.",
+      progressLabel: "Updating From the Court",
+      done: "Case updated from the court.",
+      orderDone: "Order fetched from the court.",
+      limitUsedUp: (at: string | null) =>
+        at
+          ? `The court's hourly limit is used up; this update will run at about ${at}.`
+          : "The court's hourly limit is used up; this update will run when the limit resets.",
+      noticeLabel: "Court Record Incomplete",
+      detailsMissing: "Case details not fetched yet",
+      ordersMissing: (n: number) => (n === 1 ? "1 order not fetched" : `${num(n)} orders not fetched`),
+      ordersNotAvailable: (n: number) =>
+        n === 1 ? "1 order not available at the court" : `${num(n)} orders not available at the court`,
+      fetchOrder: "Fetch Order",
+      fetchOrderTooltip: "Fetches this order's PDF from the court at once; it spends a court call from the hourly allowance.",
+      tryAgain: "Try Again",
+      fetching: "Fetching…",
+      notFetchedYet: "Not fetched yet",
+      notAvailable: "Not available at the court",
+    },
     notFound: "No such case, or you do not have access to it.",
     provisional: "Provisional — No CNR Yet",
     merged: "This case was merged into another case.",
@@ -3221,9 +3258,11 @@ export const T = {
       "case.court_duplicate_linked": "Court Duplicate Linked",
       "case.fetch_court": "Case Fetched From the Court",
       "case.merged": "Provisional Case Merged",
+      "case.order_fetch_requested": "Order Fetched From the Court",
       "case.ref_renumbered": "Case Numbers Renumbered",
       "case.reopened": "Case Reopened",
       "case.search_court": "Court Searched",
+      "case.update_from_court_requested": "Case Updated From the Court",
       // design manual-case-entry, round 3 (cases entered by hand and the case chain)
       "case_chain.ended": "Link Between Stages Ended",
       "case_chain.linked": "Stages of a Case Linked",

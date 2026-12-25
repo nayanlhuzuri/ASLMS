@@ -23,6 +23,11 @@
   allowance; the checks (`check_list`, `check_day`) write nothing.
 - **Stop** (decision 31): the request's rows still pending at `NOW_BULK` go to the request lane's normal priority
   (30); running rows finish; nothing is thrown away. Audited `data_load.collect_stopped`.
+- **Update From the Court** (round 4, decisions 50-56): the case page's button and Fetch Order, behind
+  `cases.update_from_court` and the case's visibility, on the same immediate path at `NOW_ONE` with the person; the
+  requests `case.update_from_court_requested` and `case.order_fetch_requested` ("Updated From the Case Page") carry
+  the case and their refs; a running update answers itself again (`already_running`); stored PDFs are never fetched
+  again. `court_data` and the progress read come from rows already held.
 - References, CNRs and case numbers only, as Duplicates and the queue already show the same readers; no parties or
   notes."""
 
@@ -40,6 +45,7 @@ from uuid6 import uuid7
 from aslms.core.config import Settings
 from aslms.domain.cases import Case
 from aslms.domain.courts import Court
+from aslms.domain.documents import DownloadStatus, Order, OrderSource
 from aslms.domain.events import AuditLog
 from aslms.domain.ops import FetchKind, FetchLane, FetchStatus
 from aslms.domain.org import User
@@ -51,9 +57,17 @@ from aslms.services.audit_search import to_ist
 from aslms.services.case_filters import CaseFilterError, parse_query, query_condition
 from aslms.services.cases import CaseNotFound, resolve_case_ref
 from aslms.services.load_policy import NOW_BULK, NOW_ONE, REQUEST_PRIORITY, QueueOrigin
-from aslms.services.napix_admin import NoReference, acting_member, dossier_ref
-from aslms.services.orders import enqueue_order_pdfs
+from aslms.services.napix_admin import (
+    AdminNotFound,
+    AlreadyStored,
+    Merged,
+    NoReference,
+    acting_member,
+    dossier_ref,
+)
+from aslms.services.orders import enqueue_order_pdfs, order_ref
 from aslms.services.reporting_common import today_ist, with_timeout
+from aslms.services.visibility import require_visible
 
 ONE_MAX = 20
 LIST_MAX = 200
@@ -72,11 +86,16 @@ LEFT_OUT_KEPT = 200
 
 COLLECT_ACTION = "data_load.collect_requested"
 STOP_ACTION = "data_load.collect_stopped"
+# Update From the Court on the case (round 4, decisions 50-56): the case's details and missing order PDFs, or one order
+CASE_UPDATE_ACTION = "case.update_from_court_requested"
+ORDER_FETCH_ACTION = "case.order_fetch_requested"
+CASE_ACTIONS = (CASE_UPDATE_ACTION, ORDER_FETCH_ACTION)
 REQUEST_ACTIONS = (
     COLLECT_ACTION,
     "napix.refetch_requested",
     "napix.masters_sync_requested",
     "data_load.details_requested",
+    *CASE_ACTIONS,
 )
 DAY_SCOPES = ("never", "all")
 LINE_STATES = (
@@ -731,6 +750,8 @@ class Request:
 
     @property
     def case_count(self) -> int:
+        if self.kind == "update":
+            return 1  # one case's details and order PDFs, or one of its orders (round 4)
         return len(self.refs) + len(self.fresh)
 
 
@@ -747,6 +768,12 @@ def as_request(row: AuditLog) -> Request:
             and not (r.get("kind") == FetchKind.DOSSIER.value and str(r.get("ref")) in fresh)
         ]
         return Request(row, str(after.get("kind") or "cases"), refs, bool(after.get("bulk")), fresh, tagged)
+    if row.action in CASE_ACTIONS:
+        # round 4: "Updated From the Case Page" (decision 52); its refs are the dossier and the order PDFs it queued
+        refs = [
+            (str(r.get("kind")), str(r.get("ref"))) for r in after.get("refs") or [] if isinstance(r, dict)
+        ]
+        return Request(row, "update", refs, False, tagged=tagged)
     if row.action == "data_load.details_requested":
         refs = [
             (str(r.get("kind")), str(r.get("ref")))
@@ -1318,3 +1345,384 @@ def active_count(session: Session, cfg: Settings, now: datetime | None = None) -
     now = _now(now)
     rows = _request_rows(session, now - timedelta(days=1), 20)
     return sum(1 for r in rows if not _finished(_counts(session, as_request(r))))
+
+
+# ------------------------------------------------------------------------------------------------ the case page (round 4)
+
+CASE_UPDATE_SHOWN = timedelta(hours=1)  # decision 56: the progress read shows a request of the last hour
+CASE_LOCK = "aslms-case-update:"
+
+
+@dataclass
+class CaseUpdate:
+    """`CaseUpdateOut`: the request (new, or the one already running), with the court's limit for the panel."""
+
+    request_id: uuid.UUID
+    already_running: bool
+    window: dict[str, Any]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "request_id": self.request_id,
+            "already_running": self.already_running,
+            "window_remaining": self.window["remaining"],
+            "limit_used_up": self.window["limit_used_up"],
+            "resumes_at": self.window["resumes_at"],
+            "family": self.window["family"],
+        }
+
+
+def case_family(session: Session, case: Case) -> str:
+    """The court family whose hourly allowance the case's calls spend (napix-window-per-family): `dc` for a District
+    Court case, otherwise `hc`."""
+    court = session.get(Court, case.court_id)
+    family = _value(court.napix_family) if court is not None and court.napix_family is not None else None
+    return "dc" if family == "dc" else "hc"
+
+
+def case_window(session: Session, cfg: Settings, case: Case, now: datetime | None = None) -> dict[str, Any]:
+    """Decision 53, the court's limit: when the window's remaining count is known and 0 the work is still queued, and
+    the panel says when it runs (the window of the case's own court family)."""
+    now = _now(now)
+    family = case_family(session, case)
+    window = napix_window.current(session, cfg, now, family=family)
+    used_up = window.remaining is not None and window.remaining < 1
+    return {
+        "remaining": window.remaining,
+        "next_reset_at": to_ist(window.next_reset_at),
+        "limit_used_up": used_up,
+        "resumes_at": to_ist(window.resume_at(now)) if used_up else None,
+        "family": family,
+    }
+
+
+def _lock_case(session: Session, case: Case) -> None:
+    """A double click: the running-request check and the write under a transaction-scoped lock per case."""
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"{CASE_LOCK}{case.id}"}
+    )
+
+
+def _case_requests(
+    session: Session, case: Case, now: datetime, actions: tuple[str, ...] = CASE_ACTIONS, limit: int = 5
+) -> list[Request]:
+    """The case page's requests of this case in the last hour, newest first (`ix_audit_log_case_id`)."""
+    rows = session.scalars(
+        select(AuditLog)
+        .where(
+            AuditLog.case_id == case.id,
+            AuditLog.action.in_(actions),
+            AuditLog.created_at >= now - CASE_UPDATE_SHOWN,
+        )
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .limit(limit)
+    ).all()
+    return [as_request(r) for r in rows]
+
+
+def running_update(
+    session: Session,
+    case: Case,
+    now: datetime | None = None,
+    actions: tuple[str, ...] = (CASE_UPDATE_ACTION,),
+) -> Request | None:
+    """The case's Update From the Court still running (an item waiting ready or fetching), or None."""
+    now = _now(now)
+    for req in _case_requests(session, case, now, actions):
+        if not _finished(_counts(session, req)):
+            return req
+    return None
+
+
+def _open_ref(session: Session, req: Request, kind: FetchKind, ref: str) -> bool:
+    """Whether the request's item (kind, ref) still waits ready or is fetching."""
+    if not req.has_items:
+        return False
+    return bool(
+        session.scalar(
+            text(
+                _ITEMS_CTE
+                + " SELECT count(*) FROM items WHERE kind = :k AND ref = :r AND state IN ('waiting', 'fetching')"
+            ),
+            {**_params(req), "k": kind.value, "r": ref},
+        )
+    )
+
+
+def _missing_orders(session: Session, case: Case) -> list[Order]:
+    """The court's orders of the case with no stored PDF that the court has not marked not available (decision 52:
+    a stored PDF is never fetched again; a not-available order is asked again only through its Try Again)."""
+    return list(
+        session.scalars(
+            select(Order)
+            .where(
+                Order.case_id == case.id,
+                Order.source == OrderSource.NAPIX,
+                Order.document_id.is_(None),
+                Order.download_status.in_([DownloadStatus.PENDING, DownloadStatus.FAILED]),
+            )
+            .order_by(Order.order_date, Order.order_no)
+        ).all()
+    )
+
+
+def _guard_case(session: Session, user: User | Member | None, case: Case) -> Member | None:
+    """Decision 53: the function (403), then the case visible (404, as everywhere)."""
+    member = acting_member(session, user, Permission.CASES_UPDATE_FROM_COURT)
+    if user is not None:
+        require_visible(session, user, case)
+    return member
+
+
+def update_case(
+    session: Session,
+    actor: Actor,
+    user: User | Member | None,
+    case: Case,
+    cfg: Settings,
+    now: datetime | None = None,
+) -> CaseUpdate:
+    """`POST /cases/{ref}/update-from-court` (decisions 52-53): the case's dossier at `NOW_ONE` in the request lane with
+    the person, then every order PDF it lacks at the same priority, each row tagged with the request's id (the dossier
+    also spawns the PDFs of orders it finds). A merged case answers 409 `merged`, a case with no court reference 409
+    `no_reference` (`manual_entry` for a case entered by hand). A case whose update still runs answers that request,
+    `already_running`, with no second audit row and nothing queued. Audited `case.update_from_court_requested`; no
+    event (the dossier and the PDFs raise theirs when they arrive). Nothing here calls NAPIX."""
+    now = _now(now)
+    member = _guard_case(session, user, case)
+    if case.merged_into_case_id is not None:
+        target = _merged_target(session, case)
+        raise Merged(
+            f"the case was merged into {target.ref_no if target else 'another case'}",
+            ref_no=target.ref_no if target else None,
+        )
+    ref = dossier_ref(session, case)  # NoReference / ManualEntry
+    _lock_case(session, case)
+    running = running_update(session, case, now)
+    if running is not None:
+        return CaseUpdate(running.id, True, case_window(session, cfg, case, now))
+    person = napix_window.user_id_of(user)
+    request_id = uuid7()
+    tags = (str(request_id),)
+    queue.enqueue(
+        session,
+        FetchKind.DOSSIER,
+        ref,
+        NOW_ONE,
+        requeue=True,
+        lane=FetchLane.REQUEST,
+        requested_by=person,
+        request_ids=tags,
+    )
+    refs = [{"kind": FetchKind.DOSSIER.value, "ref": ref}]
+    missing = _missing_orders(session, case) if case.cnr else []
+    for order in missing:
+        if order.download_status == DownloadStatus.FAILED:
+            order.download_status = DownloadStatus.PENDING  # asked again, as Fetch Again does
+        pdf = order_ref(case.cnr, order)
+        queue.enqueue(
+            session,
+            FetchKind.ORDER_PDF,
+            pdf,
+            NOW_ONE,
+            requeue=True,
+            lane=FetchLane.REQUEST,
+            requested_by=person,
+            request_ids=tags,
+        )
+        refs.append({"kind": FetchKind.ORDER_PDF.value, "ref": pdf})
+    session.flush()
+    write_audit(
+        session,
+        access.actor_as(actor, member),
+        CASE_UPDATE_ACTION,
+        "cases",
+        case.id,
+        after={
+            "kind": "update",
+            "priority": NOW_ONE,
+            "refs": refs,
+            "orders_missing": len(missing),
+            "details_fetched_at": case.last_full_refresh_at.isoformat()
+            if case.last_full_refresh_at
+            else None,
+            "tagged": True,
+        },
+        case_id=case.id,
+        row_id=request_id,
+    )
+    return CaseUpdate(request_id, False, case_window(session, cfg, case, now))
+
+
+def fetch_order(
+    session: Session,
+    actor: Actor,
+    user: User | Member | None,
+    case: Case,
+    order_id: uuid.UUID,
+    cfg: Settings,
+    now: datetime | None = None,
+) -> CaseUpdate:
+    """`POST /cases/{ref}/orders/{order_id}/fetch` (decisions 51-53): that one order's PDF at `NOW_ONE` in the request
+    lane with the person; an order the court marked not available (or whose fetch failed) goes back to `pending` first,
+    as `refetch_order` does. 404 for an order not of this case, 409 `already_stored`, 409 `no_reference` for a case
+    with no CNR. An order whose fetch still runs for an earlier request answers that request, `already_running`.
+    Audited `case.order_fetch_requested`."""
+    now = _now(now)
+    member = _guard_case(session, user, case)
+    order = session.scalar(select(Order).where(Order.id == order_id, Order.case_id == case.id))
+    if order is None:
+        raise AdminNotFound("no such order of this case")
+    if order.document_id is not None:
+        raise AlreadyStored("the order's PDF is already stored")
+    if not case.cnr:
+        raise NoReference("the case has no CNR; its orders cannot be fetched")
+    ref = order_ref(case.cnr, order)
+    _lock_case(session, case)
+    for req in _case_requests(session, case, now):
+        if _open_ref(session, req, FetchKind.ORDER_PDF, ref):
+            return CaseUpdate(req.id, True, case_window(session, cfg, case, now))
+    status_before = _value(order.download_status)
+    if order.download_status != DownloadStatus.PENDING:
+        order.download_status = DownloadStatus.PENDING
+    session.flush()
+    person = napix_window.user_id_of(user)
+    request_id = uuid7()
+    queue.enqueue(
+        session,
+        FetchKind.ORDER_PDF,
+        ref,
+        NOW_ONE,
+        requeue=True,
+        lane=FetchLane.REQUEST,
+        requested_by=person,
+        request_ids=(str(request_id),),
+    )
+    write_audit(
+        session,
+        access.actor_as(actor, member),
+        ORDER_FETCH_ACTION,
+        "orders",
+        order.id,
+        after={
+            "kind": "update",
+            "priority": NOW_ONE,
+            "refs": [{"kind": FetchKind.ORDER_PDF.value, "ref": ref}],
+            "order_id": str(order.id),
+            "order_no": order.order_no,
+            "order_date": order.order_date.isoformat(),
+            "status_before": status_before,
+            "tagged": True,
+        },
+        case_id=case.id,
+        row_id=request_id,
+    )
+    return CaseUpdate(request_id, False, case_window(session, cfg, case, now))
+
+
+def order_counts(session: Session, case: Case) -> dict[str, int]:
+    """The court's orders of the case (decision 55): all, stored, missing (no PDF yet, the court has not said not
+    available) and not available at the court. Read from rows already held."""
+    row = session.execute(
+        text(
+            """
+            SELECT count(*),
+                   count(*) FILTER (WHERE document_id IS NOT NULL),
+                   count(*) FILTER (WHERE document_id IS NULL AND download_status <> 'not_available'),
+                   count(*) FILTER (WHERE document_id IS NULL AND download_status = 'not_available')
+            FROM orders WHERE case_id = :id AND source = 'napix'
+            """
+        ),
+        {"id": case.id},
+    ).one()
+    total, stored, missing, na = (int(v or 0) for v in row)
+    return {"total": total, "stored": stored, "missing": missing, "not_available": na}
+
+
+def court_data(session: Session, case: Case, now: datetime | None = None) -> dict[str, Any]:
+    """`court_data` on the case summary (decision 55): what is incomplete, for every reader of the case, and the id
+    of an Update From the Court still running."""
+    counts = order_counts(session, case)
+    running = running_update(session, case, now)
+    return {
+        "orders_total": counts["total"],
+        "orders_missing": counts["missing"],
+        "orders_not_available": counts["not_available"],
+        "update_running": running.id if running is not None else None,
+    }
+
+
+def _details_state(by_kind: dict[str, dict[str, int]]) -> str | None:
+    """The request's case-details step: fetching, waiting (ready or for a retry), failed, not found, done; None when
+    the request holds no dossier (Fetch Order)."""
+    d = by_kind.get(FetchKind.DOSSIER.value)
+    if not d or not sum(d.values()):
+        return None
+    for state in ("fetching", "waiting", "waiting_retry", "failed", "not_found"):
+        if d.get(state):
+            return state
+    return "done"
+
+
+def case_update_state(
+    session: Session,
+    cfg: Settings,
+    user: User | Member | None,
+    case: Case,
+    request_id: uuid.UUID | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """`GET /cases/{ref}/court-update` (decision 56): the case's latest Update From the Court of the last hour (or the
+    case-page request `request_id`, a Fetch Order included), with the states of decision 32, whether it has finished,
+    the steps (case details; order PDFs stored of the court's orders, waiting, not available) and the court's limit.
+    The function and the case visible, as the buttons. Writes nothing."""
+    now = _now(now)
+    _guard_case(session, user, case)
+    req: Request | None = None
+    if request_id is not None:
+        row = session.get(AuditLog, request_id)
+        if row is None or row.action not in CASE_ACTIONS or row.case_id != case.id:
+            raise RequestNotFound("no such request of this case")
+        req = as_request(row)
+    else:
+        found = _case_requests(session, case, now, (CASE_UPDATE_ACTION,), limit=1)
+        req = found[0] if found else None
+    orders = order_counts(session, case)
+    base: dict[str, Any] = {
+        "request_id": None,
+        "kind": None,
+        "asked_at": None,
+        "states": {s: 0 for s in ITEM_STATES},
+        "finished": True,
+        "steps": {
+            "details": None,
+            "orders": {
+                "stored": orders["stored"],
+                "total": orders["total"],
+                "not_available": orders["not_available"],
+                "waiting": 0,
+                "failed": 0,
+            },
+        },
+        "details_fetched_at": to_ist(case.last_full_refresh_at),
+        "window": case_window(session, cfg, case, now),
+    }
+    if req is None:
+        return base
+    counts = _counts(session, req)
+    pdf = counts["by_kind"].get(FetchKind.ORDER_PDF.value, {})
+    base.update(
+        {
+            "request_id": req.id,
+            "kind": "order" if req.row.action == ORDER_FETCH_ACTION else "case",
+            "asked_at": to_ist(req.asked_at),
+            "states": counts["by_state"],
+            "finished": _finished(counts),
+        }
+    )
+    base["steps"]["details"] = _details_state(counts["by_kind"])
+    base["steps"]["orders"]["waiting"] = int(
+        pdf.get("waiting", 0) + pdf.get("waiting_retry", 0) + pdf.get("fetching", 0)
+    )
+    base["steps"]["orders"]["failed"] = int(pdf.get("failed", 0))
+    return base

@@ -150,9 +150,9 @@ def test_permissions_seed_defaults():
     reports = next(members for code, _, members in PERMISSION_GROUPS if code == "reports")
     assert reports.index(Permission.INSIGHTS_STATE) == reports.index(Permission.DASHBOARD_STATE) + 1
     # appended after them: general-requests' two functions
-    assert list(Permission)[
-        -8:-5
-    ] == [  # manual-case-entry appends admin.courts (2), cases.enter (3) and cases.enter_bulk (6)
+    # manual-case-entry appends admin.courts, cases.enter and cases.enter_bulk; data-collection-redesign round 4
+    # appends cases.update_from_court
+    assert list(Permission)[-9:-6] == [
         Permission.INSIGHTS_STATE,
         Permission.INSIGHTS_DEPARTMENT,
         Permission.ADMIN_INSIGHTS_GROUPS,

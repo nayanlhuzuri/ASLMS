@@ -32,9 +32,11 @@
     "case.court_duplicate_linked",
     "case.fetch_court",
     "case.merged",
+    "case.order_fetch_requested",
     "case.ref_renumbered",
     "case.reopened",
     "case.search_court",
+    "case.update_from_court_requested",
     "case_chain.ended",
     "case_chain.linked",
     "case_entry.ask_holder",
@@ -912,7 +914,8 @@
       "admin.requests",
       "admin.courts",
       "cases.enter",
-      "cases.enter_bulk"
+      "cases.enter_bulk",
+      "cases.update_from_court"
     ],
     "PermissionEffect": [
       "grant",

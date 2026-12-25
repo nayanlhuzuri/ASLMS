@@ -1292,6 +1292,18 @@ class StageBlockOut(BaseModel):
     office_code: str | None
 
 
+class CourtDataOut(BaseModel):
+    """Design data-collection-redesign, decision 55: what the case's court record lacks, counted from rows held, for
+    every reader of the case; `update_running` is the id of an Update From the Court still running, or null."""
+
+    orders_total: int
+    orders_missing: int = Field(
+        description="orders with no stored PDF that the court has not marked not available"
+    )
+    orders_not_available: int
+    update_running: uuid.UUID | None = None
+
+
 class CaseCountsOut(BaseModel):
     hearings: int
     orders: int
@@ -1540,6 +1552,59 @@ class CaseDetailOut(BaseModel):
     court_family: Literal["hc", "dc"] | None = Field(
         None, description="the court's NAPIX family; null for a court or forum ASLMS cannot check"
     )
+    court_data: CourtDataOut | None = None
+
+
+class CaseUpdateOut(BaseModel):
+    """Design data-collection-redesign, decisions 52-53: the request queued (202), or the one already running (200,
+    `already_running`). When the court's hourly limit is used up the work still waits in the queue and
+    `resumes_at` says when it runs."""
+
+    request_id: uuid.UUID
+    already_running: bool
+    window_remaining: int | None
+    limit_used_up: bool = False
+    resumes_at: datetime | None = None
+    family: Literal["hc", "dc"] = "hc"
+
+
+class CaseUpdateOrdersStepOut(BaseModel):
+    stored: int
+    total: int
+    not_available: int
+    waiting: int = 0
+    failed: int = 0
+
+
+class CaseUpdateStepsOut(BaseModel):
+    details: str | None = Field(
+        None,
+        description="the case-details step: `waiting`, `waiting_retry`, `fetching`, `done`, `failed` or `not_found`; "
+        "null when the request holds no case details (Fetch Order) or there is no request",
+    )
+    orders: CaseUpdateOrdersStepOut
+
+
+class CaseUpdateWindowOut(BaseModel):
+    remaining: int | None
+    next_reset_at: datetime | None
+    limit_used_up: bool
+    resumes_at: datetime | None
+    family: Literal["hc", "dc"]
+
+
+class CaseUpdateStateOut(BaseModel):
+    """Design data-collection-redesign, decision 56: the case's latest Update From the Court of the last hour, or the
+    case-page request asked for; `request_id` null when there is none."""
+
+    request_id: uuid.UUID | None
+    kind: Literal["case", "order"] | None
+    asked_at: datetime | None
+    states: dict[str, int]
+    finished: bool
+    steps: CaseUpdateStepsOut
+    details_fetched_at: datetime | None
+    window: CaseUpdateWindowOut
 
 
 class HearingOut(BaseModel):

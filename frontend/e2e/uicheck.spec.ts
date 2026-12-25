@@ -2245,6 +2245,54 @@ const STATES: State[] = [
       await page.getByRole("dialog", { name: "Stop Using the Whole Allowance" }).waitFor();
     },
   },
+  // design data-collection-redesign, round 4: Update From the Court on the case page and in the claim modal (the check
+  // never presses it; a running update comes from the case's own `court_data`)
+  {
+    name: "case-update-button",
+    path: CASE,
+    variant: "case-complete",
+    open: async (page) => {
+      const card = page.getByRole("region", { name: "Court Record" }).first();
+      await card.waitFor();
+      // below 1100 px the rail's cards are collapsibles, this one closed while no update runs
+      const summary = card.locator("button[aria-expanded='false']");
+      if ((await summary.count()) > 0) await summary.first().click();
+      await card.getByRole("button", { name: "Update From the Court" }).waitFor();
+      await card.getByText(/Last updated from the court/).waitFor();
+    },
+  },
+  {
+    name: "case-incomplete",
+    path: `${CASE}/orders`,
+    variant: "case-incomplete",
+    open: async (page) => {
+      await page.locator("[data-court-incomplete]").first().waitFor();
+      await expect(page.getByRole("button", { name: "Fetch Order" })).toHaveCount(2);
+      await page.getByRole("button", { name: "Try Again" }).waitFor();
+    },
+  },
+  {
+    name: "case-update-running",
+    path: CASE,
+    variant: "case-update-running",
+    open: async (page) => {
+      const panel = page.getByRole("region", { name: "Updating From the Court" }).first();
+      await panel.waitFor();
+      await panel.getByText(/12 of 40 stored/).waitFor();
+      await page.getByText(/hourly limit is used up/).first().waitFor();
+    },
+  },
+  {
+    name: "claim-modal-incomplete",
+    path: `/claim/recommended?case=${SAMPLE.caseRefPath}`,
+    variant: "claim-incomplete",
+    open: async (page) => {
+      const dialog = page.getByRole("dialog").first();
+      await dialog.waitFor();
+      await dialog.locator("[data-court-incomplete]").waitFor();
+      await dialog.getByRole("button", { name: "Update From the Court" }).waitFor();
+    },
+  },
   // design next-hearing-highlight: the next hearing badge in every band, as a table at 1280 px and as cards below
   {
     name: "/inbox/my-cases (next hearing bands)",

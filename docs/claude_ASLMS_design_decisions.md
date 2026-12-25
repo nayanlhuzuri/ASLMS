@@ -5840,3 +5840,51 @@ audit rows 6 → 9, the three new ones with `family` `dc`; the High Court window
 High Court call was spent). Every District Court answer logged the known `response_token` mismatch
 (`token_verified` false, notes §10), as expected. The District Court window still reads `unknown` (no reset seen yet);
 it is learnt from later calls. Still to come: the owner's browser check (design Verification 5 and 6).
+
+## Update From the Court and Fetch Order on the case (2026-12-24)
+
+Row 177 `case-update-from-court` (round 4 of 4 of the Data Collection redesign, design `docs/design/data-collection-redesign.md`
+section H, decisions 50 to 56; pointer note `docs/design/case-update-from-court.md`), branch
+`feature/case-update-from-court`, in review. No migration.
+
+**Built.**
+- **Function `cases.update_from_court`** ("Update Case From the Court", Case Work group): held by default only by the
+  Super Administrator, not granted to any other user type in the seed, grantable through the type matrix and per-user
+  overrides under the delegation rule. Separate from `admin.napix_refetch` (Data Collection's Fetch Again).
+- **Three endpoints** in `routers/cases.py`: `POST /cases/{ref}/update-from-court` (queues the case's dossier, then
+  every order PDF the case lacks, at the top priority `NOW_ONE` in the request lane with the person in `requested_by`),
+  `POST /cases/{ref}/orders/{order_id}/fetch` (one `order_pdf` row; a `not_available` order is first set back to
+  `pending`) and `GET /cases/{ref}/court-update` (the latest request of the last hour with its live progress). Both
+  POSTs answer 202, or 200 with `already_running: true` when the same request is already waiting or running, with no
+  second audit row. Errors: 403 `forbidden`, 404 for a case the caller cannot see, 409 `merged`, `no_reference`,
+  `already_stored` and `manual_entry`. Service code in `services/collect.py` (`update_case`, `fetch_order`,
+  `court_data`, `case_update_state`).
+- **Read-only addition:** the case summary carries `court_data` (orders total, missing, not available, running update),
+  counted from rows already held; visible to every reader of the case, the buttons only to holders.
+- **Audit:** `case.update_from_court_requested` and `case.order_fetch_requested`; each call logs the person's user id,
+  so Calls by Person shows who spent the allowance.
+- **Portal:** Update From the Court in a "Court Record" rail card and, with the incomplete-details notice, in the claim
+  modal and the inbox side panel; Fetch Order beside each order without a stored PDF (Try Again for one the court
+  marked not available); the progress panel in place; the toast "Case updated from the court."; four uicheck states.
+  API reference regenerated.
+
+**Decisions kept from the design.** A stored PDF is never fetched again; no per-person count (the grant is the
+control); the worker makes the calls, so the six request slots and `napix_busy` are not involved; when the hourly
+limit is used up the work is still queued and the panel says when it will run.
+
+**Deviations (the full list of eleven is in the design note).** Manual entries with no CNR answer 409 `manual_entry`
+and get no button; failed order PDFs are asked again by Update but court-marked "not available" ones only through
+their own Try Again; a second Fetch Order of a waiting order answers 200 `already_running`; the answers and progress
+read carry the court family's window (`hc` or `dc`) and `limit_used_up`, plus `kind`, `asked_at`,
+`details_fetched_at` and an optional `request_id`, all additive; the function's description is shortened to the
+120-character rule; the layout signature was regenerated.
+
+**Tests.** `backend/tests/db/test_case_update_from_court.py` (18 tests: seeding and grant, 403, 404, 409 cases,
+priority before daily and bulk loads, audit, double click, Fetch Order, summary counts, progress states, limit used
+up, calls logged with the person) and `frontend/src/components/case/courtUpdate.test.tsx`; the function-count tests
+in the access suites were updated for the new function.
+
+**Left for later.** The owner's browser check and live use on one case after deploy (deploy needs `init` for the seed,
+then a rebuild and recreate of `api` and `web`, no migration); the guides (Annexure B function list) are carried by
+row 333 and the new row below.
+

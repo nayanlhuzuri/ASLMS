@@ -197,6 +197,13 @@ PERMISSION_LABELS: dict[P, tuple[str, str]] = {
         "Enter Cases From a Sheet",
         "Enter many cases from an Excel sheet: check, look up the court records, then apply; each row is a claim.",
     ),
+    # design data-collection-redesign, decision 50: no user type holds it by default (the Super Administrator only);
+    # the design's text shortened to the 120-character rule of the user-type pages (Deviations, round 4)
+    P.CASES_UPDATE_FROM_COURT: (
+        "Update Case From the Court",
+        "Fetch a case's details and missing order PDFs from the court at once; each use spends calls from the hourly "
+        "allowance.",
+    ),
 }
 
 # design case-workspace-admin, decision 26: the plain-language groups of the user-type page, in order; every active
@@ -253,6 +260,7 @@ PERMISSION_GROUPS: tuple[tuple[str, str, tuple[P, ...]], ...] = (
             P.NOTES_VIEW_COUNSEL_SHARED,
             P.NOTES_VIEW_PRIVATE_OFFICE,
             P.ASSISTANT_USE,
+            P.CASES_UPDATE_FROM_COURT,  # design data-collection-redesign, decision 50
         ),
     ),
     ("documents", "Documents", (P.DOCUMENTS_VIEW, P.DOCUMENTS_UPLOAD, P.DOCUMENTS_DOWNLOAD)),

@@ -488,7 +488,14 @@
     ".graph svg { display: block; max-width: 100%; height: auto }",
     ".graph text { font-family: var(--font-mono); font-size: 12px }",
     ".closure { margin: 0 }",
-    ".ordersHead { display: flex; justify-content: flex-end }"
+    ".ordersHead { display: flex; justify-content: flex-end }",
+    ".incomplete { min-width: 0 }",
+    ".courtUpdate { display: flex; flex-direction: column; gap: var(--s2); min-width: 0 }",
+    ".courtUpdate[data-block] > button { width: 100% }",
+    ".courtRecord { display: flex; flex-direction: column; gap: var(--s2); min-width: 0 }",
+    ".courtUpdate p { margin: 0; font-size: var(--t-sm) }",
+    ".orderFetch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0 }",
+    ".fetching { font-size: var(--t-sm) }"
   ],
   "components/case/rail.module.css": [
     ".rail { display: flex; flex-direction: column; gap: var(--s4) }",

@@ -12,7 +12,7 @@ import asyncio
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from aslms.api import schemas
@@ -23,7 +23,8 @@ from aslms.domain.cases import Case
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
 from aslms.integration.napix.dc import NapixDistrictCourt
-from aslms.services import case_detail, case_search, court_search, order_sections
+from aslms.services import case_detail, case_search, collect, court_search, napix_admin, order_sections
+from aslms.services.access import Forbidden
 from aslms.services.case_filters import CaseFilters
 from aslms.services.case_search import SearchError
 from aslms.services.cases import CaseNotFound, resolve_case_ref
@@ -450,3 +451,117 @@ def fetch_court(
         session.commit()
         raise _court_http(exc) from exc
     return schemas.CaseSearchItemOut(**case_search.item_for(session, user, case, match="fetch"))
+
+
+# ------------------------------------------------------------------------------------------------ Update From the Court
+
+updater = require(Permission.CASES_UPDATE_FROM_COURT)
+UPDATE_ERRORS = {
+    403: {"model": schemas.ErrorOut},
+    404: {"model": schemas.ErrorOut},
+    409: {"model": schemas.ErrorOut},
+}
+UPDATE_HANDLED = (
+    Forbidden,
+    NotVisibleCase,
+    napix_admin.AdminNotFound,
+    napix_admin.AdminConflict,
+    collect.RequestNotFound,
+)
+
+
+def _update_http(exc: Exception) -> HTTPException:
+    if isinstance(exc, Forbidden):
+        return HTTPException(status.HTTP_403_FORBIDDEN, detail(exc.code, str(exc)))
+    if isinstance(exc, NotVisibleCase):
+        return HTTPException(status.HTTP_404_NOT_FOUND, detail("not_found", "no such case"))
+    if isinstance(exc, napix_admin.AdminNotFound | collect.RequestNotFound):
+        return HTTPException(status.HTTP_404_NOT_FOUND, detail("not_found", str(exc)))
+    if isinstance(exc, napix_admin.AdminConflict):
+        return HTTPException(status.HTTP_409_CONFLICT, detail(exc.code, str(exc), **exc.extra))
+    raise exc
+
+
+def _update_answer(response: Response, out: collect.CaseUpdate) -> schemas.CaseUpdateOut:
+    # decision 53: a request already running answers 200 with its id; a new one 202
+    response.status_code = status.HTTP_200_OK if out.already_running else status.HTTP_202_ACCEPTED
+    return schemas.CaseUpdateOut(**out.as_dict())
+
+
+@router.post(
+    "/{ref}/update-from-court",
+    response_model=schemas.CaseUpdateOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={200: {"model": schemas.CaseUpdateOut}, **UPDATE_ERRORS},
+)
+def update_from_court(
+    ref: str,
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+    user: User = Depends(updater),
+) -> schemas.CaseUpdateOut:
+    """Update From the Court (design data-collection-redesign, decisions 50-53): the case's details, then every order
+    PDF it lacks, queued at once ahead of other work with the caller as the person behind the calls; the worker makes
+    the calls. 409 `merged` (with the surviving case's `ref_no`), `no_reference` or `manual_entry`; a case whose
+    update still runs answers 200 with that request and `already_running`. Audited."""
+    case = _case(session, ref)
+    try:
+        out = collect.update_case(
+            session, actor_of(request, user, session), user, case, request.app.state.settings
+        )
+    except UPDATE_HANDLED as exc:
+        raise _update_http(exc) from exc
+    return _update_answer(response, out)
+
+
+@router.post(
+    "/{ref}/orders/{order_id}/fetch",
+    response_model=schemas.CaseUpdateOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={200: {"model": schemas.CaseUpdateOut}, **UPDATE_ERRORS},
+)
+def fetch_order(
+    ref: str,
+    order_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+    user: User = Depends(updater),
+) -> schemas.CaseUpdateOut:
+    """Fetch Order (decisions 51-53): one order's PDF queued at once; an order the court marked not available is set
+    back to waiting first (Try Again). 404 for an order not of this case, 409 `already_stored` or `no_reference`; an
+    order still being fetched answers 200 with that request and `already_running`. Audited."""
+    case = _case(session, ref)
+    try:
+        out = collect.fetch_order(
+            session, actor_of(request, user, session), user, case, order_id, request.app.state.settings
+        )
+    except UPDATE_HANDLED as exc:
+        raise _update_http(exc) from exc
+    return _update_answer(response, out)
+
+
+@router.get(
+    "/{ref}/court-update",
+    response_model=schemas.CaseUpdateStateOut,
+    responses=UPDATE_ERRORS,
+)
+def court_update(
+    ref: str,
+    request: Request,
+    request_id: uuid.UUID | None = None,
+    session: Session = Depends(get_session),
+    user: User = Depends(updater),
+) -> schemas.CaseUpdateStateOut:
+    """The progress of the case's latest Update From the Court of the last hour, or of the case-page request
+    `request_id` (decision 56): the states, whether it has finished, the steps and the court's limit. Writes
+    nothing."""
+    case = _case(session, ref)
+    try:
+        out = collect.case_update_state(
+            session, request.app.state.settings, user, case, request_id=request_id
+        )
+    except UPDATE_HANDLED as exc:
+        raise _update_http(exc) from exc
+    return schemas.CaseUpdateStateOut(**out)

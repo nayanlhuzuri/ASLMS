@@ -193,6 +193,54 @@ OPS: dict[str, Op] = {
         "Court or District Court): 503 `napix_off` or `napix_budget`, 429 `search_limit`.",
         errors={**COURT_GUARD, 404: f"not_found_at_court {PLAIN}", 409: "already_fetched manual_entry"},
     ),
+    # design data-collection-redesign, round 4 (decisions 50-56): Update From the Court on the case
+    "POST /cases/{ref}/update-from-court": Op(
+        "Update a Case From the Court",
+        "Queues the case's details, then every order PDF it lacks, at once and ahead of other work, with the caller "
+        "as the person behind the calls; ASLMS's worker makes the calls, so the answer comes at once (202) with the "
+        "request's id. A PDF already stored is never fetched again, and an order the court marked not available "
+        "is asked again only through Fetch Order. A case whose update still runs answers 200 with that request and "
+        "`already_running: true`, writing nothing. When the court's hourly allowance is used up the work still "
+        "waits in the queue and `resumes_at` says when it runs. A merged case answers 409 `merged` with the "
+        "surviving case's `ref_no`; a case with no court reference 409 `no_reference`, a case entered by hand and "
+        "not linked to a court record 409 `manual_entry`. The request is shown in Data Collection's Requests as "
+        "Updated From the Case Page. Audited." + REF,
+        fn("cases.update_from_court"),
+        rule=VISIBLE,
+        errors={403: "forbidden", 404: "not_found", 409: "merged no_reference manual_entry"},
+        response_example={
+            "request_id": "01930c8e-4b7a-7c3e-9f00-2a1b3c4d5e6f",
+            "already_running": False,
+            "window_remaining": 812,
+            "limit_used_up": False,
+            "resumes_at": None,
+            "family": "hc",
+        },
+    ),
+    "POST /cases/{ref}/orders/{order_id}/fetch": Op(
+        "Fetch One Order PDF of a Case",
+        "Queues the PDF of one order of the case at once, ahead of other work, with the caller as the person "
+        "behind the call (Fetch Order; Try Again for an order the court marked not available, which is first set "
+        "back to waiting). An order still being fetched answers 200 with that request and `already_running: "
+        "true`. An order that is not of this case answers 404 `not_found`; a stored PDF 409 `already_stored`; a "
+        "case with no CNR 409 `no_reference`. Audited." + REF,
+        fn("cases.update_from_court"),
+        rule=VISIBLE,
+        errors={403: "forbidden", 404: "not_found", 409: "already_stored no_reference"},
+    ),
+    "GET /cases/{ref}/court-update": Op(
+        "Read the Progress of a Case Update",
+        "The case's latest Update From the Court of the last hour, or the case-page request `request_id` (an "
+        "update or a Fetch Order of this case): the items by state (`waiting`, `waiting_retry`, `fetching`, "
+        "`done`, `not_found`, `failed`), whether it has finished (nothing waits ready or is being fetched), the "
+        "case-details step, the order PDFs stored of the court's orders with those waiting, failed and not "
+        "available, when the details were last fetched, and the court's hourly allowance of the case's court "
+        "family. `request_id` is null when there is no update of the last hour. A `request_id` that is not a "
+        "case-page request of this case answers 404 `not_found`." + REF,
+        fn("cases.update_from_court"),
+        rule=VISIBLE,
+        errors={403: "forbidden", 404: "not_found"},
+    ),
 }
 
 # design similar-and-summaries: Similar Cases and the AI summaries of a case and of its judgments and final orders

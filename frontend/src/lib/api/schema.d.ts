@@ -4482,6 +4482,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{ref}/court-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Progress of a Case Update
+         * @description The case's latest Update From the Court of the last hour, or the case-page request `request_id` (an update or a Fetch Order of this case): the items by state (`waiting`, `waiting_retry`, `fetching`, `done`, `not_found`, `failed`), whether it has finished (nothing waits ready or is being fetched), the case-details step, the order PDFs stored of the court's orders with those waiting, failed and not available, when the details were last fetched, and the court's hourly allowance of the case's court family. `request_id` is null when there is no update of the last hour. A `request_id` that is not a case-page request of this case answers 404 `not_found`. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Update Case From the Court (`cases.update_from_court`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        get: operations["court_update_cases__ref__court_update_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cases/{ref}/custody": {
         parameters: {
             query?: never;
@@ -4898,6 +4920,28 @@ export interface paths {
         get: operations["case_orders_cases__ref__orders_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/orders/{order_id}/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch One Order PDF of a Case
+         * @description Queues the PDF of one order of the case at once, ahead of other work, with the caller as the person behind the call (Fetch Order; Try Again for an order the court marked not available, which is first set back to waiting). An order still being fetched answers 200 with that request and `already_running: true`. An order that is not of this case answers 404 `not_found`; a stored PDF 409 `already_stored`; a case with no CNR 409 `no_reference`. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Update Case From the Court (`cases.update_from_court`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        post: operations["fetch_order_cases__ref__orders__order_id__fetch_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5410,6 +5454,28 @@ export interface paths {
          *     **Who may call it.** Requires the function Ask for a Transfer (`cases.transfer_request`). A case the caller's department may not act on answers 404, never 403.
          */
         post: operations["request_transfer_cases__ref__transfers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{ref}/update-from-court": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update a Case From the Court
+         * @description Queues the case's details, then every order PDF it lacks, at once and ahead of other work, with the caller as the person behind the calls; ASLMS's worker makes the calls, so the answer comes at once (202) with the request's id. A PDF already stored is never fetched again, and an order the court marked not available is asked again only through Fetch Order. A case whose update still runs answers 200 with that request and `already_running: true`, writing nothing. When the court's hourly allowance is used up the work still waits in the queue and `resumes_at` says when it runs. A merged case answers 409 `merged` with the surviving case's `ref_no`; a case with no court reference 409 `no_reference`, a case entered by hand and not linked to a court record 409 `manual_entry`. The request is shown in Data Collection's Requests as Updated From the Case Page. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.
+         *
+         *     **Who may call it.** Requires the function Update Case From the Court (`cases.update_from_court`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
+         */
+        post: operations["update_from_court_cases__ref__update_from_court_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9077,6 +9143,7 @@ export interface components {
             closure?: components["schemas"]["CaseClosureOut"] | null;
             counts: components["schemas"]["CaseCountsOut"];
             court: components["schemas"]["CourtRefOut"] | null;
+            court_data?: components["schemas"]["CourtDataOut"] | null;
             /**
              * Court Family
              * @description the court's NAPIX family; null for a court or forum ASLMS cannot check
@@ -10282,6 +10349,103 @@ export interface components {
         CaseTypeReasonIn: {
             /** Reason */
             reason?: string | null;
+        };
+        /** CaseUpdateOrdersStepOut */
+        CaseUpdateOrdersStepOut: {
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /** Not Available */
+            not_available: number;
+            /** Stored */
+            stored: number;
+            /** Total */
+            total: number;
+            /**
+             * Waiting
+             * @default 0
+             */
+            waiting: number;
+        };
+        /**
+         * CaseUpdateOut
+         * @description Design data-collection-redesign, decisions 52-53: the request queued (202), or the one already running (200,
+         *     `already_running`). When the court's hourly limit is used up the work still waits in the queue and
+         *     `resumes_at` says when it runs.
+         */
+        CaseUpdateOut: {
+            /** Already Running */
+            already_running: boolean;
+            /**
+             * Family
+             * @default hc
+             * @enum {string}
+             */
+            family: "hc" | "dc";
+            /**
+             * Limit Used Up
+             * @default false
+             */
+            limit_used_up: boolean;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Resumes At */
+            resumes_at?: string | null;
+            /** Window Remaining */
+            window_remaining: number | null;
+        };
+        /**
+         * CaseUpdateStateOut
+         * @description Design data-collection-redesign, decision 56: the case's latest Update From the Court of the last hour, or the
+         *     case-page request asked for; `request_id` null when there is none.
+         */
+        CaseUpdateStateOut: {
+            /** Asked At */
+            asked_at: string | null;
+            /** Details Fetched At */
+            details_fetched_at: string | null;
+            /** Finished */
+            finished: boolean;
+            /** Kind */
+            kind: ("case" | "order") | null;
+            /** Request Id */
+            request_id: string | null;
+            /** States */
+            states: {
+                [key: string]: number;
+            };
+            steps: components["schemas"]["CaseUpdateStepsOut"];
+            window: components["schemas"]["CaseUpdateWindowOut"];
+        };
+        /** CaseUpdateStepsOut */
+        CaseUpdateStepsOut: {
+            /**
+             * Details
+             * @description the case-details step: `waiting`, `waiting_retry`, `fetching`, `done`, `failed` or `not_found`; null when the request holds no case details (Fetch Order) or there is no request
+             */
+            details?: string | null;
+            orders: components["schemas"]["CaseUpdateOrdersStepOut"];
+        };
+        /** CaseUpdateWindowOut */
+        CaseUpdateWindowOut: {
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "hc" | "dc";
+            /** Limit Used Up */
+            limit_used_up: boolean;
+            /** Next Reset At */
+            next_reset_at: string | null;
+            /** Remaining */
+            remaining: number | null;
+            /** Resumes At */
+            resumes_at: string | null;
         };
         /** CaseVectorCountsOut */
         CaseVectorCountsOut: {
@@ -11593,6 +11757,24 @@ export interface components {
              * @description false for a NAPIX court whose case-type master has not been read yet
              */
             loaded: boolean;
+        };
+        /**
+         * CourtDataOut
+         * @description Design data-collection-redesign, decision 55: what the case's court record lacks, counted from rows held, for
+         *     every reader of the case; `update_running` is the id of an Update From the Court still running, or null.
+         */
+        CourtDataOut: {
+            /**
+             * Orders Missing
+             * @description orders with no stored PDF that the court has not marked not available
+             */
+            orders_missing: number;
+            /** Orders Not Available */
+            orders_not_available: number;
+            /** Orders Total */
+            orders_total: number;
+            /** Update Running */
+            update_running?: string | null;
         };
         /**
          * CourtNumberOut
@@ -17583,7 +17765,7 @@ export interface components {
          *     (`user_permissions`). The part before the dot is the module.
          * @enum {string}
          */
-        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts" | "cases.enter" | "cases.enter_bulk";
+        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts" | "cases.enter" | "cases.enter_bulk" | "cases.update_from_court";
         /** PermissionOut */
         PermissionOut: {
             code: components["schemas"]["Permission"];
@@ -35118,6 +35300,66 @@ export interface operations {
             };
         };
     };
+    court_update_cases__ref__court_update_get: {
+        parameters: {
+            query?: {
+                request_id?: string | null;
+            };
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseUpdateStateOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     custody_history_cases__ref__custody_get: {
         parameters: {
             query?: {
@@ -36845,6 +37087,83 @@ export interface operations {
             };
         };
     };
+    fetch_order_cases__ref__orders__order_id__fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseUpdateOut"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseUpdateOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_stored`, `no_reference`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     order_file_cases__ref__orders__order_id__file_get: {
         parameters: {
             query?: {
@@ -38431,6 +38750,92 @@ export interface operations {
                 };
             };
             /** @description Refused: the current state does not allow it. Codes: `case_closed`, `concurrent_change`, `not_primary`, `target_owns`, `transfer_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_from_court_cases__ref__update_from_court_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "already_running": false,
+                     *       "family": "hc",
+                     *       "limit_used_up": false,
+                     *       "request_id": "01930c8e-4b7a-7c3e-9f00-2a1b3c4d5e6f",
+                     *       "resumes_at": null,
+                     *       "window_remaining": 812
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CaseUpdateOut"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseUpdateOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. Codes: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `manual_entry`, `merged`, `no_reference`. */
             409: {
                 headers: {
                     [name: string]: unknown;

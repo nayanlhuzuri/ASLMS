@@ -289,6 +289,9 @@ class Permission(enum.StrEnum):
     CASES_ENTER_BULK = (
         "cases.enter_bulk"  # enter cases from a sheet; each row applied is its own claim (decision 49)
     )
+    # Update From the Court on the case (design data-collection-redesign, decision 50; appended so earlier sort
+    # orders stay): the case's details and missing order PDFs fetched at once; the super admin's by default
+    CASES_UPDATE_FROM_COURT = "cases.update_from_court"
 
     @property
     def module(self) -> str:

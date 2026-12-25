@@ -70,10 +70,11 @@ def test_seed_builds_the_full_matrix(session):
     # next-date-direct: two functions; close-case: cases.close and cases.reopen
     # state-insights: insights.state, insights.department, admin.insights_groups
     # general-requests: requests.handle, admin.requests
-    assert n == len(DEFAULT_MATRIX) * len(Permission) == 9 * 65
-    assert session.scalar(sa.text("select count(*) from ref_permission")) == 65
+    # data-collection-redesign, round 4: cases.update_from_court
+    assert n == len(DEFAULT_MATRIX) * len(Permission) == 9 * 66
+    assert session.scalar(sa.text("select count(*) from ref_permission")) == 66
     # custody-workflow decision 22: the two request functions are retired; 51 stay active (alerts-visibility-roles)
-    assert session.scalar(sa.text("select count(*) from ref_permission where is_active")) == 63
+    assert session.scalar(sa.text("select count(*) from ref_permission where is_active")) == 64
     assert session.scalar(sa.text("select count(*) from ref_role")) == 10
     m = access.matrix(session)
     assert m["dept_admin"]["users.create"] and not m["dept_officer"]["users.create"]

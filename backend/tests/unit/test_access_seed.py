@@ -44,3 +44,15 @@ def test_descriptions_name_types_in_full():
     short = re.compile(r"super admin|dept admin|dept head", re.IGNORECASE)
     for permission, (_label, description) in PERMISSION_LABELS.items():
         assert not short.search(description), (permission, description)
+
+
+def test_update_from_court_label_title_case_in_case_work_group():
+    """Design data-collection-redesign, decision 50: Update Case From the Court, in Case Work, no type default (the
+    Super Administrator holds every function), and not the operator's Fetch Court Data Again."""
+    label, description = PERMISSION_LABELS[P.CASES_UPDATE_FROM_COURT]
+    assert label == "Update Case From the Court" and is_title_case(label)
+    assert "hourly allowance" in description and len(description) <= 120
+    groups = {code: members for code, _label, members in PERMISSION_GROUPS}
+    assert P.CASES_UPDATE_FROM_COURT in groups["case_work"]
+    assert all(P.CASES_UPDATE_FROM_COURT not in fns for fns in DEFAULT_MATRIX.values())
+    assert P.ADMIN_NAPIX_REFETCH in DEFAULT_MATRIX[Role.CENTRAL_OPERATOR]

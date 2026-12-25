@@ -124,6 +124,10 @@ export type CaseLastListing = S["CaseLastListingOut"];
 export type CaseSearchList = S["CaseSearchListOut"];
 export type CaseDetail = S["CaseDetailOut"];
 export type CaseCounts = S["CaseCountsOut"];
+/** Update From the Court on the case (design data-collection-redesign, decisions 52-56). */
+export type CourtData = S["CourtDataOut"];
+export type CaseUpdate = S["CaseUpdateOut"];
+export type CaseUpdateState = S["CaseUpdateStateOut"];
 export type CustodyCard = S["CustodyCardOut"];
 export type Parties = S["PartiesOut"];
 export type Party = S["PartyOut"];

@@ -11,11 +11,14 @@
  * row says "Not yet published" or "Fetch pending"; when `INLINE_PDF` is false the expanded row offers "Open in a new
  * tab" and Download instead. `meta` (the case page's Orders tab: the judge and the order's next-date reading) shows
  * under the row's summary, always. `showDate={false}` (the Overview's Latest Order card, which shows the date in bold
- * above; design portal-screen-fixes-work, decision 9) leaves the date out of the summary.
+ * above; design portal-screen-fixes-work, decision 9) leaves the date out of the summary. Beside an order with no
+ * stored PDF, `OrderFetch` (design data-collection-redesign, decision 51): "Not fetched yet" or "Not available at the
+ * court" for everyone, Fetch Order or Try Again for holders of `cases.update_from_court`.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
+import { OrderFetch } from "@/components/case/CourtUpdate";
 import { fileState, fileUrl } from "@/components/case/Orders";
 import {
   buttonClass,
@@ -59,6 +62,9 @@ export function OrderRow({
   const canView = can(me.data, "documents.view");
   const canDownload = can(me.data, "documents.download");
   const stored = order.download_status === "stored";
+  // design data-collection-redesign, decision 51: beside an order the court gave with no stored PDF, its state and Fetch
+  // Order (holders); the Overview's Latest Order card (`label`) keeps its own line
+  const fetchable = !stored && !order.document_id && order.source !== "upload" && !label;
   const date = formatDate(order.order_date);
   const inline = fileUrl(caseRef, order.id, "inline");
   const summary = (
@@ -75,7 +81,19 @@ export function OrderRow({
     </span>
   );
   return (
-    <Collapsible summary={summary} after={meta}>
+    <Collapsible
+      summary={summary}
+      after={
+        fetchable ? (
+          <>
+            <OrderFetch caseRef={caseRef} order={order} />
+            {meta}
+          </>
+        ) : (
+          meta
+        )
+      }
+    >
       {!stored ? (
         <p className="muted">{fileState(order.download_status)}</p>
       ) : (

@@ -390,12 +390,20 @@ def overview(session: Session, user: User, case: Case) -> dict[str, Any]:
         "manual_entry": case.first_seen_source == FirstSeenSource.MANUAL and case.cnr is None,
         "court_family": _value(court.napix_family) if court is not None and court.napix_family else None,
         "merged_into_ref_no": merged_into.ref_no if merged_into else None,
+        # design data-collection-redesign, decision 55: what is incomplete, for every reader of the case
+        "court_data": _court_data(session, case),
         "counts": _counts(session, user, case),
         "workflow": workflow_actions.available(session, user, case),
         # design close-case, decision 20: the latest closure (open or reopened), or null
         "closure": case_closure.brief(session, user, case_closure.latest_closure(session, case)),
         **_next_date_block(session, user, case),
     }
+
+
+def _court_data(session: Session, case: Case) -> dict[str, Any]:
+    from aslms.services import collect
+
+    return collect.court_data(session, case)
 
 
 def _next_date_block(session: Session, user: User, case: Case) -> dict[str, Any]:

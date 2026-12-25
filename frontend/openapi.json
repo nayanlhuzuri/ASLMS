@@ -5946,6 +5946,16 @@
               }
             ]
           },
+          "court_data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CourtDataOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "court_family": {
             "anyOf": [
               {
@@ -9851,6 +9861,266 @@
           }
         },
         "title": "CaseTypeReasonIn",
+        "type": "object"
+      },
+      "CaseUpdateOrdersStepOut": {
+        "properties": {
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "not_available": {
+            "title": "Not Available",
+            "type": "integer"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "waiting": {
+            "default": 0,
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored",
+          "total",
+          "not_available"
+        ],
+        "title": "CaseUpdateOrdersStepOut",
+        "type": "object"
+      },
+      "CaseUpdateOut": {
+        "description": "Design data-collection-redesign, decisions 52-53: the request queued (202), or the one already running (200,\n`already_running`). When the court's hourly limit is used up the work still waits in the queue and\n`resumes_at` says when it runs.",
+        "properties": {
+          "already_running": {
+            "title": "Already Running",
+            "type": "boolean"
+          },
+          "family": {
+            "default": "hc",
+            "enum": [
+              "hc",
+              "dc"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "limit_used_up": {
+            "default": false,
+            "title": "Limit Used Up",
+            "type": "boolean"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resumes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resumes At"
+          },
+          "window_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Remaining"
+          }
+        },
+        "required": [
+          "request_id",
+          "already_running",
+          "window_remaining"
+        ],
+        "title": "CaseUpdateOut",
+        "type": "object"
+      },
+      "CaseUpdateStateOut": {
+        "description": "Design data-collection-redesign, decision 56: the case's latest Update From the Court of the last hour, or the\ncase-page request asked for; `request_id` null when there is none.",
+        "properties": {
+          "asked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked At"
+          },
+          "details_fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details Fetched At"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "case",
+                  "order"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "States",
+            "type": "object"
+          },
+          "steps": {
+            "$ref": "#/components/schemas/CaseUpdateStepsOut"
+          },
+          "window": {
+            "$ref": "#/components/schemas/CaseUpdateWindowOut"
+          }
+        },
+        "required": [
+          "request_id",
+          "kind",
+          "asked_at",
+          "states",
+          "finished",
+          "steps",
+          "details_fetched_at",
+          "window"
+        ],
+        "title": "CaseUpdateStateOut",
+        "type": "object"
+      },
+      "CaseUpdateStepsOut": {
+        "properties": {
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the case-details step: `waiting`, `waiting_retry`, `fetching`, `done`, `failed` or `not_found`; null when the request holds no case details (Fetch Order) or there is no request",
+            "title": "Details"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/CaseUpdateOrdersStepOut"
+          }
+        },
+        "required": [
+          "orders"
+        ],
+        "title": "CaseUpdateStepsOut",
+        "type": "object"
+      },
+      "CaseUpdateWindowOut": {
+        "properties": {
+          "family": {
+            "enum": [
+              "hc",
+              "dc"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "limit_used_up": {
+            "title": "Limit Used Up",
+            "type": "boolean"
+          },
+          "next_reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Reset At"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "resumes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resumes At"
+          }
+        },
+        "required": [
+          "remaining",
+          "next_reset_at",
+          "limit_used_up",
+          "resumes_at",
+          "family"
+        ],
+        "title": "CaseUpdateWindowOut",
         "type": "object"
       },
       "CaseVectorCountsOut": {
@@ -13785,6 +14055,43 @@
           "loaded"
         ],
         "title": "CourtCaseTypesOut",
+        "type": "object"
+      },
+      "CourtDataOut": {
+        "description": "Design data-collection-redesign, decision 55: what the case's court record lacks, counted from rows held, for\nevery reader of the case; `update_running` is the id of an Update From the Court still running, or null.",
+        "properties": {
+          "orders_missing": {
+            "description": "orders with no stored PDF that the court has not marked not available",
+            "title": "Orders Missing",
+            "type": "integer"
+          },
+          "orders_not_available": {
+            "title": "Orders Not Available",
+            "type": "integer"
+          },
+          "orders_total": {
+            "title": "Orders Total",
+            "type": "integer"
+          },
+          "update_running": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Update Running"
+          }
+        },
+        "required": [
+          "orders_total",
+          "orders_missing",
+          "orders_not_available"
+        ],
+        "title": "CourtDataOut",
         "type": "object"
       },
       "CourtNumberOut": {
@@ -31651,7 +31958,8 @@
           "admin.requests",
           "admin.courts",
           "cases.enter",
-          "cases.enter_bulk"
+          "cases.enter_bulk",
+          "cases.update_from_court"
         ],
         "title": "Permission",
         "type": "string"
@@ -66870,6 +67178,118 @@
         ]
       }
     },
+    "/cases/{ref}/court-update": {
+      "get": {
+        "description": "The case's latest Update From the Court of the last hour, or the case-page request `request_id` (an update or a Fetch Order of this case): the items by state (`waiting`, `waiting_retry`, `fetching`, `done`, `not_found`, `failed`), whether it has finished (nothing waits ready or is being fetched), the case-details step, the order PDFs stored of the court's orders with those waiting, failed and not available, when the details were last fetched, and the court's hourly allowance of the case's court family. `request_id` is null when there is no update of the last hour. A `request_id` that is not a case-page request of this case answers 404 `not_found`. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Update Case From the Court (`cases.update_from_court`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "court_update_cases__ref__court_update_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseUpdateStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the Progress of a Case Update",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.update_from_court"
+        ]
+      }
+    },
     "/cases/{ref}/custody": {
       "get": {
         "description": "The current task (who has the case now, the pending action, the due date) and every movement in order, oldest first or newest first with `order=desc`. Remarks are shown only to callers working on the case and to State-wide readers holding See Private Records Too (`cases.view_private_all`); `remarks_shown` says which. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.\n\n**Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.",
@@ -69870,6 +70290,135 @@
         ]
       }
     },
+    "/cases/{ref}/orders/{order_id}/fetch": {
+      "post": {
+        "description": "Queues the PDF of one order of the case at once, ahead of other work, with the caller as the person behind the call (Fetch Order; Try Again for an order the court marked not available, which is first set back to waiting). An order still being fetched answers 200 with that request and `already_running: true`. An order that is not of this case answers 404 `not_found`; a stored PDF 409 `already_stored`; a case with no CNR 409 `no_reference`. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Update Case From the Court (`cases.update_from_court`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "fetch_order_cases__ref__orders__order_id__fetch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseUpdateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `already_stored`, `no_reference`.",
+            "x-aslms-codes": [
+              "already_stored",
+              "no_reference"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fetch One Order PDF of a Case",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.update_from_court"
+        ]
+      }
+    },
     "/cases/{ref}/orders/{order_id}/file": {
       "get": {
         "description": "The court order's PDF from ASLMS's store, shown (`disposition=inline`, needs See Documents (`documents.view`)) or downloaded (`attachment`, needs Download Documents). 404 `not_stored` (with `download_status`) when the court has not published it or the fetch is still waiting. Court records are not audited on download. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.\n\n**Who may call it.** Requires one of the functions See Documents (`documents.view`) or Download Documents (`documents.download`). The caller must be able to open the case.",
@@ -72676,6 +73225,134 @@
         ],
         "x-aslms-access": [
           "cases.transfer_request"
+        ]
+      }
+    },
+    "/cases/{ref}/update-from-court": {
+      "post": {
+        "description": "Queues the case's details, then every order PDF it lacks, at once and ahead of other work, with the caller as the person behind the calls; ASLMS's worker makes the calls, so the answer comes at once (202) with the request's id. A PDF already stored is never fetched again, and an order the court marked not available is asked again only through Fetch Order. A case whose update still runs answers 200 with that request and `already_running: true`, writing nothing. When the court's hourly allowance is used up the work still waits in the queue and `resumes_at` says when it runs. A merged case answers 409 `merged` with the surviving case's `ref_no`; a case with no court reference 409 `no_reference`, a case entered by hand and not linked to a court record 409 `manual_entry`. The request is shown in Data Collection's Requests as Updated From the Case Page. Audited. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR.\n\n**Who may call it.** Requires the function Update Case From the Court (`cases.update_from_court`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.",
+        "operationId": "update_from_court_cases__ref__update_from_court_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "already_running": false,
+                  "family": "hc",
+                  "limit_used_up": false,
+                  "request_id": "01930c8e-4b7a-7c3e-9f00-2a1b3c4d5e6f",
+                  "resumes_at": null,
+                  "window_remaining": 812
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CaseUpdateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `forbidden`, `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "forbidden",
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. Codes: `not_found`.",
+            "x-aslms-codes": [
+              "not_found"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `manual_entry`, `merged`, `no_reference`.",
+            "x-aslms-codes": [
+              "manual_entry",
+              "merged",
+              "no_reference"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update a Case From the Court",
+        "tags": [
+          "cases"
+        ],
+        "x-aslms-access": [
+          "cases.update_from_court"
         ]
       }
     },

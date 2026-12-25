@@ -935,6 +935,12 @@ table is on the §6 cascade list; `aslms_app` has SELECT, INSERT and UPDATE, no 
 seed only, on for Department Administrators). Downgrade of 0047: refuses while any `case_entry_imports` row exists;
 otherwise it drops the foreign key, the tables and the types; the `fetch_kind` value stays.
 
+`cases.update_from_court` (design `data-collection-redesign`, round 4): Update Case From the Court, in Case Work; held by
+default only by the Super Administrator; grantable; no table or column. The seed adds its `ref_permission` row and
+the type-matrix rows (not granted for every type); the requests are audit rows `case.update_from_court_requested` and
+`case.order_fetch_requested`, and the work is `fetch_queue` rows at the existing priority value 3 (`NOW_ONE`). No
+migration (row 177); the case summary's `court_data` counts are read from existing `orders` and `order_pdf` rows.
+
 ## Not carried over from the prototype's 56 tables
 AI and knowledge-base tables (ai_jobs, research_*, document_chunks, chunk_embeddings, order_analyses,
 order_directions, order_citations, issues, case_briefs, judgments_external, legal_instruments and

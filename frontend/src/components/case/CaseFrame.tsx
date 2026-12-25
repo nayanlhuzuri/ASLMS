@@ -61,6 +61,7 @@ import { useUrlOverlay } from "@/lib/useUrlOverlay";
 import { labelFor, serverLabel } from "@/lib/displayLabels";
 
 import s from "./case.module.css";
+import { IncompleteNotice } from "./CourtUpdate";
 import { closerName, openClosure, Rail, type RailAction } from "./Rail";
 import { RemarksPanel } from "./Remarks";
 
@@ -390,6 +391,9 @@ export function CaseHeader({
         <Fact label={T.rail.ownerFact}>{owner ? <OfficeName code={owner.office_code} name={owner.office_name} /> : T.case.unowned}</Fact>
         {/* design portal-screen-fixes-work, decision 6: the status shows once, as the badge beside the title */}
       </dl>
+      {/* design data-collection-redesign, decision 51: what the court record lacks, for every reader; the details part
+          is the not-fetched banner's under the header */}
+      {onOpen ? <IncompleteNotice c={c} details={false} /> : null}
       <ErrorBanner error={stale} messages={NEXT_DATE_ERRORS} />
     </section>
   );

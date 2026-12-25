@@ -10,12 +10,14 @@
  * and four facts (Next hearing, Status, Filed, Owner). Tabs, each loaded when first opened: Parties & advocates,
  * Hearings & listings, Orders (collapsible rows with the PDF inline), Linked cases (visible ones open the case page in a
  * new tab) and Case details (identity and classification). Beside them, "Why this is suggested". The footer holds the
- * actions the server allows (`ModalActions`). A case the caller cannot open (404) shows only the row's own facts, with
+ * actions the server allows (`ModalActions`). Under the facts, Court Record (design data-collection-redesign, decision
+ * 51): what the court record lacks, for every reader, and Update From the Court for holders. A case the caller cannot open (404) shows only the row's own facts, with
  * "The full case opens after you accept." Nothing here decides visibility: every read is the API's.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState, type KeyboardEvent } from "react";
 
+import { CourtRecord } from "@/components/case/CourtUpdate";
 import { IdentityDetails } from "@/components/case/Details";
 import { Hearings } from "@/components/case/Hearings";
 import { Parties } from "@/components/case/Parties";
@@ -245,6 +247,8 @@ export function CaseModal({
           <dd>{ownerText}</dd>
         </div>
       </dl>
+      {/* design data-collection-redesign, decision 51: the notice for every reader, Update From the Court for holders */}
+      {c ? <CourtRecord caseRef={caseRef} c={c} /> : null}
     </div>
   );
 

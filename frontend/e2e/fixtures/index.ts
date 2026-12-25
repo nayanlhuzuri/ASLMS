@@ -39,6 +39,7 @@ import type {
   UserOut,
 } from "@/lib/api/types";
 
+import { courtUpdateAnswer } from "./courtUpdate";
 import { entriesAnswer } from "./entries";
 import { importsAnswer } from "./imports";
 import { precedentAnswer } from "./precedent";
@@ -2133,6 +2134,9 @@ function tidy(path: string, body: unknown): unknown {
         reported_at: null,
       },
       next_date_from_orders: { ...suggestion, next_date: istDayPlus(3), review_status: "not_needed", needs_review: false, source: "order_period" },
+      // design data-collection-redesign, decision 55: a complete court record with no update running unless a state
+      // says otherwise (fixtures/courtUpdate.ts)
+      court_data: { orders_total: 3, orders_missing: 0, orders_not_available: 0, update_running: null },
       ...closeState(path, c),
     };
   }
@@ -2229,6 +2233,15 @@ export function answer(
   if (method === "POST" && apiPath === "/admin/data-load/preview") return { status: 200, body: loadPreview(body) };
   // Several Cases' check writes nothing and calls no court (design data-collection-redesign, decision 26)
   if (method === "POST" && apiPath === "/admin/data-load/collect/list/check") return { status: 200, body: collectListCheck() };
+  // design data-collection-redesign, round 4: the Update From the Court states of the sample case (reads only)
+  const court = courtUpdateAnswer(
+    method,
+    apiPath,
+    variant,
+    () => tidy(apiPath, synthFor(apiPath)!.body) as S["CaseDetailOut"],
+    () => caseOrders(),
+  );
+  if (court !== undefined) return court;
   // design manual-case-entry, decision 55: the courts, the lookup (which writes only its own lookup row), the entry and
   // the chain; the sample case made one entered by hand for the manual variants
   const entries = entriesAnswer(method, apiPath, url, variant, () => tidy(apiPath, synthFor(apiPath)!.body) as S["CaseDetailOut"]);

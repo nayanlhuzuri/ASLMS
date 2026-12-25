@@ -411,3 +411,48 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* design data-collection-redesign, decisions 51-52: Update From the Court, the incomplete notice and Fetch Order */
+.incomplete {
+  min-width: 0;
+}
+
+.courtUpdate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.courtUpdate[data-block] > button {
+  width: 100%;
+}
+
+.courtRecord {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.courtUpdate p {
+  margin: 0;
+  font-size: var(--t-sm);
+}
+
+.hint {
+  color: var(--text-3);
+}
+
+.orderFetch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+
+.fetching {
+  color: var(--text-2);
+  font-size: var(--t-sm);
+}

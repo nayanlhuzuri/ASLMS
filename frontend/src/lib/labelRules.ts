@@ -67,6 +67,9 @@ export function looksLikeLabel(text: string): boolean {
  * must either be Title Case or declare itself here.
  */
 export const SENTENCE_EXCEPTIONS: Record<string, string> = {
+  // design data-collection-redesign, decision 51: the state of an order with no stored PDF, the design's words
+  "case.courtUpdate.notFetchedYet": "a muted state line beside an order, in the words the design gives",
+  "case.courtUpdate.notAvailable": "a muted state line beside an order, in the words the design gives",
   // design system-health-tabs, decisions 8 and 14d: a muted line under Send, and the words under the ring's figure
   "system.allowance.dc": "a muted line under the Send button, read as a sentence",
   "system.allowance.hc": "a muted line under the Send button, read as a sentence",

@@ -15,6 +15,8 @@
  * reason a closer cannot close yet by `workflow.close_blocked` (`transfer_open`; nothing for `not_disposed`); a closed
  * case shows its closure line in place of the task, with no Send or Recall; Reopen Case by `workflow.reopen`, and the
  * owning-department line by `workflow.reopen_blocked`.
+ * Court Record (design data-collection-redesign, decision 51): Update From the Court with "Last updated from the
+ * court", or its progress panel, for holders of `cases.update_from_court` only (`CourtUpdate.tsx`).
  * The server decides everything shown: the frontend never infers a hidden remark.
  *
  * Design portal-screen-fixes-work, decision 17: every card shows its title at every width ("Your Task" when the file
@@ -36,6 +38,7 @@ import { serverLabel } from "@/lib/displayLabels";
 
 import { EntryRail, ManualBadge, type EntryDialog } from "@/components/entry/CaseEntry";
 
+import { UpdateFromCourt, useCanUpdateFromCourt } from "./CourtUpdate";
 import s from "./rail.module.css";
 
 export type RailAction = "note" | "upload" | "stage" | "recall" | "next" | "close" | "reopen" | EntryDialog;
@@ -351,6 +354,7 @@ export function Rail({
   const listing = useLatestListing(caseRef);
   const journey = useJourney(caseRef, 4, 0, !!c.custody);
   const quick = quickItems(c);
+  const updater = useCanUpdateFromCourt();
   const latest = journey.data?.legs[0];
   const meId = me.data?.user.id ?? null;
   // "Your Task" would be wrong for someone else's file
@@ -372,6 +376,12 @@ export function Rail({
       {quick.length > 0 ? (
         <RailCard wide={wide} title={T.rail.quickActions} fact={T.rail.actionsCount(quick.length)}>
           <QuickActions c={c} onAction={onAction} />
+        </RailCard>
+      ) : null}
+      {updater && !c.manual_entry ? (
+        // design data-collection-redesign, decision 51: Update From the Court, secondary, under the case's own actions
+        <RailCard wide={wide} title={T.case.courtUpdate.railTitle} open={!!c.court_data?.update_running}>
+          <UpdateFromCourt caseRef={caseRef} c={c} block />
         </RailCard>
       ) : null}
       {c.custody ? (

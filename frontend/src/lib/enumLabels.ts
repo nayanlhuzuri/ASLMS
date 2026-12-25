@@ -169,6 +169,10 @@ export const SERVER_LABELLED: Record<string, string> = {
 
 /** Never shown to a reader as a word of its own (the reason). */
 export const NOT_SHOWN: Record<string, string> = {
+  // design data-collection-redesign, round 4: Update From the Court on the case
+  "CaseUpdateOut.family": "The court family whose hourly allowance the update spends; never printed",
+  "CaseUpdateWindowOut.family": "The court family whose hourly allowance the update spends; never printed",
+  "CaseUpdateStateOut.kind": "Tells an Update From the Court from a Fetch Order request; never printed",
   // design system-health-tabs
   "ApiGroupOut.status": "Read for the group's mark (a dot with its words) and the tab marks; never printed",
   "ServiceGroupOut.status": "Read for the group tab's mark (a dot with its words) and the default group; never printed",
