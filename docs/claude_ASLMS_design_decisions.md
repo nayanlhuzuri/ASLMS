@@ -5888,3 +5888,15 @@ in the access suites were updated for the new function.
 then a rebuild and recreate of `api` and `web`, no migration); the guides (Annexure B function list) are carried by
 row 333 and the new row below.
 
+
+## Row 177 deployed (2026-12-25)
+
+Row 177 `case-update-from-court` deployed 25 Dec 2026 from `main` at 4015640 (on the owner's go). The images were built
+from a clean worktree of `main`; `init` ran first (exit 0: the database at head 0048, role passwords set, seed
+`ref_permission` +1 and `role_permissions` +9, the nine user types' rows for `cases.update_from_court` all switched off,
+so only the Super Administrator holds it until it is granted). Then `api worker worker2 scheduler web` were recreated with
+`--no-deps --force-recreate` and the court-data switch on (14:28:32 to 14:28:49). No migration. Checks: the web build ID
+equals the image's (`30KYHNq9MMmX6_IpQlqCH`), `NAPIX_ENABLED` is true in api, worker and worker2; `/` answered 307,
+`/login` 200, API health 200, 18 containers up and `aslms-backup-1` up. The tag `feature/case-update-from-court-done`,
+which the integrator could not push (network error), was pushed on 25 Dec. Still to come: the owner's live check of
+Update From the Court and Fetch Order in the browser (design Verification), and the advisories of row 335.
