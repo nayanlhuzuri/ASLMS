@@ -6101,3 +6101,12 @@ worker2; `SUMMARIES_ENABLED`, `PRECEDENT_NOTES_ENABLED` and `RESEARCH_INDEX_ENAB
 XjiaLMFQoT68UhnXcurdR equal to the image's, `/` 307, `/login` 200, API health 200, 18 containers, `aslms-backup-1` up.
 Portal down 15:17 to 16:03. The court queue was empty at the restart, so the first fetches written the new way
 (snapshots naming their answer, no `cases.raw`) come with the evening jobs; Verification 4 is checked then.
+
+## Row 221 show-business-new-hearings: design approved (2026-12-26)
+The owner approved `docs/design/show-business-new-hearings.md` as written and kept decision 4: the District Court
+cases already held are included, asked through the District Court client on the District Court allowance. What
+happened at each new hearing (from the court's own record, never the cause list alone) is asked from Show Business on
+IST days 1, 3, 7 and 14 after the hearing by the 21:30 IST `hearing-business` job (cap `HEARING_BUSINESS_DAILY_MAX`,
+default 3,000), kept in `hearing_business_checks` (migration 0051), shown in the Hearings tab's Business column, as the
+timeline event `hearing_business_recorded` and to the Case Assistant; no backfill, off until `HEARING_BUSINESS_FROM` is
+set at deploy.
