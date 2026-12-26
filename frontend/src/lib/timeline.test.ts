@@ -134,3 +134,19 @@ describe("next_date_differs (design next-date-direct, decision 5)", () => {
     );
   });
 });
+
+describe("what happened at a hearing (show-business-new-hearings, decision 10)", () => {
+  it("reads the date, the business and the short order, never JSON", () => {
+    const line = timelineDetail("hearing_business_recorded", {
+      cnr: "GAHC010153612024",
+      business_date: "2026-12-23",
+      business: "issue notice returnable on 17.8.2026,",
+      short_order: "1-Order Passed",
+    });
+    expect(line).toBe(nb("Hearing of 23 Dec 2026 · issue notice returnable on 17.8.2026, · 1-Order Passed"));
+    expect(line).not.toContain("{");
+    expect(
+      timelineDetail("hearing_business_recorded", { business_date: "2026-12-23", business: "Disposed of", short_order: null }),
+    ).toBe(nb("Hearing of 23 Dec 2026 · Disposed of"));
+  });
+});

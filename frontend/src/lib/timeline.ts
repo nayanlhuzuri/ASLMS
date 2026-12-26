@@ -67,6 +67,9 @@ const DETAIL: Record<string, (p: Payload, l: TimelineLabels) => string | null> =
     const od = date(p.order_date);
     return od ? `The order of ${od} gives ${order}; the court's record gives ${court}` : `Order ${order} · court ${court}`;
   },
+  // design show-business-new-hearings, decision 10: what the court recorded at a hearing
+  hearing_business_recorded: (p) =>
+    join([date(p.business_date) ? `Hearing of ${date(p.business_date)}` : null, str(p.business), str(p.short_order)]),
   listed: (p) => join([date(p.list_date ?? p.date), str(p.court_no) ? `Court ${str(p.court_no)}` : null]),
   listed_supplementary: (p) => join([date(p.list_date ?? p.date), str(p.court_no) ? `Court ${str(p.court_no)}` : null]),
   order_found: (p) => join([str(p.order_no) ? `Order ${str(p.order_no)}` : null, date(p.order_date)]),

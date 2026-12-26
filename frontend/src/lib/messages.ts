@@ -2860,6 +2860,10 @@ export const T = {
     nextDate: "Next Date",
     business: "Business",
     shortOrder: "Order",
+    // design show-business-new-hearings, decision 11: the court's record of a new hearing not given yet
+    businessWaiting: "Not Recorded by the Court Yet",
+    businessAsksAgain: (d: string) => `ASLMS Asks Again on ${d}`,
+    businessNotGiven: "Not Recorded by the Court",
     listings: "Cause-list Appearances",
     listingReplaced: "Replaced by a Corrected List",
     listDate: "Date",
@@ -3941,6 +3945,7 @@ export const T = {
       causelist_recheck: "Cause-list Rechecks",
       entry_recheck: "Rechecks of Cases Entered by Hand",
       entry_lookup: "Court Lookups of Case Sheets",
+      show_business: "Hearing Business", // design show-business-new-hearings, decision 14
     } as Record<string, string>,
     // the Problems line (decision 16)
     problemsLabel: "Problems",
@@ -4298,6 +4303,9 @@ export const T = {
       // design rolling-case-refresh, decision 20
       nightly: (pending: number, notRefreshed: number, heard: number) =>
         `${num(pending)} not disposed, ${num(notRefreshed)} not refreshed in 7 days, ${num(heard)} heard and awaiting their order`,
+      // design show-business-new-hearings, decision 14
+      hearingBusiness: (waiting: number, given: number, notGiven: number) =>
+        `${num(waiting)} waiting, ${num(given)} recorded and ${num(notGiven)} not recorded in the last 7 days`,
     },
     dailyTitle: "Daily Updates, Last 7 Days",
     dailyStatus: { done: "Done", waiting: "Waiting", failed: "Failed", none: "No List Published" } as Record<string, string>,
@@ -4574,6 +4582,7 @@ export const T = {
       order: (cnr: string, no: string, d: string) => `Order ${no} of ${d} · ${cnr}`,
       masters: "All Court Reference Lists",
       provisional: (court: string, no: string) => `${no} (${court})`,
+      hearing: (d: string, cnr: string) => `Hearing of ${d}, ${cnr}`, // design show-business-new-hearings
     },
     // Possible Duplicates (decision 44)
     duplicatesTitle: "Possible Duplicates",

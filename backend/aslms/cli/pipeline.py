@@ -343,18 +343,31 @@ def queue_worker(
 
 
 def daily_cycle(
-    what: str = typer.Argument("all", help="all | masters | lists | status | nightly | weekly | disposed"),
-    dry_run: bool = typer.Option(False, "--dry-run", help="nightly only: print the counts and write nothing"),
+    what: str = typer.Argument(
+        "all", help="all | masters | lists | status | nightly | hearing-business | weekly | disposed"
+    ),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="nightly and hearing-business only: print the counts and write nothing"
+    ),
 ) -> None:
     """Enqueue what the scheduler would (for a manual run or a test). `disposed` queues the monthly dossiers of the
     cases disposed within a year that are due (design court-data-freshness, decision 3; not part of `all`).
     `nightly` queues what the 22:00 job queues, with its `job_runs` row (design rolling-case-refresh, decision 21);
-    `--dry-run` prints its counts and writes nothing."""
+    `--dry-run` prints its counts and writes nothing. `hearing-business` does what the 21:30 job does (design
+    show-business-new-hearings, decision 13): registers the new hearings and queues their due Show Business asks, with
+    its `job_runs` row; `--dry-run` prints the counts and writes nothing. No audit row."""
     from aslms.services import schedules
     from aslms.services.tracking import enqueue_disposed_refresh, enqueue_nightly_refresh
 
-    if dry_run and what != "nightly":
-        raise typer.BadParameter("--dry-run is for nightly only")
+    if dry_run and what not in ("nightly", "hearing-business"):
+        raise typer.BadParameter("--dry-run is for nightly and hearing-business only")
+    if what == "hearing-business":
+        with session_scope() as s:
+            out = schedules.run_hearing_business(s, dry_run=dry_run)
+            if dry_run:
+                s.rollback()
+        rprint({"hearing_business": out})
+        return
     if what == "nightly" and dry_run:
         with session_scope() as s:
             out = enqueue_nightly_refresh(s, dry_run=True)

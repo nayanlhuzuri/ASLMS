@@ -261,8 +261,9 @@ def case_sheet_text(
 ) -> str:
     """Decision 11, from court-public fields only, in this order: the heading line, category and sub-category, acts and
     sections, the petitioners and respondents (current parties in party order, else the summaries; at most 40 a side,
-    then "and N more"), status and disposal nature, the case's short order, the distinct short orders of its last 5
-    hearings. No advocate, CNR, `ref_no`, next hearing, owner or internal value. At most 4,000 characters.
+    then "and N more"), status and disposal nature, the case's short order, the distinct texts of its last 5 hearings
+    (each the hearing's business text and short order, design show-business-new-hearings, decision 12). No advocate,
+    CNR, `ref_no`, next hearing, owner or internal value. At most 4,000 characters.
 
     `case` holds `case_type`, `year`, `court`, `category`, `sub_category`, `status`, `disposal_nature`,
     `short_order`, `petitioner_summary`, `respondent_summary`; `parties` `{"petitioner": [...], "respondent": [...]}`."""

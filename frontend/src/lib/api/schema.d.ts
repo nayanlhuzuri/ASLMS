@@ -4747,7 +4747,7 @@ export interface paths {
         };
         /**
          * List a Case's Hearings
-         * @description The case's hearing history from the court, newest first: business date, purpose, bench, next date and the business and short order texts. `dir` is `desc` (newest first, the default) or `asc`. `q` matches the purpose, bench, judge designation, list type, business and short order texts, and the hearing, business and next dates. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         * @description The case's hearing history from the court, newest first: business date, purpose, bench, next date and the business and short order texts. The business text comes from the court's Show Business record of a new hearing: `business_state` says where ASLMS's asking stands (`given`, `waiting` with the next ask on `business_next_ask_on`, `not_given` once the court recorded nothing by day 14, or null for a hearing never asked). `dir` is `desc` (newest first, the default) or `asc`. `q` matches the purpose, bench, judge designation, list type, business and short order texts, and the hearing, business and next dates. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
@@ -13955,7 +13955,7 @@ export interface components {
          * FetchKind
          * @enum {string}
          */
-        FetchKind: "masters" | "causelist_day" | "dossier" | "status_batch" | "order_pdf" | "party_search" | "search_rows" | "causelist_recheck" | "entry_recheck" | "entry_lookup";
+        FetchKind: "masters" | "causelist_day" | "dossier" | "status_batch" | "order_pdf" | "party_search" | "search_rows" | "causelist_recheck" | "entry_recheck" | "entry_lookup" | "show_business";
         /**
          * FetchLane
          * @description Who asked for a queue row (design `data-load-console`, decision 1), in order of precedence: a person's
@@ -14487,6 +14487,10 @@ export interface components {
             bench_text: string | null;
             /** Business Date */
             business_date: string | null;
+            /** Business Next Ask On */
+            business_next_ask_on?: string | null;
+            /** Business State */
+            business_state?: ("given" | "waiting" | "not_given") | null;
             /** Business Text */
             business_text: string | null;
             /** Case Number Text */

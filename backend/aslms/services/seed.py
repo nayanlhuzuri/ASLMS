@@ -240,6 +240,8 @@ EVENT_TIMELINE_LABELS = {
     EventType.CASE_CLOSED: "Case closed",  # design close-case, migration 0035
     EventType.CASE_REOPENED: "Case reopened",
     **ENTRY_EVENT_LABELS,
+    # design show-business-new-hearings, decision 10 (migration 0051)
+    EventType.HEARING_BUSINESS_RECORDED: "What happened at a hearing",
 }
 # the office kinds' label, description and sort order (design offices-import, decision 1; the same rows as migration
 # 0036). Used on insert; `directorate` is relabelled only while it still reads "Directorate" (`_relabel_office_kinds`).
@@ -283,6 +285,7 @@ EVENT_TYPE_LABELS = {
     EventType.ALLOTTED: "Assigned",  # design claim-assign-wording, decision 8 (migration 0030)
     EventType.NEXT_DATE_DIFFERS: "Next date differs from the court",  # design next-date-direct, migration 0034
     **ENTRY_EVENT_LABELS,
+    EventType.HEARING_BUSINESS_RECORDED: "Hearing business recorded",  # design show-business-new-hearings
 }
 
 

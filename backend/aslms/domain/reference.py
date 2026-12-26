@@ -198,6 +198,8 @@ class EventType(enum.StrEnum):
     COURT_RECORD_LINKED = "court_record_linked"
     CHAIN_LINKED = "chain_linked"
     CHAIN_ENDED = "chain_ended"
+    # the court recorded what happened at a hearing (design show-business-new-hearings, decision 10; migration 0051)
+    HEARING_BUSINESS_RECORDED = "hearing_business_recorded"
 
 
 class Permission(enum.StrEnum):

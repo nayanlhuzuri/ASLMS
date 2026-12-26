@@ -15,6 +15,8 @@ older than the stale limit is re-queued). Kinds and the meaning of `ref`:
                    decision 41); a `status_batch` ref `dc:<YYYY-MM-DD>:<n>` is a District Court batch (decision 48)
 - `entry_lookup`   ref `<case_entry_imports.id>:<row no>`: the court lookup of one row of a department's sheet, in
                    the request lane at priority 40 (design `manual-case-entry`, decision 49)
+- `show_business`  ref `<CNR>|<YYYY-MM-DD>`: one Show Business ask of a new hearing on the ladder of
+                   `hearing_business_checks`, daily lane, priority 52 (design `show-business-new-hearings`, decision 7)
 - `search_rows`    ref `<napix_responses.id>`: the background storing of a capped advocate search's rows; no NAPIX
                    call, claimed only by the Celery task `aslms.store_search_rows` (`LOCAL_KINDS`; design
                    `safety-fixes`, decision 13)
@@ -41,7 +43,8 @@ evening rechecks of held lists 21; a missing day older than yesterday within `CA
 catch-up or the gap sweep, 22 (design `causelist-day-gap-sweep`, decision 3); status batches and a person's requests
 30; the daily cycle's new dossiers and a person's order PDFs 40; the backdated load 41-46 by the preset and the period
 brought forward, and discovery 41-43 (`services/load_policy.py`); a re-fetch after a status change, a hearing
-follow-up and the Sunday first fetches 50; the monthly dossiers of cases disposed within a year 55 (design
+follow-up and the Sunday first fetches 50; the Show Business asks of new hearings 52 (design
+`show-business-new-hearings`, decision 8); the monthly dossiers of cases disposed within a year 55 (design
 `court-data-freshness`, decision 2); the nightly routine refresh 56 (a claimed case due its 7-day refresh), 57 (an
 unclaimed one), 58 and 59 (the same refreshed a few days early to level the night; design `rolling-case-refresh`,
 decisions 3, 4 and 10); live-case order PDFs of the daily, load and discovery lanes and the Sunday retry of missing
@@ -76,6 +79,9 @@ PRIORITY = {
     "dossier_new": 40,
     "order_pdf_live": 60,
     "dossier_refetch": 50,
+    # design show-business-new-hearings, decision 8: what happened at a new hearing, after the follow-ups (50) and
+    # before the disposed and routine refreshes and every order PDF
+    "show_business": 52,
     "dossier_disposed": 55,
     # design rolling-case-refresh, decisions 3 and 4: the nightly routine refresh, claimed cases first, then the cases
     # refreshed early to level the night
@@ -221,13 +227,13 @@ PAUSE_CLAUSE = (
 
 
 # the District Court rows of the queue (design manual-case-entry, rounds 2 and 4): the `masters` refs starting `dc_`;
-# a `dossier` or `order_pdf` ref whose first six characters (the CNR's or the `<est_code>|...` prefix) are a District
+# a `dossier`, `order_pdf` or `show_business` ref whose first six characters (the CNR's or the `<est_code>|...` prefix) are a District
 # Court establishment's code; the District Court status batches (`dc:<date>:<n>`); and the re-check of an entry whose
 # court is a District Court. The runner leaves them out while the District Court window is below its reserve.
 DC_ROW_SQL = (
     "((kind = 'masters' AND left(ref, 3) = 'dc_')"
     " OR (kind = 'status_batch' AND left(ref, 3) = 'dc:')"
-    " OR (kind IN ('dossier', 'order_pdf') AND EXISTS (SELECT 1 FROM courts dcq"
+    " OR (kind IN ('dossier', 'order_pdf', 'show_business') AND EXISTS (SELECT 1 FROM courts dcq"
     " WHERE dcq.napix_family = 'dc' AND dcq.est_code = upper(left(fetch_queue.ref, 6))))"
     " OR (kind = 'entry_recheck' AND EXISTS (SELECT 1 FROM case_entries dce JOIN courts dcc ON dcc.id = dce.court_id"
     " WHERE dcc.napix_family = 'dc' AND dce.id::text = fetch_queue.ref))"

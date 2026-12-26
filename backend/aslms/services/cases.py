@@ -634,10 +634,25 @@ def _sync_hearings(session: Session, case: Case, data: dict[str, Any], counts: d
         purpose = as_text(row.get("purpose_of_listing"), 200) or ""
         h = existing.get((bd, purpose))
         if h is None:
-            h = CaseHearing(case_id=case.id, business_date=bd, purpose=purpose, source=HearingSource.DOSSIER)
-            session.add(h)
+            # design show-business-new-hearings, decision 9: a Show Business row of the date is adopted by the first
+            # new (date, purpose), so the court's text never stays on an orphan row
+            orphan = next(
+                (x for (d, _p), x in existing.items() if d == bd and x.source == HearingSource.SHOW_BUSINESS),
+                None,
+            )
+            if orphan is not None:
+                del existing[(bd, orphan.purpose)]
+                h = orphan
+                h.purpose = purpose
+            else:
+                h = CaseHearing(
+                    case_id=case.id, business_date=bd, purpose=purpose, source=HearingSource.DOSSIER
+                )
+                session.add(h)
+                counts["case_hearings"] = counts.get("case_hearings", 0) + 1
             existing[(bd, purpose)] = h
-            counts["case_hearings"] = counts.get("case_hearings", 0) + 1
+        if h.source == HearingSource.SHOW_BUSINESS:
+            h.source = HearingSource.DOSSIER
         h.hearing_date = as_date(row.get("hearing_date"))
         h.bench_text = as_text(row.get("judge_name"))
         h.causelist_type = as_text(row.get("causelist_type"), 60)
@@ -1033,29 +1048,49 @@ def apply_status(
 
 def apply_show_business(session: Session, case: Case, data: dict[str, Any]) -> CaseHearing | None:
     """A Show Business answer (§D; §F.3 for the District Court) → the case's hearing of that business date: the
-    printed case number (zero-padded, kept as given), the business, the short order and the judge's designation. The
-    hearing the dossier wrote for the date is filled; with none, a hearing of source `show_business` is added. None
-    when the answer has no business date."""
+    printed case number (zero-padded, kept as given), the business, the short order and the judge's designation. Row
+    choice (design show-business-new-hearings, decision 9): the earliest hearing the dossier wrote for the date, else an
+    existing `show_business` row, else a new `show_business` row (purpose ''); a `manual` row (an officer's Update After
+    Hearing) or a cause-list row is never written. The business and short order read `""`, spaces and the sentinels as
+    absent. None when the answer has no business date."""
+    from aslms.services.hearing_business import court_text
+
     bd = as_date(data.get("business_date"))
     if bd is None:
         return None
     rows = session.scalars(
         select(CaseHearing)
-        .where(CaseHearing.case_id == case.id, CaseHearing.business_date == bd)
+        .where(
+            CaseHearing.case_id == case.id,
+            CaseHearing.business_date == bd,
+            CaseHearing.source.in_([HearingSource.DOSSIER, HearingSource.SHOW_BUSINESS]),
+        )
         .order_by(CaseHearing.created_at, CaseHearing.id)
     ).all()
-    h = rows[0] if rows else None
+    h = next((r for r in rows if r.source == HearingSource.DOSSIER), None) or (rows[0] if rows else None)
     if h is None:
-        h = CaseHearing(case_id=case.id, business_date=bd, purpose="", source=HearingSource.SHOW_BUSINESS)
+        purpose = ""
+        taken = session.scalar(
+            select(CaseHearing.id).where(
+                CaseHearing.case_id == case.id, CaseHearing.business_date == bd, CaseHearing.purpose == ""
+            )
+        )
+        if taken is not None:
+            # a manual or cause-list row of the date already holds purpose '': the court's row is named apart
+            purpose = "Show Business"
+        h = CaseHearing(
+            case_id=case.id, business_date=bd, purpose=purpose, source=HearingSource.SHOW_BUSINESS
+        )
         session.add(h)
     for src, dst, lim in (
         ("case_number", "case_number_text", 80),
-        ("business", "business_text", None),
-        ("short_order_det", "short_order_text", None),
         ("desgname", "judge_designation", 100),
     ):
         if src in data:
             setattr(h, dst, as_text(data.get(src), lim))
+    for src, dst in (("business", "business_text"), ("short_order_det", "short_order_text")):
+        if src in data:
+            setattr(h, dst, court_text(data.get(src)))
     session.flush()
     return h
 

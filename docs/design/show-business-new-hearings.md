@@ -337,3 +337,35 @@ Database (`tests/db`, scripted gateway):
 ## Open questions
 None. One flag for the owner at approval: decision 4 includes the District Court cases already held (cases entered by
 hand and found in the court), on the District Court allowance; strike it to keep this row to the High Court.
+
+## Deviations
+Written by the developer (26 Dec 2026), where the design was silent; the smallest reasonable choice each time.
+1. **District Court rows wait on their window.** `show_business` joins `queue.DC_ROW_SQL` (a ref whose first six
+   characters are a District Court establishment's code), so the runner claims a District Court ask only while the
+   District Court window allows, as it does for that family's dossier and order rows; the call itself goes through
+   `_source_for` as designed.
+2. **"A hearing row that holds `business_text`" is a court row.** Registration skips a date only when a `dossier` or
+   `show_business` row of it holds text; an officer's `manual` text (Update After Hearing) is not the court's record,
+   so it does not stop the ask (decision 9 never writes that row either).
+3. **A court row beside a `manual` row of the same date.** When the date has no `dossier` or `show_business` row but a
+   `manual` or cause-list row already holds purpose `''` (the unique key), the added `show_business` row takes the
+   purpose "Show Business". `_sync_hearings` adopts a `show_business` row of the date whatever its purpose.
+4. **The sentinels** read as absent in `business` and `short_order_det` (classification and the written hearing):
+   `""`, spaces, `0`, `-`, `null`, `none`, `na`, `n/a` (case-insensitive).
+5. **Counts.** `not_given` in the last 7 or 30 days is counted by the ending ask (`last_asked_at`); `given` by
+   `given_at`; `asks_per_check` is the average asks of the checks that ended in the last 30 days.
+6. **Dry run.** `aslms daily-cycle hearing-business --dry-run` rolls its registrations back and writes no `job_runs`
+   row; it reports `due` and `capped` as the real run would.
+7. **The research sheet** joins a hearing's business text and its short order with `; ` in the "Hearings:" line.
+8. **Business column with a short order only** keeps today's form ("—" and the order line); the asking state is shown
+   only when the court gave neither text.
+9. **A ref whose case or check is gone** (a CNR no longer held, a check missing) ends the queue row `skipped` with
+   `no_case` or `no_check` and makes no call.
+10. **Portal enum lists.** `HearingBusinessState`, `HearingBusinessFoundBy`, `HearingBusinessAnswer` and
+    `HearingOut.business_state` are in `enumLabels.ts`'s not-shown list: the column words them through `messages.ts`.
+11. **Readers take business text from court rows only** (review fix). The research sheet's "Hearings:" line
+    (`research_index.sheet_inputs`) and Case Details (`assistant_sources.case_details`) read `business_text` only from
+    `dossier` and `show_business` rows; a `manual` row's text is the officer's Update After Hearing record
+    (manual-case-entry, decision 45), so a hand-entered case later linked to its CNR does not carry it into All Court
+    Orders, meaning search, Similar Cases or Case Details. The `manual` row's short order line ("Pending",
+    "Disposed: <reason>") is read as before (the readers' behaviour before this row), left for the reviewer.

@@ -271,6 +271,8 @@ def details_text(d: dict[str, Any], *, compact: bool) -> str:
             if h.get("bench"):
                 bits.append(f"bench: {h['bench']}")
             bits.append(f"next date: {_date(h.get('next_date'))}")
+            if h.get("business"):  # design show-business-new-hearings, decision 12
+                bits.append(f"what happened: {h['business']}")
             if h.get("short_order"):
                 bits.append(f"order: {h['short_order']}")
             lines.append("; ".join(bits))

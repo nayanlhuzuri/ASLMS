@@ -1527,6 +1527,21 @@ untouched. Then bring the services up again as in section 6.
 the columns (53 s on the scratch copy, every snapshot payload, `cases.raw` and `orders.raw` back); it is for a
 rehearsal on a copy, like every downgrade (section 6).
 
+## 36. Hearing business: what happened at each new hearing (row 221)
+
+Migration 0051 adds `hearing_business_checks` (apply with the `migrate` step, as in section 6). The 21:30 IST
+`hearing-business` job registers hearings the court's own record names on or after `HEARING_BUSINESS_FROM` and queues
+Show Business asks (`show_business` queue rows, priority 52, daily lane) on days 1, 3, 7 and 14 after the hearing,
+at most `HEARING_BUSINESS_DAILY_MAX` a night (default 3,000; 0 queues nothing). District Court asks run only while the
+District Court window allows.
+
+- **Switch:** leave `HEARING_BUSINESS_FROM` empty until the deploy; then set it to the deploy date (ISO) in `.env` and
+  recreate `api worker worker2 scheduler` with the court-data switch on. Nothing older is asked.
+- **Dry run:** `docker compose exec api aslms daily-cycle hearing-business --dry-run` reports `due` and `capped`,
+  rolls back and writes no `job_runs` row. The real run is `aslms daily-cycle hearing-business`.
+- **Watch:** Data Collection, Automatic Collection shows the Hearing Business counts (waiting, given, not given,
+  asks per check). After the first 21:30 run check the calls made against the cap.
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.

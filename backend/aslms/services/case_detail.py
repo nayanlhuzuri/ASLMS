@@ -40,6 +40,7 @@ from aslms.domain.workflow import CaseNote
 from aslms.services import (
     access,
     case_closure,
+    hearing_business,
     inbox,
     list_search,
     list_sort,
@@ -174,6 +175,7 @@ COURT_EVENTS = (
     EventType.ORDER_STORED,
     EventType.LISTING_CHANGED,  # design court-data-freshness: cause-list placement is public court data
     EventType.NEXT_DATE_DIFFERS,  # design next-date-direct, decision 5: court information
+    EventType.HEARING_BUSINESS_RECORDED,  # design show-business-new-hearings, decision 10: a court record
 )
 OWNERSHIP_EVENTS = (
     EventType.CLAIMED,
@@ -547,6 +549,8 @@ def hearings(
     )
     stmt = stmt.order_by(by.nulls_last(), CaseHearing.purpose, tie)
     rows, total = _page(session, stmt, limit, offset)
+    # design show-business-new-hearings, decision 11: the check of each row's date, one query per page
+    checks = hearing_business.states_for(session, case.id, {h.business_date for h in rows})
     return Page(
         [
             {
@@ -561,6 +565,12 @@ def hearings(
                 "short_order_text": h.short_order_text,
                 "case_number_text": h.case_number_text,
                 "source": _value(h.source),
+                "business_state": checks[h.business_date][0] if h.business_date in checks else None,
+                "business_next_ask_on": (
+                    checks[h.business_date][1]
+                    if h.business_date in checks and checks[h.business_date][0] == "waiting"
+                    else None
+                ),
             }
             for h in rows
         ],

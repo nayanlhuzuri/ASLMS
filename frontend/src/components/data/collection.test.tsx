@@ -201,6 +201,14 @@ const SCHEDULE: DataSchedule = {
       facts: { eligible: 1234, due_now: 56 },
     },
     {
+      key: "hearing-business",
+      when: "21:30",
+      what: "Ask the court what happened at each new hearing, the day after and again after 3, 7 and 14 days while it has not recorded it",
+      last_run_at: "2026-10-25T21:30:00+05:30",
+      result: "succeeded",
+      facts: { waiting: 120, given_7d: 3410, not_given_7d: 85 },
+    },
+    {
       key: "nightly-refresh",
       when: "22:00",
       what: "Refresh cases heard recently until their order arrives, then every case not disposed whose details are 7 days old, claimed cases first",
@@ -730,6 +738,13 @@ describe("Automatic Collection (data-collection-redesign, decisions 34-41)", () 
     expect(
       within(schedule).getByText(
         "Refresh cases heard recently until their order arrives, then every case not disposed whose details are 7 days old, claimed cases first (37,248 not disposed, 0 not refreshed in 7 days, 560 heard and awaiting their order)",
+      ),
+    ).toBeInTheDocument();
+    // design show-business-new-hearings, decision 14: the 21:30 asks' facts sentence
+    expect(within(schedule).getByText("21:30")).toBeInTheDocument();
+    expect(
+      within(schedule).getByText(
+        "Ask the court what happened at each new hearing, the day after and again after 3, 7 and 14 days while it has not recorded it (120 waiting, 3,410 recorded and 85 not recorded in the last 7 days)",
       ),
     ).toBeInTheDocument();
     expect(within(schedule).getAllByText("Not Recorded")).toHaveLength(2);

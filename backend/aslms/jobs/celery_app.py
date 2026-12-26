@@ -40,7 +40,9 @@ the Head of Department (`job_runs` `general-requests-daily`); no NAPIX call. Des
 (`job_runs` `entry-recheck`; the worker makes the searches); `hearing-update-reminders` (07:30 IST) raises "Enter What
 Happened" for a case entered by hand whose hearing date passed with nothing entered (`job_runs`
 `hearing-update-reminders`); neither calls NAPIX. Round 6: `case-imports-abandon` (03:50 IST) closes as abandoned
-a sheet of cases not applied within 7 days (`job_runs` `case-imports-abandon`); no NAPIX call.
+a sheet of cases not applied within 7 days (`job_runs` `case-imports-abandon`); no NAPIX call. Design
+show-business-new-hearings: `hearing-business` (21:30 IST) registers the new hearings and queues their due Show Business
+asks (`job_runs` `hearing-business`); the worker makes the calls.
 Run: `celery -A aslms.jobs.celery_app worker -B --concurrency 1` (the Compose `scheduler` service)."""
 
 from __future__ import annotations
@@ -102,6 +104,9 @@ app.conf.update(
         "status-daily": {"task": "aslms.enqueue_daily_status", "schedule": crontab(hour=20, minute=0)},
         # design rolling-case-refresh, decision 8: follow-ups, then the 7-day refresh, claimed cases first
         "nightly-refresh": {"task": "aslms.enqueue_nightly_refresh", "schedule": crontab(hour=22, minute=0)},
+        # design show-business-new-hearings, decision 6: the new hearings registered and their due asks queued (52);
+        # the worker asks the court
+        "hearing-business": {"task": "aslms.hearing_business", "schedule": crontab(hour=21, minute=30)},
         "weekly-sweep": {
             "task": "aslms.enqueue_weekly",
             "schedule": crontab(day_of_week="sunday", hour=2, minute=0),
@@ -280,6 +285,15 @@ def enqueue_nightly_refresh() -> dict:
     `job_runs` row `nightly-refresh`; no audit row, no NAPIX call (design rolling-case-refresh, decision 8)."""
     with session_scope() as s:
         return schedules.run_nightly_refresh(s, settings)
+
+
+@app.task(name="aslms.hearing_business")
+def hearing_business_job() -> dict:
+    """21:30 IST (design show-business-new-hearings, decision 6): the new hearings registered and the due Show Business
+    asks queued at 52, at most HEARING_BUSINESS_DAILY_MAX; one `job_runs` row `hearing-business`; no audit row, no
+    NAPIX call here (the worker asks)."""
+    with session_scope() as s:
+        return schedules.run_hearing_business(s, settings)
 
 
 @app.task(name="aslms.enqueue_weekly")

@@ -27,7 +27,16 @@ from typing import Any, Literal
 from sqlalchemy import ColumnElement, String, and_, exists, func, literal, not_, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from aslms.domain.cases import Case, CaseAct, CaseAdvocate, CaseHearing, CaseParty, CaseStatus, PartyRole
+from aslms.domain.cases import (
+    Case,
+    CaseAct,
+    CaseAdvocate,
+    CaseHearing,
+    CaseParty,
+    CaseStatus,
+    HearingSource,
+    PartyRole,
+)
 from aslms.domain.causelists import Causelist, CauselistEntry
 from aslms.domain.courts import Court
 from aslms.domain.documents import Document, DocumentText, Order, SourcetraceStatus, Visibility
@@ -298,6 +307,10 @@ def _v(value: Any) -> Any:
     return value.value if hasattr(value, "value") else value
 
 
+# the hearing rows whose `business_text` is the court's own (design show-business-new-hearings, review)
+_COURT_HEARING_SOURCES = (HearingSource.DOSSIER, HearingSource.SHOW_BUSINESS)
+
+
 def case_details(
     session: Session,
     case_ids: list[uuid.UUID],
@@ -348,6 +361,9 @@ def case_details(
                     "next_date": h.hearing_date,
                     "purpose": h.purpose or None,
                     "bench": h.bench_text,
+                    # design show-business-new-hearings, decision 12: what happened, from the court only; a
+                    # `manual` row's text is the officer's Update After Hearing record (manual-case-entry, decision 45)
+                    "business": h.business_text if h.source in _COURT_HEARING_SOURCES else None,
                     "short_order": h.short_order_text,
                 }
             )

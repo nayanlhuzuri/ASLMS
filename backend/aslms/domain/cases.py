@@ -295,6 +295,69 @@ class CaseHearing(TimestampMixin, Base):
     )
 
 
+class HearingBusinessState(enum.StrEnum):
+    """Where the Show Business ask of one hearing stands (design show-business-new-hearings, decision 1)."""
+
+    WAITING = "waiting"
+    GIVEN = "given"
+    NOT_GIVEN = "not_given"
+
+
+class HearingBusinessFoundBy(enum.StrEnum):
+    """Which court record named the hearing (decision 2)."""
+
+    COURT_STATUS = "court_status"  # cases.last_hearing_date (the status check or a full record)
+    CASE_HISTORY = "case_history"  # a dossier hearing row of that business date
+
+
+class HearingBusinessAnswer(enum.StrEnum):
+    """What the latest answered ask meant (decision 7)."""
+
+    GIVEN = "given"
+    EMPTY = "empty"
+    NOT_FOUND = "not_found"
+    DATE_MISMATCH = "date_mismatch"
+    INPUT_REFUSED = "input_refused"
+
+
+class HearingBusinessCheck(TimestampMixin, Base):
+    """One Show Business ask ladder per (case, business date) of a new hearing found from the court's own record
+    (design show-business-new-hearings, migration 0051): asked on days 1, 3, 7 and 14 after the hearing (IST), never
+    again once `given`. Written only by `services/hearing_business.py`; system-written, never deleted."""
+
+    __tablename__ = "hearing_business_checks"
+    __table_class__ = TableClass.TRANSACTION
+    __table_args__ = (
+        UniqueConstraint("case_id", "business_date"),
+        CheckConstraint("(state = 'waiting') = (next_ask_on IS NOT NULL)", name="waiting"),
+        CheckConstraint("(state = 'given') = (given_at IS NOT NULL)", name="given"),
+        CheckConstraint("asks BETWEEN 0 AND 10", name="asks"),
+        Index(
+            "ix_hearing_business_checks_due",
+            "next_ask_on",
+            postgresql_where=text("state = 'waiting'"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = uuid_pk()
+    # served by the unique (case_id, business_date) index
+    case_id: Mapped[uuid.UUID] = uuid_fk("cases.id", index=False)
+    business_date: Mapped[date] = mapped_column(Date, nullable=False)
+    found_by: Mapped[HearingBusinessFoundBy] = mapped_column(
+        pg_enum(HearingBusinessFoundBy, "hearing_business_found_by"), nullable=False
+    )
+    state: Mapped[HearingBusinessState] = mapped_column(
+        pg_enum(HearingBusinessState, "hearing_business_state"), nullable=False, server_default="waiting"
+    )
+    asks: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"))
+    next_ask_on: Mapped[date | None] = mapped_column(Date)
+    last_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_answer: Mapped[HearingBusinessAnswer | None] = mapped_column(
+        pg_enum(HearingBusinessAnswer, "hearing_business_answer")
+    )
+    response_id: Mapped[uuid.UUID | None] = uuid_fk("napix_responses.id", nullable=True)
+    given_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class CaseAct(TimestampMixin, Base):
     __tablename__ = "case_acts"
     __table_class__ = TableClass.TRANSACTION

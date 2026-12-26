@@ -3,10 +3,11 @@ Variable names match `.env.example` and `docs/napix_integration_notes.md` §1 (c
 
 from __future__ import annotations
 
+from datetime import date
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr, ValidationError, model_validator
+from pydantic import AliasChoices, Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -331,6 +332,11 @@ class Settings(BaseSettings):
     # design manual-case-entry, decision 48: the same refresh's District Court branch, its own cap in the District
     # Court window (0 = off)
     rolling_refresh_daily_max_dc: int = Field(300, ge=0, le=5000)
+    # design show-business-new-hearings, decisions 3 and 6: the 21:30 IST Show Business asks of new hearings. Only
+    # hearings on or after HEARING_BUSINESS_FROM (an ISO date; empty = off: nothing registered or queued) are asked;
+    # HEARING_BUSINESS_DAILY_MAX caps the asks queued a night (0 queues nothing, the rest stay due)
+    hearing_business_from: date | None = None
+    hearing_business_daily_max: int = Field(3000, ge=0, le=20000)
     # the evening recheck of held lists skips a list fetched or checked within this many minutes; the 06:30 run
     # also rechecks today's lists while CAUSELIST_RECHECK_MORNING is on (owner's answer (a), 21 Oct 2026)
     causelist_recheck_fresh_minutes: int = Field(180, ge=30, le=720)
@@ -402,6 +408,12 @@ class Settings(BaseSettings):
     napix_docs_dir: str = "/app/napix-docs"
     health_token_check_min_seconds: int = Field(600, ge=60, le=86400)
     health_raw_max_bytes: int = Field(2_000_000, ge=10_000, le=20_000_000)
+
+    @field_validator("hearing_business_from", mode="before")
+    @classmethod
+    def _empty_date_is_off(cls, v: object) -> object:
+        """`HEARING_BUSINESS_FROM=` (empty, the default in `.env.example`) switches the feature off."""
+        return None if isinstance(v, str) and not v.strip() else v
 
     @model_validator(mode="after")
     def _reserves_ordered(self) -> Settings:

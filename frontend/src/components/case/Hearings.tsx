@@ -8,6 +8,10 @@
  * portal-next-dates, decision 10). A row of a list the court replaced by a corrected list is greyed out and says so
  * (design court-data-freshness, decision 17).
  *
+ * Design show-business-new-hearings, decision 11: with no business text, the Business column says where ASLMS's
+ * asking stands: "Not Recorded by the Court Yet" with the next ask date while waiting, "Not Recorded by the Court" once
+ * the court recorded nothing by day 14, "—" for a hearing never asked.
+ *
  * Design list-search, round 4: each list has its server search (`q` over the columns it shows and its dates) and its
  * direction (Newest First, the default, or Oldest First) on the date column's header or, on cards, the Sort By select.
  */
@@ -30,7 +34,7 @@ import {
 import { api } from "@/lib/api/client";
 import { caseKey } from "@/lib/api/hooks";
 import { causelistHref } from "@/lib/causelist";
-import type { HearingList, ListingList } from "@/lib/api/types";
+import type { Hearing, HearingList, ListingList } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { apiCasePath } from "@/lib/refs";
@@ -45,6 +49,42 @@ const LH = T.list.casePage.hearings;
 export const DATE_SORTS: SortOption[] = [{ key: "date", label: LH.date, type: "date", firstDir: "asc", labels: LH.dateLabels }];
 const DATE_SORT = { key: "date", type: "date" as const, firstDir: "asc" as const, labels: LH.dateLabels };
 const DATE_DEFAULT = { key: "date", dir: "desc" as const };
+
+/** The Business column of one hearing (decision 11): the court's text and short order, else the asking state. */
+export function BusinessCell({ h }: { h: Hearing }) {
+  const order = h.short_order_text ? (
+    <div className="muted">
+      {T.case.shortOrder}: {h.short_order_text}
+    </div>
+  ) : null;
+  if (h.business_text) {
+    return (
+      <>
+        {h.business_text}
+        {order}
+      </>
+    );
+  }
+  if (order) {
+    return (
+      <>
+        —{order}
+      </>
+    );
+  }
+  if (h.business_state === "waiting") {
+    return (
+      <>
+        {T.case.businessWaiting}
+        {h.business_next_ask_on ? (
+          <div className="muted">{T.case.businessAsksAgain(formatDate(h.business_next_ask_on))}</div>
+        ) : null}
+      </>
+    );
+  }
+  if (h.business_state === "not_given") return <>{T.case.businessNotGiven}</>;
+  return <>—</>;
+}
 
 export function Hearings({ caseRef }: { caseRef: string }) {
   const hs = useListState({ mode: "local", sortKeys: ["date"] });
@@ -120,16 +160,7 @@ export function Hearings({ caseRef }: { caseRef: string }) {
                     {
                       key: "business",
                       header: T.case.business,
-                      cell: ({ h }) => (
-                        <>
-                          {h.business_text ?? "—"}
-                          {h.short_order_text ? (
-                            <div className="muted">
-                              {T.case.shortOrder}: {h.short_order_text}
-                            </div>
-                          ) : null}
-                        </>
-                      ),
+                      cell: ({ h }) => <BusinessCell h={h} />,
                     },
                   ]}
                 />

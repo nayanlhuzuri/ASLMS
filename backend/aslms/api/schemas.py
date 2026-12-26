@@ -1619,6 +1619,10 @@ class HearingOut(BaseModel):
     short_order_text: str | None
     case_number_text: str | None
     source: str
+    # design show-business-new-hearings, decision 11: the Show Business check of the row's (case, date); null when
+    # never asked (an older hearing, a forum case, the feature off)
+    business_state: Literal["given", "waiting", "not_given"] | None = None
+    business_next_ask_on: date | None = None  # only while `waiting`
 
 
 class HearingListOut(BaseModel):

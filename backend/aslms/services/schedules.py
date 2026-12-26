@@ -13,6 +13,9 @@
 - 02:30 a dossier refresh for each disposed case due its monthly refresh in the year after disposal (decision 1)
 - 20:00 Current Status for every non-disposed case, in blocks of `NAPIX_STATUS_BATCH` (High Court) and
         `NAPIX_DC_STATUS_BATCH` (District Court, refs `dc:<date>:<n>`; design `manual-case-entry`, decision 48)
+- 21:30 the Show Business asks of new hearings (design `show-business-new-hearings`, decision 6): the hearings the court's
+        own record named since `HEARING_BUSINESS_FROM` registered, then the due asks queued at 52 (days 1, 3, 7 and 14
+        after the hearing), capped by `HEARING_BUSINESS_DAILY_MAX`; one `job_runs` row `hearing-business`
 - 22:00 the nightly refresh (design `rolling-case-refresh`): the hearing follow-ups (50), then every fetched case not
         disposed whose last full record is 7 days old, claimed cases first (56, 57), with a few cases refreshed early
         to level a clump (58, 59); one `job_runs` row `nightly-refresh`
@@ -219,6 +222,35 @@ def run_nightly_refresh(
     return counters
 
 
+def run_hearing_business(
+    session: Session, settings=None, *, today: date | None = None, dry_run: bool = False
+) -> dict[str, Any]:
+    """The 21:30 IST job (design `show-business-new-hearings`, decision 6): `hearing_business.run_daily` recorded as one
+    `job_runs` row `hearing-business` with its counters. A system enqueue: no audit row. `dry_run` writes nothing, no
+    run row either."""
+    from aslms.core.config import get_settings
+    from aslms.services import hearing_business
+
+    cfg = settings or get_settings()
+    if dry_run:
+        return hearing_business.run_daily(session, cfg, today=today, dry_run=True)
+    run = JobRun(job="hearing-business", run_date=today or today_ist())
+    session.add(run)
+    session.flush()
+    try:
+        counters = hearing_business.run_daily(session, cfg, today=today)
+    except Exception as exc:  # noqa: BLE001 — recorded on the run, then re-raised for the worker log
+        run.status, run.error = JobStatus.FAILED, f"{exc.__class__.__name__}: {exc}"[:2000]
+        run.finished_at = datetime.now(UTC)
+        session.flush()
+        raise
+    run.counters = counters
+    run.status = JobStatus.SUCCEEDED
+    run.finished_at = datetime.now(UTC)
+    session.flush()
+    return counters
+
+
 def enqueue_daily_status(session: Session, today: date | None = None) -> int:
     return enqueue_status_batches(session, today or today_ist())
 
@@ -298,6 +330,16 @@ PLAIN_SCHEDULE: tuple[dict[str, Any], ...] = (
         "when": "20:00",
         "what": "Check the status of every case that is not disposed",
         "job": None,
+    },
+    {
+        "key": "hearing-business",
+        "beat": "hearing-business",
+        "when": "21:30",
+        "what": (
+            "Ask the court what happened at each new hearing, the day after and again after 3, 7 and 14 days while it "
+            "has not recorded it"
+        ),
+        "job": "hearing-business",
     },
     {
         "key": "nightly-refresh",
@@ -441,6 +483,12 @@ def schedule_view(session: Session, settings=None, now: datetime | None = None) 
                 "not_refreshed_7d": tracking.not_refreshed_count(session, today),
                 "heard_waiting": tracking.heard_waiting_count(session, today),
             }
+        elif item["key"] == "hearing-business":
+            # design show-business-new-hearings, decision 14
+            from aslms.services import hearing_business
+
+            c = hearing_business.counts(session, today, now=now)
+            facts = {k: c[k] for k in ("waiting", "given_7d", "not_given_7d")}
         elif run is not None and item["key"] == "purge":
             facts = {"deleted": (run.counters or {}).get("deleted")}
         elif run is not None and item["key"] == "day-gaps":

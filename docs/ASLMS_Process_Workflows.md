@@ -310,6 +310,12 @@ In short:
   follow the current list.
 - **Sunday 02:00** is now only for cases never fully fetched and for order documents the court had not yet
   published.
+- **What happened at each new hearing:** when the court's own record shows a hearing has taken place (never from
+  a cause list alone), the system asks the court for that hearing's business text at 21:30 on the 1st, 3rd, 7th and
+  14th day after it, at most 3,000 asks a night, High Court and District Court cases alike (District Court asks use
+  that court's separate allowance). The text appears in the Business column of the case's Hearings tab and on its
+  timeline, and the Case Assistant can read it. If the court gives nothing by the last ask the hearing shows "Not
+  Recorded by the Court". Older hearings are not filled in. It starts only when the deploy date is set.
 - **A person can ask for a fresh fetch at any time:** "Fetch from court" on a case page, for a case not yet fully
   fetched. Re-fetching a case already fetched is an operator function.
 

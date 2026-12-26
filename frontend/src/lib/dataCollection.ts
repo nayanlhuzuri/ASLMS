@@ -288,6 +288,11 @@ export function failedWhat(kind: string, ref: string): string {
     const [cnr, no, date] = ref.split("|");
     if (cnr && no && date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return T.pf.what.order(cnr, no, formatDayLongYear(date));
   }
+  if (kind === "show_business") {
+    // design show-business-new-hearings, decision 14: `<CNR>|<YYYY-MM-DD>`
+    const [cnr, date] = ref.split("|");
+    if (cnr && date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return T.pf.what.hearing(formatDate(date), cnr);
+  }
   if (kind === "dossier" && ref.includes("|")) {
     const [court, ...rest] = ref.split("|");
     return T.pf.what.provisional(court ?? "", rest.join("|"));

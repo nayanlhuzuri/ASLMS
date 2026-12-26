@@ -41,7 +41,8 @@ first call tell; no District Court probe). The High Court bands still apply to e
 (decision 48): a `dossier` or `order_pdf` ref of a District Court CNR, a `dc:` status batch and the re-check of a
 District Court entry go to the District Court client (`queue.DC_ROW_SQL` names those rows); `entry_recheck` rows run
 `services/entry_recheck.recheck` (decision 41); `entry_lookup` rows (a sheet's court lookups, decision 49) run
-`services/case_import.run_lookup`, a District Court row's in the District Court window."""
+`services/case_import.run_lookup`, a District Court row's in the District Court window. `show_business` rows (design
+`show-business-new-hearings`, decision 7) run `services/hearing_business.ask` through the CNR's family client."""
 
 from __future__ import annotations
 
@@ -72,6 +73,7 @@ from aslms.services import (
     court_search,
     discovery,
     entry_recheck,
+    hearing_business,
     masters,
     napix_window,
     queue,
@@ -513,6 +515,12 @@ class QueueRunner:
                 raise RuntimeError("NAPIX is off: order PDFs cannot be fetched")
             cnr = ref.split("|", 1)[0]
             return await fetch_order_pdf(s, self._source_for(s, cnr), self.store, ref, origin)
+        if kind == FetchKind.SHOW_BUSINESS:
+            if self.hc is None:
+                raise RuntimeError("NAPIX is off: hearing business cannot be asked")
+            # design show-business-new-hearings, decision 7: one ask through the case's family client and window
+            cnr = ref.split("|", 1)[0]
+            return await hearing_business.ask(s, self._source_for(s, cnr), ref, recorder=self.recorder)
         if kind == FetchKind.ENTRY_RECHECK:
             if self.hc is None:
                 raise RuntimeError("NAPIX is off: entries cannot be re-checked")

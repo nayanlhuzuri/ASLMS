@@ -501,6 +501,9 @@ function ScheduleCards() {
     // design rolling-case-refresh, decision 20: the 22:00 refresh's counts, read now
     if (e.key === "nightly-refresh" && typeof f.pending === "number")
       return T.dc.scheduleFacts.nightly(f.pending, f.not_refreshed_7d ?? 0, f.heard_waiting ?? 0);
+    // design show-business-new-hearings, decision 14: the 21:30 asks' counts, read now
+    if (e.key === "hearing-business" && typeof f.waiting === "number")
+      return T.dc.scheduleFacts.hearingBusiness(f.waiting, f.given_7d ?? 0, f.not_given_7d ?? 0);
     return null;
   };
   return (

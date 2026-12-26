@@ -6110,3 +6110,38 @@ IST days 1, 3, 7 and 14 after the hearing by the 21:30 IST `hearing-business` jo
 default 3,000), kept in `hearing_business_checks` (migration 0051), shown in the Hearings tab's Business column, as the
 timeline event `hearing_business_recorded` and to the Case Assistant; no backfill, off until `HEARING_BUSINESS_FROM` is
 set at deploy.
+
+## Row 221 show-business-new-hearings: built (2026-12-26)
+Branch `feature/show-business-new-hearings`, in review. Design: `docs/design/show-business-new-hearings.md` (approved
+26 Dec 2026, with decision 4: the District Court cases already held are included, on the District Court allowance).
+
+**What was built**
+- Migration 0051: table `hearing_business_checks` (one row per case and hearing date: `found_by`, `state` waiting /
+  given / not_given, `asks`, `next_ask_on`, `last_answer`, `response_id` to the stored verbatim answer), `fetch_kind`
+  value `show_business` and event type `hearing_business_recorded`. As-built lines are in `docs/schema/schema.md`.
+- `services/hearing_business.py`: the 21:30 IST `hearing-business` job registers new hearings (the daily status check
+  moving `last_hearing_date`, or a full record bringing a hearing date not yet held; never the cause list alone) and
+  queues due asks, capped by `HEARING_BUSINESS_DAILY_MAX` (default 3,000); the queue handler records each answer
+  through `apply_show_business`. Asks on IST days 1, 3, 7 and 14; an empty answer after the last ask ends as
+  `not_given` ("Not Recorded by the Court"); text held means never asked again. No backfill of older hearings.
+  Off until `HEARING_BUSINESS_FROM` is set at deploy.
+- `aslms daily-cycle hearing-business` (with `--dry-run`), `job_runs.job` `hearing-business`, queue priority 52 in
+  the daily lane (after urgent re-fetches, before routine refresh and order PDFs).
+- Portal and readers: the Hearings tab's Business column (court text, or "Not Recorded by the Court Yet" with the next
+  ask date), the timeline event (no alert), the Hearing Business counts on Automatic Collection, the Case Assistant
+  and meaning search. Two read-only fields on the hearings list; no new endpoint or screen. API reference regenerated.
+
+**Decisions and deviations from the design** (the developer's list is in the design note's Deviations, 1 to 11)
+- District Court asks wait on the District Court window like that family's dossier and order rows (`DC_ROW_SQL`).
+- A hearing's business text counts as held only when a `dossier` or `show_business` row holds it; an officer's
+  `manual` text neither stops an ask nor is read as the court's record. Review fix: the research sheet and Case
+  Details read business text from court rows only, so a hand-entered case later linked to its CNR does not carry the
+  officer's text into search, Similar Cases or Case Details.
+- Placeholder answers (empty, `0`, `-`, `null`, `none`, `na`, `n/a`) read as absent.
+
+**Left for later**
+- The deploy: apply 0051 with the `migrate` step, set `HEARING_BUSINESS_FROM` to the deploy date, rebuild and recreate
+  the app services with the court-data switch on; check the first 21:30 run (calls, `asks_per_check`, cap reached).
+- The manual row's short-order line ("Pending", "Disposed: ...") is still read by the research sheet as before; left
+  for the reviewer's decision.
+- The guides carry this in the next catch-up round.

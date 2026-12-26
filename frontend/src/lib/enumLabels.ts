@@ -288,6 +288,11 @@ export const NOT_SHOWN: Record<string, string> = {
   EntrySource: "Records where a cause-list entry was read from; not shown",
   EventVisibility: "Chooses who sees a timeline event; never printed",
   HearingSource: "Records where a hearing was read from; not shown",
+  // design show-business-new-hearings, decision 11
+  "HearingOut.business_state": "Chooses the Business column's sentence (lib messages); never printed as a code",
+  HearingBusinessAnswer: "Records what the court's latest Show Business answer meant; not shown",
+  HearingBusinessFoundBy: "Records which court record named a new hearing; not shown",
+  HearingBusinessState: "Chooses the Business column's sentence (lib messages); never printed as a code",
   LinkKind: "The Links tab shows each linked case by its number; the code is not printed",
   LinkSource: "Records where a link came from; not shown",
   ListSource: "Records where a cause list came from; not shown",

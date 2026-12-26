@@ -115,7 +115,10 @@ OPS: dict[str, Op] = {
     "GET /cases/{ref}/hearings": Op(
         "List a Case's Hearings",
         "The case's hearing history from the court, newest first: business date, purpose, bench, next date and "
-        "the business and short order texts. `dir` is `desc` (newest first, the default) or `asc`. `q` matches "
+        "the business and short order texts. The business text comes from the court's Show Business record of a "
+        "new hearing: `business_state` says where ASLMS's asking stands (`given`, `waiting` with the next ask on "
+        "`business_next_ask_on`, `not_given` once the court recorded nothing by day 14, or null for a hearing never "
+        "asked). `dir` is `desc` (newest first, the default) or `asc`. `q` matches "
         "the purpose, bench, judge designation, list type, business and short order texts, and the hearing, "
         "business and next dates." + TAB_Q + REF + PAGED,
         READ,

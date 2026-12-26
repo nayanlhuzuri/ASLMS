@@ -569,7 +569,8 @@
       "court_record_found",
       "court_record_linked",
       "chain_linked",
-      "chain_ended"
+      "chain_ended",
+      "hearing_business_recorded"
     ],
     "EventVisibility": [
       "tracking_card",
@@ -585,7 +586,8 @@
       "search_rows",
       "causelist_recheck",
       "entry_recheck",
-      "entry_lookup"
+      "entry_lookup",
+      "show_business"
     ],
     "FetchLane": [
       "request",
@@ -635,6 +637,22 @@
       "auto_closed",
       "withdrawn",
       "head_alerted"
+    ],
+    "HearingBusinessAnswer": [
+      "given",
+      "empty",
+      "not_found",
+      "date_mismatch",
+      "input_refused"
+    ],
+    "HearingBusinessFoundBy": [
+      "court_status",
+      "case_history"
+    ],
+    "HearingBusinessState": [
+      "waiting",
+      "given",
+      "not_given"
     ],
     "HearingSource": [
       "dossier",

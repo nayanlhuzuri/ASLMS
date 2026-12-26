@@ -22,6 +22,7 @@ from aslms.cli.db import db_check, db_roles, seed
 from aslms.cli.discovery import discovery_app
 from aslms.cli.documents import documents_app
 from aslms.cli.general_requests import general_requests_app
+from aslms.cli.hearing_business import hearing_business_app
 from aslms.cli.insights import insights_app
 from aslms.cli.matching import close_claimed_recommendations, codes_app, rescore
 from aslms.cli.napix_check import napix_check
@@ -97,6 +98,7 @@ app.add_typer(insights_app, name="insights")
 app.add_typer(ops_app, name="ops")
 app.add_typer(sessions_app, name="sessions")
 app.add_typer(general_requests_app, name="general-requests")
+app.add_typer(hearing_business_app, name="hearing-business")
 app.add_typer(summaries_app, name="summaries")
 app.add_typer(precedent_app, name="precedent-notes")
 app.add_typer(ai_writer_app, name="ai-writer")

@@ -191,6 +191,9 @@ class FetchKind(enum.StrEnum):
     # the court lookup of one row of a department's sheet (design manual-case-entry, decision 49; migration 0047):
     # ref `<case_entry_imports.id>:<row no>`, request lane
     ENTRY_LOOKUP = "entry_lookup"
+    # one Show Business ask of a new hearing (design show-business-new-hearings, decision 7; migration 0051): ref
+    # `<CNR>|<YYYY-MM-DD>`, daily lane, priority 52
+    SHOW_BUSINESS = "show_business"
 
 
 class FetchStatus(enum.StrEnum):
