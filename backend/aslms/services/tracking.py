@@ -31,7 +31,7 @@ from aslms.domain.courts import Court, NapixFamily
 from aslms.domain.ops import FetchKind, FetchLane, FetchQueueItem, FetchStatus
 from aslms.domain.reference import EventType
 from aslms.services import queue
-from aslms.services.cases import apply_status, emit_event
+from aslms.services.cases import apply_status, emit_event, snapshot_ref
 from aslms.services.napix_values import as_text
 
 HC, DC = "hc", "dc"
@@ -582,9 +582,10 @@ class BatchReport:
         return {**self.__dict__, "unknown": self.unknown[:20]}
 
 
-async def run_status_batch(session: Session, hc: Any, ref: str) -> BatchReport:
+async def run_status_batch(session: Session, hc: Any, ref: str, *, recorder: Any = None) -> BatchReport:
     """One batch: `hc` is the client of the ref's family (the High Court's, or the District Court's for a `dc:` ref;
-    the runner picks it, decision 48)."""
+    the runner picks it, decision 48). With the runner's `recorder` each case's snapshot names the batch's stored
+    answer and its own `cases<n>` block, the answer's one verbatim copy (design storage-tidy-up, decision 1)."""
     family = batch_family(ref)
     _day, _, n = ref.removeprefix(DC_BATCH_PREFIX).partition(":")
     size = batch_size(family)
@@ -594,6 +595,7 @@ async def run_status_batch(session: Session, hc: Any, ref: str) -> BatchReport:
     if not cnrs:
         return report
     blocks = await hc.current_status(cnrs)
+    result = getattr(hc, "last", None)
     by_cnr = {as_text(b.get("cino"), 16).upper(): b for b in blocks if as_text(b.get("cino"))}
     for cnr in cnrs:
         block = by_cnr.get(cnr)
@@ -604,7 +606,7 @@ async def run_status_batch(session: Session, hc: Any, ref: str) -> BatchReport:
         case = session.scalar(select(Case).where(Case.cnr == cnr))
         if case is None:
             continue
-        rep = apply_status(session, case, block)
+        rep = apply_status(session, case, block, ref=snapshot_ref(session, recorder, result, block))
         if rep.changed:
             report.changed += 1
             record_status_change(session, case, rep.status_changes)

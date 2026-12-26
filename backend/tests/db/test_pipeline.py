@@ -25,7 +25,7 @@ from aslms.domain.courts import Act, Bench, CaseType, Court, District, HighCourt
 from aslms.domain.documents import Document, Order
 from aslms.domain.ops import FetchKind, FetchQueueItem, FetchStatus
 from aslms.services import queue
-from aslms.services.cases import apply_dossier, apply_status, get_or_create_case
+from aslms.services.cases import apply_dossier, apply_status, get_or_create_case, snapshot_block
 from aslms.services.masters import sync_masters
 from aslms.services.napix_store import NapixRecorder
 from aslms.services.runner import QueueRunner, enqueue_days
@@ -255,7 +255,9 @@ def test_causelist_day_and_dossiers(clean_db, napix, engine, tmp_path):
             o.kind.value == "interim" for o in orders
         )
         snap = s.scalar(sa.select(CaseSnapshot).where(CaseSnapshot.case_id == case.id))
-        assert snap.payload["cino"] == "GAHC010020342016" and snap.source.value == "cnr"
+        # one verbatim copy: the snapshot names the stored answer (design storage-tidy-up, decision 1)
+        assert snap.payload is None and snap.response_id is not None and snap.payload_key is None
+        assert snapshot_block(s, snap)["cino"] == "GAHC010020342016" and snap.source.value == "cnr"
         doc = s.scalar(sa.select(Document))
         assert (tmp_path / "store" / doc.storage_key).exists()
 

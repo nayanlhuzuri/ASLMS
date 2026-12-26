@@ -3639,6 +3639,7 @@ export const T = {
       "summary.written": "AI Summary Written",
       "system.migrated": "Database Migrated",
       "system.restored": "Database Restored",
+      "system.storage_tidied": "Duplicate Court Data Copies Emptied",
       "ticket.approve_refused": "Ticket Approval Refused",
       "ticket.approved": "Ticket Approved",
       "ticket.document_archived": "Ticket Document Archived",

@@ -20,6 +20,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from aslms.core.clock import today_ist
+from aslms.core.logging import get_logger
 from aslms.domain.cases import (
     AdvocateSide,
     Case,
@@ -61,6 +62,8 @@ from aslms.services.napix_values import (
     numbered_values,
 )
 from aslms.services.refno import allocate_case_ref_no, current_case_ref_no
+
+log = get_logger(__name__)
 
 
 def _now() -> datetime:
@@ -619,7 +622,6 @@ def _sync_orders(session: Session, case: Case, data: dict[str, Any], counts: dic
             o.order_judge_name = as_text(row.get("order_judge_name"))
             o.date_judgement_pronounced = as_date(row.get("date_judgement_pronounced"))
             o.date_judgement_reserved = as_date(row.get("date_judgement_reserved"))
-            o.raw = row
 
 
 def _sync_hearings(session: Session, case: Case, data: dict[str, Any], counts: dict[str, int]) -> None:
@@ -798,33 +800,98 @@ def _sync_lower_courts(session: Session, case: Case, data: dict[str, Any], count
         lc.raw = {k: v for k, v in data.items() if k.startswith(prefix)}
 
 
-def _snapshot(session: Session, case: Case, source: SnapshotSource, data: Any) -> bool:
+@dataclass(frozen=True)
+class SnapshotRef:
+    """Where a block lives in `napix_responses` (design storage-tidy-up, decision 1): the answer's id, and the block's
+    top-level key inside it (None when the block is the whole answer, as for a dossier)."""
+
+    response_id: uuid.UUID
+    payload_key: str | None
+
+
+def snapshot_ref(session: Session, recorder: Any, result: Any, block: Any) -> SnapshotRef | None:
+    """The stored answer holding `block`, written at once through `recorder.store_now`; None (the snapshot keeps its
+    own payload) when there is no recorder or result, the block is not the answer or one of its top-level values (by
+    identity, so a batch with two equal blocks names the one applied), the hashes differ, or the write fails. `session`
+    is the caller's, used by a recorder without a session factory (the queue runner)."""
+    if recorder is None or result is None:
+        return None
+    try:
+        data = getattr(result, "data", None)
+        if data is None:
+            return None
+        key: str | None
+        if block is data:
+            key = None
+        elif isinstance(data, dict):
+            key = next((k for k, v in data.items() if v is block), None)
+            if key is None or len(key) > 40:
+                return None
+        else:
+            return None
+        if payload_sha256(block) != payload_sha256(data if key is None else data[key]):
+            return None
+        rid = recorder.store_now(session, result)
+    except Exception as exc:  # noqa: BLE001 — the payload is kept instead; nothing verbatim is lost
+        log.warning("snapshot answer not stored; the snapshot keeps its payload", error=type(exc).__name__)
+        return None
+    return SnapshotRef(rid, key) if rid is not None else None
+
+
+def snapshot_block(session: Session, snapshot: CaseSnapshot) -> Any:
+    """The snapshot's block, rebuilt exactly (design storage-tidy-up, decision 2): its own payload, else the answer it
+    names, or that answer's `payload_key` value. Its `payload_sha256` equals `snapshot.payload_sha256`."""
+    if snapshot.payload is not None or snapshot.response_id is None:
+        return snapshot.payload
+    return session.execute(
+        text(
+            "SELECT CASE WHEN CAST(:key AS text) IS NULL THEN payload ELSE payload -> CAST(:key AS text) END "
+            "FROM napix_responses WHERE id = :id"
+        ),
+        {"key": snapshot.payload_key, "id": snapshot.response_id},
+    ).scalar_one()
+
+
+def _snapshot(
+    session: Session, case: Case, source: SnapshotSource, data: Any, ref: SnapshotRef | None = None
+) -> bool:
+    """A new version of the case's block (True), or the same block seen again (False: `last_seen_at` bumped). With
+    `ref` the row names the stored answer and keeps no payload; without one it keeps the payload. A row seen again that
+    still holds its own payload and no answer is healed when `ref` is given (decision 7)."""
     sha = payload_sha256(data)
     snap = session.scalar(
         select(CaseSnapshot).where(CaseSnapshot.case_id == case.id, CaseSnapshot.payload_sha256 == sha)
     )
     if snap is not None:
         snap.last_seen_at = _now()
+        if ref is not None and snap.response_id is None and snap.payload is not None:
+            snap.response_id, snap.payload_key, snap.payload = ref.response_id, ref.payload_key, None
         return False
     session.add(
         CaseSnapshot(
             case_id=case.id,
             source=source,
             payload_sha256=sha,
-            payload=json.loads(json.dumps(data, default=str)),
+            response_id=ref.response_id if ref is not None else None,
+            payload_key=ref.payload_key if ref is not None else None,
+            payload=None if ref is not None else json.loads(json.dumps(data, default=str)),
         )
     )
     return True
 
 
-def apply_dossier(session: Session, case: Case, data: dict[str, Any]) -> ApplyReport:
-    """Search by CNR → every table of §C. Returns what changed."""
+def apply_dossier(
+    session: Session, case: Case, data: dict[str, Any], *, ref: SnapshotRef | None = None
+) -> ApplyReport:
+    """Search by CNR → every table of §C. Returns what changed. `ref` names the stored answer the snapshot points to
+    (`snapshot_ref`); the dossier itself is not copied to `cases.raw` or `orders.raw` (design storage-tidy-up,
+    decision 5)."""
     cino = as_text(data.get("cino"), 16)
     if cino and case.cnr and cino.upper() != case.cnr.upper():
         raise ValueError(f"dossier is for {cino}, not {case.cnr}")
     if cino and not case.cnr:
         case.cnr = cino.upper()
-    new = _snapshot(session, case, SnapshotSource.CNR, data)
+    new = _snapshot(session, case, SnapshotSource.CNR, data, ref)
     was_disposed = case.status == CaseStatus.DISPOSED
     previous_status = case.status
     court = _court_for(session, case, data)
@@ -842,7 +909,6 @@ def apply_dossier(session: Session, case: Case, data: dict[str, Any]) -> ApplyRe
     _sync_links(session, case, data, counts)
     _sync_lower_courts(session, case, data, counts)
     _sync_processes(session, case, data, counts)
-    case.raw = json.loads(json.dumps(data, default=str))
     case.is_provisional = False
     case.dossier_stale = False
     case.last_full_refresh_at = _now()
@@ -941,14 +1007,17 @@ STATUS_WATCH = (
 )
 
 
-def apply_status(session: Session, case: Case, block: dict[str, Any]) -> ApplyReport:
+def apply_status(
+    session: Session, case: Case, block: dict[str, Any], *, ref: SnapshotRef | None = None
+) -> ApplyReport:
     """One `cases{n}` block of Current Status → the shared scalar columns; reports which tracked fields
-    changed so the caller can refresh the dossier and raise events."""
+    changed so the caller can refresh the dossier and raise events. `ref` names the stored answer and the block's key
+    in it (`snapshot_ref`)."""
     cino = as_text(block.get("cino"), 16)
     if cino and case.cnr and cino.upper() != case.cnr.upper():
         raise ValueError(f"status block is for {cino}, not {case.cnr}")
     before = {k: getattr(case, k) for k in STATUS_WATCH}
-    new = _snapshot(session, case, SnapshotSource.CURRENT_STATUS, block)
+    new = _snapshot(session, case, SnapshotSource.CURRENT_STATUS, block, ref)
     court = _court_for(session, case, block)
     apply_core_fields(session, case, block, court)
     case.last_status_refresh_at = _now()

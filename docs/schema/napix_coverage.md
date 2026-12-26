@@ -2,10 +2,13 @@
 
 Rule (owner, 1 Oct): **every piece of information the NAPIX APIs provide is stored.** Two layers guarantee it:
 
-1. **Verbatim.** Every response is kept as the court sent it. The CNR dossier and Current Status go to
-   `case_snapshots.payload` (already in `schema.md`); every other JSON response goes to a new derived table
-   `napix_responses`; PDFs go to `documents` (content-addressed). Nothing can be missed, even a field nobody
-   documented, and a later column can always be back-filled from the stored payloads.
+1. **Verbatim.** Every JSON response is kept as the court sent it, once, in the derived table `napix_responses` (one
+   row per distinct answer). `case_snapshots` is the case's history of its dossier and Current Status blocks: each row
+   names the answer (`response_id`) and, for a Current Status block, its key in it (`payload_key`). A snapshot keeps
+   its own `payload` only when no stored answer holds the block. PDFs go to `documents` (content-addressed). Nothing
+   can be missed, even a field nobody documented, and a later column can always be back-filled from the stored
+   payloads. *(Amended 25 Oct 2026 by design storage-tidy-up, owner approval; the 1 Oct text named
+   `case_snapshots.payload` as the home of the dossier and Current Status.)*
 2. **Typed.** Every path in `docs/specs/napix_field_inventory.md` (generated from the live samples by
    `aslms napix-fields`) has a table.column below. A unit test (`test_napix_coverage.py`, written with migration
    0001) reads the inventory and this file's tables and fails on any path without a home.
@@ -45,8 +48,8 @@ payload.
 | `case_links` | transaction | 📄 `link_cases[]` (HC spec §6.1.6, `sr_no{n}`: `filing_number`, `case_number`) joins the existing table as kind `linked` with `filing_number_text`, `case_number_text` (the CNR of the linked case is not given; resolved by case number when known). `null` in the spec sample; absent from the live samples. |
 | `case_lower_courts` | transaction | unchanged (`lower_court_*` → appellate, `trial_lower_court_*` → trial). |
 | `case_links` | transaction | unchanged; `main_matter_cino` → kind main_matter (`main_matter` text kept on `cases.main_matter_text`). |
-| `case_snapshots` | derived | unchanged: the whole dossier / status block, sha256-deduplicated. |
-| `fetch_queue` | derived | **new** (load-and-refresh pipeline, approved 1 Oct): `kind` (`masters` / `causelist_day` / `dossier` / `status_batch` / `order_pdf`; `party_search` from 0017; `search_rows` from 0019, ref a `napix_responses.id`, no NAPIX call, design `safety-fixes`), `ref` (date, CNR, order key, batch id or response id), `priority` smallint, `status` (`pending` / `running` / `done` / `failed` / `skipped`), `attempts`, `not_before`, `started_at`, `finished_at`, `last_error`, `job_run_id`; unique (kind, ref). The resumable work list every worker pulls from; `running` rows older than the stale limit are re-queued. Rows are never deleted; `done` rows older than the retention period may be pruned like `napix_call_log`. |
+| `case_snapshots` | derived | the case's dossier and status history, sha256-deduplicated; the block lives in `napix_responses` (design storage-tidy-up). |
+| `fetch_queue` | derived | **new** (load-and-refresh pipeline, approved 1 Oct): `kind` (`masters` / `causelist_day` / `dossier` / `status_batch` / `order_pdf`; `party_search` from 0017; `search_rows` from 0019, ref a `napix_responses.id`, no NAPIX call, design `safety-fixes`), `ref` (date, CNR, order key, batch id or response id), `priority` smallint, `status` (`pending` / `running` / `done` / `failed` / `skipped`), `attempts`, `not_before`, `started_at`, `finished_at`, `last_error`, `job_run_id`; unique (kind, ref). The resumable work list every worker pulls from; `running` rows older than the stale limit are re-queued. Rows are never deleted (DB_STANDARD §6; a `done` row is the queue's dedupe and the console's count; design storage-tidy-up, decision 12). |
 | `cases` (refresh flags) | transaction | + `dossier_stale boolean default false` (set when a Current Status block differs from the stored dossier; cleared by the next dossier apply). `last_full_refresh_at` and `last_status_refresh_at` already exist and serve as `dossier_fetched_at` / `status_checked_at`. `orders.download_status` already carries `pending` / `stored` / `failed` / `not_available`. |
 
 ## B. Masters and cause lists — path by path
@@ -122,10 +125,10 @@ payload.
 | `writinfo[]` 📄: `appellate_case_number`, `appellate_authority` | `case_writ_info` |
 | `link_cases[]` 📄: `filing_number`, `case_number` | `case_links` (kind linked, filing_number_text, case_number_text) |
 | `category_details.sub_category` 📄 | `cases.sub_category` |
-| `historyofcasehearing[].desgname` (DC spec only), `pet_adv_cd`, `res_adv_cd`, `pet_adv_bar_reg`, `res_adv_bar_reg`, `court_no`, `processes[]` (DC spec only) | not returned by the HC backend (absent from the HC spec and from every HC sample); if one ever appears it lands in `case_snapshots.payload` and the coverage test flags it for a column. |
+| `historyofcasehearing[].desgname` (DC spec only), `pet_adv_cd`, `res_adv_cd`, `pet_adv_bar_reg`, `res_adv_bar_reg`, `court_no`, `processes[]` (DC spec only) | not returned by the HC backend (absent from the HC spec and from every HC sample); if one ever appears it lands in `napix_responses.payload` and the coverage test flags it for a column. |
 | `lower_court_name`, `lower_court_caseno`, `lower_court_dec_dt` | `case_lower_courts` (level appellate: court_name, case_no_text, decision_date) |
 | `trial_lower_court_name`, `trial_lower_court_caseno`, `trial_lower_court_dec_dt` | `case_lower_courts` (level trial) |
-| *(whole dossier / status block)* | `case_snapshots.payload` |
+| *(whole dossier / status block)* | `napix_responses.payload` (the case's block named by `case_snapshots.response_id` / `case_snapshots.payload_key`) |
 
 ## D. Show Business and the searches — path by path
 
@@ -182,7 +185,7 @@ Approval of this addendum (sections A–D) is what migration 0001 is written fro
 
 Design `manual-case-entry` (approved 5 Dec 2026), finalised in round 1 (backlog row 293 `dc-client-live-check`,
 6 Dec 2026). The rule of this addendum holds for the District Court too: every answer is kept verbatim
-(`napix_responses`, the dossier and status blocks in `case_snapshots`, PDFs in `documents`), and every documented or
+(`napix_responses`, the dossier and status blocks named by `case_snapshots`, PDFs in `documents`), and every documented or
 observed path has a typed home below. Sources: the samples of row 222 (3 Nov 2026) and of round 1 (6 Dec 2026) in
 `docs/specs/samples/dc/`, inventoried by `aslms napix-fields --dc` in `docs/specs/napix_dc_field_inventory.md`, and
 the eCourts Open API Specification v1.3 (§5.2, §5.5, §5.6, §5.7, §9, §10, Annexure B). 📄 = documented, not yet seen
@@ -248,7 +251,7 @@ Status row (3 of 3) while the dossier gives it.
 | | `writinfo` 📄 (`appellate_case_number`, `appellate_authority`) | `case_writ_info` |
 | | `lower_court_name`, `lower_court_caseno`, `lower_court_dec_dt` | `case_lower_courts` (level appellate; a case number `0` is none) |
 | | `main_matter_cino` | `case_links` (kind main_matter, `to_cnr`; 16 spaces is none) |
-| | *(whole block)* | `case_snapshots.payload` |
+| | *(whole block)* | `napix_responses.payload` (the case's block named by `case_snapshots.response_id` / `case_snapshots.payload_key`) |
 
 **F.3 Show Business, Show Order and the searches**
 

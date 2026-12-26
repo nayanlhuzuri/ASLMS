@@ -15,9 +15,11 @@ from aslms.api.main import create_app
 from aslms.core.config import Settings
 from aslms.domain.cases import Case, CaseLink, LinkKind, LinkSource
 from aslms.domain.events import Event, EventVisibility
+from aslms.domain.ops import FetchLane
 from aslms.domain.reference import EventType
 from aslms.services import ownership as own
 from aslms.services.cases import apply_dossier, refresh_search_vector
+from aslms.services.load_policy import QueueOrigin
 from aslms.services.orders import enqueue_order_pdfs
 from tests.db.auth_support import bearer
 from tests.db.conftest import sample
@@ -51,7 +53,8 @@ def loaded(world):
     with world.Session() as s:
         case = make_case(s, cnr=CNR, case_no="WP(C)/3600/2026")
         apply_dossier(s, case, sample(PENDING))
-        enqueue_order_pdfs(s, case)  # as the runner and the court search do: order_found events, queue rows
+        # as a person's court search does: order_found events (request lane, design storage-tidy-up 10), queue rows
+        enqueue_order_pdfs(s, case, QueueOrigin(FetchLane.REQUEST))
         actor, admin = world.actor(s, "edu_admin")
         own.claim(s, actor, admin, case, officer_user_id=world.user(s, "edu_off1").id)
         load_list(s, [entry(1, CNR, "WP(C)/3600/2026")], list_date=date(2025, 1, 6))

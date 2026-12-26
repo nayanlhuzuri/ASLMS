@@ -8,7 +8,11 @@ API, parameters and payload hash; a repeat only bumps `last_seen_at`). PDFs are 
 `flush_apart(session_factory)` writes the same rows in a session of its own and commits it at once, so a failure
 later in an API request cannot roll them back (design `api-health-checker-followups`, decisions 1 and 11): the
 pattern of the queue runner's window probe, which flushes and commits in its own session. A recorder built with
-`session_factory` (the request paths) does that on every `flush`, whatever session the caller passes."""
+`session_factory` (the request paths) does that on every `flush`, whatever session the caller passes.
+
+`store_now` writes one dossier or Current Status answer before the flush, so `case_snapshots` can name it: the answer
+is kept once, here, and the snapshot points into it (design storage-tidy-up, decisions 1 and 4). A stored answer never
+changes (trigger `napix_responses_frozen`); only `last_seen_at` moves."""
 
 from __future__ import annotations
 
@@ -138,6 +142,24 @@ class NapixRecorder:
             raise
         self._clear()
         return n
+
+    def store_now(self, session: Session, result: NapixResult | None) -> uuid.UUID | None:
+        """One answer written at once, so a snapshot can name it (design storage-tidy-up, decision 4). With a session
+        factory (the request paths) the row is written and committed in a session of its own, so the request session
+        only references a committed row and the later apart flush cannot wait on it; without one (the queue runner) it
+        is written in `session`. None, and nothing written, when `result` is not an `ok` JSON answer. The call-log row
+        stays pending for the normal flush, whose upsert finds the same answer row and only bumps `last_seen_at`."""
+        if result is None or not result.ok or result.data is None or result.pdf is not None:
+            return None
+        if self.session_factory is not None:
+            with self.session_factory() as s:
+                rid = store_response(s, result, self.job_run_id)
+                s.commit()
+        else:
+            with session.begin_nested():  # a failed write leaves the caller's transaction usable
+                rid = store_response(session, result, self.job_run_id)
+        self.response_ids[(result.api, result.params_sha256)] = rid
+        return rid
 
     def _clear(self) -> None:
         self.pending.clear()

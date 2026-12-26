@@ -46,6 +46,9 @@ SCHEDULER_JOBS = frozenset(
         "entry-recheck",  # design manual-case-entry, decision 41
         "hearing-update-reminders",  # design manual-case-entry, decision 43
         "case-imports-abandon",  # design manual-case-entry, decision 49 (round 6)
+        # the operator's `aslms ops storage-tidy` (design storage-tidy-up): a row a killed run left `running` is marked
+        # failed when the scheduler next starts; a live run writes its own final status at its end whatever happened
+        "storage-tidy",
     }
 )
 # `aslms ops backup-scheduler` (services/backups.py)

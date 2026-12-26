@@ -81,8 +81,9 @@ written from this document plus the approved addendum. **As built (1 Oct 2026):*
   0020, design deployment-checklist decision 27; no write and no DDL). The cluster superuser (`POSTGRES_USER`) is
   used only by `init`, `migrate` and `backup`; the application never connects as it (design deployment-checklist
   decision 5).
-- Data received from NAPIX is kept verbatim in a `raw jsonb` column beside the parsed columns; scope checks use
-  `offices.path` prefix matching, in SQL only.
+- Every JSON answer from NAPIX is kept verbatim once, in `napix_responses.payload`; `case_snapshots` names the answer
+  and block it comes from. The small `raw` columns of the dossier's child tables keep their row; `cases.raw` and
+  `orders.raw` are no longer written (storage-tidy-up). Scope checks use `offices.path` prefix matching, in SQL only.
 - Case visibility is one rule (`services/visibility.py::visibility_bases`, design `cases-api`): the bases
   `state`, `owner`, `recommended`, `pool`, `allotted`, `custody`, `counsel` (`request` removed by
   `custody-workflow`; the custody basis follows the holder membership), OR-ed in SQL for every
@@ -163,7 +164,7 @@ written from this document plus the approved addendum. **As built (1 Oct 2026):*
 | `case_lower_courts` | case_id, level (`appellate` / `trial`), court_name, case_no_text, decision_date, raw | `lower_court_*` / `trial_lower_court_*`; unique (case_id, level). |
 | `case_objections` | case_id, objection, scrutiny_date, compliance_by_date, receipt_date, raw | `objections{}`; unique (case_id, scrutiny_date). |
 | `case_links` | from_case_id, to_case_id (nullable), to_case_no_text, to_cnr, kind (`main_matter` / `connected` / `ia_in` / `appeal_of` / `contempt_of` / `with`), source | Unique (from, to_case_no_text, kind). (data-load-console, migration 0014) `link_kind` + `court_duplicate` (two CNRs the court issued for one case number or filing number; one row from the newer case to the older, never merged); `link_source` + `dedupe`. |
-| `case_snapshots` (derived) | case_id, source, fetched_at, payload_sha256, payload jsonb | Unique (case_id, payload_sha256). Diffing successive snapshots produces status and next-date change events. |
+| `case_snapshots` (derived) | id, case_id (→ cases RESTRICT), source (`cnr` / `current_status`), fetched_at, last_seen_at, payload_sha256 (sha256 of the case's block, `napix_store.payload_sha256`), response_id uuid NULL (→ napix_responses RESTRICT: the stored answer holding the block), payload_key varchar(40) NULL (the block's top-level key inside a Current Status answer, e.g. `cases12`; NULL when the block is the whole answer), payload jsonb NULL (the block itself, kept only when no stored answer holds it), created_at | Unique (case_id, payload_sha256), which also serves every lookup by case_id (`ix_case_snapshots_case_id` dropped by 0049). CHECKs `ck_case_snapshots_payload_home` (`payload IS NOT NULL OR response_id IS NOT NULL`) and `ck_case_snapshots_payload_key` (`payload_key IS NULL OR response_id IS NOT NULL`). The block is `COALESCE(payload, CASE WHEN payload_key IS NULL THEN r.payload ELSE r.payload -> payload_key END)` and hashes to `payload_sha256` (`cases.snapshot_block`). No index on response_id: answers are never deleted, and reads go from snapshot to answer by primary key. Written only by `services/cases.py::_snapshot` and `aslms ops storage-tidy` (design storage-tidy-up). Diffing successive snapshots produces status and next-date change events. |
 
 > `cases.search_vector` (tsvector) is derived. As built, migration 0005 (adds only this function and two indexes, no table or column): `aslms_case_search_vector(case_id)` (SQL
 > function, config `simple`) builds it from the current party names, the party summaries and the cause-list
@@ -983,3 +984,17 @@ No migration and no table or column change. `GET /dashboard/me` (`services/dashb
 
 ## As-built note: order-sections (row 250, 15 Nov 2026, migration 0038)
 `order_sections` (derived) is built as the table row in Group 6 says, by migration 0038: five enum types (`order_layout`, `order_outcome`, `order_section_flag`, `order_section_replace_reason`, and the existing `order_kind` reused), the partial unique index `ix_order_sections_current`, the trigger `order_sections_replace_once` (the 0035 pattern) and no DELETE grant. One deviation from the design's Data paragraph: `fk_order_sections_replaced_by_id_order_sections` is `DEFERRABLE INITIALLY DEFERRED`, because the old row names its successor in the update that frees the one-current-row slot, before the successor is inserted (design Deviation 8). `job_runs.job` gains `order_sections`; `source_failures.kind` gains `order_parse` (free text). `order_sections` is added to the derived list in `DB_STANDARD.md` section 0 (no version change).
+
+## As-built note: storage-tidy-up (row 156, 26 Dec 2026, migrations 0049 and 0050)
+As built by `storage-tidy-up` (migration 0049; revises 0048): `case_snapshots` gains `response_id` and `payload_key`,
+`payload` becomes nullable (a Python None is SQL NULL: `JSONB(none_as_null=True)`), and two CHECKs are added; 0049
+created them with doubled names (`ck_case_snapshots_ck_case_snapshots_payload_*`, the naming convention) and migration
+0050 renames them to `ck_case_snapshots_payload_home` and `ck_case_snapshots_payload_key` (design Deviations 1). The trigger `napix_responses_frozen` (`aslms_forbid_change()` on
+UPDATE of api, params_sha256, params, payload_sha256, payload, fetched_at) makes a stored answer unchangeable; only
+`last_seen_at` moves. `cases.raw` and `orders.raw` are no longer written; they are emptied by `aslms ops storage-tidy`
+where the value is verified inside a stored answer, and kept otherwise (each column carries a `COMMENT` saying so).
+`causelist_entries.raw` of new rows holds only the parser fields without a typed column and any truncated original.
+`ix_case_snapshots_case_id` and `ix_case_parties_name_normalised` are dropped. No compression or toast change (owner,
+25 Oct 2026: no lz4 anywhere, no toast target). The downgrade restores every emptied value from `napix_responses` first.
+No new grant, no new `ref_*` code; `job_runs.job` gains `storage-tidy` and `audit_log.action` gains
+`system.storage_tidied` (named in `AUDIT_ACTIONS`).

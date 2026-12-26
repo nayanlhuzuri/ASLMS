@@ -361,6 +361,36 @@ def entry_values(e: Entry) -> dict[str, Any]:
     }
 
 
+# the parser's fields that have no typed column of `causelist_entries` (design storage-tidy-up, decision 11)
+UNTYPED_ENTRY_FIELDS = (
+    "page",
+    "is_filing_number",
+    "pet_advocates",
+    "res_advocates",
+    "pet_counsel_codes",
+    "res_counsel_codes",
+    "raw_lines",
+)
+# typed columns that `entry_values` cuts to a length: Entry field → column
+TRUNCATED_ENTRY_FIELDS = {"court_no": 20, "section": 200, "case_no_text": 200}
+
+
+def slim_entry_raw(e: Entry) -> dict[str, Any]:
+    """`causelist_entries.raw` of a new row (design storage-tidy-up, decision 11): the parser fields without a typed
+    column, plus the parser's original value of any typed field `entry_values` truncated, so nothing the parser read is
+    lost (`raw_lines` exists only here)."""
+    d = e.as_dict()
+    out: dict[str, Any] = {k: d[k] for k in UNTYPED_ENTRY_FIELDS}
+    for k, limit in TRUNCATED_ENTRY_FIELDS.items():
+        v = d.get(k)
+        if v and len(v) > limit:
+            out[k] = v
+    codes = d.get("counsel_codes") or []
+    if any(len(c) > 60 for c in codes):
+        out["counsel_codes"] = codes
+    return out
+
+
 def _entry_row(
     causelist: Causelist, e: Entry, source: EntrySource, case_id: uuid.UUID | None
 ) -> CauselistEntry:
@@ -372,7 +402,7 @@ def _entry_row(
         resolution_status=ResolutionStatus.RESOLVED
         if e.cnr
         else (ResolutionStatus.PROVISIONAL if e.case_no_text else ResolutionStatus.UNRESOLVED),
-        raw={k: v for k, v in e.as_dict().items() if k != "raw_lines"} | {"raw_lines": e.raw_lines},
+        raw=slim_entry_raw(e),
     )
 
 

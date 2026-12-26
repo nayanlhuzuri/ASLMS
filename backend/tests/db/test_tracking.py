@@ -145,10 +145,12 @@ def test_order_pdfs_stored_or_not_available(clean_db, napix, tmp_path):
         assert doc.kind.value == "order" and doc.doc_type.value == "order" and doc.case_id == case_id
         assert doc.sourcetrace_status.value == "pending" and doc.text_status.value == "pending"
         assert (tmp_path / "store" / doc.storage_key).read_bytes() == ORDER_PDF
+        # the sample's orders are months old and the work is in the daily lane: no order events (design
+        # storage-tidy-up, decision 10; tests/db/test_storage_tidy.py covers recent and request-lane orders)
         assert (
-            s.scalar(sa.select(sa.func.count()).select_from(Event).where(Event.type == "order_stored")) == 1
+            s.scalar(sa.select(sa.func.count()).select_from(Event).where(Event.type == "order_stored")) == 0
         )
-        assert s.scalar(sa.select(sa.func.count()).select_from(Event).where(Event.type == "order_found")) == 3
+        assert s.scalar(sa.select(sa.func.count()).select_from(Event).where(Event.type == "order_found")) == 0
         # the Sunday job retries the two not-available PDFs at 60; the fetched case is the nightly refresh's (design
         # rolling-case-refresh, decision 14), so no dossier unless the case was never fully fetched
         out = schedules.enqueue_weekly(s)

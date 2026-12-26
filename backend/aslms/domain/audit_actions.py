@@ -191,6 +191,7 @@ AUDIT_ACTIONS: tuple[str, ...] = (
     "summary.written",
     "system.migrated",
     "system.restored",
+    "system.storage_tidied",
     "ticket.approve_refused",
     "ticket.approved",
     "ticket.document_archived",

@@ -56,6 +56,7 @@ from aslms.services.cases import (
     apply_dossier,
     get_or_create_case,
     refresh_search_vector,
+    snapshot_ref,
 )
 from aslms.services.load_policy import QueueOrigin
 from aslms.services.napix_store import NapixRecorder
@@ -261,6 +262,7 @@ async def fetch_dossier(
     *,
     source: FirstSeenSource,
     origin: QueueOrigin | None = None,
+    recorder: NapixRecorder | None = None,
 ) -> DossierFetch:
     """Search by CNR → the court's dossier → get or create the case → `apply_dossier` → order PDFs queued.
     The case row is created only after the court has answered with a dossier for that very CNR, so a CNR the
@@ -268,7 +270,9 @@ async def fetch_dossier(
     `NapixNotFound` (the queue records it as skipped, the API as `not_found`); a dossier labelled with another
     CNR raises `NapixProtocolError`. A CNR not held yet first looks for a provisional row with the dossier's number
     and adopts it (design `data-load-console`, decision 13); the order PDFs take the lane of `origin`, and the
-    duplicate rules run for the case afterwards (decision 16)."""
+    duplicate rules run for the case afterwards (decision 16). `recorder` writes the answer at once so the case's
+    snapshot names it, the answer's one verbatim copy (design storage-tidy-up, decision 4); every caller passes its
+    own."""
     cnr = cnr.strip().upper()
     data = await hc.case_by_cnr(cnr)
     cino = as_text(data.get("cino"), 16) if data else None
@@ -281,7 +285,8 @@ async def fetch_dossier(
         case = _adopt_provisional(session, court, cnr, data)
     if case is None:
         case, _ = get_or_create_case(session, court, cnr=cnr, case_no=None, source=source)
-    report = apply_dossier(session, case, data)
+    ref = snapshot_ref(session, recorder, getattr(hc, "last", None), data)
+    report = apply_dossier(session, case, data, ref=ref)
     # design manual-case-entry, decision 40: a case entered by hand whose holder confirmed this court record is linked
     from aslms.services import entry_recheck
 
@@ -528,17 +533,21 @@ async def search_court(
     try:
         if kind == "cnr":
             result = await asyncio.wait_for(
-                _search_cnr(session, hc, court, request["cnr"], force=force, origin=origin),
+                _search_cnr(
+                    session, hc, court, request["cnr"], force=force, origin=origin, recorder=recorder
+                ),
                 settings.napix_search_timeout_seconds,
             )
         elif kind == "case_number":
             result = await asyncio.wait_for(
-                _search_case_number(session, hc, court, request, force=force, origin=origin),
+                _search_case_number(
+                    session, hc, court, request, force=force, origin=origin, recorder=recorder
+                ),
                 settings.napix_search_timeout_seconds,
             )
         elif kind == "filing":
             result = await asyncio.wait_for(
-                _search_filing(session, hc, court, request, force=force, origin=origin),
+                _search_filing(session, hc, court, request, force=force, origin=origin, recorder=recorder),
                 settings.napix_search_timeout_seconds,
             )
         elif kind == "party":
@@ -685,13 +694,16 @@ async def _search_cnr(
     *,
     force: bool = False,
     origin: QueueOrigin = REQUEST_ORIGIN,
+    recorder: NapixRecorder | None = None,
 ) -> CourtSearchResult:
     cnr = _check_cnr(cnr)
     case = session.scalar(select(Case).where(Case.cnr == cnr))
     if not force and _local_cnr(session, cnr) is not None:
         return CourtSearchResult("local", 0, 0, [case], [], "ok")
     existed = case is not None
-    fetched = await fetch_dossier(session, hc, court, cnr, source=FirstSeenSource.SEARCH, origin=origin)
+    fetched = await fetch_dossier(
+        session, hc, court, cnr, source=FirstSeenSource.SEARCH, origin=origin, recorder=recorder
+    )
     return CourtSearchResult("court", 0, int(not existed), [fetched.case], [], "ok")
 
 
@@ -703,6 +715,7 @@ async def _search_case_number(
     *,
     force: bool = False,
     origin: QueueOrigin = REQUEST_ORIGIN,
+    recorder: NapixRecorder | None = None,
 ) -> CourtSearchResult:
     ct, reg_no, reg_year = _check_number(session, court, request)
     local = _local_by_number(session, court, ct, reg_no, reg_year)
@@ -719,7 +732,9 @@ async def _search_case_number(
         None,
     )
     if exact is not None and exact.cnr:
-        await fetch_dossier(session, hc, court, exact.cnr, source=FirstSeenSource.SEARCH, origin=origin)
+        await fetch_dossier(
+            session, hc, court, exact.cnr, source=FirstSeenSource.SEARCH, origin=origin, recorder=recorder
+        )
     return CourtSearchResult("court", 0, report.created, report.cases, report.unmatched, "ok")
 
 
@@ -949,6 +964,7 @@ async def _search_filing(
     *,
     force: bool = False,
     origin: QueueOrigin = REQUEST_ORIGIN,
+    recorder: NapixRecorder | None = None,
 ) -> CourtSearchResult:
     """Decision 5: local first, then Search by Filing Number (every row stored), then the dossier of the case asked
     for when it has none: the row whose `fil_no` / `fil_year` are the request's, else the single valid row. `force`
@@ -972,7 +988,9 @@ async def _search_filing(
         asked_cnr = valid[0][0]
     asked = next((c for c in report.cases if asked_cnr and c.cnr == asked_cnr), None)
     if asked is not None and asked_cnr and (force or asked.last_full_refresh_at is None):
-        await fetch_dossier(session, hc, court, asked_cnr, source=FirstSeenSource.SEARCH, origin=origin)
+        await fetch_dossier(
+            session, hc, court, asked_cnr, source=FirstSeenSource.SEARCH, origin=origin, recorder=recorder
+        )
     return CourtSearchResult("court", 0, report.created, report.cases, report.unmatched, "ok")
 
 
@@ -1093,7 +1111,13 @@ async def fetch_court(
             audit["cnr"] = cnr
         fetched = await asyncio.wait_for(
             fetch_dossier(
-                session, source, court, cnr, source=FirstSeenSource.SEARCH, origin=request_origin(user)
+                session,
+                source,
+                court,
+                cnr,
+                source=FirstSeenSource.SEARCH,
+                origin=request_origin(user),
+                recorder=recorder,
             ),
             settings.napix_search_timeout_seconds,
         )

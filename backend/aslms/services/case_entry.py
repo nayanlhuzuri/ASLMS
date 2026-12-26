@@ -726,7 +726,7 @@ async def search(
     outcome, case, holder, candidates, error = "not_found", None, None, [], None
     try:
         outcome, case, holder, candidates = await asyncio.wait_for(
-            _court_search(session, plan, source, origin), settings.napix_search_timeout_seconds
+            _court_search(session, plan, source, origin, recorder), settings.napix_search_timeout_seconds
         )
     except NapixNotFound:
         outcome = "not_found"
@@ -775,12 +775,18 @@ async def search(
 
 
 async def _court_search(
-    session: Session, plan: LookupPlan, source: Any, origin: Any
+    session: Session, plan: LookupPlan, source: Any, origin: Any, recorder: NapixRecorder | None = None
 ) -> tuple[str, Case | None, Office | None, list[dict[str, Any]]]:
     court = plan.court
     if plan.kind == "cnr":
         fetched = await court_search.fetch_dossier(
-            session, source, court, plan.cnr, source=FirstSeenSource.SEARCH, origin=origin
+            session,
+            source,
+            court,
+            plan.cnr,
+            source=FirstSeenSource.SEARCH,
+            origin=origin,
+            recorder=recorder,
         )
         outcome, case, holder = _strongest(session, [fetched.case], plan.dept)
         return outcome, case, holder, []
@@ -810,7 +816,13 @@ async def _court_search(
     if case.cnr and case.last_full_refresh_at is None:
         try:
             fetched = await court_search.fetch_dossier(
-                session, source, court, case.cnr, source=FirstSeenSource.SEARCH, origin=origin
+                session,
+                source,
+                court,
+                case.cnr,
+                source=FirstSeenSource.SEARCH,
+                origin=origin,
+                recorder=recorder,
             )
             case = fetched.case
         except NapixNotFound:

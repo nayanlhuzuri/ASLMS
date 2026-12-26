@@ -1471,6 +1471,62 @@ docker compose exec api aslms courts list [--level hc|dc|sc|tribunal|other] [--f
 the plain run, any court error such as an outage (run it again later). The first run after migration 0045 is row 304 (the owner decides the
 hour).
 
+## 35. Storage tidy-up: one verbatim copy per court answer (row 156)
+
+From migrations 0049 and 0050 (design `storage-tidy-up`) every JSON answer from NAPIX is kept verbatim **once**, in
+`napix_responses`. A case's dossier and Current Status history (`case_snapshots`) names the stored answer and, for a
+status block, its key in it; `cases.raw` and `orders.raw` are no longer written. A stored answer can never change (the
+trigger `napix_responses_frozen`; only `last_seen_at` moves) and is never purged. Order events (`order_found`,
+`order_stored`) are written only for a person's request or an order dated within `ALERT_EVENT_MAX_AGE_DAYS` (default
+14) of today, so every `new_order` alert is still raised; existing events are never deleted. New cause-list entries
+keep a slim `raw` (the parser fields without a column and any cut original).
+
+**Once, after the deploy that applies 0049 and 0050** (with the `migrate` step, section 6). The rows written before
+are moved by a batched command that is safe while the worker runs (each batch committed on its own, rows locked by the
+worker skipped and left for a later run):
+
+```
+# 1. the report: read-only, changes nothing (about 3 minutes on the dev data of 26 Dec 2026)
+docker compose exec api aslms ops storage-tidy
+# 2. act: snapshot payloads pointed at their answers, then the verified cases.raw and orders.raw emptied
+docker compose exec api aslms ops storage-tidy --apply
+# one step only, smaller batches, a shorter limit, or JSON output
+docker compose exec api aslms ops storage-tidy --apply --step snapshots|cases-raw|orders-raw --batch 2000 --max-seconds 600 --format json
+```
+
+Only a value whose content is found inside a stored answer of the case is emptied; anything that cannot be verified is
+counted as **kept** and left as it is. Exit 0 when done; **exit 3** when `--max-seconds` (default 1800) stopped it with
+work left: run it again, it carries on. Each applying run writes one `job_runs` row (job `storage-tidy`) and, when it
+changed rows, one audit row `system.storage_tidied` ("Duplicate Court Data Copies Emptied") with the counts per step and
+the table sizes before and after. Run the report again afterwards: every count under "Matchable / verifiable" should be
+0, apart from rows reported as kept. If a later report shows matchable rows (a database restored from an older dump),
+run `--apply` again; a fetch of such a case also heals its snapshot by itself.
+
+The apply touches `updated_at` of the `cases` and `orders` rows it empties (the `set_updated_at` trigger): the next
+10-minute Insights refresh rebuilds those cases' readings once and the research index compares their case sheets once;
+their content does not change.
+
+**Measured on a scratch copy of the dev data (26 Dec 2026; 88,194 cases, 414,516 orders, 334,009 snapshots,
+150,938 stored answers):** migration 0049 took about 2 minutes (the CHECK constraints read every snapshot under the
+`migrate` step's lock); the report 162 s; `--apply` 247 s, 806,650 rows changed, none kept; afterwards 0 snapshots
+without a reachable answer and 1,000 of 1,000 random snapshots rebuilt to their stored hash.
+
+**Returning the space (optional, a short window).** After `--apply`, plain autovacuum makes the freed space reusable
+inside the tables with no downtime. To shrink the files, stop `api`, `worker`, `worker2`, `scheduler` and `ai-writer`
+(the court-data switch rule for the later `up` still holds) and run, as `POSTGRES_USER`:
+
+```
+docker compose exec postgres psql -U "$POSTGRES_USER" -d aslms -c "VACUUM (FULL, ANALYZE) case_snapshots, cases, orders"
+```
+
+It takes an ACCESS EXCLUSIVE lock on the three tables. On the scratch copy it took 12 s: `case_snapshots` 517 MB to
+110 MB, `cases` 354 MB to 177 MB, `orders` 273 MB to 165 MB (about 690 MB returned); `napix_responses` (564 MB) is
+untouched. Then bring the services up again as in section 6.
+
+**Going back.** The downgrade of 0050 and 0049 restores every emptied value from the stored answers before it removes
+the columns (53 s on the scratch copy, every snapshot payload, `cases.raw` and `orders.raw` back); it is for a
+rehearsal on a copy, like every downgrade (section 6).
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.

@@ -13,6 +13,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from aslms.core.clock import today_ist
+from aslms.core.config import get_settings
 from aslms.core.errors import NapixNotFound
 from aslms.domain.cases import Case, CaseStatus
 from aslms.domain.documents import (
@@ -27,10 +29,10 @@ from aslms.domain.documents import (
     TextStatus,
     Visibility,
 )
-from aslms.domain.ops import FetchKind
+from aslms.domain.ops import FetchKind, FetchLane
 from aslms.domain.reference import DocType, EventType
 from aslms.integration.napix.hc import NapixHighCourt
-from aslms.services import queue
+from aslms.services import alert_rules, queue
 from aslms.services.cases import emit_event
 from aslms.services.load_policy import DAILY, QueueOrigin
 from aslms.services.storage import LocalStore
@@ -38,6 +40,21 @@ from aslms.services.storage import LocalStore
 
 def order_ref(cnr: str, order: Order) -> str:
     return f"{cnr}|{order.order_no}|{order.order_date.isoformat()}"
+
+
+def order_event_wanted(
+    order_date: date | None, lane: FetchLane | str | None, today: date, max_age_days: int
+) -> bool:
+    """`order_found` and `order_stored` are written for a person's request, or for an order dated within the alert
+    scan's age limit of today (the same `alert_rules.is_recent` test the scan applies before it raises `new_order`), so
+    no alert is lost and old backfill orders add no events (design storage-tidy-up, decision 10)."""
+    if str(getattr(lane, "value", lane)) == FetchLane.REQUEST.value:
+        return True
+    return alert_rules.is_recent(order_date, today, max_age_days)
+
+
+def _event_max_age_days() -> int:
+    return get_settings().alert_event_max_age_days
 
 
 def enqueue_order_pdfs(
@@ -71,14 +88,16 @@ def enqueue_order_pdfs(
             return 0
         stmt = stmt.where(Order.id.in_(list(order_ids)))
     n = 0
+    today, max_age = today_ist(), _event_max_age_days()
     for o in session.scalars(stmt).all():
-        emit_event(
-            session,
-            EventType.ORDER_FOUND,
-            case,
-            {"cnr": case.cnr, "order_no": o.order_no, "order_date": o.order_date, "kind": o.kind.value},
-            dedupe=f"order_found:{case.cnr}:{o.order_no}:{o.order_date}",
-        )
+        if order_event_wanted(o.order_date, origin.lane, today, max_age):
+            emit_event(
+                session,
+                EventType.ORDER_FOUND,
+                case,
+                {"cnr": case.cnr, "order_no": o.order_no, "order_date": o.order_date, "kind": o.kind.value},
+                dedupe=f"order_found:{case.cnr}:{o.order_no}:{o.order_date}",
+            )
         if queue.enqueue(
             session,
             FetchKind.ORDER_PDF,
@@ -94,8 +113,10 @@ def enqueue_order_pdfs(
 
 
 async def fetch_order_pdf(
-    session: Session, hc: NapixHighCourt, store: LocalStore, ref: str
+    session: Session, hc: NapixHighCourt, store: LocalStore, ref: str, origin: QueueOrigin | None = None
 ) -> tuple[dict[str, Any], bool]:
+    """Show Order → `documents` → `orders.document_id`. `origin` is the claimed row's (a missing one counts as
+    `daily`): `order_stored` is written only when `order_event_wanted` (design storage-tidy-up, decision 10)."""
     cnr, order_no, order_date_s = ref.split("|", 2)
     order_date = date.fromisoformat(order_date_s)
     case = session.scalar(select(Case).where(Case.cnr == cnr))
@@ -149,13 +170,15 @@ async def fetch_order_pdf(
     order.document_id = doc.id
     order.download_status = DownloadStatus.STORED
     order.last_error = None
-    emit_event(
-        session,
-        EventType.ORDER_STORED,
-        case,
-        {"cnr": cnr, "order_no": order_no, "order_date": order_date, "document_id": str(doc.id)},
-        dedupe=f"order_stored:{cnr}:{order_no}:{order_date}",
-    )
+    lane = (origin or DAILY).lane
+    if order_event_wanted(order_date, lane, today_ist(), _event_max_age_days()):
+        emit_event(
+            session,
+            EventType.ORDER_STORED,
+            case,
+            {"cnr": cnr, "order_no": order_no, "order_date": order_date, "document_id": str(doc.id)},
+            dedupe=f"order_stored:{cnr}:{order_no}:{order_date}",
+        )
     session.flush()
     return {
         "document_id": str(doc.id),

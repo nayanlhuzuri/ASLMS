@@ -1,5 +1,6 @@
 """Group 3 — cases and the dossier blocks. Every field of the Search by CNR and Current Status responses has a
-column here (docs/schema/napix_coverage.md §C); the whole response is also kept in `case_snapshots`."""
+column here (docs/schema/napix_coverage.md §C); the whole response is kept once in `napix_responses`, and
+`case_snapshots` names the answer and block of each version (design storage-tidy-up)."""
 
 from __future__ import annotations
 
@@ -33,6 +34,15 @@ from aslms.db.base import (
     pg_enum,
     uuid_fk,
     uuid_pk,
+)
+
+# column comments of migration 0049 (design storage-tidy-up, Data step 5)
+RAW_NOT_WRITTEN = (
+    "Not written since migration 0049 (design storage-tidy-up); the verbatim answer is in napix_responses."
+)
+SNAPSHOT_PAYLOAD_COMMENT = (
+    "The block only when no stored answer holds it; otherwise NULL and the block is napix_responses.payload "
+    "(response_id, payload_key). Design storage-tidy-up."
 )
 
 
@@ -191,7 +201,7 @@ class Case(TimestampMixin, RefNoMixin, CreatedByMixin, Base):
     merged_into_case_id: Mapped[uuid.UUID | None] = uuid_fk("cases.id", nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     search_vector: Mapped[str | None] = mapped_column(TSVECTOR)
-    raw: Mapped[dict | None] = mapped_column(JSONB)
+    raw: Mapped[dict | None] = mapped_column(JSONB, comment=RAW_NOT_WRITTEN)
     # the one next hearing, derived (design next-date-direct, decision 4; migration 0034)
     next_hearing_on: Mapped[date | None] = mapped_column(Date)
     next_hearing_basis: Mapped[NextHearingBasis | None] = mapped_column(
@@ -223,7 +233,8 @@ class CaseParty(TimestampMixin, Base):
     role: Mapped[PartyRole] = mapped_column(pg_enum(PartyRole, "party_role"), nullable=False)
     party_no: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    name_normalised: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    # no index (design storage-tidy-up, decision 9): the only query is a leading-wildcard LIKE
+    name_normalised: Mapped[str] = mapped_column(Text, nullable=False)
     address: Mapped[str | None] = mapped_column(Text)
     has_legal_heir: Mapped[bool | None] = mapped_column(Boolean)
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
@@ -430,13 +441,21 @@ class SnapshotSource(enum.StrEnum):
 
 
 class CaseSnapshot(CreatedAtMixin, Base):
-    """The whole dossier / status block, verbatim, deduplicated by sha256."""
+    """One version of a case's dossier or Current Status block, deduplicated by the block's sha256. The block itself
+    lives once, verbatim, in `napix_responses` (`response_id`, and `payload_key` for a block of a Current Status
+    answer); `payload` holds it only when no stored answer does (design storage-tidy-up, decisions 1 and 2). Read it
+    through `services.cases.snapshot_block`."""
 
     __tablename__ = "case_snapshots"
     __table_class__ = TableClass.DERIVED
-    __table_args__ = (UniqueConstraint("case_id", "payload_sha256"),)
+    __table_args__ = (
+        UniqueConstraint("case_id", "payload_sha256"),
+        CheckConstraint("payload IS NOT NULL OR response_id IS NOT NULL", name="payload_home"),
+        CheckConstraint("payload_key IS NULL OR response_id IS NOT NULL", name="payload_key"),
+    )
     id: Mapped[uuid.UUID] = uuid_pk()
-    case_id: Mapped[uuid.UUID] = uuid_fk("cases.id")
+    # served by the unique (case_id, payload_sha256) index (decision 9)
+    case_id: Mapped[uuid.UUID] = uuid_fk("cases.id", index=False)
     source: Mapped[SnapshotSource] = mapped_column(pg_enum(SnapshotSource, "snapshot_source"), nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
@@ -445,4 +464,7 @@ class CaseSnapshot(CreatedAtMixin, Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
     payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    response_id: Mapped[uuid.UUID | None] = uuid_fk("napix_responses.id", nullable=True, index=False)
+    payload_key: Mapped[str | None] = mapped_column(String(40))
+    # none_as_null: a Python None is SQL NULL (the block is in the answer), never the JSON value null
+    payload: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), comment=SNAPSHOT_PAYLOAD_COMMENT)

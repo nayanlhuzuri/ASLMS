@@ -205,7 +205,7 @@ tables land. Only `archive` is created, on first use.
 
 ## 10. NAPIX dossier coverage (what is added)
 
-`case_snapshots.payload` keeps the full dossier, so nothing is lost today. Already modelled:
+`napix_responses.payload` keeps every answer verbatim, referenced from `case_snapshots` (amended 25 Oct 2026, design storage-tidy-up), so nothing is lost. Already modelled:
 `case_hearings`, `case_acts`, `case_links`, `case_parties`, `case_advocates`, `orders`, `case_types`,
 `benches`, `category`, `judicial_branch`, `coram`. Added by this milestone:
 

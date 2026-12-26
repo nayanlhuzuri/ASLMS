@@ -506,13 +506,13 @@ class QueueRunner:
                 raise RuntimeError("NAPIX is off: status batches cannot run")
             # design manual-case-entry, decision 48: a `dc:` batch goes to the District Court client and window
             source = self.dc if tracking.batch_family(ref) == DC_FAMILY else self.hc
-            rep = await run_status_batch(s, source, ref)
+            rep = await run_status_batch(s, source, ref, recorder=self.recorder)
             return rep.as_dict(), rep.requested == 0
         if kind == FetchKind.ORDER_PDF:
             if self.hc is None:
                 raise RuntimeError("NAPIX is off: order PDFs cannot be fetched")
             cnr = ref.split("|", 1)[0]
-            return await fetch_order_pdf(s, self._source_for(s, cnr), self.store, ref)
+            return await fetch_order_pdf(s, self._source_for(s, cnr), self.store, ref, origin)
         if kind == FetchKind.ENTRY_RECHECK:
             if self.hc is None:
                 raise RuntimeError("NAPIX is off: entries cannot be re-checked")
@@ -717,7 +717,7 @@ class QueueRunner:
         else:
             cnr = ref.upper()
         fetched = await court_search.fetch_dossier(
-            s, self.hc, court, cnr, source=FirstSeenSource.SEARCH, origin=origin
+            s, self.hc, court, cnr, source=FirstSeenSource.SEARCH, origin=origin, recorder=self.recorder
         )
         result: dict[str, Any] = {
             "cnr": cnr,
@@ -743,7 +743,7 @@ class QueueRunner:
         if court is None:
             return {"error": f"no court {cnr[:6]}"}, True
         fetched = await court_search.fetch_dossier(
-            s, self.dc, court, cnr, source=FirstSeenSource.SEARCH, origin=origin
+            s, self.dc, court, cnr, source=FirstSeenSource.SEARCH, origin=origin, recorder=self.recorder
         )
         return {
             "cnr": cnr,

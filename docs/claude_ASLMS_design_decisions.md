@@ -6041,3 +6041,45 @@ passed, tsc and eslint clean. On the owner's go, deployed at 10:44:59 to 10:45:0
 and recreated alone with `--no-deps --force-recreate` and the court-data switch on (true in api, worker and worker2),
 build ID HeYa9vlaZHWkfqyUYJ7O3 equal to the image's, the icon path present in the served bundle, `/` 307, `/login` 200,
 API health 200, `aslms-backup-1` up. Frontend only, no migration, no API change.
+
+## Storage tidy-up: one verbatim copy per NAPIX answer (2026-12-26)
+
+**Built (row 156, design `storage-tidy-up`, branch `feature/storage-tidy-up`; migrations 0049 and 0050).**
+- `napix_responses` is the only verbatim home of every JSON answer. The trigger `napix_responses_frozen` makes a stored
+  answer unchangeable (only `last_seen_at` moves); it is never purged.
+- `case_snapshots` gains `response_id` and `payload_key` and `payload` becomes nullable (kept only when no stored answer
+  holds the block); two CHECKs; the block is rebuilt exactly and snapshots heal themselves on a later fetch.
+- `cases.raw` and `orders.raw` are no longer written. `aslms ops storage-tidy` (report, then `--apply`; batched, rows
+  locked by the worker skipped, `--step`, `--batch`, `--max-seconds`, exit 3 when work is left) points snapshots at their
+  answers and empties a `cases.raw` or `orders.raw` value only when its content is found inside a stored answer of the
+  case; anything unverifiable is kept. One `job_runs` row (`storage-tidy`) and one audit row `system.storage_tidied`.
+- Order events (`order_found`, `order_stored`) are written only for a person's request or an order dated within
+  `ALERT_EVENT_MAX_AGE_DAYS` of today, so no `new_order` alert is lost; existing events are never deleted.
+- New cause-list entries keep a slim `raw`; `ix_case_snapshots_case_id` and `ix_case_parties_name_normalised` dropped.
+- Runbook section 35; District Court and manual case entry fetches (rows 293 to 298) are covered the same way.
+
+**Decisions and reasons.** One home in `napix_responses`, not `case_snapshots` as the coverage addendum's letter said:
+the recorder already stores every API there, the System health inspector reads it, and one Current Status answer covers
+up to 300 cases. The addendum and DB_STANDARD section 10 were amended through the design (flagged conflict with the
+plan's addendum, resolved by the approved note). The data step is a command, not part of the migration, so the migration
+is short and the long work runs beside the worker. Order events follow the alert rule's date test and the request lane,
+not the backlog's "load lane" wording, because in dev every order-PDF queue row sits in the `daily` lane. Owner's answer
+(25 Oct 2026): no compression change at all (no lz4, no toast target).
+
+**Deviations from the design** (design note, Deviations 1 to 13). Migration numbers are 0049 and 0050, not 0028: 0049
+created the two CHECKs with doubled names and, as an edited migration is refused, 0050 renames them. `snapshot_ref` takes
+the caller's session. The apply touches `updated_at` of the rows it empties, so the next Insights refresh and research
+index read those cases once (content unchanged). `storage-tidy` joined the scheduler's job-repair set. A new audit label
+changed `enumCodes.json` and `messages.ts` by one line each. Migration 0049 took about 2 minutes on a scratch copy (the
+CHECKs read every snapshot under the `migrate` lock).
+
+**Measured on a scratch copy of the dev data (26 Dec 2026).** Report 162 s; `--apply` 247 s, 806,650 rows changed, none
+kept, 0 snapshots without a reachable answer, 1,000 of 1,000 random snapshots rebuilt to their hash; `VACUUM (FULL,
+ANALYZE)` 12 s: `case_snapshots` 517 to 110 MB, `cases` 354 to 177 MB, `orders` 273 to 165 MB; downgrade restores every
+value in 53 s.
+
+**Left for later.** The deploy (migrate step, the report and `--apply`, the optional `VACUUM FULL` in a short stop) and
+the guides catch-up are row 343. The `fetch_queue` done rows were reviewed and not purged in this item (decision 12).
+Process Workflows, Software Documentation and Hosting Guide were not changed: no screen, setting or user-visible rule
+changed; the runbook (`docs/operations.md`) carries the new command. `docs/schema/schema.md` already holds the as-built
+note for migrations 0049 and 0050.

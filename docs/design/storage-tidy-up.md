@@ -551,3 +551,58 @@ f. **No `fetch_queue` purge now**, and the addendum aligned with schema.md's "no
    (decision 12). Revisit after the historical load, as a new row if wanted.
 g. **The `VACUUM FULL` window on dev.** *Recommended: yes, once, after `--apply`.* It returns about 330 MB within a
    minute, while `api`, `worker` and `scheduler` are stopped.
+
+## Deviations
+
+Recorded by the developer at build time (26 Dec 2026, branch `feature/storage-tidy-up`).
+
+1. **Migration numbers 0049 and 0050.** The design expected 0028; 0028 to 0048 went to other rows, so the schema
+   migration is 0049 (`0049_storage_tidy_up.py`, revises 0048). 0049 passed the full names
+   `ck_case_snapshots_payload_home` / `_key` to `create_check_constraint`, and the naming convention prefixed them
+   again (`ck_case_snapshots_ck_case_snapshots_payload_home`). The repository guard refuses any edit of an existing
+   migration file, applied or not, so a second migration, `0050_storage_tidy_up_names.py`, renames the two CHECKs to
+   the design's names (catalog only; its downgrade renames them back so 0049's downgrade finds them). Both are applied
+   together by the one `migrate` step.
+2. **`snapshot_ref(session, recorder, result, block)`** takes the caller's session, which the Services text leaves out:
+   a recorder without a session factory (the queue runner) writes the answer in the caller's session. `store_now`
+   writes there inside a savepoint, so a failed write leaves the item's transaction usable and the snapshot keeps its
+   payload.
+3. **District Court and manual case entry, built after this design** (rows 293 to 298), are covered the same way:
+   `fetch_dossier`'s District Court callers (the runner's `_dc_dossier`, Fetch From Court for a District Court case) and
+   the two dossier fetches of a case-entry lookup (`services/case_entry.py`) pass their recorder, and the source-scan
+   test reads `case_entry.py` too (nine call sites). The tidy command's API lists hold the District Court `cnr` and
+   `currentStatus` paths beside the High Court's, and a Current Status answer that is a lone record (the District
+   Court form without the `cases<n>` wrapper) is matched as a whole answer with `payload_key` NULL.
+4. **The report's verifiable counts** for `cases.raw` and `orders.raw` are taken against the stored CNR answers whose
+   hash is one of the case's dossier versions, so a dry run before any apply gives the numbers Verification 2 expects;
+   the apply itself empties a value only against an answer a snapshot of the case names, as written.
+5. **Column comments** are also set in the models (`comment=` on `cases.raw`, `orders.raw` and `case_snapshots.payload`)
+   so `test_database_matches_the_models` agrees with the migration.
+6. **`updated_at` is touched** on the `cases` and `orders` rows the apply empties (the `set_updated_at` trigger cannot
+   be bypassed by `aslms_app`): the next Insights refresh and research-index sheet comparison read those cases once.
+   Their content does not change. Written in the runbook (section 35).
+7. **`fetch_order_pdf` gains `origin`** (the claimed row's; a missing one counts as `daily`), passed by the runner, as
+   the Services text implies; `enqueue_order_pdfs` reads the lane of the origin after `queue.from_parent`, so a row a
+   request took over writes its events.
+8. **A portal label** for the new audit action: `system.storage_tidied` is in `AUDIT_ACTIONS`, so the exported
+   `frontend/src/lib/enumCodes.json` and `frontend/src/lib/messages.ts` ("Duplicate Court Data Copies Emptied") change
+   by one line each, as the audit-name tests require. No screen changes.
+9. **Compression.** Following the owner's answer c, the migration test asserts that `document_text.full_text` keeps its
+   default compression (`attcompression` empty), in place of the `'l'` the Tests section named.
+10. **Migration time.** On a scratch copy of the dev data (334,009 snapshots) 0049 took about 2 minutes, not seconds:
+    adding the two CHECKs reads every snapshot under the `migrate` step's lock. It runs inside the migrate downtime.
+11. **The slim cause-list test** truncates `section` (250 characters) rather than `case_no_text`: a provisional case
+    takes `case_no_text` into `cases.case_no_text`, a varchar(80), so a 250-character case number cannot make a case.
+    That limit predates this item and is not changed here.
+12. **The job name `storage-tidy`** joins the scheduler's start-up repair set (`services/job_repair.py`), because every
+    `job_runs` name must have exactly one owner (`test_job_repair_sets_cover_every_job_name`): a row a killed run left
+    `running` is marked failed when the scheduler next starts, and a live run writes its own final status at its end.
+13. **`case_snapshots.payload` is `JSONB(none_as_null=True)`** in the model: by default SQLAlchemy stores a Python None
+    in a JSON column as the JSON value `null`, which `COALESCE(payload, …)` would return in place of the answer and the
+    downgrade would not refill. The tests assert SQL NULL and no JSON `null`. No DDL difference.
+
+**Measurements (scratch copy of the dev data, 26 Dec 2026; the dev database itself was only read by `pg_dump`):**
+report 162 s with 134,347 CNR and 199,662 status snapshots matchable, 88,125 `cases.raw` and 414,516 `orders.raw`
+verifiable, none kept; `--apply` 247 s, 806,650 rows changed; 0 snapshots without a reachable answer; 1,000 of 1,000
+random snapshots rebuilt to their hash; `VACUUM (FULL, ANALYZE)` 12 s, `case_snapshots` 517 → 110 MB, `cases` 354 →
+177 MB, `orders` 273 → 165 MB; the downgrade to 0048 restored every value in 53 s.

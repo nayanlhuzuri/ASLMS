@@ -3,7 +3,8 @@
 `preflight`, `store-check` (design pre-pilot-hardening), `db-guard`, `role-passwords`, `migrate`, `backup`,
 `backup-scheduler`, `backup-status`, `restore-check`, `restore`, `repair-jobs`, `load-report`, `sample-cnrs`, `make-cert` and, from Part B, `metrics` (the operations
 exporter); from court-data-freshness, `purge-call-log` and `retention-report`; from followups-oct, `pool-check` (the
-connection budget under load, read-only). None calls NAPIX; none prints a secret."""
+connection budget under load, read-only); from storage-tidy-up, `storage-tidy` (one verbatim copy per NAPIX answer).
+None calls NAPIX; none prints a secret."""
 
 from __future__ import annotations
 
@@ -453,3 +454,45 @@ def retention_report_cmd(fmt: str = typer.Option("md", "--format", help="md | js
         ],
     ]
     print("\n".join(lines))
+
+
+# ------------------------------------------------------------------------------------------------ storage tidy-up
+
+_TIDY_STEPS = {"snapshots": "snapshots", "cases-raw": "cases_raw", "orders-raw": "orders_raw"}
+
+
+@ops_app.command("storage-tidy")
+def storage_tidy_cmd(
+    apply_: bool = typer.Option(False, "--apply", help="act; without it the command only reports (dry run)"),
+    step: str = typer.Option("all", "--step", help="snapshots | cases-raw | orders-raw | all"),
+    batch: int = typer.Option(5000, "--batch", min=1, help="rows per batch, each committed on its own"),
+    max_seconds: int = typer.Option(1800, "--max-seconds", min=1, help="stop between batches after this"),
+    fmt: str = typer.Option("md", "--format", help="md | json"),
+) -> None:
+    """One verbatim copy per NAPIX answer (design storage-tidy-up, decision 6). Without --apply: the read-only report
+    (matchable snapshot payloads, verifiable `cases.raw` and `orders.raw` values, sizes). With --apply: the verified
+    rows in batches, resumable and safe while the worker runs; one `job_runs` row and, when rows changed, one audit
+    row. Exit 3 when --max-seconds stopped it with work left (run it again). No NAPIX call."""
+    from aslms.db.session import get_sessionmaker, session_scope
+    from aslms.services import storage_tidy
+
+    if step != "all" and step not in _TIDY_STEPS:
+        raise typer.BadParameter(f"--step is one of {', '.join([*_TIDY_STEPS, 'all'])}")
+    if not apply_:
+        with session_scope() as s:
+            r = storage_tidy.report(s)
+        print(json.dumps(r, indent=2, default=str) if fmt == "json" else storage_tidy.report_markdown(r))
+        return
+    steps = storage_tidy.STEPS if step == "all" else (_TIDY_STEPS[step],)
+    out = storage_tidy.apply(get_sessionmaker(), steps=steps, batch=batch, max_seconds=max_seconds)
+    if fmt == "json":
+        print(json.dumps(out, indent=2, default=str))
+    else:
+        for name, c in out["steps"].items():
+            rprint(
+                f"{name}: changed {c['changed']}, kept {c['kept']}, seen {c['seen']} in {c['batches']} batch(es)"
+            )
+        rprint(f"{out['status']} in {out['seconds']} s; job run {out['job_run_id']}")
+    if out["more"]:
+        rprint("[yellow]stopped by --max-seconds with work left: run it again[/yellow]")
+        raise typer.Exit(3)

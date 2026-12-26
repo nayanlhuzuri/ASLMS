@@ -39,6 +39,7 @@ from aslms.db.base import (
     uuid_fk,
     uuid_pk,
 )
+from aslms.domain.cases import RAW_NOT_WRITTEN
 from aslms.domain.reference import DocType
 
 
@@ -275,7 +276,7 @@ class Order(TimestampMixin, Base):
     )
     download_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     last_error: Mapped[str | None] = mapped_column(Text)
-    raw: Mapped[dict | None] = mapped_column(JSONB)
+    raw: Mapped[dict | None] = mapped_column(JSONB, comment=RAW_NOT_WRITTEN)
     next_date_status: Mapped[OrderNextDateStatus] = mapped_column(
         pg_enum(OrderNextDateStatus, "order_next_date_status"), nullable=False, server_default="pending"
     )
