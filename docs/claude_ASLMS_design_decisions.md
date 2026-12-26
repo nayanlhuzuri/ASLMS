@@ -6083,3 +6083,21 @@ the guides catch-up are row 343. The `fetch_queue` done rows were reviewed and n
 Process Workflows, Software Documentation and Hosting Guide were not changed: no screen, setting or user-visible rule
 changed; the runbook (`docs/operations.md`) carries the new command. `docs/schema/schema.md` already holds the as-built
 note for migrations 0049 and 0050.
+
+### Row 156 deployed (2026-12-26)
+On the owner's go, with the owner present, row 156 `storage-tidy-up` was deployed from `main` at 16cc8ab. Images built
+from a clean worktree; the app services and PgBouncer stopped at 15:17:17; the `migrate` step passed its code check
+(migrations up to 0050), wrote and listed the backup `20261226-1517-pre-migrate`, applied 0049 and 0050 (seed nothing to
+insert, audit row `system.migrated`) and ended at 15:57:12, the backup taking most of the 40 minutes. With only
+PgBouncer up and the portal still down: the report counted 134,347 dossier and 199,662 status snapshot payloads, 88,125
+`cases.raw` and 414,516 `orders.raw` all matchable, none kept; `aslms ops storage-tidy --apply` changed 334,009
+snapshots, 88,125 cases and 414,516 orders, kept 0, in 262 s (exit 0); the report run again showed every count 0 and
+334,009 snapshots pointing to their answer, so no row was skipped by a worker lock (advisory 2 of row 344 did not
+arise). `VACUUM (FULL, ANALYZE) case_snapshots, cases, orders` run as `-U aslms` (the runbook's `$POSTGRES_USER` is
+advisory 3 of row 344) took 12 s: `case_snapshots` 581.0 to 109.8 MB, `cases` 639.9 to 178.8 MB, `orders` 320.5 to
+165.2 MB, about 1,088 MB returned; `napix_responses` 603.4 MB untouched. At 16:03:31 `api worker worker2 scheduler web
+ai-writer` were recreated with `--no-deps --force-recreate` and the court-data switch on (true in api, worker and
+worker2; `SUMMARIES_ENABLED`, `PRECEDENT_NOTES_ENABLED` and `RESEARCH_INDEX_ENABLED` true in api), web build ID
+XjiaLMFQoT68UhnXcurdR equal to the image's, `/` 307, `/login` 200, API health 200, 18 containers, `aslms-backup-1` up.
+Portal down 15:17 to 16:03. The court queue was empty at the restart, so the first fetches written the new way
+(snapshots naming their answer, no `cases.raw`) come with the evening jobs; Verification 4 is checked then.
