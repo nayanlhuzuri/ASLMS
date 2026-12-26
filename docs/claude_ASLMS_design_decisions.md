@@ -6032,3 +6032,12 @@ court queue was empty at 08:33: no case refresh and no order PDF waiting, 414,44
 `feature/list-search-admin-done` and `feature/list-search-case-page-done` wait to be pushed while GitHub is unreachable
 (the row 181 report's Push section predates the successful push of `main`). Still to come: the owner's browser check of
 the search boxes and sort headers (rows 340 and 341) and the advisories of row 342.
+
+### Insights side-menu icon deployed (2026-12-26)
+The owner noticed that Insights under Oversight had no icon. It was the only side-menu entry missing from `NAV_ICONS`
+(`frontend/src/components/shell/icons.tsx`) since row 259. Fixed in 6cd4d54: an `InsightsIcon` (a pie chart, set apart
+from the Reports bars) and a test, `icons.test.tsx`, that fails when any `NAV` entry has no icon. Full portal suite 3,606
+passed, tsc and eslint clean. On the owner's go, deployed at 10:44:59 to 10:45:06 from `main` at 6cd4d54: `web` rebuilt
+and recreated alone with `--no-deps --force-recreate` and the court-data switch on (true in api, worker and worker2),
+build ID HeYa9vlaZHWkfqyUYJ7O3 equal to the image's, the icon path present in the served bundle, `/` 307, `/login` 200,
+API health 200, `aslms-backup-1` up. Frontend only, no migration, no API change.
