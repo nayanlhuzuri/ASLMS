@@ -6018,3 +6018,17 @@ the `case-tab-search` fixture.
 (design Verification); follow-ups row 341. This closes the four rounds of row 175. Process Workflows 4.3 updated; the
 Software Documentation and Hosting Guide were not changed (no new command, setting or deploy step).
 
+
+## Rows 180 and 181 deployed (2026-12-26)
+
+Rows 180 `list-search-admin` and 181 `list-search-case-page` deployed together 26 Dec 2026 from `main` at 5bed7b2 (on
+the owner's go; CI green on af84d35, row 180's merge; row 181's run was in progress and GitHub then became unreachable
+from this machine). The images were built from a clean worktree of `main`, then `api worker worker2 scheduler web
+ai-writer` were recreated with `--no-deps --force-recreate` and the court-data switch on (08:32:31 to 08:32:57). No
+migration, no seed change. Checks: the web build ID equals the image's (`OwuuZSYoTEyP-yHY20WbE`), `NAPIX_ENABLED` is
+true in api, worker and worker2, `SUMMARIES_ENABLED` and `PRECEDENT_NOTES_ENABLED` true in api; `/` answered 307,
+`/login` 200, API health 200, 18 containers up and `aslms-backup-1` up. With the machine on overnight (owner, 25 Dec) the
+court queue was empty at 08:33: no case refresh and no order PDF waiting, 414,443 orders with their PDF. The tags
+`feature/list-search-admin-done` and `feature/list-search-case-page-done` wait to be pushed while GitHub is unreachable
+(the row 181 report's Push section predates the successful push of `main`). Still to come: the owner's browser check of
+the search boxes and sort headers (rows 340 and 341) and the advisories of row 342.
