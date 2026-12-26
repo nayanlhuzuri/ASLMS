@@ -91,6 +91,16 @@ export function AssistantIcon() {
   );
 }
 
+/** Insights (design state-insights-portal): a pie chart, set apart from the Reports bars. */
+export function InsightsIcon() {
+  return (
+    <Svg>
+      <path d="M15 10.5A6 6 0 1 1 7.5 3" />
+      <path d="M10 2v6h6a6 6 0 0 0-6-6z" />
+    </Svg>
+  );
+}
+
 export function ReportsIcon() {
   return (
     <Svg>
@@ -199,6 +209,7 @@ export const NAV_ICONS: Record<string, () => ReactNode> = {
   search: () => <SearchIcon />,
   assistant: AssistantIcon,
   requests: RequestsIcon,
+  insights: InsightsIcon,
   reports: ReportsIcon,
   audit: AuditIcon,
   data: DataIcon,
