@@ -34,6 +34,7 @@ from aslms.services.court_search import (
     CourtSearchFailure,
     NotFoundAtCourt,
 )
+from aslms.services.list_search import ListSearchError
 from aslms.services.list_sort import ListSortError
 from aslms.services.napix_store import NapixRecorder
 from aslms.services.visibility import NotVisibleCase
@@ -172,20 +173,30 @@ def case_parties(
         raise _http(exc) from exc
 
 
+# design list-search, round 4: the case tabs' search and order
+TAB_LIST_ERRORS = (ListSearchError, ListSortError)
+TAB_Q = "2 to 100 characters: every word in a column the tab shows, or a date (400 `bad_q`)"
+TAB_DIR = "asc or desc (400 `bad_sort` otherwise)"
+
+
 @router.get("/{ref}/hearings", response_model=schemas.HearingListOut)
 def case_hearings(
     ref: str,
     limit: int = case_search.DEFAULT_LIMIT,
     offset: int = 0,
+    q: str | None = Query(None, description=TAB_Q),
+    dir: str | None = Query(None, description="desc (newest first, the default) or asc"),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(read),
 ) -> schemas.HearingListOut:
     case = _case(session, ref)
     try:
-        page = case_detail.hearings(session, user, case, limit=limit, offset=offset)
+        page = case_detail.hearings(session, user, case, limit=limit, offset=offset, q=q, dir=dir)
     except NOT_FOUND as exc:
         raise _http(exc) from exc
-    return schemas.HearingListOut(items=page.items, total=page.total)
+    except TAB_LIST_ERRORS as exc:
+        raise list_error(exc) from exc
+    return schemas.HearingListOut(items=page.items, total=page.total, total_all=page.total_all)
 
 
 @router.get("/{ref}/orders", response_model=schemas.OrderListOut)
@@ -193,6 +204,9 @@ def case_orders(
     ref: str,
     limit: int = case_search.DEFAULT_LIMIT,
     offset: int = 0,
+    q: str | None = Query(None, description=TAB_Q),
+    sort: str | None = Query(None, description="date or order_no; without it newest order date first"),
+    dir: str | None = Query(None, description=TAB_DIR),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(read),
 ) -> schemas.OrderListOut:
@@ -200,10 +214,12 @@ def case_orders(
     comes with `documents-uploads`."""
     case = _case(session, ref)
     try:
-        page = case_detail.orders(session, user, case, limit=limit, offset=offset)
+        page = case_detail.orders(session, user, case, limit=limit, offset=offset, q=q, sort=sort, dir=dir)
     except NOT_FOUND as exc:
         raise _http(exc) from exc
-    return schemas.OrderListOut(items=page.items, total=page.total)
+    except TAB_LIST_ERRORS as exc:
+        raise list_error(exc) from exc
+    return schemas.OrderListOut(items=page.items, total=page.total, total_all=page.total_all)
 
 
 @router.get(
@@ -239,15 +255,19 @@ def case_listings(
     ref: str,
     limit: int = case_search.DEFAULT_LIMIT,
     offset: int = 0,
+    q: str | None = Query(None, description=TAB_Q),
+    dir: str | None = Query(None, description="desc (newest first, the default) or asc"),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(read),
 ) -> schemas.ListingListOut:
     case = _case(session, ref)
     try:
-        page = case_detail.listings(session, user, case, limit=limit, offset=offset)
+        page = case_detail.listings(session, user, case, limit=limit, offset=offset, q=q, dir=dir)
     except NOT_FOUND as exc:
         raise _http(exc) from exc
-    return schemas.ListingListOut(items=page.items, total=page.total)
+    except TAB_LIST_ERRORS as exc:
+        raise list_error(exc) from exc
+    return schemas.ListingListOut(items=page.items, total=page.total, total_all=page.total_all)
 
 
 @router.get("/{ref}/links", response_model=schemas.LinkListOut)
@@ -280,6 +300,9 @@ def case_timeline(
     ref: str,
     limit: int = case_search.DEFAULT_LIMIT,
     offset: int = 0,
+    q: str | None = Query(
+        None, description="2 to 100 characters: the event's label or its date (400 `bad_q`)"
+    ),
     session: Session = Depends(get_session),
     user: User = Depends(read),
 ) -> schemas.TimelineListOut:
@@ -287,10 +310,12 @@ def case_timeline(
     `cases.view_all`; notes, documents, requests, stages and alerts join in their own items."""
     case = _case(session, ref)
     try:
-        page = case_detail.timeline(session, user, case, limit=limit, offset=offset)
+        page = case_detail.timeline(session, user, case, limit=limit, offset=offset, q=q)
     except NOT_FOUND as exc:
         raise _http(exc) from exc
-    return schemas.TimelineListOut(items=page.items, total=page.total)
+    except TAB_LIST_ERRORS as exc:
+        raise list_error(exc) from exc
+    return schemas.TimelineListOut(items=page.items, total=page.total, total_all=page.total_all)
 
 
 # ------------------------------------------------------------------------------------------------ the court

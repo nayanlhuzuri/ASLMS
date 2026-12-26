@@ -16,10 +16,11 @@
  * court" for everyone, Fetch Order or Try Again for holders of `cases.update_from_court`.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 import { OrderFetch } from "@/components/case/CourtUpdate";
 import { fileState, fileUrl } from "@/components/case/Orders";
+import { TabToolbar, tabQuery } from "@/components/case/TabSearch";
 import {
   buttonClass,
   Collapsible,
@@ -28,7 +29,9 @@ import {
   isUpdating,
   keepPreviousWithin,
   Loading,
+  NoMatches,
   Pagination,
+  type SortOption,
   Updating,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -40,6 +43,8 @@ import { formatDate } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { PAGE } from "@/lib/params";
 import { apiCasePath } from "@/lib/refs";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import { useListState } from "@/lib/useListState";
 
 import s from "./claim.module.css";
 
@@ -122,28 +127,73 @@ export function OrderRow({
   );
 }
 
+const LO = T.list.casePage.orders;
+/** Design list-search, round 4: the Orders lists' sorts (the order date, newest first by default, or the number). */
+export const ORDER_SORTS: SortOption[] = [
+  { key: "date", label: LO.orderDate, type: "date" },
+  { key: "order_no", label: LO.orderNo, type: "number" },
+];
+
+/**
+ * The orders of a case with their server search and order (design list-search, round 4: the case page's Orders tab
+ * and the modal's Orders share `q` and `sort`); a new search or order goes back to the first page.
+ */
+export function useOrderList(caseRef: string) {
+  const state = useListState({ mode: "local", sortKeys: ORDER_SORTS.map((o) => o.key) });
+  const query = tabQuery(state);
+  const [offset, setOffset] = useKeyedOffset(`${query.q ?? ""}|${query.sort ?? ""}|${query.dir ?? ""}`);
+  const list = useQuery({
+    queryKey: [...caseKey(caseRef), "orders", "page", offset, query],
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
+    queryFn: () => api<OrderList>(`${apiCasePath(caseRef)}/orders`, { query: { limit: PAGE, offset, ...query } }),
+  });
+  return { state, query, offset, setOffset, list };
+}
+
+/** The Orders lists' toolbar: the search, Sort By at every width (the list is not a table), the order line and count. */
+export function OrderToolbar({ orders, children }: { orders: ReturnType<typeof useOrderList>; children?: ReactNode }) {
+  const data = orders.list.data;
+  if (!data) return null;
+  return (
+    <TabToolbar
+      state={orders.state}
+      words={LO}
+      options={ORDER_SORTS}
+      total={data.total}
+      totalAll={data.total_all}
+      sortAlways
+      busy={orders.list.isFetching}
+      label={T.case.orders}
+    >
+      {children}
+    </TabToolbar>
+  );
+}
+
 /**
  * The Orders tab of the modal: every order of the case (newest first, as the API orders them) as a collapsible row,
- * paged by `PAGE` with the kit's `Pagination`, as the case page's Orders tab (design portal-ui-polish, decision 7).
+ * paged by `PAGE` with the kit's `Pagination`, as the case page's Orders tab (design portal-ui-polish, decision 7), with
+ * the same search and order (design list-search, round 4).
  */
 export function OrderRows({ caseRef }: { caseRef: string }) {
-  const [offset, setOffset] = useState(0);
-  const list = useQuery({
-    queryKey: [...caseKey(caseRef), "orders", "page", offset],
-    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
-    queryFn: () => api<OrderList>(`${apiCasePath(caseRef)}/orders`, { query: { limit: PAGE, offset } }),
-  });
+  const orders = useOrderList(caseRef);
+  const { list, query, offset, setOffset } = orders;
   if (list.isPending) return <Loading />;
   if (list.error) return <ErrorBanner error={list.error} onRetry={() => list.refetch()} />;
-  if (list.data.items.length === 0) return <EmptyState>{T.case.noOrders}</EmptyState>;
+  if (list.data.items.length === 0 && !query.q && (list.data.total_all ?? 0) === 0) return <EmptyState>{T.case.noOrders}</EmptyState>;
   return (
     <div className="stack">
+      <OrderToolbar orders={orders} />
       <Updating active={isUpdating(list)}>
-        <div className={s.orders}>
-          {list.data.items.map((o) => (
-            <OrderRow key={o.id} caseRef={caseRef} order={o} />
-          ))}
-        </div>
+        {query.q && list.data.items.length === 0 ? (
+          <NoMatches q={query.q} onClear={orders.state.clear} />
+        ) : (
+          <div className={s.orders}>
+            {list.data.items.map((o) => (
+              <OrderRow key={o.id} caseRef={caseRef} order={o} />
+            ))}
+          </div>
+        )}
       </Updating>
       <Pagination offset={offset} limit={PAGE} total={list.data.total} onChange={setOffset} />
     </div>

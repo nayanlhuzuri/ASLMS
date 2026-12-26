@@ -10,20 +10,24 @@
  * decision 11); never the review state or the rule code. The court's sentence sits under "What the Order Says",
  * which shows the order read into its parts by rules where it has been read (design order-sections, decision 19), or
  * the reading's state as the server names it (design order-sections-review-advisories, decision 15).
+ *
+ * Design list-search, round 4: the list's server search (number, kind, details, judge, date; never the PDF's text) and
+ * its order (Order Date, Newest First by default, or Order Number), shared with the modal's Orders; "Search Inside These
+ * Orders" opens the content search over this case's documents (`/search?tab=text&case=…`).
  */
-import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { OrderRow } from "@/components/claim/OrderRow";
+import { OrderRow, OrderToolbar, useOrderList } from "@/components/claim/OrderRow";
 import { CourtOrderDialog } from "@/components/entry/CaseEntry";
-import { Button, EmptyState, ErrorBanner, isUpdating, keepPreviousWithin, Loading, Pagination, Updating, useOfficeName, useToast } from "@/components/ui";
-import { api } from "@/lib/api/client";
-import { caseKey, useCase } from "@/lib/api/hooks";
-import type { Order, OrderList } from "@/lib/api/types";
+import { Button, EmptyState, ErrorBanner, isUpdating, Loading, NoMatches, Pagination, Updating, useOfficeName, useToast } from "@/components/ui";
+import { useCase, useMe } from "@/lib/api/hooks";
+import type { Order } from "@/lib/api/types";
+import { can } from "@/lib/can";
 import { T } from "@/lib/messages";
 import { readingLabel } from "@/lib/nextDates";
 import { apiCasePath } from "@/lib/refs";
-import { PAGE } from "@/lib/params";
+import { PAGE, queryString } from "@/lib/params";
 
 import { OrderNotRead, OrderSays } from "./OrderSays";
 import s from "./case.module.css";
@@ -129,21 +133,32 @@ function CourtOrderUpload({ caseRef }: { caseRef: string }) {
   );
 }
 
+/** The content search over this case's documents, with the court orders group chosen (`documents.view`). */
+export function insideOrdersHref(caseRef: string): string {
+  return "/search" + queryString({ tab: "text", case: caseRef, group: "court_record" });
+}
+
 export function Orders({ caseRef }: { caseRef: string }) {
-  const [offset, setOffset] = useState(0);
-  const list = useQuery({
-    queryKey: [...caseKey(caseRef), "orders", "page", offset],
-    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
-    queryFn: () => api<OrderList>(`${apiCasePath(caseRef)}/orders`, { query: { limit: PAGE, offset } }),
-  });
+  const me = useMe();
+  // `useOrderList` keeps the earlier page on screen (`keepPreviousWithin`) while a new page, search or order loads
+  const orders = useOrderList(caseRef);
+  const { list, query, offset, setOffset } = orders;
+  const hasOrders = !!list.data && (list.data.total_all ?? list.data.total) > 0;
   return (
     <section className="stack" aria-label={T.case.orders}>
       <CourtOrderUpload caseRef={caseRef} />
+      {hasOrders ? (
+        <OrderToolbar orders={orders}>
+          {can(me.data, "documents.view") ? <Link href={insideOrdersHref(caseRef)}>{T.list.casePage.orders.searchInside}</Link> : null}
+        </OrderToolbar>
+      ) : null}
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
-          {list.data.items.length === 0 ? (
+          {query.q && list.data.items.length === 0 ? (
+            <NoMatches q={query.q} onClear={orders.state.clear} />
+          ) : list.data.items.length === 0 ? (
             <EmptyState title={T.case.noOrdersTitle}>{T.case.noOrders}</EmptyState>
           ) : (
             <>

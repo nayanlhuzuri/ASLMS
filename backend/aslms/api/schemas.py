@@ -1624,6 +1624,9 @@ class HearingOut(BaseModel):
 class HearingListOut(BaseModel):
     items: list[HearingOut]
     total: int
+    total_all: int | None = Field(
+        None, description="with `q`: the count without it; null when no `q` was sent"
+    )
 
 
 class OrderReadingBrief(BaseModel):
@@ -1788,6 +1791,9 @@ class OrderOut(BaseModel):
 class OrderListOut(BaseModel):
     items: list[OrderOut]
     total: int
+    total_all: int | None = Field(
+        None, description="with `q`: the count without it; null when no `q` was sent"
+    )
 
 
 class ListingOut(BaseModel):
@@ -1811,6 +1817,9 @@ class ListingOut(BaseModel):
 class ListingListOut(BaseModel):
     items: list[ListingOut]
     total: int
+    total_all: int | None = Field(
+        None, description="with `q`: the count without it; null when no `q` was sent"
+    )
 
 
 class LinkOut(BaseModel):
@@ -1861,6 +1870,9 @@ class TimelineOut(BaseModel):
 class TimelineListOut(BaseModel):
     items: list[TimelineOut]
     total: int
+    total_all: int | None = Field(
+        None, description="with `q`: the count without it; null when no `q` was sent"
+    )
 
 
 class CourtSearchCnrIn(BaseModel):
@@ -2011,6 +2023,9 @@ class DocumentOut(BaseModel):
 class DocumentListOut(BaseModel):
     items: list[DocumentOut]
     total: int
+    total_all: int | None = Field(
+        None, description="with `q`: the count without it; null when no `q` was sent"
+    )
 
 
 class DocumentTypeOut(BaseModel):
@@ -2637,6 +2652,9 @@ class CustodyHistoryOut(BaseModel):
     card: CustodyCardOut | None
     legs: list[CustodyLegOut]
     total: int
+    total_all: int | None = Field(
+        None, description="with `q`: the count without it; null when no `q` was sent"
+    )
     remarks_shown: bool = Field(
         False,
         description="whether the legs carry their remark for this caller (a working basis, or a State-wide reader "
@@ -2830,6 +2848,9 @@ class NoteOut(BaseModel):
 class NoteListOut(BaseModel):
     items: list[NoteOut]
     total: int
+    total_all: int | None = Field(
+        None, description="with `q`: the count without it; null when no `q` was sent"
+    )
 
 
 class DraftDocumentOut(BaseModel):

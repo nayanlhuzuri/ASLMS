@@ -41,7 +41,7 @@ from aslms.domain.workflow import (
     CustodyHistory,
     NoteSource,
 )
-from aslms.services import access, attachments, inbox, visibility
+from aslms.services import access, attachments, inbox, list_search, list_sort, visibility
 from aslms.services.access import Member
 from aslms.services.attachments import Prepared
 from aslms.services.audit import Actor, snapshot, write_audit
@@ -797,6 +797,17 @@ def _list_stmt(
     return stmt
 
 
+def note_search(lq: list_search.ListQuery | None) -> Any:
+    """Design list-search, decision 25: the body, the kind's label, the author's name and the reference, and the
+    written date. Only ever ANDed onto the note visibility rule, so a note the caller may not read never matches."""
+    kind_label = select(RefNoteKind.label).where(RefNoteKind.code == CaseNote.kind).scalar_subquery()
+    return list_search.condition(
+        lq,
+        text=[CaseNote.body, kind_label, CaseNote.actor_name, CaseNote.ref_no],
+        timestamps=[CaseNote.created_at],
+    )
+
+
 def list_for_case(
     session: Session,
     user: User | Member,
@@ -806,16 +817,35 @@ def list_for_case(
     include_superseded: bool = True,
     limit: int | None = None,
     offset: int | None = None,
+    q: str | None = None,
+    dir: str | None = None,  # noqa: A002
 ) -> inbox.Page:
+    """The trail by `seq_no`, oldest first (`dir=asc`, the default) or newest first; `q` (design list-search, round 4)
+    narrows the notes the caller may read, and `extra["total_all"]` counts them without it."""
     visibility.require_visible(session, user, case)
+    lq = list_search.parse(q)
+    direction = list_sort.direction(dir, "asc")
     stmt = _list_stmt(session, user, case, kind=kind, include_superseded=include_superseded)
     limit = 50 if limit is None else max(1, min(int(limit), 200))
     offset = max(0, int(offset or 0))
-    total = int(session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0)
-    rows = session.scalars(stmt.order_by(CaseNote.seq_no).limit(limit).offset(offset)).all()
+
+    def count(st: Select) -> int:
+        return int(session.scalar(select(func.count()).select_from(st.order_by(None).subquery())) or 0)
+
+    total_all = None
+    if lq is not None:
+        total_all = count(stmt)
+        stmt = stmt.where(note_search(lq))
+    total = count(stmt)
+    by = CaseNote.seq_no.desc() if direction == "desc" else CaseNote.seq_no.asc()
+    rows = session.scalars(stmt.order_by(by).limit(limit).offset(offset)).all()
     labels = _kind_labels(session)
     writer = may_write(session, user, case)
-    return inbox.Page([note_out(session, user, n, labels=labels, writer=writer) for n in rows], total)
+    return inbox.Page(
+        [note_out(session, user, n, labels=labels, writer=writer) for n in rows],
+        total,
+        extra={"total_all": total_all},
+    )
 
 
 def list_drafts(session: Session, user: User | Member, case: Case) -> list[dict[str, Any]]:

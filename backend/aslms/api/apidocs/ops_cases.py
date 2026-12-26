@@ -14,6 +14,13 @@ VISIBLE = (
 REF = " `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR."
 PAGED = " Paging with `limit` and `offset`; `total` counts every item."
 TAB = {404: PLAIN}
+# design list-search, round 4: a tab's search and order
+TAB_SEARCH = {400: "bad_q bad_sort", 404: PLAIN}
+TAB_Q = (
+    " `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day "
+    "given as a date; it applies after the visibility rule, and `total_all` is the count without it (null "
+    "without `q`)."
+)
 COURT_GUARD = {
     400: "bad_input",
     429: "search_limit",
@@ -108,18 +115,22 @@ OPS: dict[str, Op] = {
     "GET /cases/{ref}/hearings": Op(
         "List a Case's Hearings",
         "The case's hearing history from the court, newest first: business date, purpose, bench, next date and "
-        "the business and short order texts." + REF + PAGED,
+        "the business and short order texts. `dir` is `desc` (newest first, the default) or `asc`. `q` matches "
+        "the purpose, bench, judge designation, list type, business and short order texts, and the hearing, "
+        "business and next dates." + TAB_Q + REF + PAGED,
         READ,
         rule=VISIBLE,
-        errors=TAB,
+        errors=TAB_SEARCH,
     ),
     "GET /cases/{ref}/orders": Op(
         "List a Case's Orders",
         "The court orders the court's record lists, newest first, each with its date, whether the PDF is stored "
-        "(`download_status`), the document id for the file, and the state of its reading." + REF + PAGED,
+        "(`download_status`), the document id for the file, and the state of its reading. `sort` (`date`, the "
+        "default, or `order_no`) with `dir` (`asc` or `desc`) orders the list. `q` matches the order number, kind, "
+        "details, judge and order date, never the PDF's text." + TAB_Q + REF + PAGED,
         READ,
         rule=VISIBLE,
-        errors=TAB,
+        errors=TAB_SEARCH,
     ),
     "GET /cases/{ref}/orders/{order_id}/sections": Op(
         "Read What an Order Says",
@@ -134,10 +145,14 @@ OPS: dict[str, Op] = {
     "GET /cases/{ref}/listings": Op(
         "List a Case's Cause-List Entries",
         "Every cause-list entry of the case, newest first: date, list type, court number, bench and item number, "
-        "as printed in the current version of each list." + REF + PAGED,
+        "as printed in the current version of each list. `dir` is `desc` (newest first, the default) or `asc`. "
+        "`q` matches the bench, list type, court number, item number, section, remarks and list date."
+        + TAB_Q
+        + REF
+        + PAGED,
         READ,
         rule=VISIBLE,
-        errors=TAB,
+        errors=TAB_SEARCH,
     ),
     "GET /cases/{ref}/links": Op(
         "List a Case's Linked Cases",
@@ -159,10 +174,11 @@ OPS: dict[str, Op] = {
         "Read a Case's Timeline",
         "Court and ownership events, newest first, with notes, documents, movements, stages and alerts as "
         "their own items. Other departments' recommendations appear only for See All Cases (`cases.view_all`); private notes and "
-        "documents only for those who may see them." + REF + PAGED,
+        "documents only for those who may see them. No other order. `q` matches the event's label and date only, "
+        "never its details." + TAB_Q + REF + PAGED,
         READ,
         rule=VISIBLE,
-        errors=TAB,
+        errors=TAB_SEARCH,
     ),
     "POST /cases/search-court": Op(
         "Search the Court",

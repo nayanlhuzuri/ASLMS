@@ -32,6 +32,7 @@ from aslms.services import custody as custody_svc
 from aslms.services.case_filters import CaseFilters
 from aslms.services.cases import CaseNotFound, resolve_case_ref
 from aslms.services.documents import DocumentError, UploadRefused
+from aslms.services.list_search import ListSearchError
 from aslms.services.list_sort import ListSortError
 from aslms.services.notes import DraftNotFound
 from aslms.services.scanner import Scanner
@@ -178,15 +179,23 @@ def custody_history(
     limit: int = 50,
     offset: int = 0,
     order: Literal["asc", "desc"] = "asc",
+    q: str | None = Query(
+        None,
+        description="2 to 100 characters: holder office, holder, designation, reason, pending action, the remark "
+        "only where `remarks_shown`, or a date (400 `bad_q`)",
+    ),
     session: Session = Depends(get_session),
     user: User = Depends(read),
 ) -> schemas.CustodyHistoryOut:
     """The custody card and the legs by `seq_no` (the case's movement record), oldest first or with
     `order=desc` newest first; the remark only for callers working on the case and State-wide readers holding
-    `cases.view_private_all`, which `remarks_shown` states."""
+    `cases.view_private_all`, which `remarks_shown` states. Design list-search, round 4: `q` narrows the legs and
+    `total_all` counts them without it; a hidden remark is never matched."""
     case = _case(session, ref)
     try:
-        out = custody_svc.history(session, user, case, limit=limit, offset=offset, order=order)
+        out = custody_svc.history(session, user, case, limit=limit, offset=offset, order=order, q=q)
+    except (ListSearchError, ListSortError) as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
     return schemas.CustodyHistoryOut(**out)
@@ -497,10 +506,16 @@ def list_notes(
     include_superseded: bool = True,
     limit: int = 50,
     offset: int = 0,
+    q: str | None = Query(
+        None, description="2 to 100 characters: body, kind, author or reference, or a date (400 `bad_q`)"
+    ),
+    dir: str | None = Query(None, description="asc (oldest first, the default) or desc"),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(read),
 ) -> schemas.NoteListOut:
-    """The notes trail by `seq_no`, each note passed through the note visibility rule; drafts never listed."""
+    """The notes trail by `seq_no`, each note passed through the note visibility rule; drafts never listed. Design
+    list-search, round 4: `q` narrows the notes the caller may read and `total_all` counts them without it; `dir`
+    orders the trail."""
     case = _case(session, ref)
     try:
         page = notes.list_for_case(
@@ -511,10 +526,14 @@ def list_notes(
             include_superseded=include_superseded,
             limit=limit,
             offset=offset,
+            q=q,
+            dir=dir,
         )
+    except (ListSearchError, ListSortError) as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
-    return schemas.NoteListOut(items=page.items, total=page.total)
+    return schemas.NoteListOut(items=page.items, total=page.total, total_all=page.extra.get("total_all"))
 
 
 @router.post(

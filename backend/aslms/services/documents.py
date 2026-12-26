@@ -39,7 +39,7 @@ from aslms.domain.documents import (
 )
 from aslms.domain.org import Office, User
 from aslms.domain.reference import DocType, EventType, Permission, RecordType, RefDocType
-from aslms.services import access, inbox, list_sort, visibility
+from aslms.services import access, inbox, list_search, list_sort, visibility
 from aslms.services.access import Member
 from aslms.services.audit import Actor, write_audit
 from aslms.services.cases import CaseNotFound, emit_event, ref_no_from_url, resolve_case_ref
@@ -150,6 +150,8 @@ class FileMissing(RuntimeError):
 class Page:
     items: list[dict[str, Any]] = field(default_factory=list)
     total: int = 0
+    # design list-search, round 4: with `q`, the count of the same list without it; None without `q`
+    total_all: int | None = None
 
 
 @dataclass(frozen=True)
@@ -746,6 +748,38 @@ def _filters(stmt: Select, *, group: str | None, doc_type: str | None) -> Select
     return stmt
 
 
+def _doc_type_label() -> Any:
+    return select(RefDocType.label).where(RefDocType.code == Document.doc_type).scalar_subquery()
+
+
+def _doc_name() -> Any:
+    """The name the Documents tab shows: the description, else the file name."""
+    return func.coalesce(Document.description, Document.original_filename)
+
+
+def case_document_search(lq: list_search.ListQuery | None) -> Any:
+    """Design list-search, decision 25: the columns the Documents tab shows (description, file name, type, reference;
+    document and upload dates). Only ever ANDed onto the document visibility rule."""
+    return list_search.condition(
+        lq,
+        text=[Document.description, Document.original_filename, _doc_type_label(), Document.ref_no],
+        dates=[Document.doc_date],
+        timestamps=[Document.created_at],
+    )
+
+
+CASE_DOCUMENT_SORT = list_sort.SortSpec(
+    keys={
+        "date": list_sort.SortKey("date", (Document.doc_date,), "date", "desc"),
+        "name": list_sort.SortKey("name", (_doc_name(),), "text", "asc"),
+        "type": list_sort.SortKey("type", (_doc_type_label(),), "text", "asc"),
+        "uploaded": list_sort.SortKey("uploaded", (Document.created_at,), "date", "desc"),
+    },
+    default=(Document.doc_date.desc().nulls_last(), Document.created_at.desc()),
+    tiebreak=Document.id,
+)
+
+
 def list_for_case(
     session: Session,
     user: User,
@@ -756,13 +790,24 @@ def list_for_case(
     include_archived: bool = False,
     limit: int | None = None,
     offset: int | None = None,
+    q: str | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
 ) -> Page:
+    """Newest document date first by default; `sort` is `date`, `name`, `type` or `uploaded`; `q` (design
+    list-search, round 4) narrows after the document visibility rule, and `total_all` counts without it."""
     require_visible(session, user, case)
+    lq = list_search.parse(q)
+    picked = list_sort.parse(CASE_DOCUMENT_SORT, sort, dir)
     stmt = select(Document).where(_case_documents_condition(case), document_visible_condition(session, user))
     if not include_archived:
         stmt = stmt.where(Document.archived_at.is_(None))
     stmt = _filters(stmt, group=group, doc_type=doc_type)
-    stmt = stmt.order_by(Document.doc_date.desc().nulls_last(), Document.created_at.desc())
+    total_all = None
+    if lq is not None:
+        total_all = _count(session, stmt)
+        stmt = stmt.where(case_document_search(lq))
+    stmt = stmt.order_by(*list_sort.order_by(CASE_DOCUMENT_SORT, picked))
     limit, offset = inbox.clamp(limit, offset)
     total = _count(session, stmt)
     rows = session.scalars(stmt.limit(limit).offset(offset)).all()
@@ -773,6 +818,7 @@ def list_for_case(
             for d in rows
         ],
         total,
+        total_all,
     )
 
 

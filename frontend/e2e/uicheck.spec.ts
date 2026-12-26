@@ -1894,6 +1894,43 @@ const STATES: State[] = [
     },
   },
   {
+    // design list-search, round 4: Search Parties and Advocates filters both tables in the browser
+    name: "/cases/[ref]/parties (search)",
+    path: `${CASE}/parties`,
+    variant: "case-tab-search",
+    open: async (page) => {
+      const box = page.getByRole("searchbox", { name: "Search Parties and Advocates" });
+      await box.waitFor();
+      await box.fill("party number");
+      await page.getByText(/ of \d+ names/).first().waitFor();
+    },
+  },
+  {
+    // design list-search, round 4: the Documents tab sorted by Name from Sort By (always shown: Uploaded On has no column)
+    name: "/cases/[ref]/documents (sorted by Name)",
+    path: `${CASE}/documents`,
+    open: async (page) => {
+      const sortBy = page.getByRole("combobox", { name: "Sort By" });
+      await sortBy.or(page.getByText("No Documents Yet")).first().waitFor();
+      if (await sortBy.isVisible().catch(() => false)) {
+        await sortBy.selectOption("name");
+        await page.getByText("Sorted by Name, A to Z").first().waitFor();
+      }
+    },
+  },
+  {
+    // design list-search, round 4: a notes search with nothing found, the no-match state with Clear Search
+    name: "/cases/[ref]/notes (no matches)",
+    path: `${CASE}/notes`,
+    variant: "case-tab-search",
+    open: async (page) => {
+      const box = page.getByRole("searchbox", { name: "Search Notes" });
+      await box.waitFor();
+      await box.fill("no such words");
+      await page.getByText("No matches for “no such words”.").waitFor();
+    },
+  },
+  {
     // decision 25: two switches changed, so the Save bar counts them
     name: `/admin/access/${SAMPLE.userType} (two switches changed, Save bar)`,
     path: `/admin/access/${SAMPLE.userType}`,

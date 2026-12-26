@@ -5990,3 +5990,31 @@ garbled audit cursor, the ticket `total_all`), two existing data-load and head-c
 **Left for later.** Round 4, the case page tabs (row 181). The run of the four new uicheck states (row 339). Guides: row 338.
 `docs/ASLMS_Process_Workflows.md` 4.3 was updated; the Software Documentation and Hosting Guide were not changed.
 
+## Search and Sort, round 4: the case page tabs (2026-12-26)
+
+Row 181 `list-search-case-page`, round 4 of 4 of the Search and Sort design (`docs/design/list-search.md`, section H),
+branch `feature/list-search-case-page`, in review. No migration, no table or column change (`schema.md` unchanged).
+
+**What was built.** Server-side `q` (400 `bad_q`, with `total_all` the count without it) and allow-listed `sort` and
+`dir` (400 `bad_sort`) on the case page's tabs: Hearings, Listings, Orders, Documents, Notes, the remarks panel and
+Movement (custody legs), and `q` on the Timeline, in `case_detail`, `documents`, `notes` and `custody`, with
+`list_sort.direction` as the one helper for direction-only tabs; the routers, API docs, `docs/api/openapi.json` and the
+HTML and Word API references were regenerated. Portal: a kit `TabSearch` on every tab, Show Former, Hide Corrected Notes
+and Show Archived moved onto the toolbar line, one search and order for the three document groups, Search Inside These
+Orders (links to the text search for one case) and the text search's one-case mode with Search All Documents.
+
+**Decisions and reasons** (the eleven deviations are in the design note, "Deviations, round 4").
+- Search and order apply after the visibility rule; a case the caller cannot open answers the same 404 with any `q`.
+- Orders' Order Number sorts as a number where all digits, then as text; an upload's order sorts last.
+- Movement keeps Newest First as its default (decision 35: each list keeps its current order), against the note's table.
+- Search Inside These Orders links to `/search?tab=text&case=<ref>&group=court_record` and shows only with `documents.view`.
+- Timeline has no order (decision 30).
+
+**Tests.** `backend/tests/db/test_case_tab_q.py` (every tab's keys and directions, `bad_q`, `bad_sort`, `total_all`,
+visibility), a unit test adjusted, and `frontend/src/components/case/caseTabSearch.test.tsx`; three new uicheck states on
+the `case-tab-search` fixture.
+
+**Left for later.** The uicheck run of the three states (the integrator's, runbook section 16); the owner's browser check
+(design Verification); follow-ups row 341. This closes the four rounds of row 175. Process Workflows 4.3 updated; the
+Software Documentation and Hosting Guide were not changed (no new command, setting or deploy step).
+

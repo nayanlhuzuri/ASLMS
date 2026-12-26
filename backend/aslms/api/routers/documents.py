@@ -32,6 +32,7 @@ from aslms.services.documents import (
     ServedFile,
     UploadRefused,
 )
+from aslms.services.list_search import ListSearchError
 from aslms.services.list_sort import ListSortError
 from aslms.services.scanner import Scanner
 from aslms.services.storage import LocalStore
@@ -180,11 +181,20 @@ def list_case_documents(
     include_archived: bool = False,
     limit: int = 50,
     offset: int = 0,
+    q: str | None = Query(
+        None,
+        description="2 to 100 characters: description, file name, type or reference, or a date (400 `bad_q`)",
+    ),
+    sort: str | None = Query(
+        None, description="date, name, type or uploaded; without it newest `doc_date` first"
+    ),
+    dir: str | None = Query(None, description="asc or desc (400 `bad_sort` otherwise)"),  # noqa: A002
     session: Session = Depends(get_session),
     user: User = Depends(require(Permission.DOCUMENTS_VIEW)),
 ) -> schemas.DocumentListOut:
     """The uploads of the case and the stored PDFs of its orders, newest `doc_date` first, each one passed
-    through the document visibility rule; archived ones only with `include_archived=true`."""
+    through the document visibility rule; archived ones only with `include_archived=true`. Design list-search,
+    round 4: `q` narrows after the visibility rule and `total_all` counts without it; `sort` and `dir` order."""
     case = _case(session, ref)
     try:
         page = svc.list_for_case(
@@ -196,10 +206,15 @@ def list_case_documents(
             include_archived=include_archived,
             limit=limit,
             offset=offset,
+            q=q,
+            sort=sort,
+            dir=dir,
         )
+    except (ListSearchError, ListSortError) as exc:
+        raise list_error(exc) from exc
     except HANDLED as exc:
         raise _http(exc) from exc
-    return schemas.DocumentListOut(items=page.items, total=page.total)
+    return schemas.DocumentListOut(items=page.items, total=page.total, total_all=page.total_all)
 
 
 @router.post(

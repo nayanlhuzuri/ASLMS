@@ -12,6 +12,11 @@
  *   with a kind filter (the API's `kind`); a correction shows the note it corrects folded under it, a superseded note
  *   links to its correction. Notes the caller cannot read are never listed (the API's note rule); no drafts.
  * Nothing in the panel writes.
+ *
+ * Design list-search, round 4: each tab has its server search (`q`; a remark is searched only where it is shown) and
+ * its direction in Sort By (Remarks: Newest First by default, through the API's `order`; Notes: Oldest First by
+ * default, `dir`); a new search or direction starts the list again from its first 50. The tab names keep the counts
+ * before the search.
  */
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -28,9 +33,11 @@ import {
   keepPreviousWithin,
   ListRow,
   Loading,
+  NoMatches,
   Notice,
   SelectField,
   SidePanel,
+  type SortOption,
   Updating,
 } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -42,9 +49,11 @@ import { T } from "@/lib/messages";
 import { apiCasePath, refPath } from "@/lib/refs";
 import { labelFor, serverLabel } from "@/lib/displayLabels";
 import { officeName } from "@/lib/officeNames";
+import { type ListState, useListState } from "@/lib/useListState";
 
-import { NoteAttachments } from "./Notes";
+import { NOTE_SORTS, NoteAttachments } from "./Notes";
 import s from "./remarks.module.css";
+import { TabToolbar } from "./TabSearch";
 
 export const REMARKS_PAGE = 50;
 
@@ -54,12 +63,18 @@ function loaded<T>(pages: { items?: T[]; legs?: T[] }[] | undefined, key: "items
   return (pages ?? []).flatMap((p) => (p[key] as T[] | undefined) ?? []);
 }
 
-/** The movements newest first, 50 at a time. */
-export function useRemarks(caseRef: string, enabled: boolean) {
+const LR = T.list.casePage.remarks;
+/** The movements' one order besides their default (decision 30): the date sent, Oldest First. */
+export const REMARK_SORTS: SortOption[] = [{ key: "sent", label: LR.sent, type: "date", firstDir: "asc", labels: LR.dirLabels }];
+
+/** The movements, newest first unless `order` says otherwise, 50 at a time; `q` narrows them on the server. */
+export function useRemarks(caseRef: string, enabled: boolean, { q, order = "desc" }: { q?: string; order?: "asc" | "desc" } = {}) {
   return useInfiniteQuery({
-    queryKey: [...caseKey(caseRef), "custody", "desc", "all"],
+    queryKey: [...caseKey(caseRef), "custody", order, "all", q ?? ""],
     queryFn: ({ pageParam }) =>
-      api<CustodyHistory>(apiCasePath(caseRef, "custody"), { query: { order: "desc", limit: REMARKS_PAGE, offset: pageParam } }),
+      api<CustodyHistory>(apiCasePath(caseRef, "custody"), {
+        query: { order, q: q || undefined, limit: REMARKS_PAGE, offset: pageParam },
+      }),
     initialPageParam: 0,
     getNextPageParam: (last, all) => {
       const n = all.reduce((sum, p) => sum + p.legs.length, 0);
@@ -69,15 +84,20 @@ export function useRemarks(caseRef: string, enabled: boolean) {
   });
 }
 
-/** The notes trail in order, every kind or one, corrected notes included. */
-export function useNotesTrail(caseRef: string, kind: string, enabled: boolean) {
+/** The notes trail in order (oldest first unless `dir` says otherwise), every kind or one, corrected notes included. */
+export function useNotesTrail(
+  caseRef: string,
+  kind: string,
+  enabled: boolean,
+  { q, dir }: { q?: string; dir?: "asc" | "desc" } = {},
+) {
   return useInfiniteQuery({
-    queryKey: [...caseKey(caseRef), "notes", "all", kind],
+    queryKey: [...caseKey(caseRef), "notes", "all", kind, q ?? "", dir ?? ""],
     // the earlier kind's notes stay on screen, dimmed, while another kind loads (design filter-loading)
     placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: ({ pageParam }) =>
       api<NoteList>(`${apiCasePath(caseRef)}/notes`, {
-        query: { include_superseded: true, kind: kind || undefined, limit: REMARKS_PAGE, offset: pageParam },
+        query: { include_superseded: true, kind: kind || undefined, q: q || undefined, dir, limit: REMARKS_PAGE, offset: pageParam },
       }),
     initialPageParam: 0,
     getNextPageParam: (last, all) => {
@@ -113,16 +133,31 @@ function RemarkEntry({ leg, meId }: { leg: CustodyLeg; meId: string | null }) {
   );
 }
 
-function RemarksTab({ query, meId }: { query: ReturnType<typeof useRemarks>; meId: string | null }) {
+function RemarksTab({ query, meId, search }: { query: ReturnType<typeof useRemarks>; meId: string | null; search: ListState }) {
   const legs = loaded<CustodyLeg>(query.data?.pages, "legs");
-  const shown = query.data?.pages[0]?.remarks_shown ?? true;
+  const first = query.data?.pages[0];
+  const shown = first?.remarks_shown ?? true;
   return (
     <div className="stack">
+      {first ? (
+        <TabToolbar
+          state={search}
+          words={LR}
+          options={REMARK_SORTS}
+          total={first.total}
+          totalAll={first.total_all}
+          sortAlways
+          busy={query.isFetching && !query.isFetchingNextPage}
+          label={T.remarks.remarksTab(first.total_all ?? first.total)}
+        />
+      ) : null}
       {query.isPending ? <Loading /> : null}
       <ErrorBanner error={query.error} onRetry={() => query.refetch()} />
       {query.data && !shown ? <Notice>{T.remarks.onlyWorking}</Notice> : null}
       {query.data ? (
-        legs.length === 0 ? (
+        search.applied && legs.length === 0 ? (
+          <NoMatches q={search.applied} onClear={search.clear} />
+        ) : legs.length === 0 ? (
           <EmptyState>{T.remarks.noRemarks}</EmptyState>
         ) : (
           <ol className={s.list} aria-label={T.remarks.remarksTab(query.data.pages[0]?.total ?? legs.length)}>
@@ -220,15 +255,18 @@ function NotesTab({
   query,
   kind,
   onKind,
+  search,
 }: {
   query: ReturnType<typeof useNotesTrail>;
   kind: string;
   onKind: (kind: string) => void;
+  search: ListState;
 }) {
   const codes = useWorkflowCodes();
   const notes = loaded<Note>(query.data?.pages, "items");
   const bySeq = new Map(notes.map((n) => [n.seq_no, n]));
   const kinds = (codes.data?.note_kinds ?? []).filter((k) => k.selectable).map((k) => ({ value: k.code, label: k.label }));
+  const first = query.data?.pages[0];
   return (
     <div className="stack">
       <div className={s.filters}>
@@ -240,11 +278,25 @@ function NotesTab({
           onChange={(e) => onKind(e.target.value)}
         />
       </div>
+      {first ? (
+        <TabToolbar
+          state={search}
+          words={T.list.casePage.notes}
+          options={NOTE_SORTS}
+          total={first.total}
+          totalAll={first.total_all}
+          sortAlways
+          busy={query.isFetching && !query.isFetchingNextPage}
+          label={T.remarks.notesTab(first.total_all ?? first.total)}
+        />
+      ) : null}
       {query.isPending ? <Loading /> : null}
       <ErrorBanner error={query.error} onRetry={() => query.refetch()} />
       {query.data ? (
         <Updating active={isUpdating(query)} className="stack">
-          {notes.length === 0 ? (
+          {search.applied && notes.length === 0 ? (
+            <NoMatches q={search.applied} onClear={search.clear} />
+          ) : notes.length === 0 ? (
             <EmptyState>{T.remarks.noNotes}</EmptyState>
           ) : (
             <ol className={s.list} aria-label={T.remarks.notesTab(query.data.pages[0]?.total ?? notes.length)}>
@@ -323,10 +375,15 @@ export function RemarksPanel({
   const [tab, setTab] = useState<PanelTab>("remarks");
   const [kind, setKind] = useState("");
   const base = useId();
-  const remarks = useRemarks(caseRef, open);
-  const notes = useNotesTrail(caseRef, kind, open && tab === "notes");
-  const remarksTotal = remarks.data?.pages[0]?.total ?? null;
-  const notesTotal = notes.data?.pages[0]?.total ?? (kind ? null : (c.counts.notes ?? null));
+  const remarkSearch = useListState({ mode: "local", sortKeys: ["sent"] });
+  const noteSearch = useListState({ mode: "local", sortKeys: ["written"] });
+  const remarks = useRemarks(caseRef, open, { q: remarkSearch.applied, order: remarkSearch.sort?.dir ?? "desc" });
+  const notes = useNotesTrail(caseRef, kind, open && tab === "notes", { q: noteSearch.applied, dir: noteSearch.sort?.dir });
+  // the tab names count before the search
+  const firstRemarks = remarks.data?.pages[0];
+  const firstNotes = notes.data?.pages[0];
+  const remarksTotal = firstRemarks ? (firstRemarks.total_all ?? firstRemarks.total) : null;
+  const notesTotal = firstNotes ? (firstNotes.total_all ?? firstNotes.total) : kind ? null : (c.counts.notes ?? null);
   const ids = {
     remarks: { tab: `${base}-tab-remarks`, panel: `${base}-panel-remarks` },
     notes: { tab: `${base}-tab-notes`, panel: `${base}-panel-notes` },
@@ -344,10 +401,10 @@ export function RemarksPanel({
           }}
         />
         <div role="tabpanel" id={ids.remarks.panel} aria-labelledby={ids.remarks.tab} hidden={tab !== "remarks"}>
-          {tab === "remarks" ? <RemarksTab query={remarks} meId={me.data?.user.id ?? null} /> : null}
+          {tab === "remarks" ? <RemarksTab query={remarks} meId={me.data?.user.id ?? null} search={remarkSearch} /> : null}
         </div>
         <div role="tabpanel" id={ids.notes.panel} aria-labelledby={ids.notes.tab} hidden={tab !== "notes"}>
-          {tab === "notes" ? <NotesTab query={notes} kind={kind} onKind={setKind} /> : null}
+          {tab === "notes" ? <NotesTab query={notes} kind={kind} onKind={setKind} search={noteSearch} /> : null}
         </div>
       </div>
     </SidePanel>

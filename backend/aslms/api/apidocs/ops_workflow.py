@@ -30,10 +30,13 @@ OPS: dict[str, Op] = {
         "The current task (who has the case now, the pending action, the due date) and every movement in "
         "order, oldest first or newest first with `order=desc`. Remarks are shown only to callers working on the "
         "case and to State-wide readers holding See Private Records Too (`cases.view_private_all`); `remarks_shown` "
-        "says which." + REF,
+        "says which. `q` (2 to 100 characters) keeps the movements whose holder office, holder, designation, reason "
+        "or pending action holds every word, or whose start or due date is the day given; the remark is searched "
+        "only when `remarks_shown` is true, so a hidden remark never matches. `total_all` is the count without `q` "
+        "(null without it)." + REF,
         READ,
         rule=VISIBLE,
-        errors=CASE_ERRORS,
+        errors={400: "bad_field bad_q", 404: "not_found"},
     ),
     "GET /custody/recipients": Op(
         "List Where a Case May Be Sent",
@@ -160,10 +163,13 @@ OPS: dict[str, Op] = {
         "The case's notes in order, each passed through the note visibility rule (case-wide, shared with "
         "counsel, or private to an office), with their attachments, links and corrections. Notes are never "
         "edited or deleted; a correction is a new note that supersedes the earlier one. Drafts are never listed "
-        "here." + REF,
+        "here. `dir` is `asc` (oldest first, the default) or `desc`. `q` (2 to 100 characters) keeps the notes "
+        "whose body, kind, author or reference holds every word, or written on the day given; only notes the "
+        "caller may read are searched or counted, and `total_all` is the count without `q` (null without it)."
+        + REF,
         READ,
         rule=VISIBLE,
-        errors=CASE_ERRORS,
+        errors={400: "bad_field bad_q bad_sort", 404: "not_found"},
     ),
     "POST /cases/{ref}/notes": Op(
         "Add a Note",

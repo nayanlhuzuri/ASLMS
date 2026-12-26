@@ -16,10 +16,13 @@ OPS: dict[str, Op] = {
         "List a Case's Documents",
         "The case's uploads and the stored PDFs of its orders, newest document date first, each with its type, "
         "group, visibility, text state and the Case Assistant state. Archived documents only with "
-        "`include_archived=true`." + REF,
+        "`include_archived=true`. `sort` (`date`, the default, `name`, `type` or `uploaded`) with `dir` (`asc` or "
+        "`desc`) orders the list. `q` (2 to 100 characters) keeps the documents whose description, file name, type "
+        "or reference holds every word, or whose document or upload date is the day given; it applies after the "
+        "visibility rule, and `total_all` is the count without it (null without `q`)." + REF,
         fn("documents.view"),
         rule="The caller must be able to open the case. " + DOC_RULE,
-        errors={400: "bad_field", 404: "not_found"},
+        errors={400: "bad_field bad_q bad_sort", 404: "not_found"},
     ),
     "POST /cases/{ref}/documents": Op(
         "Upload a Document",

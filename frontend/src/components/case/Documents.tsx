@@ -15,6 +15,12 @@
  * Design portal-screen-fixes-work, decision 15: "Uploaded By" is left out of a page none of whose rows has an uploader
  * or an office (court orders come from the court), and the visibility cell draws its badges in one wrapping row with
  * the text state on its own line under them.
+ *
+ * Design list-search, round 4: one server search over the three groups (description, file name, type, reference and
+ * the document and upload dates, after the document visibility rule) and one order for all three (Date, Newest First
+ * by default, Name, Type or Uploaded On) on the Type, Date and Description headers and in Sort By, which is always
+ * shown because Uploaded On has no column; Show Archived sits on the same line. A new search or order goes back to the
+ * first page of every group.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -27,9 +33,12 @@ import {
   EmptyState,
   ErrorBanner,
   isUpdating,
+  ListCount,
   Loading,
+  NoMatches,
   OfficeName,
   Pagination,
+  type SortOption,
   Updating,
 } from "@/components/ui";
 import { DocumentActions } from "@/components/workflow/DocumentActions";
@@ -44,11 +53,23 @@ import { T } from "@/lib/messages";
 import { PAGE } from "@/lib/params";
 import { apiCasePath } from "@/lib/refs";
 import { labelFor, serverLabel } from "@/lib/displayLabels";
+import type { SortState } from "@/lib/sort";
+import { useListState } from "@/lib/useListState";
 
 import s from "./case.module.css";
 import { documentUrl } from "./Orders";
+import { TabToolbar, tabQuery } from "./TabSearch";
 
 const GROUPS = ["court_record", "court_filing", "internal"] as const;
+const LD = T.list.casePage.documents;
+/** The server's sorts of a case's documents (design list-search, round 4). */
+export const DOCUMENT_SORTS: SortOption[] = [
+  { key: "date", label: LD.date, type: "date" },
+  { key: "name", label: LD.name, type: "text" },
+  { key: "type", label: LD.type, type: "text" },
+  { key: "uploaded", label: LD.uploaded, type: "date" },
+];
+const DOCUMENT_DEFAULT: SortState = { key: "date", dir: "desc" };
 
 export function sizeText(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -67,6 +88,7 @@ function docColumns(caseRef: string, canView: boolean, canDownload: boolean, row
     {
       key: "type",
       header: T.case.type,
+      sort: { key: "type", type: "text" },
       cell: (d) => (
         <>
           <div>{serverLabel(d.doc_type_label)}</div>
@@ -75,8 +97,14 @@ function docColumns(caseRef: string, canView: boolean, canDownload: boolean, row
         </>
       ),
     },
-    { key: "date", header: T.case.orderDate, cell: (d) => formatDate(d.doc_date) },
-    { key: "description", header: T.case.description, primary: true, cell: (d) => d.description ?? d.original_filename ?? "—" },
+    { key: "date", header: T.case.orderDate, sort: { key: "date", type: "date", label: LD.date }, cell: (d) => formatDate(d.doc_date) },
+    {
+      key: "description",
+      header: T.case.description,
+      primary: true,
+      sort: { key: "name", type: "text", label: LD.name },
+      cell: (d) => d.description ?? d.original_filename ?? "—",
+    },
     {
       key: "by",
       header: T.case.uploadedBy,
@@ -148,12 +176,14 @@ function docColumns(caseRef: string, canView: boolean, canDownload: boolean, row
 
 type Group = (typeof GROUPS)[number];
 
-function useGroup(caseRef: string, group: Group, archived: boolean, offset: number, enabled: boolean) {
+type DocQuery = ReturnType<typeof tabQuery>;
+
+function useGroup(caseRef: string, group: Group, archived: boolean, offset: number, enabled: boolean, query: DocQuery) {
   return useQuery({
-    queryKey: [...caseKey(caseRef), "documents", group, archived, offset],
+    queryKey: [...caseKey(caseRef), "documents", group, archived, offset, query],
     queryFn: () =>
       api<DocumentList>(`${apiCasePath(caseRef)}/documents`, {
-        query: { group, include_archived: archived || undefined, limit: PAGE, offset },
+        query: { group, include_archived: archived || undefined, limit: PAGE, offset, ...query },
       }),
     enabled,
     placeholderData: keepPreviousData, // the group stays on screen while its next page loads
@@ -168,6 +198,9 @@ function GroupSection({
   onPage,
   canView,
   canDownload,
+  searching,
+  sort,
+  onSort,
 }: {
   caseRef: string;
   group: Group;
@@ -176,14 +209,37 @@ function GroupSection({
   onPage: (offset: number) => void;
   canView: boolean;
   canDownload: boolean;
+  searching: boolean;
+  sort: SortState | null;
+  onSort: (next: SortState | null) => void;
 }) {
   const title = T.case.docGroups[group]!;
   return (
     <section aria-label={title}>
       <h2>{title}</h2>
-      <p className="muted">{T.case.groupTotal(formatNumber(list.total))}</p>
-      <DataTable caption={title} rows={list.items} rowKey={(d) => d.id} columns={docColumns(caseRef, canView, canDownload, list.items)} />
-      <Pagination offset={offset} limit={PAGE} total={list.total} onChange={onPage} />
+      {searching ? (
+        <p className="muted">
+          <ListCount shown={list.total} total={list.total_all} noun={LD.noun} nounOne={LD.nounOne} searching />
+        </p>
+      ) : (
+        <p className="muted">{T.case.groupTotal(formatNumber(list.total))}</p>
+      )}
+      {list.items.length === 0 ? (
+        <EmptyState compact>{LD.noMatchInGroup}</EmptyState>
+      ) : (
+        <>
+          <DataTable
+            caption={title}
+            sort={sort}
+            onSort={onSort}
+            defaultSort={DOCUMENT_DEFAULT}
+            rows={list.items}
+            rowKey={(d) => d.id}
+            columns={docColumns(caseRef, canView, canDownload, list.items)}
+          />
+          <Pagination offset={offset} limit={PAGE} total={list.total} onChange={onPage} />
+        </>
+      )}
     </section>
   );
 }
@@ -195,35 +251,50 @@ export function Documents({ caseRef }: { caseRef: string }) {
   const detail = useCase(caseRef);
   const canUpload = detail.data?.workflow.upload ?? false;
   const [archived, setArchived] = useState(false);
-  const [offsets, setOffsets] = useState<Record<Group, number>>(START);
+  const search = useListState({ mode: "local", sortKeys: DOCUMENT_SORTS.map((o) => o.key) });
+  const query = tabQuery(search);
+  // every group goes back to its first page on a new search, order or Show Archived
+  const pageKey = `${archived}|${query.q ?? ""}|${query.sort ?? ""}|${query.dir ?? ""}`;
+  const [paging, setPaging] = useState<{ key: string; offsets: Record<Group, number> }>({ key: pageKey, offsets: START });
+  const offsets = paging.key === pageKey ? paging.offsets : START;
   const canView = can(me.data, "documents.view");
   const canDownload = can(me.data, "documents.download");
-  const records = useGroup(caseRef, "court_record", archived, offsets.court_record, canView);
-  const filings = useGroup(caseRef, "court_filing", archived, offsets.court_filing, canView);
-  const internal = useGroup(caseRef, "internal", archived, offsets.internal, canView);
+  const records = useGroup(caseRef, "court_record", archived, offsets.court_record, canView, query);
+  const filings = useGroup(caseRef, "court_filing", archived, offsets.court_filing, canView, query);
+  const internal = useGroup(caseRef, "internal", archived, offsets.internal, canView, query);
   const queries: Record<Group, typeof records> = { court_record: records, court_filing: filings, internal };
   if (!canView) return canUpload ? <UploadPanel caseRef={caseRef} /> : <EmptyState>{T.case.noDocumentAccess}</EmptyState>;
   const all = GROUPS.map((g) => queries[g]);
   const pending = all.some((q) => q.isPending);
   const error = all.find((q) => q.error)?.error ?? null;
-  const empty = !pending && all.every((q) => q.data && q.data.total === 0);
+  const ready = !pending && all.every((q) => q.data);
+  const total = ready ? all.reduce((n, q) => n + (q.data?.total ?? 0), 0) : null;
+  const totalAll = ready && query.q ? all.reduce((n, q) => n + (q.data?.total_all ?? q.data?.total ?? 0), 0) : null;
+  const empty = ready && total === 0;
+  const searching = !!query.q;
   return (
     <div className="stack">
       {canUpload ? <UploadPanel caseRef={caseRef} /> : null}
-      <CheckField
-        label={T.case.showArchived}
-        checked={archived}
-        onChange={(e) => {
-          setArchived(e.target.checked);
-          setOffsets(START);
-        }}
-      />
+      <TabToolbar
+        state={search}
+        words={LD}
+        options={DOCUMENT_SORTS}
+        total={total}
+        totalAll={totalAll}
+        sortAlways
+        busy={all.some((q) => q.isFetching)}
+        label={T.case.documents}
+      >
+        <CheckField label={T.case.showArchived} checked={archived} onChange={(e) => setArchived(e.target.checked)} inline />
+      </TabToolbar>
       {pending ? <Loading /> : null}
       <ErrorBanner error={error} onRetry={() => all.forEach((q) => q.error && q.refetch())} />
-      {empty ? <EmptyState title={T.case.noDocumentsTitle}>{T.case.noDocuments}</EmptyState> : null}
+      {empty && searching ? <NoMatches q={query.q!} onClear={search.clear} /> : null}
+      {empty && !searching ? <EmptyState title={T.case.noDocumentsTitle}>{T.case.noDocuments}</EmptyState> : null}
       {GROUPS.map((g) => {
         const data = queries[g].data;
-        if (!data || data.total === 0) return null;
+        if (!data || empty) return null;
+        if (data.total === 0 && (!searching || !data.total_all)) return null;
         return (
           <Updating key={g} active={isUpdating(queries[g])}>
             <GroupSection
@@ -231,9 +302,12 @@ export function Documents({ caseRef }: { caseRef: string }) {
               group={g}
               list={data}
               offset={offsets[g]}
-              onPage={(o) => setOffsets((prev) => ({ ...prev, [g]: o }))}
+              onPage={(o) => setPaging({ key: pageKey, offsets: { ...offsets, [g]: o } })}
               canView={canView}
               canDownload={canDownload}
+              searching={searching}
+              sort={search.sort}
+              onSort={search.setSort}
             />
           </Updating>
         );

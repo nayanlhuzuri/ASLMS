@@ -867,6 +867,10 @@ flowchart TD
     search box and sort headers. As on the case lists, the server applies them inside what the person may already
     see, and an unknown key is refused ("bad_sort", "bad_q"). The Audit Log and the Court Calls log can be read
     oldest first as well as newest first.
+  - The case page's tabs (Parties and Advocates, Hearings, Listings, Orders, Documents, Notes, Remarks and Movement)
+    have a search box and an order too. The server applies them after the visibility rule, so a search never shows a
+    note, remark or document the person may not open, and a case the person cannot open answers the same 404 whatever
+    the search. Orders and Documents link to **Search Inside These Orders** and **Search All Documents** for the one case.
 - **Search the court** needs the "search the court" function: department heads, admins, officers and the central
   operator have it by default. The person picks CNR, case number, filing number, party name or advocate name.
   - A **held case that already has its full record** is answered from our database, with no NAPIX call.

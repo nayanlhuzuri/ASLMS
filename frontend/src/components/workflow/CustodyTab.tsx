@@ -10,7 +10,12 @@
  * and the remarks panel's order; the `#` column keeps the move numbers), the custody and stage cards have their own
  * facts grid with the remark and the note across the card's full width, offices by name only, the stage note headed
  * "Note", and the stage history rows on `ItemHead`.
+ *
+ * Design list-search, round 4: the movement record's server search (the same `q` as the remarks panel; a remark only
+ * where it is shown) and its direction (Newest First, its default since portal-screen-fixes-work, or Oldest First)
+ * through the API's `order`, on the Started header or, on cards, in Sort By.
  */
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
@@ -21,19 +26,27 @@ import {
   ErrorBanner,
   isUpdating,
   ItemHead,
+  keepPreviousWithin,
   Loading,
+  NoMatches,
   OfficeName,
   Pagination,
+  type SortOption,
   Updating,
   useOfficeName,
   useToast,
 } from "@/components/ui";
-import { useCase, useJourney, useStages, useWorkflowCodes } from "@/lib/api/hooks";
-import type { CaseDetail, CustodyCard } from "@/lib/api/types";
+import { TabToolbar } from "@/components/case/TabSearch";
+import { api } from "@/lib/api/client";
+import { caseKey, useCase, useStages, useWorkflowCodes } from "@/lib/api/hooks";
+import type { CaseDetail, CustodyCard, CustodyHistory } from "@/lib/api/types";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { T } from "@/lib/messages";
 import { PAGE } from "@/lib/params";
 import { labelFor, labelOf, serverLabel } from "@/lib/displayLabels";
+import { apiCasePath } from "@/lib/refs";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import { useListState } from "@/lib/useListState";
 
 import { CustodyActions } from "./CustodyDialogs";
 import { StageDialog } from "./StageDialog";
@@ -91,11 +104,25 @@ export function CustodyFacts({ card }: { card: CustodyCard }) {
   );
 }
 
+const LM = T.list.casePage.movement;
+const LR = T.list.casePage.remarks;
+const STARTED_SORT = { key: "started", type: "date" as const, firstDir: "asc" as const, labels: LR.dirLabels };
+const MOVEMENT_SORTS: SortOption[] = [{ key: "started", label: T.wf.started, type: "date", firstDir: "asc", labels: LR.dirLabels }];
+const MOVEMENT_DEFAULT = { key: "started", dir: "desc" as const };
+
 function Movement({ caseRef, detail }: { caseRef: string; detail: CaseDetail }) {
   const nameOf = useOfficeName();
-  const [offset, setOffset] = useState(0);
-  // newest first: the current move leads page 1, under the card that shows where the file is now
-  const history = useJourney(caseRef, PAGE, offset, true, { keepPrevious: true });
+  const search = useListState({ mode: "local", sortKeys: ["started"] });
+  const q = search.applied;
+  // newest first by default: the current move leads page 1, under the card that shows where the file is now
+  const order = search.sort?.dir ?? "desc";
+  const [offset, setOffset] = useKeyedOffset(`${q}|${order}`);
+  const history = useQuery({
+    queryKey: [...caseKey(caseRef), "custody", order, PAGE, offset, q],
+    queryFn: () => api<CustodyHistory>(apiCasePath(caseRef, "custody"), { query: { order, q: q || undefined, limit: PAGE, offset } }),
+    // the case's earlier page stays on screen while the next loads (design filter-loading)
+    placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
+  });
   if (history.isPending) return <Loading />;
   if (history.error || !history.data) return <ErrorBanner error={history.error} onRetry={() => history.refetch()} />;
   const { card, legs, total } = history.data;
@@ -108,13 +135,28 @@ function Movement({ caseRef, detail }: { caseRef: string; detail: CaseDetail }) 
       </section>
       <section aria-label={T.wf.movement} className="stack">
         <h2>{T.wf.movement}</h2>
+        <TabToolbar
+          state={search}
+          words={{ ...LR, ...LM }}
+          options={MOVEMENT_SORTS}
+          total={total}
+          totalAll={history.data.total_all}
+          busy={history.isFetching}
+          label={T.wf.movement}
+        />
         <Updating active={isUpdating(history)} className="stack">
-          {legs.length === 0 ? (
+          {q && legs.length === 0 ? (
+            <NoMatches q={q} onClear={search.clear} />
+          ) : legs.length === 0 ? (
             <EmptyState title={T.wf.noLegsTitle}>{T.wf.noLegs}</EmptyState>
           ) : (
             <>
               <DataTable
                 caption={T.wf.movement}
+                sort={search.sort}
+                onSort={search.setSort}
+                defaultSort={MOVEMENT_DEFAULT}
+                onStackedChange={search.setStacked}
                 rows={legs}
                 rowKey={(leg) => String(leg.seq_no)}
                 columns={[
@@ -138,7 +180,7 @@ function Movement({ caseRef, detail }: { caseRef: string; detail: CaseDetail }) 
                   { key: "reason", header: T.wf.reason, cell: (leg) => serverLabel(leg.reason_label) },
                   { key: "action", header: T.case.pendingAction, cell: (leg) => serverLabel(leg.pending_action_label) },
                   { key: "due", header: T.case.due, cell: (leg) => formatDate(leg.due_date) },
-                  { key: "started", header: T.wf.started, cell: (leg) => formatDateTime(leg.started_at) },
+                  { key: "started", header: T.wf.started, sort: STARTED_SORT, cell: (leg) => formatDateTime(leg.started_at) },
                   {
                     key: "by",
                     header: T.wf.sentByCol,

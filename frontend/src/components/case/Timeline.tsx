@@ -4,9 +4,11 @@
  * The Timeline tab (design portal-cases, decisions 10 and 13): `/timeline` newest first with the API's label, time
  * and actor, and a short line for the common event types. The payload is never printed as raw JSON. Each row leads
  * with its date in the fixed date column (the alignment rule, design portal-ui-redesign, decision 15).
+ *
+ * Design list-search, round 4: a server search over each event's label and date only (never its details, which can
+ * hold values the screen never shows); newest first is its only order.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 
 import {
   DateChip,
@@ -16,6 +18,7 @@ import {
   keepPreviousWithin,
   ListRow,
   Loading,
+  NoMatches,
   Pagination,
   Updating,
 } from "@/components/ui";
@@ -28,8 +31,11 @@ import { apiCasePath } from "@/lib/refs";
 import { PAGE } from "@/lib/params";
 import { timelineDetail, type TimelineLabels } from "@/lib/timeline";
 import { serverLabel } from "@/lib/displayLabels";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import { useListState } from "@/lib/useListState";
 
 import s from "./case.module.css";
+import { TabToolbar, tabQuery } from "./TabSearch";
 
 function toMap(list: { code: string; label: string }[] | undefined): Record<string, string> {
   return Object.fromEntries((list ?? []).map((x) => [x.code, x.label]));
@@ -51,20 +57,34 @@ export function useTimelineLabels(): TimelineLabels {
 }
 
 export function Timeline({ caseRef }: { caseRef: string }) {
-  const [offset, setOffset] = useState(0);
+  const search = useListState({ mode: "local" });
+  const query = tabQuery(search);
+  const [offset, setOffset] = useKeyedOffset(query.q ?? "");
   const labels = useTimelineLabels();
   const list = useQuery({
-    queryKey: [...caseKey(caseRef), "timeline", offset],
+    queryKey: [...caseKey(caseRef), "timeline", offset, query],
     placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
-    queryFn: () => api<TimelineList>(`${apiCasePath(caseRef)}/timeline`, { query: { limit: PAGE, offset } }),
+    queryFn: () => api<TimelineList>(`${apiCasePath(caseRef)}/timeline`, { query: { limit: PAGE, offset, ...query } }),
   });
   return (
     <div className="stack">
+      {list.data ? (
+        <TabToolbar
+          state={search}
+          words={T.list.casePage.timeline}
+          total={list.data.total}
+          totalAll={list.data.total_all}
+          busy={list.isFetching}
+          label={T.case.timeline}
+        />
+      ) : null}
       {list.isPending ? <Loading /> : null}
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {list.data ? (
         <Updating active={isUpdating(list)} className="stack">
-          {list.data.items.length === 0 ? (
+          {query.q && list.data.items.length === 0 ? (
+            <NoMatches q={query.q} onClear={search.clear} />
+          ) : list.data.items.length === 0 ? (
             <EmptyState title={T.case.noTimelineTitle}>{T.case.noTimeline}</EmptyState>
           ) : (
             <>

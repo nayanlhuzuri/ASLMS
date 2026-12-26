@@ -211,6 +211,10 @@ CURRENT = re.compile(r"CURRENT_LIST|superseded_at IS NULL|superseded_at\.is_\(No
 EXCEPTIONS = {
     ("case_detail", "listings"),
     (
+        "case_detail",
+        "listing_search",
+    ),  # design list-search, round 4: the WHERE of `listings`'s `q`, not a reader
+    (
         "assistant_sources",
         "case_details",
     ),  # design assistant-ollama 3(a): the case page's listings, rows flagged

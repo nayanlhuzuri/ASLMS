@@ -9,7 +9,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import Select, cast, exists, func, literal, or_, select
+from sqlalchemy import Numeric, Select, String, cast, exists, func, literal, or_, select
+from sqlalchemy import case as sql_case
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Session
 
@@ -36,7 +37,16 @@ from aslms.domain.org import Office, User
 from aslms.domain.ownership import CaseOwnership, OwnershipRole, OwnershipStatus
 from aslms.domain.reference import EventType, Permission, RefEventType
 from aslms.domain.workflow import CaseNote
-from aslms.services import access, case_closure, inbox, order_sections, stages, workflow_actions
+from aslms.services import (
+    access,
+    case_closure,
+    inbox,
+    list_search,
+    list_sort,
+    order_sections,
+    stages,
+    workflow_actions,
+)
 from aslms.services.refno import current_case_ref_no
 from aslms.services.visibility import (
     alert_document_condition,
@@ -195,6 +205,8 @@ DEPARTMENT_EVENTS = (
 class Page:
     items: list[dict[str, Any]] = field(default_factory=list)
     total: int = 0
+    # design list-search, round 4: with `q`, the count of the same list without it; None without `q`
+    total_all: int | None = None
 
 
 def _value(v: Any) -> Any:
@@ -214,6 +226,91 @@ def _page(session: Session, stmt: Select, limit: int | None, offset: int | None)
     total = _count(session, stmt)
     rows = session.scalars(stmt.limit(limit).offset(offset)).all()
     return list(rows), total
+
+
+def _searched(
+    session: Session, stmt: Select, lq: list_search.ListQuery | None, cond: Any
+) -> tuple[Select, int | None]:
+    """Design list-search, decision 25: the tab's `q` ANDed onto the list's own conditions (visibility first), and
+    `total_all`, the count of the same list without it (None without `q`)."""
+    if lq is None:
+        return stmt, None
+    return stmt.where(cond), _count(session, stmt)
+
+
+def _text(col: Any) -> Any:
+    """An enum column as the text a person reads (its code), for a word search."""
+    return cast(col, String)
+
+
+# ------------------------------------------------------------------------------------------------ the tabs' searches
+# design list-search, decision 25: each tab names the columns it shows, words and dates, in one place
+
+
+def hearing_search(lq: list_search.ListQuery | None) -> Any:
+    return list_search.condition(
+        lq,
+        text=[
+            CaseHearing.purpose,
+            CaseHearing.bench_text,
+            CaseHearing.judge_designation,
+            CaseHearing.causelist_type,
+            CaseHearing.business_text,
+            CaseHearing.short_order_text,
+        ],
+        dates=[CaseHearing.hearing_date, CaseHearing.business_date],
+    )
+
+
+def listing_search(lq: list_search.ListQuery | None) -> Any:
+    return list_search.condition(
+        lq,
+        text=[
+            func.coalesce(Causelist.bench_label, CauselistEntry.bench_text),
+            _text(Causelist.list_type),
+            Causelist.list_type_text,
+            CauselistEntry.court_no,
+            CauselistEntry.printed_sr_no,
+            cast(CauselistEntry.sr_no, String),
+            CauselistEntry.section,
+            CauselistEntry.remarks,
+        ],
+        dates=[Causelist.list_date],
+    )
+
+
+def order_search(lq: list_search.ListQuery | None) -> Any:
+    return list_search.condition(
+        lq,
+        text=[Order.order_no, _text(Order.kind), Order.order_details, Order.order_judge_name],
+        dates=[Order.order_date],
+    )
+
+
+def _event_label() -> Any:
+    """The label the timeline shows (`coalesce(timeline_label, label)`, else the code); never the payload."""
+    ref = (
+        select(func.coalesce(RefEventType.timeline_label, RefEventType.label))
+        .where(RefEventType.code == Event.type)
+        .scalar_subquery()
+    )
+    return func.coalesce(ref, _text(Event.type))
+
+
+def timeline_search(lq: list_search.ListQuery | None) -> Any:
+    return list_search.condition(lq, text=[_event_label()], timestamps=[Event.occurred_at])
+
+
+# Orders: the order date (newest first, the default) or the order number (a number where it is one, else its text)
+_ORDER_NO_NUMBER = sql_case((Order.order_no.regexp_match("^[0-9]{1,18}$"), cast(Order.order_no, Numeric)))
+ORDER_SORT = list_sort.SortSpec(
+    keys={
+        "date": list_sort.SortKey("date", (Order.order_date,), "date", "desc"),
+        "order_no": list_sort.SortKey("order_no", (_ORDER_NO_NUMBER, Order.order_no), "number", "desc"),
+    },
+    default=(Order.order_date.desc(), Order.order_no.desc()),
+    tiebreak=Order.id,
+)
 
 
 # ------------------------------------------------------------------------------------------------ overview
@@ -429,13 +526,26 @@ def parties(session: Session, user: User, case: Case, *, include_former: bool = 
     return {"parties": p, "advocates": a}
 
 
-def hearings(session: Session, user: User, case: Case, *, limit=None, offset=None) -> Page:
+def hearings(
+    session: Session,
+    user: User,
+    case: Case,
+    *,
+    limit=None,
+    offset=None,
+    q: str | None = None,
+    dir: str | None = None,  # noqa: A002
+) -> Page:
+    """Newest business date first (`dir=desc`, the default) or oldest first; `q` over the columns the tab shows."""
     require_visible(session, user, case)
-    stmt = (
-        select(CaseHearing)
-        .where(CaseHearing.case_id == case.id)
-        .order_by(CaseHearing.business_date.desc().nulls_last(), CaseHearing.purpose)
+    lq = list_search.parse(q)
+    direction = list_sort.direction(dir, "desc")
+    by = CaseHearing.business_date.desc() if direction == "desc" else CaseHearing.business_date.asc()
+    tie = CaseHearing.id.desc() if direction == "desc" else CaseHearing.id.asc()
+    stmt, total_all = _searched(
+        session, select(CaseHearing).where(CaseHearing.case_id == case.id), lq, hearing_search(lq)
     )
+    stmt = stmt.order_by(by.nulls_last(), CaseHearing.purpose, tie)
     rows, total = _page(session, stmt, limit, offset)
     return Page(
         [
@@ -455,11 +565,26 @@ def hearings(session: Session, user: User, case: Case, *, limit=None, offset=Non
             for h in rows
         ],
         total,
+        total_all,
     )
 
 
-def orders(session: Session, user: User, case: Case, *, limit=None, offset=None) -> Page:
+def orders(
+    session: Session,
+    user: User,
+    case: Case,
+    *,
+    limit=None,
+    offset=None,
+    q: str | None = None,
+    sort: str | None = None,
+    dir: str | None = None,  # noqa: A002
+) -> Page:
+    """Newest order date first by default; `sort` is `date` or `order_no`; `q` matches the columns shown (number,
+    kind, details, judge, date), never the PDF's text."""
     require_visible(session, user, case)
+    lq = list_search.parse(q)
+    picked = list_sort.parse(ORDER_SORT, sort, dir)
     stmt = (
         select(Order, Document, Office)
         .outerjoin(Document, Document.id == Order.document_id)
@@ -469,8 +594,9 @@ def orders(session: Session, user: User, case: Case, *, limit=None, offset=None)
             # an archived upload ends its order (design manual-case-entry, decision 44)
             or_(Order.source == OrderSource.NAPIX, Document.archived_at.is_(None)),
         )
-        .order_by(Order.order_date.desc(), Order.order_no.desc())
     )
+    stmt, total_all = _searched(session, stmt, lq, order_search(lq))
+    stmt = stmt.order_by(*list_sort.order_by(ORDER_SORT, picked))
     limit, offset = inbox.clamp(limit, offset)
     total = _count(session, stmt)
     rows = session.execute(stmt.limit(limit).offset(offset)).all()
@@ -505,19 +631,40 @@ def orders(session: Session, user: User, case: Case, *, limit=None, offset=None)
             for o, d, up in rows
         ],
         total,
+        total_all,
     )
 
 
-def listings(session: Session, user: User, case: Case, *, limit=None, offset=None) -> Page:
+def listings(
+    session: Session,
+    user: User,
+    case: Case,
+    *,
+    limit=None,
+    offset=None,
+    q: str | None = None,
+    dir: str | None = None,  # noqa: A002
+) -> Page:
     """Every listing of the case, a row of a list replaced by a corrected list included and flagged `superseded`
-    (design court-data-freshness, decision 12: a deliberate exception to the current-version rule)."""
+    (design court-data-freshness, decision 12: a deliberate exception to the current-version rule). Newest list date
+    first (`dir=desc`, the default) or oldest first; `q` over the columns the tab shows."""
     require_visible(session, user, case)
+    lq = list_search.parse(q)
+    direction = list_sort.direction(dir, "desc")
     stmt = (
         select(CauselistEntry, Causelist)
         .join(Causelist, Causelist.id == CauselistEntry.causelist_id)
         .where(CauselistEntry.case_id == case.id)
-        .order_by(Causelist.list_date.desc(), Causelist.version.desc(), CauselistEntry.sr_no)
     )
+    stmt, total_all = _searched(session, stmt, lq, listing_search(lq))
+    if direction == "desc":
+        stmt = stmt.order_by(
+            Causelist.list_date.desc(), Causelist.version.desc(), CauselistEntry.sr_no, CauselistEntry.id
+        )
+    else:
+        stmt = stmt.order_by(
+            Causelist.list_date.asc(), Causelist.version.asc(), CauselistEntry.sr_no, CauselistEntry.id
+        )
     limit, offset = inbox.clamp(limit, offset)
     total = _count(session, stmt)
     rows = session.execute(stmt.limit(limit).offset(offset)).all()
@@ -542,6 +689,7 @@ def listings(session: Session, user: User, case: Case, *, limit=None, offset=Non
             for e, cl in rows
         ],
         total,
+        total_all,
     )
 
 
@@ -778,9 +926,15 @@ def _present_payload(payload: dict | None) -> dict:
     return out
 
 
-def timeline(session: Session, user: User, case: Case, *, limit=None, offset=None) -> Page:
+def timeline(
+    session: Session, user: User, case: Case, *, limit=None, offset=None, q: str | None = None
+) -> Page:
+    """Newest first, no other order (design list-search, decision 30); `q` matches the event's label and date only,
+    never the payload, which can hold values the screen never shows."""
     require_visible(session, user, case)
-    stmt = _timeline_stmt(session, user, case).order_by(Event.occurred_at.desc(), Event.id.desc())
+    lq = list_search.parse(q)
+    stmt, total_all = _searched(session, _timeline_stmt(session, user, case), lq, timeline_search(lq))
+    stmt = stmt.order_by(Event.occurred_at.desc(), Event.id.desc())
     rows, total = _page(session, stmt, limit, offset)
     labels = (
         {
@@ -812,4 +966,4 @@ def timeline(session: Session, user: User, case: Case, *, limit=None, offset=Non
                 "payload": _present_payload(e.payload),
             }
         )
-    return Page(items, total)
+    return Page(items, total, total_all)

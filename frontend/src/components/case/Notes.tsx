@@ -16,6 +16,10 @@
  * null, saying before anything is written whether the note will be a draft or permanent; the drafts panel when the
  * caller holds the file or has drafts; Correct on a note only where the API's `can_correct` is true. There is no Edit
  * or Delete on any permanent note. Notes are never sent to SourceTrace.
+ *
+ * Design list-search, round 4: the trail's server search (body, kind, author, reference and the written date; only the
+ * notes the reader may read are searched or counted, "1 of 12 notes") and its direction (Oldest First, the default, or
+ * Newest First) in Sort By, on the card's one toolbar line with Hide Corrected Notes.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -31,7 +35,9 @@ import {
   ItemHead,
   keepPreviousWithin,
   Loading,
+  NoMatches,
   Pagination,
+  type SortOption,
   Updating,
   useToast,
 } from "@/components/ui";
@@ -48,10 +54,17 @@ import { apiCasePath, noteRefAnchor } from "@/lib/refs";
 import { PAGE } from "@/lib/params";
 import { labelFor, serverLabel } from "@/lib/displayLabels";
 import { officeName } from "@/lib/officeNames";
+import { useKeyedOffset } from "@/lib/useKeyedOffset";
+import { useListState } from "@/lib/useListState";
 
 import s from "./case.module.css";
 import { sizeText } from "./Documents";
 import { documentUrl } from "./Orders";
+import { TabToolbar, tabQuery } from "./TabSearch";
+
+const LN = T.list.casePage.notes;
+/** The trail's one order besides its default (decision 30): the written date, Newest First. */
+export const NOTE_SORTS: SortOption[] = [{ key: "written", label: LN.written, type: "date", firstDir: "desc", labels: LN.dirLabels }];
 
 function anchor(seq: number): string {
   return `note-${seq}`;
@@ -128,42 +141,52 @@ export function Notes({ caseRef }: { caseRef: string }) {
   const detail = useCase(caseRef);
   const names = useOfficeNames().data;
   const [hide, setHide] = useState(false);
-  const [offset, setOffset] = useState(0);
+  const search = useListState({ mode: "local", sortKeys: ["written"] });
+  const query = tabQuery(search, { dirOnly: true });
+  const [offset, setOffset] = useKeyedOffset(`${hide}|${query.q ?? ""}|${query.dir ?? ""}`);
   const [correcting, setCorrecting] = useState<Note | null>(null);
   const mode = detail.data?.workflow.note_mode ?? null;
   const showDrafts = mode === "draft" || (detail.data?.counts.my_drafts ?? 0) > 0;
   const list = useQuery({
-    queryKey: [...caseKey(caseRef), "notes", hide, offset],
+    queryKey: [...caseKey(caseRef), "notes", hide, offset, query],
     placeholderData: keepPreviousWithin(caseKey(caseRef), 2),
     queryFn: () =>
       api<NoteList>(`${apiCasePath(caseRef)}/notes`, {
-        query: { include_superseded: hide ? false : undefined, limit: PAGE, offset },
+        query: { include_superseded: hide ? false : undefined, limit: PAGE, offset, ...query },
       }),
   });
+  const hideField = (
+    <CheckField label={T.case.hideCorrected} checked={hide} onChange={(e) => setHide(e.target.checked)} inline />
+  );
+  const anyNotes = !!list.data && ((list.data.total_all ?? list.data.total) > 0 || !!query.q);
   return (
     <div className="stack">
       {showDrafts ? <DraftsPanel caseRef={caseRef} /> : null}
       {mode ? (
         <Writing caseRef={caseRef} mode={mode} correcting={correcting} onClearCorrection={() => setCorrecting(null)} />
       ) : null}
-      <Card
-        title={T.case.notes}
-        actions={
-          <CheckField
-            label={T.case.hideCorrected}
-            checked={hide}
-            onChange={(e) => {
-              setHide(e.target.checked);
-              setOffset(0);
-            }}
-          />
-        }
-      >
+      <Card title={T.case.notes} actions={anyNotes ? undefined : hideField}>
+        {list.data && anyNotes ? (
+          <TabToolbar
+            state={search}
+            words={LN}
+            options={NOTE_SORTS}
+            total={list.data.total}
+            totalAll={list.data.total_all}
+            sortAlways
+            busy={list.isFetching}
+            label={T.case.notes}
+          >
+            {hideField}
+          </TabToolbar>
+        ) : null}
         {list.isPending ? <Loading /> : null}
         <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
         {list.data ? (
           <Updating active={isUpdating(list)} className="stack">
-            {list.data.items.length === 0 ? (
+            {query.q && list.data.items.length === 0 ? (
+              <NoMatches q={query.q} onClear={search.clear} />
+            ) : list.data.items.length === 0 ? (
               <EmptyState compact title={T.case.noNotesTitle}>
                 {T.case.noNotes}
               </EmptyState>

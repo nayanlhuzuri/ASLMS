@@ -25,7 +25,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, exists, false, func, or_, select
+from sqlalchemy import Select, String, cast, exists, false, func, or_, select
+from sqlalchemy import case as sql_case
 from sqlalchemy.orm import Session, aliased
 
 from aslms.core.config import get_settings
@@ -42,7 +43,7 @@ from aslms.domain.workflow import (
     CustodyHistory,
     PendingAction,
 )
-from aslms.services import access, case_closure, case_filters, inbox, list_sort, visibility
+from aslms.services import access, case_closure, case_filters, inbox, list_search, list_sort, visibility
 from aslms.services.access import Member
 from aslms.services.audit import Actor, snapshot, write_audit
 from aslms.services.case_filters import CaseFilters
@@ -625,6 +626,32 @@ def card(
     }
 
 
+def _label_sql(col: Any, labels: dict[Any, str]) -> Any:
+    """The label a person reads for a code column, as SQL (`CASE col WHEN code THEN label END`, else the code)."""
+    whens = {str(getattr(k, "value", k)): v for k, v in labels.items()}
+    return sql_case(whens, value=cast(col, String), else_=cast(col, String))
+
+
+def leg_search(lq: list_search.ListQuery | None, *, show_remark: bool) -> Any:
+    """Design list-search, decision 25: the holder office's name and code, the holder's name and designation, the
+    reason and pending action labels, the start and due dates, and the remark **only when the caller is shown it**
+    (`shows_remark`), so a search can never probe what a hidden remark says."""
+    office_name = select(Office.name).where(Office.id == CustodyHistory.holder_office_id).scalar_subquery()
+    text = [
+        office_name,
+        CustodyHistory.holder_office_code,
+        CustodyHistory.holder_user_name,
+        CustodyHistory.holder_designation,
+        _label_sql(CustodyHistory.reason, CUSTODY_REASON_LABELS),
+        _label_sql(CustodyHistory.pending_action, PENDING_ACTION_LABELS),
+    ]
+    if show_remark:
+        text.append(CustodyHistory.remark)
+    return list_search.condition(
+        lq, text=text, dates=[CustodyHistory.due_date], timestamps=[CustodyHistory.started_at]
+    )
+
+
 def history(
     session: Session,
     user: User | Member,
@@ -633,23 +660,31 @@ def history(
     limit: int | None = None,
     offset: int | None = None,
     order: str = "asc",
+    q: str | None = None,
 ) -> dict[str, Any]:
     """The card and the legs by `seq_no`, oldest first (`order="asc"`) or newest first (`"desc"`, design
     `case-workspace-admin`: the rail's journey and the remarks history page from the newest). `remarks_shown`
-    tells whether the legs carry their remark for this caller (`shows_remark`), so the portal never infers it."""
+    tells whether the legs carry their remark for this caller (`shows_remark`), so the portal never infers it.
+    `q` (design list-search, round 4) narrows the legs; `total_all` counts them without it (None without `q`)."""
     if order not in HISTORY_ORDERS:
         raise bad("order must be asc or desc")
     bases = visibility.require_visible(session, user, case)
+    lq = list_search.parse(q)
+    show = shows_remark(session, user, case)
     stmt = select(CustodyHistory).where(CustodyHistory.case_id == case.id)
+    total_all = None
+    if lq is not None:
+        total_all = int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+        stmt = stmt.where(leg_search(lq, show_remark=show))
     limit, offset = inbox.clamp(limit, offset)
     total = int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
     by = CustodyHistory.seq_no.desc() if order == "desc" else CustodyHistory.seq_no
     legs = session.scalars(stmt.order_by(by).limit(limit).offset(offset)).all()
-    show = shows_remark(session, user, case)
     return {
         "card": card(session, user, case, bases=bases),
         "legs": [leg_out(session, leg, show_remark=show) for leg in legs],
         "total": total,
+        "total_all": total_all,
         "remarks_shown": show,
     }
 

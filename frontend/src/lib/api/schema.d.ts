@@ -4513,7 +4513,7 @@ export interface paths {
         };
         /**
          * Read a Case's Movement Record
-         * @description The current task (who has the case now, the pending action, the due date) and every movement in order, oldest first or newest first with `order=desc`. Remarks are shown only to callers working on the case and to State-wide readers holding See Private Records Too (`cases.view_private_all`); `remarks_shown` says which. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         * @description The current task (who has the case now, the pending action, the due date) and every movement in order, oldest first or newest first with `order=desc`. Remarks are shown only to callers working on the case and to State-wide readers holding See Private Records Too (`cases.view_private_all`); `remarks_shown` says which. `q` (2 to 100 characters) keeps the movements whose holder office, holder, designation, reason or pending action holds every word, or whose start or due date is the day given; the remark is searched only when `remarks_shown` is true, so a hidden remark never matches. `total_all` is the count without `q` (null without it). `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
@@ -4601,7 +4601,7 @@ export interface paths {
         };
         /**
          * List a Case's Documents
-         * @description The case's uploads and the stored PDFs of its orders, newest document date first, each with its type, group, visibility, text state and the Case Assistant state. Archived documents only with `include_archived=true`. `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
+         * @description The case's uploads and the stored PDFs of its orders, newest document date first, each with its type, group, visibility, text state and the Case Assistant state. Archived documents only with `include_archived=true`. `sort` (`date`, the default, `name`, `type` or `uploaded`) with `dir` (`asc` or `desc`) orders the list. `q` (2 to 100 characters) keeps the documents whose description, file name, type or reference holds every word, or whose document or upload date is the day given; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number, id or CNR; `{doc}` a document id or reference number.
          *
          *     **Who may call it.** Requires the function See Documents (`documents.view`). The caller must be able to open the case. Each document passes the document visibility rule: a private document only for its office, a department document for the department, court records for everyone who may open the case. An unknown document and one the caller may not see both answer 404 `not_found`.
          */
@@ -4747,7 +4747,7 @@ export interface paths {
         };
         /**
          * List a Case's Hearings
-         * @description The case's hearing history from the court, newest first: business date, purpose, bench, next date and the business and short order texts. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         * @description The case's hearing history from the court, newest first: business date, purpose, bench, next date and the business and short order texts. `dir` is `desc` (newest first, the default) or `asc`. `q` matches the purpose, bench, judge designation, list type, business and short order texts, and the hearing, business and next dates. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
@@ -4813,7 +4813,7 @@ export interface paths {
         };
         /**
          * List a Case's Cause-List Entries
-         * @description Every cause-list entry of the case, newest first: date, list type, court number, bench and item number, as printed in the current version of each list. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         * @description Every cause-list entry of the case, newest first: date, list type, court number, bench and item number, as printed in the current version of each list. `dir` is `desc` (newest first, the default) or `asc`. `q` matches the bench, list type, court number, item number, section, remarks and list date. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
@@ -4863,7 +4863,7 @@ export interface paths {
         };
         /**
          * List a Case's Notes
-         * @description The case's notes in order, each passed through the note visibility rule (case-wide, shared with counsel, or private to an office), with their attachments, links and corrections. Notes are never edited or deleted; a correction is a new note that supersedes the earlier one. Drafts are never listed here. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         * @description The case's notes in order, each passed through the note visibility rule (case-wide, shared with counsel, or private to an office), with their attachments, links and corrections. Notes are never edited or deleted; a correction is a new note that supersedes the earlier one. Drafts are never listed here. `dir` is `asc` (oldest first, the default) or `desc`. `q` (2 to 100 characters) keeps the notes whose body, kind, author or reference holds every word, or written on the day given; only notes the caller may read are searched or counted, and `total_all` is the count without `q` (null without it). `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). The caller must be able to open the case; an unknown case and one the caller may not open answer 404.
          */
@@ -4913,7 +4913,7 @@ export interface paths {
         };
         /**
          * List a Case's Orders
-         * @description The court orders the court's record lists, newest first, each with its date, whether the PDF is stored (`download_status`), the document id for the file, and the state of its reading. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         * @description The court orders the court's record lists, newest first, each with its date, whether the PDF is stored (`download_status`), the document id for the file, and the state of its reading. `sort` (`date`, the default, or `order_no`) with `dir` (`asc` or `desc`) orders the list. `q` matches the order number, kind, details, judge and order date, never the PDF's text. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
@@ -5425,7 +5425,7 @@ export interface paths {
         };
         /**
          * Read a Case's Timeline
-         * @description Court and ownership events, newest first, with notes, documents, movements, stages and alerts as their own items. Other departments' recommendations appear only for See All Cases (`cases.view_all`); private notes and documents only for those who may see them. `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         * @description Court and ownership events, newest first, with notes, documents, movements, stages and alerts as their own items. Other departments' recommendations appear only for See All Cases (`cases.view_all`); private notes and documents only for those who may see them. No other order. `q` matches the event's label and date only, never its details. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
@@ -12083,6 +12083,11 @@ export interface components {
             remarks_shown: boolean;
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description with `q`: the count without it; null when no `q` was sent
+             */
+            total_all?: number | null;
         };
         /** CustodyHolderBriefOut */
         CustodyHolderBriefOut: {
@@ -13348,6 +13353,11 @@ export interface components {
             items: components["schemas"]["DocumentOut"][];
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description with `q`: the count without it; null when no `q` was sent
+             */
+            total_all?: number | null;
         };
         /** DocumentOfficeOut */
         DocumentOfficeOut: {
@@ -14465,6 +14475,11 @@ export interface components {
             items: components["schemas"]["HearingOut"][];
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description with `q`: the count without it; null when no `q` was sent
+             */
+            total_all?: number | null;
         };
         /** HearingOut */
         HearingOut: {
@@ -15393,6 +15408,11 @@ export interface components {
             items: components["schemas"]["ListingOut"][];
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description with `q`: the count without it; null when no `q` was sent
+             */
+            total_all?: number | null;
         };
         /** ListingOut */
         ListingOut: {
@@ -16828,6 +16848,11 @@ export interface components {
             items: components["schemas"]["NoteOut"][];
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description with `q`: the count without it; null when no `q` was sent
+             */
+            total_all?: number | null;
         };
         /** NoteOut */
         NoteOut: {
@@ -17217,6 +17242,11 @@ export interface components {
             items: components["schemas"]["OrderOut"][];
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description with `q`: the count without it; null when no `q` was sent
+             */
+            total_all?: number | null;
         };
         /** OrderMadeFromOut */
         OrderMadeFromOut: {
@@ -20224,6 +20254,11 @@ export interface components {
             items: components["schemas"]["TimelineOut"][];
             /** Total */
             total: number;
+            /**
+             * Total All
+             * @description with `q`: the count without it; null when no `q` was sent
+             */
+            total_all?: number | null;
         };
         /** TimelineOut */
         TimelineOut: {
@@ -35456,6 +35491,8 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 order?: "asc" | "desc";
+                /** @description 2 to 100 characters: holder office, holder, designation, reason, pending action, the remark only where `remarks_shown`, or a date (400 `bad_q`) */
+                q?: string | null;
             };
             header?: never;
             path: {
@@ -35474,7 +35511,7 @@ export interface operations {
                     "application/json": components["schemas"]["CustodyHistoryOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -35778,6 +35815,12 @@ export interface operations {
                 include_archived?: boolean;
                 limit?: number;
                 offset?: number;
+                /** @description 2 to 100 characters: description, file name, type or reference, or a date (400 `bad_q`) */
+                q?: string | null;
+                /** @description date, name, type or uploaded; without it newest `doc_date` first */
+                sort?: string | null;
+                /** @description asc or desc (400 `bad_sort` otherwise) */
+                dir?: string | null;
             };
             header?: never;
             path: {
@@ -35796,7 +35839,7 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -36485,6 +36528,10 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                /** @description 2 to 100 characters: every word in a column the tab shows, or a date (400 `bad_q`) */
+                q?: string | null;
+                /** @description desc (newest first, the default) or asc */
+                dir?: string | null;
             };
             header?: never;
             path: {
@@ -36501,6 +36548,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HearingListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -36664,6 +36720,10 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                /** @description 2 to 100 characters: every word in a column the tab shows, or a date (400 `bad_q`) */
+                q?: string | null;
+                /** @description desc (newest first, the default) or asc */
+                dir?: string | null;
             };
             header?: never;
             path: {
@@ -36680,6 +36740,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListingListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -36868,6 +36937,10 @@ export interface operations {
                 include_superseded?: boolean;
                 limit?: number;
                 offset?: number;
+                /** @description 2 to 100 characters: body, kind, author or reference, or a date (400 `bad_q`) */
+                q?: string | null;
+                /** @description asc (oldest first, the default) or desc */
+                dir?: string | null;
             };
             header?: never;
             path: {
@@ -36886,7 +36959,7 @@ export interface operations {
                     "application/json": components["schemas"]["NoteListOut"];
                 };
             };
-            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`, `bad_q`, `bad_sort`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -37121,6 +37194,12 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                /** @description 2 to 100 characters: every word in a column the tab shows, or a date (400 `bad_q`) */
+                q?: string | null;
+                /** @description date or order_no; without it newest order date first */
+                sort?: string | null;
+                /** @description asc or desc (400 `bad_sort` otherwise) */
+                dir?: string | null;
             };
             header?: never;
             path: {
@@ -37137,6 +37216,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -38723,6 +38811,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                /** @description 2 to 100 characters: the event's label or its date (400 `bad_q`) */
+                q?: string | null;
             };
             header?: never;
             path: {
@@ -38739,6 +38829,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelineListOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_q`, `bad_sort`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */

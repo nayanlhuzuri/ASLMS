@@ -80,6 +80,16 @@ def parse_keys(keys: dict[str, str], sort: str | None, dir: str | None) -> tuple
     return sort, dir
 
 
+def direction(dir: str | None, default: str = "desc") -> str:  # noqa: A002
+    """A list sorted by direction only (design `list-search`, decision 30: a trail read in time): `asc` or `desc`, the
+    list's own `default` without a value; any other value is `bad_sort`."""
+    if dir is None or dir == "":
+        return default
+    if dir not in DIRECTIONS:
+        raise ListSortError("dir is asc or desc", list(DIRECTIONS))
+    return dir
+
+
 def parse(spec: SortSpec, sort: str | None, dir: str | None) -> Sort | None:  # noqa: A002
     """The chosen key from `spec.keys` only; None for the list's default order."""
     picked = parse_keys({k: v.first_dir for k, v in spec.keys.items()}, sort, dir)

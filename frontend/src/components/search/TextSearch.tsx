@@ -6,12 +6,15 @@
  * The one filter bar (design portal-filters): the words, the document group and type and the document date range (the
  * API's `group`, `doc_type`, `date_from`, `date_to`). Under the box, the note that scanned documents, images and old
  * Word files are not searched by their content (design document-ocr, decision 3; no OCR in Phase 1). The results are a
- * `DataTable`, cards on phones (design portal-ui-redesign, decision 26).
+ * `DataTable`, cards on phones (design portal-ui-redesign, decision 26). With `case` in the address (the Orders tab's
+ * "Search Inside These Orders", design list-search, round 4) the search covers that case's documents only, said in a
+ * line with Search All Documents to drop it.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ListOrder } from "@/components/filters/ListOrder";
 import { FilterBar } from "@/components/filters/FilterBar";
 import {
+  Button,
   CaseLink,
   type Column,
   DataTable,
@@ -19,12 +22,13 @@ import {
   ErrorBanner,
   isUpdating,
   Loading,
+  Notice,
   Pagination,
   Updating,
 } from "@/components/ui";
 import { useFilters } from "@/components/inbox/common";
 import { api } from "@/lib/api/client";
-import { useDocumentTypes } from "@/lib/api/hooks";
+import { useCase, useDocumentTypes } from "@/lib/api/hooks";
 import type { DocumentSearch } from "@/lib/api/types";
 
 type Hit = DocumentSearch["items"][number];
@@ -37,6 +41,20 @@ import { useUrlSort } from "@/lib/useListState";
 /** The server's sorts of `/documents/search` (design list-search, round 2): the best match first, or the date. */
 const TEXT_SORTS = ["date"] as const;
 
+/** The line naming the one case the search covers, with Search All Documents. */
+function CaseScope({ caseRef, onClear }: { caseRef: string; onClear: () => void }) {
+  const c = useCase(caseRef);
+  const name = c.data?.identity.case_no_text || c.data?.ref_no || caseRef;
+  return (
+    <Notice>
+      {T.list.casePage.insideCase(name)}{" "}
+      <Button variant="link" onClick={onClear}>
+        {T.list.casePage.allDocuments}
+      </Button>
+    </Notice>
+  );
+}
+
 export function TextSearch({ params }: { params: Params }) {
   const setFilters = useFilters(params);
   const types = useDocumentTypes();
@@ -46,6 +64,7 @@ export function TextSearch({ params }: { params: Params }) {
   const sorting = useUrlSort(params, TEXT_SORTS);
   const query = {
     q,
+    case: params.case || undefined,
     group,
     doc_type: params.doc_type || undefined,
     date_from: params.date_from || undefined,
@@ -105,6 +124,7 @@ export function TextSearch({ params }: { params: Params }) {
         total={q.length >= 3 ? list.data?.total : undefined}
         noun="documents"
       />
+      {params.case ? <CaseScope caseRef={params.case} onClear={() => setFilters({ case: undefined })} /> : null}
       <p className="muted">{T.search.textNotSearched}</p>
       <ErrorBanner error={list.error} onRetry={() => list.refetch()} />
       {q.length >= 3 && list.isPending ? <Loading /> : null}

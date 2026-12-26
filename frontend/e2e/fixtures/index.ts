@@ -39,6 +39,7 @@ import type {
   UserOut,
 } from "@/lib/api/types";
 
+import { caseTabsAnswer } from "./caseTabs";
 import { courtUpdateAnswer } from "./courtUpdate";
 import { entriesAnswer } from "./entries";
 import { importsAnswer } from "./imports";
@@ -2273,6 +2274,7 @@ export function answer(
     const ai = aiAnswer(variant, apiPath);
     if (ai) return ai;
     const own =
+      caseTabsAnswer(variant, apiPath, url) ??
       researchAnswer(variant, apiPath, url) ??
       dcAnswer(variant, apiPath) ??
       systemAnswer(variant, apiPath) ??
