@@ -4843,7 +4843,7 @@ export interface paths {
         put?: never;
         /**
          * Enter a Case's Next Date
-         * @description Enters the next date of a claimed case the caller works on, from today up to about 18 months ahead, with an optional order it comes from and a note shown to everyone who can open the case. A date the court itself gave cannot be overridden (409 `court_date_fixed`). Audited. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
+         * @description Enters the next date of a claimed case the caller works on, from today up to about 18 months ahead, with an optional order it comes from and a note shown to everyone who can open the case. A date the court itself gave cannot be overridden (409 `court_date_fixed`); while a correction of the latest order's reading is the case's next hearing a date entered here would not be used, so it is refused (409 `correction_stands`, the message says to correct the reading again). Audited. `{ref}` is the case's ASLMS reference number (dash form), id or CNR.
          *
          *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
@@ -5425,7 +5425,7 @@ export interface paths {
         };
         /**
          * Read a Case's Timeline
-         * @description Court and ownership events, newest first, with notes, documents, movements, stages and alerts as their own items. Other departments' recommendations appear only for See All Cases (`cases.view_all`); private notes and documents only for those who may see them. No other order. `q` matches the event's label and date only, never its details. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
+         * @description Court and ownership events, newest first, with notes, documents, movements, stages and alerts as their own items. Other departments' recommendations appear only for See All Cases (`cases.view_all`); private notes and documents only for those who may see them. No other order. `q` matches the event's label and date only, never its details. Every change of the case's next hearing date is a `next_hearing_changed` item with the old and new date, where the change came from (`source`), the person (`actor_name`) and the reason given. `q` (2 to 100 characters) keeps the rows where every word is in a column the tab shows, or dated on a day given as a date; it applies after the visibility rule, and `total_all` is the count without it (null without `q`). `{ref}` is the case's ASLMS reference number (slash or dash form), its id or its CNR. Paging with `limit` and `offset`; `total` counts every item.
          *
          *     **Who may call it.** Requires one of the functions See the Office's Cases (`cases.view_scope`) or See All Cases (`cases.view_all`). Only a case the caller may open answers: one of the caller's department's cases, assigned to the caller or their unit, with the caller now, or any case for See All Cases (`cases.view_all`). An unknown case and a case the caller may not open both answer 404 with the same message.
          */
@@ -6391,7 +6391,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm a Next Date From an Order
-         * @description Confirms a next date read from an order; it then feeds the calendar and the hearing alerts. Only a date waiting for review (409 `not_pending`) and not yet passed (409 `date_passed`). Audited. `{id}` is a next date's id or its reference number (dash form).
+         * @description Confirms a next date read from an order; it then feeds the calendar and the hearing alerts. Only a date waiting for review (409 `not_pending`) and not yet passed (409 `date_passed`); not while the court has given the next date (409 `court_date_fixed`) or a correction of the latest order's reading stands (409 `correction_stands`). Audited. `{id}` is a next date's id or its reference number (dash form).
          *
          *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
@@ -6413,7 +6413,7 @@ export interface paths {
         put?: never;
         /**
          * Correct a Misread Next Date
-         * @description Marks the next date read from the latest order as wrong, with a reason, and enters the right date when the order shows it. The court's own record cannot be changed (409 `not_order_reading`). Audited. `{id}` is a next date's id or its reference number (dash form).
+         * @description Marks the next date read from the latest order, or the correction of it in use, as wrong, with a reason, and enters the right date when the order shows it (a date that order already had a closed correction for is opened again). Correcting a correction to the date already in use answers 409 `already_entered`. The court's own record cannot be changed (409 `not_order_reading`). Audited. `{id}` is a next date's id or its reference number (dash form).
          *
          *     **Who may call it.** Requires the function Correct Misread Next Date (`next_dates.correct`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
@@ -6457,7 +6457,7 @@ export interface paths {
         put?: never;
         /**
          * Reject a Next Date From an Order
-         * @description Rejects a next date read from an order, optionally giving the correct date, which is entered as a manual next date. Audited. `{id}` is a next date's id or its reference number (dash form).
+         * @description Rejects a next date read from an order, optionally giving the correct date, which is entered as a manual next date; not while the court has given the next date (409 `court_date_fixed`) or a correction of the latest order's reading stands (409 `correction_stands`). Audited. `{id}` is a next date's id or its reference number (dash form).
          *
          *     **Who may call it.** Requires the function Enter Next Dates (`next_dates.review`). The caller must work on the claimed case through a membership holding the function; a case the caller may not open answers 404 `not_found`.
          */
@@ -6479,7 +6479,7 @@ export interface paths {
         put?: never;
         /**
          * Report a Wrong Next Date
-         * @description Reports that the next date read from the latest order looks wrong, with a reason (10 to 300 characters). Nothing changes: the people who correct dates are alerted. Audited. `{id}` is a next date's id or its reference number (dash form).
+         * @description Reports that the next date read from the latest order, or the correction of it in use, looks wrong, with a reason (10 to 300 characters). Nothing changes: the people who correct dates are alerted. Audited. `{id}` is a next date's id or its reference number (dash form).
          *
          *     **Who may call it.** Requires the function Report Wrong Next Date (`next_dates.report_wrong`). The caller must be able to open the case (404 `not_found`).
          */
@@ -10464,9 +10464,11 @@ export interface components {
          *     is `draft` when the caller's acting membership holds the file, `permanent` when they may write a note
          *     otherwise, `null` when they may not write one. `next_dates` (design portal-next-dates, decision 3): the caller
          *     may enter next dates on the case; false with `next_dates_blocked = "court_date_fixed"` while the court has given
-         *     the next date (design next-date-direct, decision 6). `next_date_report` / `next_date_correct` (decisions 17 to
-         *     19): the caller holds the function, may see the case and a reading of the latest order can be reported or
-         *     corrected.
+         *     the next date (design next-date-direct, decision 6), or `"correction_stands"` while a correction of the latest
+         *     order's reading is the case's next hearing (design next-date-direct-followups-2, decision 2).
+         *     `next_date_report` / `next_date_correct` (decisions 17 to 19): the caller holds the function, may see the case and
+         *     a reading of the latest order, or a standing correction of it, can be reported or corrected; `next_date_target`
+         *     is that row when either is true (followups-2, decision 3), else null.
          */
         CaseWorkflowActionsOut: {
             /**
@@ -10488,10 +10490,11 @@ export interface components {
              * @default false
              */
             next_date_report: boolean;
+            next_date_target?: components["schemas"]["NextDateTargetOut"] | null;
             /** Next Dates */
             next_dates: boolean;
             /** Next Dates Blocked */
-            next_dates_blocked?: "court_date_fixed" | null;
+            next_dates_blocked?: ("court_date_fixed" | "correction_stands") | null;
             /** Note Mode */
             note_mode: ("draft" | "permanent") | null;
             /**
@@ -16690,6 +16693,47 @@ export interface components {
              * @description null for a court order uploaded on a case entered by hand
              */
             order_no?: string | null;
+        };
+        /** NextDateTargetOrderOut */
+        NextDateTargetOrderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /**
+             * Order No
+             * @description null for a court order uploaded on a case entered by hand
+             */
+            order_no?: string | null;
+        };
+        /**
+         * NextDateTargetOut
+         * @description Design next-date-direct-followups-2, decision 3: the next date Report Wrong Next Date and Correct It act on:
+         *     the latest order's reading, or a correction of it (`corrected` true), dated today or later.
+         */
+        NextDateTargetOut: {
+            /**
+             * Corrected
+             * @description true when the date in use was corrected by hand from the order
+             */
+            corrected: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Next Date
+             * Format: date
+             */
+            next_date: string;
+            order: components["schemas"]["NextDateTargetOrderOut"] | null;
         };
         /**
          * NextHearingDetailOut
@@ -36914,7 +36958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `court_date_fixed`, `not_owned`. */
+            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `correction_stands`, `court_date_fixed`, `not_owned`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38832,6 +38876,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "actor_name": "Officer A",
+                     *           "icon_key": null,
+                     *           "label": "Next hearing date changed",
+                     *           "occurred_at": "2026-11-21T11:40:00+05:30",
+                     *           "payload": {
+                     *             "from_basis": "order",
+                     *             "from_corrected": false,
+                     *             "from_date": "2026-12-02",
+                     *             "next_date_id": "0190f7a2-0000-7000-8000-0000000000d1",
+                     *             "office_code": "DEPT-X",
+                     *             "order_date": "2026-11-18",
+                     *             "order_id": "0190f7a2-0000-7000-8000-0000000000d2",
+                     *             "order_no": "4",
+                     *             "reason": "The order says three weeks, not two.",
+                     *             "ref_no": "ASLMS/DEPT-X/NXT/2026/000012",
+                     *             "source": "correction",
+                     *             "to_basis": "manual",
+                     *             "to_corrected": true,
+                     *             "to_date": "2026-12-09"
+                     *           },
+                     *           "type": "next_hearing_changed"
+                     *         }
+                     *       ],
+                     *       "total": 1,
+                     *       "total_all": null
+                     *     }
+                     */
                     "application/json": components["schemas"]["TimelineListOut"];
                 };
             };
@@ -41780,7 +41855,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the current state does not allow it. Codes: `court_date_fixed`, `date_passed`, `not_pending`. */
+            /** @description Refused: the current state does not allow it. Codes: `correction_stands`, `court_date_fixed`, `date_passed`, `not_pending`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41860,7 +41935,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the current state does not allow it. Codes: `court_date_fixed`, `not_order_reading`. */
+            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `court_date_fixed`, `not_order_reading`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -42011,7 +42086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `court_date_fixed`, `not_pending`. */
+            /** @description Refused: the current state does not allow it. Codes: `already_entered`, `correction_stands`, `court_date_fixed`, `not_pending`. */
             409: {
                 headers: {
                     [name: string]: unknown;

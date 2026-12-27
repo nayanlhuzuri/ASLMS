@@ -237,6 +237,15 @@ export const NEXT_DATE_ERRORS: ErrorTexts = {
   not_reportable: () => "Only a next date read from the latest order can be reported or corrected.",
   not_order_reading: () => "Only a next date read from the latest order can be reported or corrected.",
   not_reported: () => "There is no open report on this date.",
+  // design next-date-direct-followups-2, decision 2: the server's own sentence (`next_dates.CORRECTION_STANDS`)
+  correction_stands: () =>
+    "A correction of the next date stands for the latest order of this case, so a date entered here would not be used. If the order gives a different date, the reading is corrected again: use Correct It, or Report Wrong Next Date to ask for it.",
+};
+
+/** Correct It (design next-date-direct-followups-2, decision 3): `already_entered` is the corrected date already in use. */
+export const CORRECT_NEXT_DATE_ERRORS: ErrorTexts = {
+  ...NEXT_DATE_ERRORS,
+  already_entered: () => "This is already the corrected date in use.",
 };
 
 /** Cases entered by hand and the case chain (design manual-case-entry, decision 55; the API's codes of round 3). */
@@ -4848,6 +4857,9 @@ export const T = {
     differsSentence: (orderDate: string, orderGives: string, courtGives: string) =>
       `The order of ${orderDate} gives ${orderGives}; the court's record gives ${courtGives}. The court's record is used.`,
     fixed: "The court has given the next date, so it cannot be changed here.",
+    // design next-date-direct-followups-2, decision 2
+    correctionStands:
+      "A correction of the next date stands for the latest order, so no other date can be entered here. If the order gives a different date, correct the reading again.",
     reported: (d: string) => `Reported as possibly wrong on ${d}; waiting for correction`,
   },
   // the hearing calendar (decisions 10, 11)
@@ -5210,6 +5222,11 @@ export const T = {
     correct: "Correct It",
     correctTitle: "Correct Misread Next Date",
     dateRead: "Date Read From the Order",
+    // design next-date-direct-followups-2, decision 10: the dialogs on a standing correction
+    correctedInUse: (d: string, orderDate: string | null) =>
+      orderDate
+        ? `The date in use, ${d}, was corrected by hand from the order of ${orderDate}.`
+        : `The date in use, ${d}, was corrected by hand.`,
     correctReason: "Reason",
     correctReasonHint: "Kept with the record. 10 to 300 characters.",
     rightDate: "The Right Date (if the order shows it)",

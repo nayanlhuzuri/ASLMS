@@ -220,6 +220,7 @@ TRACKING_CARD_EVENTS = {
     EventType.CASE_ENTERED,  # design manual-case-entry, migration 0046
     EventType.HEARING_RECORDED,
     EventType.COURT_RECORD_LINKED,
+    EventType.NEXT_HEARING_CHANGED,  # design next-date-direct-followups-2, migration 0052
 }
 # design manual-case-entry (migration 0046): the labels of the new event types, also their timeline labels
 ENTRY_EVENT_LABELS = {
@@ -242,6 +243,7 @@ EVENT_TIMELINE_LABELS = {
     **ENTRY_EVENT_LABELS,
     # design show-business-new-hearings, decision 10 (migration 0051)
     EventType.HEARING_BUSINESS_RECORDED: "What happened at a hearing",
+    EventType.NEXT_HEARING_CHANGED: "Next hearing date changed",  # design next-date-direct-followups-2 (0052)
 }
 # the office kinds' label, description and sort order (design offices-import, decision 1; the same rows as migration
 # 0036). Used on insert; `directorate` is relabelled only while it still reads "Directorate" (`_relabel_office_kinds`).
@@ -286,6 +288,7 @@ EVENT_TYPE_LABELS = {
     EventType.NEXT_DATE_DIFFERS: "Next date differs from the court",  # design next-date-direct, migration 0034
     **ENTRY_EVENT_LABELS,
     EventType.HEARING_BUSINESS_RECORDED: "Hearing business recorded",  # design show-business-new-hearings
+    EventType.NEXT_HEARING_CHANGED: "Next hearing changed",  # design next-date-direct-followups-2 (0052)
 }
 
 

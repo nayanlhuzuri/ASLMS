@@ -2,7 +2,9 @@
  * A one-line detail for the common timeline event types (design portal-cases, decision 13; the workflow types of
  * portal-workflow, decision 19), read from known payload keys. Any other type shows the API's label only; the payload
  * is never printed as raw JSON. The `custody_moved` payload never carries the remark, and no line reads one; nor does
- * any next-date line read a note (design portal-next-dates, decision 15).
+ * any next-date line read a note (design portal-next-dates, decision 15), except `next_hearing_changed`, whose `reason`
+ * is the text given with the change, already shown to every reader of the case's next dates (design
+ * next-date-direct-followups-2, decision 6).
  */
 import type { OfficeNameMap } from "./api/types";
 import { labelFor, serverLabel } from "./displayLabels";
@@ -121,11 +123,50 @@ const DETAIL: Record<string, (p: Payload, l: TimelineLabels) => string | null> =
     return join([order, next ?? "no date read", p.review === true && next ? "to be confirmed" : null]);
   },
   next_date_reviewed: (p, l) => {
+    // design next-date-direct-followups-2, decision 7: a correction reads as one, old events too
+    if (p.action === "corrected") {
+      const word = p.was_correction === true ? "Correction corrected again" : "Corrected";
+      const from = date(p.next_date) ?? "—";
+      const to = date(p.corrected_to);
+      return join([word, to ? `${from} → ${to}` : `${from} marked wrong, no date given`, office(l, p.office_code)]);
+    }
     const action = p.action === "confirm" ? "Confirmed" : p.action === "reject" ? "Not accepted" : null;
     return join([action, date(p.next_date), office(l, p.office_code)]);
   },
-  next_date_entered: (p, l) => join([date(p.next_date), office(l, p.office_code), str(p.ref_no)]),
+  next_date_entered: (p, l) =>
+    join([str(p.corrects) ? "Corrected date" : null, date(p.next_date), office(l, p.office_code), str(p.ref_no)]),
+  // design next-date-direct-followups-2, decisions 4 to 7: every change of the shown next hearing date
+  next_hearing_changed: (p, l) => {
+    const reason = str(p.reason);
+    return join([
+      `${date(p.from_date) ?? "No date"} → ${date(p.to_date) ?? "No date"}`,
+      changeSourceWords(p),
+      office(l, p.office_code),
+      reason ? `Reason: ${reason}` : null,
+    ]);
+  },
 };
+
+/** Design next-date-direct-followups-2, decision 7: where a change of the next hearing date came from. */
+const CHANGE_SOURCE_WORDS: Record<string, string> = {
+  court_record: "From the Court's Record",
+  confirmation: "Confirmed",
+  correction: "Corrected by Hand",
+  entered_date: "Entered by Hand",
+  order_archived: "Order Archived",
+  date_passed: "Date Passed",
+  repair: "Recalculated",
+};
+
+function changeSourceWords(p: Payload): string | null {
+  const source = str(p.source);
+  if (!source) return null;
+  if (source === "order_reading") {
+    const od = date(p.order_date);
+    return od ? `Read From the Order of ${od}` : "Read From the Order";
+  }
+  return CHANGE_SOURCE_WORDS[source] ?? labelFor(undefined, source);
+}
 
 export function timelineDetail(type: string, payload: unknown, labels: TimelineLabels = {}): string | null {
   const fn = DETAIL[type];

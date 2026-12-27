@@ -186,6 +186,7 @@ def test_flags_null_on_pool_case(wide):
                 "next_dates_blocked": None,
                 "next_date_report": False,
                 "next_date_correct": False,
+                "next_date_target": None,  # design next-date-direct-followups-2, decision 3
                 # design close-case, decision 20: an unclaimed case cannot be closed or reopened
                 "close": False,
                 "close_as": None,
@@ -228,7 +229,12 @@ def test_flags_write_nothing(api, wide):
         assert r.status_code == 200, r.text
     off1 = api.get(f"/cases/{case_id}", headers=w.login(api, "edu_off1")).json()["workflow"]
     # design next-date-direct: no court date and no reading here, so nothing is blocked or reportable
-    none = {"next_dates_blocked": None, "next_date_report": False, "next_date_correct": False}
+    none = {
+        "next_dates_blocked": None,
+        "next_date_report": False,
+        "next_date_correct": False,
+        "next_date_target": None,
+    }
     # design close-case, decision 20: a pending case is not disposed; the holder (a closer) is told why
     shut = {"close": False, "close_as": None, "close_blocked": None, "reopen": False, "reopen_blocked": None}
     holder = {**shut, "close_blocked": "not_disposed"}

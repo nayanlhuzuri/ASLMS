@@ -1463,7 +1463,17 @@ def project(
         )
         session.flush()
     refresh_search_vector(session, [case.id])
-    next_hearing.refresh(session, [case.id])
+    # design next-date-direct-followups-2, decision 5: the holder's entered date (Update After Hearing, Edit Entry)
+    next_hearing.refresh(
+        session,
+        [case.id],
+        change=next_hearing.HearingChange(
+            "entered_date",
+            actor.user_id,
+            member.office.code,
+            values.next_purpose if values.status == "pending" else None,
+        ),
+    )
 
 
 # ------------------------------------------------------------------------------------------------ the holder rule

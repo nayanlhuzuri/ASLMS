@@ -1315,22 +1315,43 @@ class CaseCountsOut(BaseModel):
     my_drafts: int
 
 
+class NextDateTargetOrderOut(BaseModel):
+    id: uuid.UUID
+    order_no: str | None = Field(
+        None, description="null for a court order uploaded on a case entered by hand"
+    )
+    order_date: date
+
+
+class NextDateTargetOut(BaseModel):
+    """Design next-date-direct-followups-2, decision 3: the next date Report Wrong Next Date and Correct It act on:
+    the latest order's reading, or a correction of it (`corrected` true), dated today or later."""
+
+    id: uuid.UUID
+    next_date: date
+    corrected: bool = Field(description="true when the date in use was corrected by hand from the order")
+    order: NextDateTargetOrderOut | None
+
+
 class CaseWorkflowActionsOut(BaseModel):
     """Design portal-workflow, decision 20a: what the caller may do, from the checks the writes run. `note_mode`
     is `draft` when the caller's acting membership holds the file, `permanent` when they may write a note
     otherwise, `null` when they may not write one. `next_dates` (design portal-next-dates, decision 3): the caller
     may enter next dates on the case; false with `next_dates_blocked = "court_date_fixed"` while the court has given
-    the next date (design next-date-direct, decision 6). `next_date_report` / `next_date_correct` (decisions 17 to
-    19): the caller holds the function, may see the case and a reading of the latest order can be reported or
-    corrected."""
+    the next date (design next-date-direct, decision 6), or `"correction_stands"` while a correction of the latest
+    order's reading is the case's next hearing (design next-date-direct-followups-2, decision 2).
+    `next_date_report` / `next_date_correct` (decisions 17 to 19): the caller holds the function, may see the case and
+    a reading of the latest order, or a standing correction of it, can be reported or corrected; `next_date_target`
+    is that row when either is true (followups-2, decision 3), else null."""
 
     note_mode: Literal["draft", "permanent"] | None
     upload: bool
     set_stage: bool
     next_dates: bool
-    next_dates_blocked: Literal["court_date_fixed"] | None = None
+    next_dates_blocked: Literal["court_date_fixed", "correction_stands"] | None = None
     next_date_report: bool = False
     next_date_correct: bool = False
+    next_date_target: NextDateTargetOut | None = None
     # design close-case, decision 20
     close: bool = False
     close_as: Literal["holder", "head", "super_admin"] | None = None

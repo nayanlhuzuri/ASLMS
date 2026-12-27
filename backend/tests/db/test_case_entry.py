@@ -653,6 +653,51 @@ def test_update_after_hearing(world, settings):
         s.rollback()
 
 
+def test_update_after_hearing_records_entered_date(world, settings):
+    """Design next-date-direct-followups-2, decision 5: the holder's new date from Update After Hearing is recorded in
+    the case history as an entered date, with the person, the acting office and the purpose given."""
+    from aslms.domain.reference import EventType
+
+    with world.Session() as s:
+        court, ct, result = _manual(s, world, settings, number=33)
+        case = result.case
+        first = case.next_hearing_on
+        changes = lambda: list(  # noqa: E731
+            s.scalars(
+                sa.select(Event)
+                .where(Event.case_id == case.id, Event.type == EventType.NEXT_HEARING_CHANGED)
+                .order_by(Event.id)
+            )
+        )
+        assert changes() == []  # the entry's first date is not a change
+        actor, user = world.actor(s, "edu_off1")
+        nxt = today_ist() + timedelta(days=20)
+        case_entry.hearing_update(
+            s,
+            actor,
+            user,
+            case,
+            {
+                "hearing_date": today_ist() - timedelta(days=1),
+                "what_happened": "Adjourned at request",
+                "outcome": "adjourned",
+                "next_date": nxt,
+                "next_purpose": "Reply",
+            },
+        )
+        (event,) = changes()
+        p = event.payload
+        assert (p["source"], p["from_date"], p["to_date"]) == (
+            "entered_date",
+            first.isoformat(),
+            nxt.isoformat(),
+        )
+        assert (p["from_basis"], p["to_basis"], p["to_corrected"]) == ("manual", "manual", False)
+        assert p["office_code"] == "EDU" and p["reason"] == "Reply"
+        assert event.actor_user_id == user.id
+        s.rollback()
+
+
 def test_update_after_hearing_is_for_manual_cases_only(world, settings):
     with world.Session() as s:
         case = make_case(s)

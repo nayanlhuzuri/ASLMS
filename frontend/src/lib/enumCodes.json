@@ -570,7 +570,8 @@
       "court_record_linked",
       "chain_linked",
       "chain_ended",
-      "hearing_business_recorded"
+      "hearing_business_recorded",
+      "next_hearing_changed"
     ],
     "EventVisibility": [
       "tracking_card",

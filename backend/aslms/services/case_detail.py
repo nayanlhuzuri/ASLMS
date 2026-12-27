@@ -188,6 +188,7 @@ OWNERSHIP_EVENTS = (
     EventType.STAGE_SET,
     EventType.NEXT_DATE_REVIEWED,  # design next-date-extraction, decision 14: shown to every reader of the case
     EventType.NEXT_DATE_ENTERED,
+    EventType.NEXT_HEARING_CHANGED,  # design next-date-direct-followups-2, decision 4: every reader of the case
     EventType.CASE_CLOSED,  # design close-case, decision 7: everyone who can open the case sees "Case closed"
     EventType.CASE_REOPENED,  # design close-case, decision 12
 )

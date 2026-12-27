@@ -178,10 +178,43 @@ OPS: dict[str, Op] = {
         "Court and ownership events, newest first, with notes, documents, movements, stages and alerts as "
         "their own items. Other departments' recommendations appear only for See All Cases (`cases.view_all`); private notes and "
         "documents only for those who may see them. No other order. `q` matches the event's label and date only, "
-        "never its details." + TAB_Q + REF + PAGED,
+        "never its details. Every change of the case's next hearing date is a `next_hearing_changed` item with the "
+        "old and new date, where the change came from (`source`), the person (`actor_name`) and the reason given."
+        + TAB_Q
+        + REF
+        + PAGED,
         READ,
         rule=VISIBLE,
         errors=TAB_SEARCH,
+        response_example={
+            "items": [
+                {
+                    "type": "next_hearing_changed",
+                    "label": "Next hearing date changed",
+                    "icon_key": None,
+                    "occurred_at": "2026-11-21T11:40:00+05:30",
+                    "actor_name": "Officer A",
+                    "payload": {
+                        "from_date": "2026-12-02",
+                        "to_date": "2026-12-09",
+                        "from_basis": "order",
+                        "to_basis": "manual",
+                        "from_corrected": False,
+                        "to_corrected": True,
+                        "source": "correction",
+                        "next_date_id": "0190f7a2-0000-7000-8000-0000000000d1",
+                        "ref_no": "ASLMS/DEPT-X/NXT/2026/000012",
+                        "order_id": "0190f7a2-0000-7000-8000-0000000000d2",
+                        "order_no": "4",
+                        "order_date": "2026-11-18",
+                        "office_code": "DEPT-X",
+                        "reason": "The order says three weeks, not two.",
+                    },
+                }
+            ],
+            "total": 1,
+            "total_all": None,
+        },
     ),
     "POST /cases/search-court": Op(
         "Search the Court",

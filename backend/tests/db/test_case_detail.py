@@ -400,6 +400,41 @@ def test_timeline_rule(api, world, loaded):
     assert len(page["items"]) == 1 and page["total"] == auditor["total"]
 
 
+def test_timeline_shows_next_hearing_changes(api, world):
+    """Design next-date-direct-followups-2, decisions 4 and 6: every reader of the case sees each change of its next
+    hearing date with where it came from, who made it and the reason; `q` finds it by its label."""
+    from aslms.services import next_dates
+    from tests.db import next_dates_support as nd
+
+    reason = "The order says twenty days; the reading took the wrong line."
+    with world.Session() as s:
+        case = nd.claimed(s, world)
+        nd.order_with_text(s, case, f"List this matter on {nd.dmy(nd.days(15))}.", order_date=nd.days(-1))
+        nd.read(s)
+        (reading,) = nd.rows(s, case)
+        actor, root = world.actor(s, "root")
+        next_dates.correct(s, actor, root, reading.id, reason=reason, next_date=nd.days(20))
+        root_name, case_id = root.full_name, case.id
+        s.commit()
+    for key in ("edu_admin", "edu_auditor", "oversight"):
+        items = api.get(f"/cases/{case_id}/timeline?limit=100", headers=login(api, key)).json()["items"]
+        (change,) = [i for i in items if i["type"] == "next_hearing_changed"]
+        assert change["label"] == "Next hearing date changed", key
+        assert change["actor_name"] == root_name
+        p = change["payload"]
+        assert (p["from_date"], p["to_date"], p["source"]) == (
+            str(nd.days(15)),
+            str(nd.days(20)),
+            "correction",
+        )
+        assert p["reason"] == reason and p["to_corrected"] is True
+    found = api.get(
+        f"/cases/{case_id}/timeline", headers=login(api, "edu_admin"), params={"q": "hearing date changed"}
+    ).json()
+    assert [i["type"] for i in found["items"]] == ["next_hearing_changed"]
+    assert api.get(f"/cases/{case_id}/timeline", headers=login(api, "health_off")).status_code == 404
+
+
 # ------------------------------------------------------------------------------------------------ negatives
 
 

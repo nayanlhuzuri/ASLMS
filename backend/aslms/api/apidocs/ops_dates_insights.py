@@ -26,40 +26,45 @@ NEXT_DATES: dict[str, Op] = {
     "POST /next-dates/{id}/confirm": Op(
         "Confirm a Next Date From an Order",
         "Confirms a next date read from an order; it then feeds the calendar and the hearing alerts. Only a date "
-        "waiting for review (409 `not_pending`) and not yet passed (409 `date_passed`). Audited." + ND,
+        "waiting for review (409 `not_pending`) and not yet passed (409 `date_passed`); not while the court has "
+        "given the next date (409 `court_date_fixed`) or a correction of the latest order's reading stands (409 "
+        "`correction_stands`). Audited." + ND,
         fn("next_dates.review"),
         rule=WORKS_ON,
         errors={
             403: "forbidden not_working_on_case",
             404: "not_found",
-            409: "not_pending date_passed court_date_fixed",
+            409: "not_pending date_passed court_date_fixed correction_stands",
         },
     ),
     "POST /next-dates/{id}/reject": Op(
         "Reject a Next Date From an Order",
         "Rejects a next date read from an order, optionally giving the correct date, which is entered as a "
-        "manual next date. Audited." + ND,
+        "manual next date; not while the court has given the next date (409 `court_date_fixed`) or a correction "
+        "of the latest order's reading stands (409 `correction_stands`). Audited." + ND,
         fn("next_dates.review"),
         rule=WORKS_ON,
         errors={
             400: "bad_field",
             403: "forbidden not_working_on_case",
             404: "not_found",
-            409: "not_pending already_entered court_date_fixed",
+            409: "not_pending already_entered court_date_fixed correction_stands",
         },
     ),
     "POST /cases/{ref}/next-dates": Op(
         "Enter a Case's Next Date",
         "Enters the next date of a claimed case the caller works on, from today up to about 18 months ahead, "
         "with an optional order it comes from and a note shown to everyone who can open the case. A date the "
-        "court itself gave cannot be overridden (409 `court_date_fixed`). Audited." + REF,
+        "court itself gave cannot be overridden (409 `court_date_fixed`); while a correction of the latest order's "
+        "reading is the case's next hearing a date entered here would not be used, so it is refused (409 "
+        "`correction_stands`, the message says to correct the reading again). Audited." + REF,
         fn("next_dates.review"),
         rule=WORKS_ON,
         errors={
             400: "bad_field",
             403: "forbidden not_working_on_case",
             404: "not_found",
-            409: "already_entered court_date_fixed not_owned",
+            409: "already_entered court_date_fixed correction_stands not_owned",
         },
     ),
     "GET /cases/{ref}/next-dates": Op(
@@ -72,24 +77,26 @@ NEXT_DATES: dict[str, Op] = {
     ),
     "POST /next-dates/{id}/report": Op(
         "Report a Wrong Next Date",
-        "Reports that the next date read from the latest order looks wrong, with a reason (10 to 300 "
-        "characters). Nothing changes: the people who correct dates are alerted. Audited." + ND,
+        "Reports that the next date read from the latest order, or the correction of it in use, looks wrong, with "
+        "a reason (10 to 300 characters). Nothing changes: the people who correct dates are alerted. Audited."
+        + ND,
         fn("next_dates.report_wrong"),
         rule="The caller must be able to open the case (404 `not_found`).",
         errors={400: "bad_field", 403: "forbidden", 404: "not_found", 409: "not_reportable"},
     ),
     "POST /next-dates/{id}/correct": Op(
         "Correct a Misread Next Date",
-        "Marks the next date read from the latest order as wrong, with a reason, and enters the right date when "
-        "the order shows it. The court's own record cannot be changed (409 `not_order_reading`). Audited."
-        + ND,
+        "Marks the next date read from the latest order, or the correction of it in use, as wrong, with a reason, "
+        "and enters the right date when the order shows it (a date that order already had a closed correction "
+        "for is opened again). Correcting a correction to the date already in use answers 409 `already_entered`. "
+        "The court's own record cannot be changed (409 `not_order_reading`). Audited." + ND,
         fn("next_dates.correct"),
         rule=WORKS_ON,
         errors={
             400: "bad_field",
             403: "forbidden",
             404: "not_found",
-            409: "not_order_reading court_date_fixed",
+            409: "not_order_reading already_entered court_date_fixed",
         },
     ),
     "POST /next-dates/{id}/keep": Op(

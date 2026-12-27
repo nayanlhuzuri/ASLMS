@@ -20,6 +20,7 @@ from aslms.domain.org import PermissionEffect, RolePermission
 from aslms.domain.reference import AlertKind, EventType, Permission, RefPermission, Role
 from aslms.services import access, access_seed, alerts, next_dates
 from aslms.services.seed import seed_all
+from aslms.services.workflow_common import WorkflowError
 from tests.db import docs_support as ds
 from tests.db import next_dates_support as h
 from tests.db import workflow_support as w
@@ -220,11 +221,12 @@ def test_correct_with_a_date(api, world):
         ).all()
         assert ev.payload["action"] == "corrected"
         _court_untouched(s, case.id, None)
-    # a corrected date is a manual date: a holder of next_dates.review may enter a different one (owner check J)
+    # followups-2, decision 2 (owner, 3 Nov 2026, option A, in place of owner check J): while the correction stands a
+    # date entered by hand would not be used, so it is refused
     r = api.post(
         f"/cases/{case.id}/next-dates", headers=w.login(api, "edu_admin"), json={"next_date": str(h.days(27))}
     )
-    assert r.status_code == 201, r.text
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "correction_stands"), r.text
     # keep with no report open
     r = api.post(f"/next-dates/{row.id}/keep", headers=root, json={})
     assert (r.status_code, r.json()["detail"]["code"]) == (409, "not_reported")
@@ -456,4 +458,323 @@ def test_overrides_and_delegation(world):
                 Permission.NEXT_DATES_CORRECT,
                 PermissionEffect.GRANT,
             )
+        s.rollback()
+
+
+# ------------------------------------------------------------------------------------------------ followups-2
+# design next-date-direct-followups-2, decisions 1 to 3: no date entered behind a standing correction; a correction
+# can be reported and corrected again
+
+
+def _listed_text(n: int) -> str:
+    return f"List this matter on {h.dmy(h.days(n))}."
+
+
+def _corrected_case(s, world, *, on=15, to=20):
+    """Order O read `on` days ahead, corrected by the Super Administrator to `to` days ahead."""
+    case, order, row = _read_case(s, world, text=_listed_text(on))
+    root_actor, root = world.actor(s, "root")
+    _, corr = next_dates.correct(s, root_actor, root, row.id, reason=REASON, next_date=h.days(to))
+    return case, order, row, corr
+
+
+def _counts(s) -> tuple[int, int, int]:
+    return tuple(
+        s.scalar(sa.select(sa.func.count()).select_from(model)) for model in (NextDate, Event, AuditLog)
+    )
+
+
+def _refused(fn, *a, **kw) -> WorkflowError:
+    with pytest.raises(WorkflowError) as exc:
+        fn(*a, **kw)
+    return exc.value
+
+
+def _value(s, case):
+    from aslms.services import next_hearing
+
+    return next_hearing.compute(s, [case.id])[case.id]
+
+
+def test_enter_refused_while_a_correction_stands(api, world):
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        s.commit()
+    admin = w.login(api, "edu_admin")
+    with world.Session() as s:
+        before = _counts(s)
+    r = api.post(f"/cases/{case.id}/next-dates", headers=admin, json={"next_date": str(h.days(25))})
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == {"code": "correction_stands", "message": next_dates.CORRECTION_STANDS}
+    with world.Session() as s:
+        assert _counts(s) == before  # no row, no event, no audit row
+        stored = s.get(Case, case.id)
+        assert (stored.next_hearing_on, stored.next_hearing_next_date_id) == (h.days(20), corr.id)
+    detail = api.get(f"/cases/{case.id}", headers=admin).json()
+    assert (detail["next_hearing"]["date"], detail["next_hearing"]["corrected"]) == (str(h.days(20)), True)
+    wf = detail["workflow"]
+    assert (wf["next_dates"], wf["next_dates_blocked"]) == (False, "correction_stands")
+    assert wf["next_date_report"] is True
+    target = wf["next_date_target"]
+    assert (target["id"], target["next_date"], target["corrected"]) == (str(corr.id), str(h.days(20)), True)
+    assert target["order"] == {
+        "id": str(order.id),
+        "order_no": order.order_no,
+        "order_date": str(order.order_date),
+    }
+
+
+def test_confirm_and_reject_refused_while_a_correction_stands(world):
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        older = h.order_with_text(s, case, "Issue notice.", order_date=h.days(-10))
+        pending = NextDate(
+            case_id=case.id,
+            next_date=h.days(12),
+            source=NextDateSource.ORDER_SPECIFIC,
+            order_id=older.id,
+            needs_review=True,
+            review_status=ReviewStatus.PENDING,
+        )
+        s.add(pending)
+        s.flush()
+        actor, admin = world.actor(s, "edu_admin")
+        before = _counts(s)
+        e = _refused(next_dates.confirm, s, actor, admin, pending.id)
+        assert (e.code, e.http_status) == ("correction_stands", 409)
+        for replacement in (None, h.days(30)):
+            e = _refused(
+                next_dates.reject, s, actor, admin, pending.id, note="wrong", replacement=replacement
+            )
+            assert e.code == "correction_stands"
+        assert _counts(s) == before
+        assert h.refreshed(s, pending).review_status == ReviewStatus.PENDING
+        s.rollback()
+
+
+def test_entry_allowed_once_the_correction_has_passed(world):
+    from aslms.services import next_hearing
+
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        assert next_hearing.entry_block(s, case) == "correction_stands"
+        assert next_hearing.entry_block(s, case, today=h.days(21)) is None  # passed: it no longer stands
+        # the correction's date passes (written directly: the clock cannot move inside a test)
+        s.execute(sa.update(NextDate).where(NextDate.id == corr.id).values(next_date=h.days(-1)))
+        s.flush()
+        assert next_hearing.entry_block(s, case) is None
+        actor, admin = world.actor(s, "edu_admin")
+        entered = next_dates.enter(s, actor, admin, case, next_date=h.days(25))
+        v = _value(s, case)
+        assert (v.date, v.next_date_id, v.corrected) == (h.days(25), entered.id, False)
+        s.rollback()
+
+
+def test_court_date_ahead_answers_court_date_fixed(world):
+    from aslms.services import next_hearing
+
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        case.next_hearing_date = h.days(9)  # after the order: the court's record outranks the correction
+        s.flush()
+        assert next_hearing.entry_block(s, case) == "court_date_fixed"
+        actor, admin = world.actor(s, "edu_admin")
+        assert (
+            _refused(next_dates.enter, s, actor, admin, case, next_date=h.days(25)).code == "court_date_fixed"
+        )
+        s.rollback()
+
+
+def test_case_entered_by_hand_is_not_refused(world):
+    """Decision 1, last bullet: on a case entered by hand the holder's newer entered date already wins over a
+    correction made before it, so entering is not refused there."""
+    from aslms.core.config import Settings
+    from aslms.services import next_hearing
+    from tests.db.test_case_entry import _manual
+
+    settings = Settings(
+        _env_file=None, aslms_jwt_secret="test-secret-of-at-least-thirty-two-characters", redis_url=None
+    )
+    with world.Session() as s:
+        _court, _ct, result = _manual(s, world, settings, number=77)
+        case_id = result.case.id
+        s.commit()
+    with world.Session() as s:
+        case = s.get(Case, case_id)
+        order = h.order_with_text(s, case, _listed_text(15), order_date=h.days(-1))
+        h.read(s)
+        assert _value(s, case).basis.value == "order"
+        reading = s.scalar(
+            sa.select(NextDate).where(
+                NextDate.order_id == order.id, NextDate.source == NextDateSource.ORDER_SPECIFIC
+            )
+        )
+        root_actor, root = world.actor(s, "root")
+        _, corr = next_dates.correct(s, root_actor, root, reading.id, reason=REASON, next_date=h.days(20))
+        s.commit()
+    with world.Session() as s:
+        case = s.get(Case, case_id)
+        v = _value(s, case)
+        assert (v.next_date_id, v.corrected) == (corr.id, True)
+        assert next_hearing.entry_block(s, case) is None  # not refused on a case entered by hand
+        actor, admin = world.actor(s, "edu_admin")
+        entered = next_dates.enter(s, actor, admin, case, next_date=h.days(25))
+        s.commit()
+    with world.Session() as s:
+        case = s.get(Case, case_id)
+        assert (case.next_hearing_on, case.next_hearing_next_date_id) == (h.days(25), entered.id)
+
+
+def test_correct_a_correction_with_a_new_date(world):
+    from aslms.services import next_hearing
+
+    other = "The order says twenty-five days; the first correction took the wrong line."
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        root_actor, root = world.actor(s, "root")
+        rejected, again = next_dates.correct(s, root_actor, root, corr.id, reason=other, next_date=h.days(25))
+        assert rejected.id == corr.id
+        corr = h.refreshed(s, corr)
+        assert (corr.review_status, corr.note) == (ReviewStatus.REJECTED, other)
+        assert corr.reviewed_by_user_id == world.user(s, "root").id and corr.reviewed_at is not None
+        assert again.order_id == order.id and again.id != corr.id
+        out = next_hearing.next_hearing_out(s, case)
+        assert (out["date"], out["basis"], out["corrected"]) == (h.days(25), "manual", True)
+        reviewed = [
+            e.payload
+            for e in h.events(s, case, EventType.NEXT_DATE_REVIEWED)
+            if e.payload["next_date_id"] == str(corr.id)
+        ]
+        assert len(reviewed) == 1
+        assert reviewed[0]["action"] == "corrected" and reviewed[0]["was_correction"] is True
+        assert (reviewed[0]["next_date"], reviewed[0]["corrected_to"]) == (str(h.days(20)), str(h.days(25)))
+        audits = s.scalars(
+            sa.select(AuditLog).where(AuditLog.action == "next_date.correct", AuditLog.entity_id == corr.id)
+        ).all()
+        assert len(audits) == 1 and other not in str(audits[0].after)
+        s.rollback()
+
+
+def test_correct_a_correction_without_a_date(world):
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        root_actor, root = world.actor(s, "root")
+        _, entered = next_dates.correct(s, root_actor, root, corr.id, reason=REASON)
+        assert entered is None and h.refreshed(s, corr).review_status == ReviewStatus.REJECTED
+        assert _value(s, case) is None and h.refreshed(s, case).next_hearing_on is None
+        actor, admin = world.actor(s, "edu_admin")
+        # the order is an enter item again (its reading marked wrong): the withdrawn correction answers nothing
+        items = next_dates.review_items(s, admin).items
+        assert [(i["id"], i["reason"]) for i in items] == [(order.id, "marked_wrong")]
+        entered = next_dates.enter(s, actor, admin, case, next_date=h.days(22), order_id=order.id)
+        v = _value(s, case)
+        assert (v.date, v.next_date_id) == (h.days(22), entered.id)
+        s.rollback()
+
+
+def test_correct_back_to_an_earlier_corrected_date_reopens_it(world):
+    with world.Session() as s:
+        case, order, row, first = _corrected_case(s, world, to=20)
+        root_actor, root = world.actor(s, "root")
+        _, second = next_dates.correct(s, root_actor, root, first.id, reason=REASON, next_date=h.days(25))
+        _, back = next_dates.correct(s, root_actor, root, second.id, reason=REASON, next_date=h.days(20))
+        assert back.id == first.id  # reopened, not inserted: no integrity error
+        back = h.refreshed(s, back)
+        assert back.review_status == ReviewStatus.NOT_NEEDED
+        assert (back.reviewed_at, back.reviewed_by_user_id, back.note) == (None, None, None)
+        assert back.updated_by == world.user(s, "root").id
+        per_date = s.execute(
+            sa.select(NextDate.next_date, sa.func.count())
+            .where(NextDate.case_id == case.id, NextDate.source == NextDateSource.MANUAL)
+            .group_by(NextDate.next_date)
+        ).all()
+        assert dict(per_date) == {h.days(20): 1, h.days(25): 1}
+        (audit,) = s.scalars(
+            sa.select(AuditLog).where(AuditLog.action == "next_date.reopened", AuditLog.entity_id == first.id)
+        ).all()
+        assert audit.after["reason"] == {"basis": "correction", "corrects": str(second.id)}
+        assert _value(s, case).next_date_id == first.id
+        # and corrected once more: its second review keeps an event of its own
+        next_dates.correct(s, root_actor, root, first.id, reason=REASON, next_date=h.days(25))
+        assert (
+            len(
+                [
+                    e
+                    for e in h.events(s, case, EventType.NEXT_DATE_REVIEWED)
+                    if e.payload["next_date_id"] == str(first.id)
+                ]
+            )
+            == 2
+        )
+        assert _value(s, case).next_date_id == second.id
+        s.rollback()
+
+
+def test_first_correction_to_a_date_with_a_closed_manual_row_reopens_it(world):
+    with world.Session() as s:
+        case, order, row = _read_case(s, world, text=_listed_text(15))
+        closed = NextDate(
+            ref_no=f"T/NXT/{uuid.uuid4().hex[:10]}",
+            case_id=case.id,
+            next_date=h.days(20),
+            source=NextDateSource.MANUAL,
+            order_id=order.id,
+            review_status=ReviewStatus.SUPERSEDED,
+        )
+        s.add(closed)
+        s.flush()
+        root_actor, root = world.actor(s, "root")
+        _, entered = next_dates.correct(s, root_actor, root, row.id, reason=REASON, next_date=h.days(20))
+        assert entered.id == closed.id and h.refreshed(s, closed).review_status == ReviewStatus.NOT_NEEDED
+        assert _value(s, case).next_date_id == closed.id
+        assert (
+            s.scalar(
+                sa.select(sa.func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.action == "next_date.reopened", AuditLog.entity_id == closed.id)
+            )
+            == 1
+        )
+        s.rollback()
+
+
+def test_correct_to_the_date_in_use_is_refused(api, world):
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        s.commit()
+    r = api.post(
+        f"/next-dates/{corr.id}/correct",
+        headers=w.login(api, "root"),
+        json={"reason": REASON, "next_date": str(h.days(20))},
+    )
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "already_entered"), r.text
+    assert r.json()["detail"]["message"] == next_dates.ALREADY_CORRECTED
+    with world.Session() as s:
+        assert s.get(NextDate, corr.id).review_status == ReviewStatus.NOT_NEEDED
+
+
+def test_report_and_keep_on_a_correction(world):
+    from aslms.services import next_hearing
+
+    with world.Session() as s:
+        case, order, row, corr = _corrected_case(s, world)
+        actor, off1 = world.actor(s, "edu_off1")
+        root_actor, root = world.actor(s, "root")
+        alert = next_dates.report_wrong(s, actor, off1, corr.id, reason=REASON)
+        assert alert.dedupe_key == f"next_date_reported:{corr.id}"
+        assert next_dates.keep(s, root_actor, root, corr.id) == 1
+        assert h.refreshed(s, alert).status == AlertStatus.DONE
+        assert h.refreshed(s, corr).review_status == ReviewStatus.NOT_NEEDED  # the correction is kept
+        second = next_dates.report_wrong(s, actor, off1, corr.id, reason=REASON)
+        assert second.dedupe_key == f"next_date_reported:{corr.id}:2"
+        c = alerts.sweep_dates(s, now=datetime.now(UTC))
+        assert c["closed_next_date_report"] == 0  # open while the correction stands
+        assert h.refreshed(s, second).status == AlertStatus.OPEN
+        case.next_hearing_date = h.days(9)  # the court gives a date ahead
+        s.flush()
+        next_hearing.refresh(s, [case.id])
+        assert h.refreshed(s, corr).review_status == ReviewStatus.SUPERSEDED
+        c = alerts.sweep_dates(s, now=datetime.now(UTC))
+        assert c["closed_next_date_report"] == 1
+        assert h.refreshed(s, second).status == AlertStatus.EXPIRED
         s.rollback()

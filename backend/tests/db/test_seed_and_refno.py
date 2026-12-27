@@ -141,3 +141,20 @@ def test_seed_rerun_keeps_edited_type_name(session):
     assert session.get(RefRole, "dept_officer").label == "Department Officer (Legal)"
     assert session.get(RefRole, "dept_officer").description is None
     assert session.get(RefRole, "auditor").description is None
+
+
+def test_seed_carries_next_hearing_changed(session):
+    """Design next-date-direct-followups-2 ("Data"): the seed's row equals migration 0052's."""
+    from aslms.domain.reference import EventType, RefEventType
+
+    wipe(session)  # rolled back with the test
+    seed_all(session)
+    row = session.get(RefEventType, EventType.NEXT_HEARING_CHANGED.value)
+    assert (row.label, row.timeline_label, row.is_tracking_card, row.sort_order, row.is_active) == (
+        "Next hearing changed",
+        "Next hearing date changed",
+        True,
+        500,
+        True,
+    )
+    assert list(EventType)[-1] == EventType.NEXT_HEARING_CHANGED and len(EventType) * 10 == 500

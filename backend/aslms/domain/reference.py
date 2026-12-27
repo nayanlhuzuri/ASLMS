@@ -200,6 +200,8 @@ class EventType(enum.StrEnum):
     CHAIN_ENDED = "chain_ended"
     # the court recorded what happened at a hearing (design show-business-new-hearings, decision 10; migration 0051)
     HEARING_BUSINESS_RECORDED = "hearing_business_recorded"
+    # every change of the date the case shows as its next hearing (design next-date-direct-followups-2; migration 0052)
+    NEXT_HEARING_CHANGED = "next_hearing_changed"
 
 
 class Permission(enum.StrEnum):

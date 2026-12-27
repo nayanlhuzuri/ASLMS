@@ -23,18 +23,21 @@ The discrepancy flag (decision 5): basis `court` and a step-2 candidate that is 
 reading giving a different date (a correction never raises it).
 
 `refresh` stores the value in the six derived columns of `cases` (never `next_hearing_date`, the court's verbatim
-value), supersedes and audits open manual rows a court-given date outranks (decision 7) and emits
-`next_date_differs` when the flag appears. Court information only: nothing here calls NAPIX, SourceTrace or any AI;
-the value is read by everyone who may see the case (decision 14)."""
+value), supersedes and audits open manual rows a court-given date outranks (decision 7), emits `next_date_differs`
+when the flag appears and `next_hearing_changed` when the date itself changes (design next-date-direct-followups-2,
+decisions 4 to 6: the old and new date, where the change came from as the caller names it in `HearingChange`, who and
+the reason given). `entry_block` decides whether a person may enter, confirm or reject a date (decision 1). Court
+information only: nothing here calls NAPIX, SourceTrace or any AI; the value is read by everyone who may see the case
+(decision 14)."""
 
 from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import and_, func, literal, or_, select, union_all, update
 from sqlalchemy import text as sql_text
@@ -78,10 +81,54 @@ class NextHearing:
     next_date_id: uuid.UUID | None = None
     differs_on: date | None = None
     differs_id: uuid.UUID | None = None
+    # design next-date-direct-followups-2, decision 1: the value is the latest order's step-2 correction. Not stored
+    # (`_as_tuple` and the six columns are unchanged); read by `entry_block` and the change source (decision 5)
+    corrected: bool = False
 
     @property
     def court_given(self) -> bool:
         return self.basis in COURT_GIVEN_BASES
+
+
+# design next-date-direct-followups-2, decision 5: where a change of the shown date came from
+CHANGE_SOURCES = (
+    "court_record",
+    "order_reading",
+    "confirmation",
+    "correction",
+    "entered_date",
+    "order_archived",
+    "date_passed",
+    "repair",
+)
+EntryBlock = Literal["court_date_fixed", "correction_stands"]
+
+
+@dataclass(frozen=True)
+class HearingChange:
+    """Decision 5: the caller of `refresh` names where a change came from, the person (None for system work), the
+    acting office's code and the text given with the action (decision 6)."""
+
+    source: str
+    actor_user_id: uuid.UUID | None = None
+    office_code: str | None = None
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.source not in CHANGE_SOURCES:
+            raise ValueError(f"unknown next-hearing change source {self.source!r}")
+
+
+REPAIR = HearingChange("repair")
+COUNTED = (
+    "refreshed",
+    "changed",
+    "differs_set",
+    "differs_cleared",
+    "manual_superseded",
+    "skipped_locked",
+    "changes_recorded",
+)
 
 
 @dataclass
@@ -92,27 +139,14 @@ class RefreshResult:
     differs_cleared: int = 0
     manual_superseded: int = 0
     skipped_locked: int = 0
+    changes_recorded: int = 0  # `next_hearing_changed` events written (decision 8)
     values: dict[uuid.UUID, NextHearing | None] = field(default_factory=dict)
 
     def counters(self) -> dict[str, int]:
-        return {
-            "refreshed": self.refreshed,
-            "changed": self.changed,
-            "differs_set": self.differs_set,
-            "differs_cleared": self.differs_cleared,
-            "manual_superseded": self.manual_superseded,
-            "skipped_locked": self.skipped_locked,
-        }
+        return {name: getattr(self, name) for name in COUNTED}
 
     def add(self, other: RefreshResult) -> None:
-        for name in (
-            "refreshed",
-            "changed",
-            "differs_set",
-            "differs_cleared",
-            "manual_superseded",
-            "skipped_locked",
-        ):
+        for name in COUNTED:
             setattr(self, name, getattr(self, name) + getattr(other, name))
         self.values.update(other.values)
 
@@ -277,7 +311,9 @@ def _merge(
             return NextHearing(d, NextHearingBasis.COURT, None, reading_ahead.date, reading_ahead.id)
         return NextHearing(d, NextHearingBasis.COURT)
     if reading_ahead is not None:
-        return NextHearing(reading_ahead.date, reading_ahead.basis, reading_ahead.id)
+        return NextHearing(
+            reading_ahead.date, reading_ahead.basis, reading_ahead.id, corrected=reading_ahead.corrected
+        )
     # step 3 (row 203, decision 3): the later of the court's passed date and the latest order's passed reading; on a
     # tie, the court's record. A passed correction is an entered date, never a court-given one.
     court_passed = max((d for d in (nhd, listing[1]) if after_order(d) and d < today), default=None)
@@ -360,12 +396,37 @@ def court_given(session: Session, case: Case | uuid.UUID, *, today: date | None 
     return value is not None and value.court_given
 
 
+def entry_block(session: Session, case: Case | uuid.UUID, *, today: date | None = None) -> EntryBlock | None:
+    """Design next-date-direct-followups-2, decision 1: whether a person may enter, confirm or reject a next date,
+    recomputed for the one case (never the stored columns), under the caller's case lock. `court_date_fixed` while
+    the value is court-given; `correction_stands` while it is the latest order's step-2 correction and the case is
+    linked to the court record (a case entered by hand is left out: its newer entered date already wins, `_merge`);
+    else None. A passed correction does not stand, so entering is allowed again once its date has passed."""
+    case_id = case if isinstance(case, uuid.UUID) else case.id
+    session.flush()
+    value = compute(session, [case_id], today=today).get(case_id)
+    if value is None:
+        return None
+    if value.court_given:
+        return "court_date_fixed"
+    if value.corrected and not session.scalar(
+        select(
+            select(CaseEntry.id)
+            .where(CaseEntry.case_id == case_id, CaseEntry.state == CaseEntryState.MANUAL)
+            .exists()
+        )
+    ):
+        return "correction_stands"
+    return None
+
+
 # ------------------------------------------------------------------------------------------------ refresh
 
 
-def _stored(session: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple]:
+def _stored(session: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[tuple, datetime | None]]:
+    """The stored five value columns (in `_as_tuple`'s order) and `next_hearing_set_at` (None: never computed)."""
     return {
-        r[0]: tuple(r[1:])
+        r[0]: (tuple(r[1:6]), r[6])
         for r in session.execute(
             select(
                 Case.id,
@@ -374,9 +435,13 @@ def _stored(session: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple]:
                 Case.next_hearing_next_date_id,
                 Case.next_hearing_differs_on,
                 Case.next_hearing_differs_id,
+                Case.next_hearing_set_at,
             ).where(Case.id.in_(ids))
         ).all()
     }
+
+
+_NONE5: tuple = (None,) * 5
 
 
 def _as_tuple(v: NextHearing | None) -> tuple:
@@ -399,10 +464,13 @@ def refresh(
     today: date | None = None,
     actor: Actor | None = None,
     skip_locked: bool = False,
+    change: HearingChange | None = None,
 ) -> RefreshResult:
     """Locks the cases in id order (`FOR UPDATE`; with `skip_locked` a case another transaction holds is left for a
     later run), computes, writes the six columns (`next_hearing_set_at` always), supersedes and audits the open manual
-    rows a court-given date outranks (decision 7) and emits `next_date_differs` when the flag appears (decision 5)."""
+    rows a court-given date outranks (decision 7), emits `next_date_differs` when the flag appears (decision 5) and
+    `next_hearing_changed` for each case whose date changes (followups-2, decision 4; `change` names the source,
+    else it is read from the new value)."""
     today = today or clock.today_ist()
     result = RefreshResult()
     ids = _ids(case_ids)
@@ -410,12 +478,17 @@ def refresh(
         return result
     session.flush()
     for start in range(0, len(ids), CHUNK):
-        result.add(_refresh_chunk(session, ids[start : start + CHUNK], today, actor, skip_locked))
+        result.add(_refresh_chunk(session, ids[start : start + CHUNK], today, actor, skip_locked, change))
     return result
 
 
 def _refresh_chunk(
-    session: Session, ids: list[uuid.UUID], today: date, actor: Actor | None, skip_locked: bool
+    session: Session,
+    ids: list[uuid.UUID],
+    today: date,
+    actor: Actor | None,
+    skip_locked: bool,
+    change: HearingChange | None = None,
 ) -> RefreshResult:
     result = RefreshResult()
     locked = list(
@@ -426,13 +499,14 @@ def _refresh_chunk(
     result.skipped_locked = len(ids) - len(locked)
     if not locked:
         return result
-    before = _stored(session, locked)
+    stored = _stored(session, locked)
+    before = {cid: v for cid, (v, _set_at) in stored.items()}
     values = compute(session, locked, today=today)
     now = _now()
     params = []
     for cid in locked:
         new = values.get(cid)
-        old = before.get(cid, (None,) * 5)
+        old = before.get(cid, _NONE5)
         new_t = _as_tuple(new)
         if new_t != tuple(old):
             result.changed += 1
@@ -460,15 +534,124 @@ def _refresh_chunk(
         result.manual_superseded = _supersede_manual(session, given, values, actor)
     for cid in locked:
         new = values.get(cid)
-        old = before.get(cid, (None,) * 5)
+        old = before.get(cid, _NONE5)
         if (
             new is not None
             and new.differs_on is not None
             and (old[3], old[4]) != (new.differs_on, new.differs_id)
         ):
             _differs_event(session, cid, new)
+    changed = [
+        cid
+        for cid in locked
+        if stored.get(cid, (_NONE5, None))[1] is not None
+        and before[cid][0] != (values[cid].date if values.get(cid) is not None else None)
+    ]
+    if changed:
+        result.changes_recorded = _change_events(session, changed, before, values, now, change)
     session.flush()
     return result
+
+
+def change_source(value: NextHearing | None, corrected: bool) -> str:
+    """Decision 5, with no `change` given: the source read from the new value."""
+    if value is None:
+        return "date_passed"
+    if value.basis == NextHearingBasis.COURT:
+        return "court_record"
+    if value.basis in (NextHearingBasis.ORDER, NextHearingBasis.AROUND):
+        return "order_reading"
+    if value.basis == NextHearingBasis.CONFIRMED:
+        return "confirmation"
+    return "correction" if corrected else "entered_date"
+
+
+def _change_events(
+    session: Session,
+    case_ids: list[uuid.UUID],
+    before: dict[uuid.UUID, tuple],
+    values: dict[uuid.UUID, NextHearing | None],
+    set_at: datetime,
+    change: HearingChange | None,
+) -> int:
+    """Decision 4: one `next_hearing_changed` event per case whose stored date changed (never for a first value),
+    with the old and new date and basis, whether each was a correction, the source, the new value's row and order,
+    the person, office and reason of a person's action (decision 6). The rows, their orders and the corrected orders
+    are read in one query each for the chunk."""
+    from aslms.services.cases import emit_event
+
+    row_ids = {
+        i for cid in case_ids for i in (before[cid][2], getattr(values.get(cid), "next_date_id", None)) if i
+    }
+    rows = (
+        {
+            r.id: r
+            for r in session.execute(
+                select(
+                    NextDate.id,
+                    NextDate.ref_no,
+                    NextDate.order_id,
+                    Order.order_no,
+                    Order.order_date,
+                )
+                .outerjoin(Order, Order.id == NextDate.order_id)
+                .where(NextDate.id.in_(row_ids))
+            ).all()
+        }
+        if row_ids
+        else {}
+    )
+    manual_orders = set()
+    for cid in case_ids:
+        old, new = before[cid], values.get(cid)
+        for basis, row_id in (
+            (old[1], old[2]),
+            (new.basis if new else None, getattr(new, "next_date_id", None)),
+        ):
+            if basis is not None and NextHearingBasis(basis) == NextHearingBasis.MANUAL and row_id in rows:
+                if rows[row_id].order_id is not None:
+                    manual_orders.add(rows[row_id].order_id)
+    corrected = _corrected_orders(session, manual_orders)
+
+    def is_correction(basis: Any, row_id: uuid.UUID | None) -> bool:
+        if basis is None or NextHearingBasis(basis) != NextHearingBasis.MANUAL or row_id not in rows:
+            return False
+        return rows[row_id].order_id in corrected
+
+    n = 0
+    for cid in case_ids:
+        old, new = before[cid], values.get(cid)
+        new_basis = new.basis if new is not None else None
+        new_row = rows.get(new.next_date_id) if new is not None and new.next_date_id else None
+        to_corrected = is_correction(new_basis, new.next_date_id if new is not None else None)
+        source = change.source if change is not None else change_source(new, to_corrected)
+        payload = {
+            "from_date": old[0],
+            "to_date": new.date if new is not None else None,
+            "from_basis": _value(old[1]),
+            "to_basis": _value(new_basis),
+            "from_corrected": is_correction(old[1], old[2]),
+            "to_corrected": to_corrected,
+            "source": source,
+            "next_date_id": str(new_row.id) if new_row is not None else None,
+            "ref_no": new_row.ref_no if new_row is not None else None,
+            "order_id": str(new_row.order_id) if new_row is not None and new_row.order_id else None,
+            "order_no": new_row.order_no if new_row is not None else None,
+            "order_date": new_row.order_date if new_row is not None else None,
+            "office_code": change.office_code if change is not None else None,
+            "reason": change.reason if change is not None else None,
+        }
+        case = session.get(Case, cid)
+        if emit_event(
+            session,
+            EventType.NEXT_HEARING_CHANGED,
+            case,
+            payload,
+            dedupe=f"next_hearing_changed:{cid}:{set_at.isoformat()}",
+            actor_user_id=change.actor_user_id if change is not None else None,
+        ):
+            n += 1
+    return n
 
 
 def _supersede_manual(
@@ -570,7 +753,7 @@ def refresh_after_court_change(session: Session, case_ids: Iterable[Any]) -> Ref
         return None
     try:
         with session.begin_nested():
-            return refresh(session, ids)
+            return refresh(session, ids, change=HearingChange("court_record"))
     except Exception as exc:  # noqa: BLE001 - the next hearing never fails the court data
         log.exception("next-hearing refresh failed for %d case(s)", len(ids))
         from aslms.services import source_failures
@@ -631,8 +814,18 @@ def refresh_due(session: Session, *, today: date | None = None, batch: int = DEF
         ).all()
         if _is_uuid(r)
     ]
-    first = refresh(session, [*rolled, *failed], today=today, skip_locked=True)
-    _resolve_failures(session, [i for i in failed if i in first.values])
+    # followups-2, decision 5: rollovers are time alone (`date_passed`); a retried failure is a court change
+    failed_set = set(failed)
+    first = refresh(
+        session,
+        [i for i in rolled if i not in failed_set],
+        today=today,
+        skip_locked=True,
+        change=HearingChange("date_passed"),
+    )
+    retried = refresh(session, failed, today=today, skip_locked=True, change=HearingChange("court_record"))
+    _resolve_failures(session, [i for i in failed if i in retried.values])
+    first.add(retried)
     unset = list(
         session.scalars(
             select(Case.id).where(live, Case.next_hearing_set_at.is_(None)).order_by(Case.id).limit(batch)
@@ -644,6 +837,7 @@ def refresh_due(session: Session, *, today: date | None = None, batch: int = DEF
         "hearing_backfilled": second.refreshed,
         "hearing_changed": first.changed + second.changed,
         "hearing_manual_superseded": first.manual_superseded + second.manual_superseded,
+        "hearing_changes_recorded": first.changes_recorded + second.changes_recorded,
     }
 
 
@@ -662,25 +856,25 @@ def refresh_all(
     case_id: uuid.UUID | None = None,
     page: int = DEFAULT_BATCH,
     commit: Callable[[], None] | None = None,
+    among: Collection[uuid.UUID] | None = None,
 ) -> RefreshResult:
     """`aslms next-dates hearing-refresh --all | --case`: every live case (keyset pages), or one. With `commit`
     (row 203, decision 5) it is called after each page, so a page's case locks are held for that page only and a stop
-    keeps the pages already written; running again finishes the rest."""
+    keeps the pages already written; running again finishes the rest. `among` (followups-2, decision 11) limits the
+    walk to those live ids; the CLI never passes it. Changes are recorded with the source `repair`."""
     today = today or clock.today_ist()
     total = RefreshResult()
     if case_id is not None:
-        total.add(refresh(session, [case_id], today=today))
+        total.add(refresh(session, [case_id], today=today, change=REPAIR))
         total.values = {}
         return total
     last: uuid.UUID | None = None
     while True:
-        stmt = select(Case.id).where(Case.merged_into_case_id.is_(None)).order_by(Case.id).limit(page)
-        if last is not None:
-            stmt = stmt.where(Case.id > last)
+        stmt = _live_page(page, last, among)
         ids = list(session.scalars(stmt).all())
         if not ids:
             break
-        part = refresh(session, ids, today=today)
+        part = refresh(session, ids, today=today, change=REPAIR)
         part.values = {}
         total.add(part)
         last = ids[-1]
@@ -689,27 +883,44 @@ def refresh_all(
     return total
 
 
-def preview_all(session: Session, *, today: date | None = None, page: int = DEFAULT_BATCH) -> dict[str, int]:
-    """The dry run of `hearing-refresh`: how many live cases would change, by new basis; writes nothing."""
+def _live_page(page: int, last: uuid.UUID | None, among: Collection[uuid.UUID] | None):
+    stmt = select(Case.id).where(Case.merged_into_case_id.is_(None)).order_by(Case.id).limit(page)
+    if among is not None:
+        stmt = stmt.where(Case.id.in_(_ids(among) or [uuid.UUID(int=0)]))
+    if last is not None:
+        stmt = stmt.where(Case.id > last)
+    return stmt
+
+
+def preview_all(
+    session: Session,
+    *,
+    today: date | None = None,
+    page: int = DEFAULT_BATCH,
+    among: Collection[uuid.UUID] | None = None,
+) -> dict[str, int]:
+    """The dry run of `hearing-refresh`: how many live cases would change, by new basis, and how many history entries
+    the run would write (`would_record`: the date would change and the case was computed before; followups-2,
+    decision 8); writes nothing."""
     today = today or clock.today_ist()
-    out: dict[str, int] = {"cases": 0, "would_change": 0}
+    out: dict[str, int] = {"cases": 0, "would_change": 0, "would_record": 0}
     last: uuid.UUID | None = None
     while True:
-        stmt = select(Case.id).where(Case.merged_into_case_id.is_(None)).order_by(Case.id).limit(page)
-        if last is not None:
-            stmt = stmt.where(Case.id > last)
-        ids = list(session.scalars(stmt).all())
+        ids = list(session.scalars(_live_page(page, last, among)).all())
         if not ids:
             break
-        before = _stored(session, ids)
+        stored = _stored(session, ids)
         values = compute(session, ids, today=today)
         for cid in ids:
             out["cases"] += 1
             v = values.get(cid)
             key = f"basis_{v.basis.value}" if v is not None else "basis_none"
             out[key] = out.get(key, 0) + 1
-            if _as_tuple(v) != tuple(before.get(cid, (None,) * 5)):
+            old, set_at = stored.get(cid, (_NONE5, None))
+            if _as_tuple(v) != tuple(old):
                 out["would_change"] += 1
+            if set_at is not None and old[0] != (v.date if v is not None else None):
+                out["would_record"] += 1
         last = ids[-1]
     return out
 

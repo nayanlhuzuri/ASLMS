@@ -918,6 +918,13 @@ in one place and used by every screen, the calendar and the alerts:
   the Super Administrator is alerted. A holder of Correct Misread Next Date (the Super Administrator by default) then
   corrects it with the right date, or without one, which sends the case to Next Dates to Enter, or keeps it as read.
   Both steps are audited, and the court's own record never changes.
+- **While a correction stands.** Once a correction is the date shown, Enter Next Date is refused with a plain message
+  (a correction of that date stands; a different date in the order is made by correcting the reading again). The
+  correction itself can be reported and corrected again, or withdrawn, which allows entering again. A case entered by
+  hand is not refused, since its newer entered date takes effect.
+- **History of the date.** Every change of the date a case shows as its next hearing adds a "Next hearing date
+  changed" line to the case Timeline: the old and new date, where the change came from (the court's record, an order
+  reading, a confirmation, a correction, an entered date), who made it, their office, when, and the reason given.
 - Dates read from orders drive My Calendar and the hearing alerts without anyone confirming them.
 
 **How a date is shown (the next hearing badge).** Every screen draws a next hearing date with one badge, always in

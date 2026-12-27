@@ -6171,3 +6171,42 @@ Portal down 07:08 to 07:51. The owner set `HEARING_BUSINESS_FROM=2026-12-27` in 
 queued 0: the latest held hearing is 23 Dec 2026 (court vacation), so the first asks follow the court's next sitting.
 `ref_event_type` holds `hearing_business_recorded` at 490. Still to come: Verification step 4 (the actual form of a
 "not recorded" answer from the first nights) and the owner's browser check of the Hearings tab.
+
+## Row 218 next-date-direct-followups-2: built (2026-12-27)
+Branch `feature/next-date-direct-followups-2`, in review. Design `docs/design/next-date-direct-followups-2.md`
+(approved 27 Dec 2026). No new table or column; one reference row by migration 0052.
+
+**Built.**
+- `services/next_dates.py`, `services/next_hearing.py`: while a correction of the latest order's reading is the
+  shown next hearing, Enter Next Date, Confirm and Reject answer 409 `correction_stands` (no row, event or audit row
+  written). A standing correction can be reported and corrected again, or withdrawn so entering is allowed; a closed
+  `manual` row of the same order and date is reopened (`next_date.reopened`), which also removes a latent
+  unique-key 500. Cases entered by hand are not refused.
+- Every change of a case's shown next hearing date writes the event `next_hearing_changed` (old and new date and
+  basis, source, `next_date_id`, order, acting office, reason), through the engine's stored-value comparison; sources
+  `court_record`, `order_reading`, `confirmation`, `correction`, `entered_date`, `order_archived`, `date_passed`,
+  `repair`. Shown to every reader of the case's timeline; not an alert source; no backfill. `direct_apply --apply`
+  reports `changes_recorded`.
+- `workflow_actions.available` no longer offers Enter Next Date in that state (`next_dates_blocked` gains a value,
+  `next_date_target` added); API reference regenerated.
+- Portal: the standing-correction line in place of Enter Next Date, Report and Correct on the server's target, plain
+  next-hearing history lines in the Timeline.
+- Migration 0052 (`ref_event_type.next_hearing_changed`, sort order 500); its downgrade refuses while an event
+  exists. Schema note added in `docs/schema/schema.md`.
+
+**Decisions.** Owner option A (3 Nov 2026) refuse the entry; decision 1 hand-entered cases not refused; decision 3 a
+correction can be corrected again; decision 6 the officer's reason is copied into the event payload (audit rows keep
+only its hash), a deliberate exception to "no payload carries the note text".
+
+**Deviations** (recorded in the design note, none changes a rule or field): the reader's "answered" check also leaves
+out rejected manual rows; a correction's review event is keyed by its review time so a second review is kept;
+`was_correction` on every `corrected` event; an already open manual row of the same date is used as it is; a case
+rolled over with a failure is refreshed once; the portal holds a fixed copy of the server's refusal sentence.
+Advisory 2 of row 203 (`test_refresh_all_commits_each_page` touching every committed case) is fixed by scoping.
+
+**Left for later / deploy.** Deploy: `pre-migrate` backup, `migrate` step (0052), `init`, `docker compose build`,
+recreate `api worker worker2 scheduler web` with the court-data switch on, check the web build ID and
+`aslms-backup-1`. Then Verification 3 to 7 of the design note (before-count of standing corrections, a live refusal
+check, the first day's `next_hearing_changed` count by source, the owner's browser check). Guides not changed: the
+Process Workflows section was updated; the Word guides and `operations.md` need no change (no new command or setting).
+

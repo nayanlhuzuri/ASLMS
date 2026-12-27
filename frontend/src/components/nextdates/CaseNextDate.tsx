@@ -7,9 +7,11 @@
  *   where it came from ("this order" for the latest order, `latestOrderId`; design portal-screen-fixes-work, decisions 9
  *   and 10), the court's sentence and the note; Report Wrong Next Date, Correct It and Enter Next Date in one toolbar;
  *   "Waiting for you" with the case's enter items when `next_dates_to_review` is above zero (read from `GET /next-dates/review?q=<case id>`); "Enter next date" only by `workflow.next_dates`, else
- *   the plain reason when the court has given the date (design next-date-direct, decision 6); Report Wrong Next Date
- *   and Correct It only by `workflow.next_date_report` / `next_date_correct` (decisions 17 to 19), and the "Reported as
- *   possibly wrong" line while a report is open;
+ *   the plain reason when the court has given the date (design next-date-direct, decision 6) or a correction stands
+ *   (design next-date-direct-followups-2, decision 2); Report Wrong Next Date and Correct It only by
+ *   `workflow.next_date_report` / `next_date_correct` (decisions 17 to 19), acting on `workflow.next_date_target` (the
+ *   latest order's reading or the correction of it in use, followups-2 decision 10), and the "Reported as possibly
+ *   wrong" line while a report is open;
  * - `NextDatesSection`, the Hearings tab's "Next dates": `GET /cases/{ref}/next-dates`, newest first, with the row used
  *   for the calendar marked.
  * What may be done comes from the server; the browser never works out review state or who may act.
@@ -72,8 +74,10 @@ export function NextDateBlock({ caseRef, c, latestOrderId }: { caseRef: string; 
   const toast = useToast();
   const [stale, setStale] = useState<unknown>(null);
   const row = c.next_date_from_orders ?? null;
-  // the reading of the latest order the report and the correction are about (decision 17's row)
   const reading = row && row.source !== "manual" ? row : null;
+  // followups-2, decision 10: the row the report and the correction act on comes from the server (decision 17's row:
+  // the latest order's reading or the correction of it in use), never from `next_date_from_orders`
+  const target = c.workflow.next_date_target ?? null;
   const name = c.identity.case_no_text || c.ref_no;
   const outcome: DialogOutcome = {
     onDone: (text) => {
@@ -120,15 +124,20 @@ export function NextDateBlock({ caseRef, c, latestOrderId }: { caseRef: string; 
       ) : null}
       {(c.next_dates_to_review ?? 0) > 0 ? <WaitingForYou caseRef={caseRef} c={c} outcome={outcome} /> : null}
       {c.workflow.next_dates_blocked === "court_date_fixed" ? <p className="muted">{T.hearing.fixed}</p> : null}
+      {c.workflow.next_dates_blocked === "correction_stands" ? (
+        <p className="muted" data-correction-stands="">
+          {T.hearing.correctionStands}
+        </p>
+      ) : null}
       {/* one toolbar for the three buttons, each by its own flag; it wraps on a phone */}
-      {(reading && (c.workflow.next_date_report || c.workflow.next_date_correct)) || c.workflow.next_dates ? (
+      {(target && (c.workflow.next_date_report || c.workflow.next_date_correct)) || c.workflow.next_dates ? (
         <div className={s.toolbar}>
-          {reading && c.workflow.next_date_report ? (
+          {target && c.workflow.next_date_report ? (
             <Button variant="secondary" onClick={() => setDialog("report")}>
               {T.nd.report}
             </Button>
           ) : null}
-          {reading && c.workflow.next_date_correct ? (
+          {target && c.workflow.next_date_correct ? (
             <Button variant="secondary" onClick={() => setDialog("correct")}>
               {T.nd.correct}
             </Button>
@@ -140,14 +149,16 @@ export function NextDateBlock({ caseRef, c, latestOrderId }: { caseRef: string; 
           ) : null}
         </div>
       ) : null}
-      {reading && (c.workflow.next_date_report || c.workflow.next_date_correct) ? (
+      {target && (c.workflow.next_date_report || c.workflow.next_date_correct) ? (
         <>
           {c.workflow.next_date_report ? (
             <ReportWrongNextDate
               caseRef={caseRef}
               name={name}
-              nextDateId={reading.id}
-              dateRead={reading.next_date}
+              nextDateId={target.id}
+              dateRead={target.next_date}
+              corrected={target.corrected}
+              orderDate={target.order?.order_date ?? null}
               next={c.next_hearing ?? null}
               open={dialog === "report"}
               onClose={() => setDialog(null)}
@@ -158,8 +169,10 @@ export function NextDateBlock({ caseRef, c, latestOrderId }: { caseRef: string; 
             <CorrectNextDate
               caseRef={caseRef}
               name={name}
-              nextDateId={reading.id}
-              dateRead={reading.next_date}
+              nextDateId={target.id}
+              dateRead={target.next_date}
+              corrected={target.corrected}
+              orderDate={target.order?.order_date ?? null}
               next={c.next_hearing ?? null}
               reported={!!c.next_hearing?.reported_at}
               open={dialog === "correct"}

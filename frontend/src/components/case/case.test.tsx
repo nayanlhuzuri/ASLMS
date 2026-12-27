@@ -1491,6 +1491,8 @@ describe("next dates from orders on the case page (portal-next-dates, decisions 
 
   // design next-date-direct, decisions 6, 17 to 19
   const FLAGS = { note_mode: "permanent" as const, upload: true, set_stage: true, next_dates: false };
+  // design next-date-direct-followups-2, decision 10: the row Report and Correct act on comes from the server
+  const TARGET = { id: "nd-1", next_date: "2026-11-20", corrected: false, order: { id: "o-4", order_no: "4", order_date: "2026-10-12" } };
 
   it("a court-given date: no Enter Next Date, the plain reason, and no Report or Correct without the flags", async () => {
     const r = await card(
@@ -1510,7 +1512,7 @@ describe("next dates from orders on the case page (portal-next-dates, decisions 
       detail({
         next_date_from_orders: nd(),
         next_hearing: { ...orderNext("2026-11-20"), phrase: "List on 20.11.2026." } as CaseDetail["next_hearing"],
-        workflow: { ...FLAGS, next_dates_blocked: "court_date_fixed", next_date_report: true, next_date_correct: false, close: false, reopen: false },
+        workflow: { ...FLAGS, next_dates_blocked: "court_date_fixed", next_date_report: true, next_date_correct: false, next_date_target: TARGET, close: false, reopen: false },
       }),
       { "POST /next-dates/nd-1/report": json(201, { reported: true, alert_ref_no: "ASLMS/GOA/ALR/2026/000001" }) },
     );
@@ -1536,7 +1538,7 @@ describe("next dates from orders on the case page (portal-next-dates, decisions 
       detail({
         next_date_from_orders: nd(),
         next_hearing: { ...orderNext("2026-11-20"), reported_at: "2026-10-20T05:00:00Z" } as CaseDetail["next_hearing"],
-        workflow: { ...FLAGS, next_dates_blocked: "court_date_fixed", next_date_report: false, next_date_correct: true, close: false, reopen: false },
+        workflow: { ...FLAGS, next_dates_blocked: "court_date_fixed", next_date_report: false, next_date_correct: true, next_date_target: TARGET, close: false, reopen: false },
       }),
       {
         "POST /next-dates/nd-1/correct": (c: BrowserCall) =>
@@ -1560,6 +1562,97 @@ describe("next dates from orders on the case page (portal-next-dates, decisions 
     await userEvent.click(within(dialog).getByRole("button", { name: "Reading Is Right" }));
     await waitFor(() => expect(api.calls.some((c) => c.path === "/next-dates/nd-1/keep")).toBe(true));
     expect(await within(toastStatus()).findByText("Saved. The date read from the order stays.")).toBeInTheDocument();
+  });
+});
+
+describe("a standing correction (next-date-direct-followups-2, decisions 2, 3 and 10)", () => {
+  const ORDER = { id: "o-4", order_no: "4", order_date: "2026-10-12", document_id: "d-4", phrase: "List on 20.11.2026.", rule: "list_on_date" };
+  const CORRECTION = {
+    id: "nd-7",
+    ref_no: "ASLMS-EDU-NXT-2026-000007",
+    next_date: "2026-11-25",
+    source: "manual",
+    confidence: 1,
+    needs_review: false,
+    review_status: "not_needed",
+    order: ORDER,
+    note: null,
+    reviewed_by: null,
+    reviewed_at: null,
+    created_by: { name: "Super Administrator" },
+    created_at: "2026-10-14T10:00:00Z",
+  };
+  // the card shows the latest open reading (an older order's can be it): the buttons follow the server's target
+  const OLDER_READING = { ...CORRECTION, id: "nd-3", ref_no: null, source: "order_specific", next_date: "2026-11-18", created_by: null };
+  const TARGET = { id: "nd-7", next_date: "2026-11-25", corrected: true, order: { id: "o-4", order_no: "4", order_date: "2026-10-12" } };
+  const FLAGS = {
+    note_mode: "permanent" as const,
+    upload: true,
+    set_stage: true,
+    next_dates: false,
+    next_dates_blocked: "correction_stands" as const,
+    next_date_report: true,
+    next_date_correct: true,
+    next_date_target: TARGET,
+    close: false,
+    reopen: false,
+  };
+
+  async function correctionCard(extra: Record<string, unknown> = {}) {
+    const c = detail({ next_date_from_orders: OLDER_READING, workflow: FLAGS } as Partial<CaseDetail>);
+    const api = browserApi({ ...overviewRoutes(c, ownership(actions())), ...extra });
+    renderWithClient(<Overview caseRef={REF} />);
+    await screen.findByRole("region", { name: "Next Date From Orders" });
+    return api;
+  }
+
+  it("shows why no date can be entered, in place of Enter Next Date", async () => {
+    await correctionCard();
+    expect(
+      await screen.findByText(
+        "A correction of the next date stands for the latest order, so no other date can be entered here. If the order gives a different date, correct the reading again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enter Next Date" })).toBeNull();
+    expect(screen.queryByText("The court has given the next date, so it cannot be changed here.")).toBeNull();
+  });
+
+  it("Correct It and Report Wrong Next Date act on the correction, in the corrected wording", async () => {
+    const api = await correctionCard({
+      "POST /next-dates/nd-7/correct": {
+        rejected: { ...CORRECTION, review_status: "rejected" },
+        entered: { ...CORRECTION, id: "nd-8", next_date: "2026-11-27" },
+        next_hearing: null,
+      },
+      "POST /next-dates/nd-7/report": json(201, { reported: true, alert_ref_no: "ASLMS/GOA/ALR/2026/000002" }),
+    });
+    const inUse = "The date in use, 25 Nov 2026, was corrected by hand from the order of 12 Oct 2026.";
+    await userEvent.click(await screen.findByRole("button", { name: "Correct It" }));
+    let dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(inUse)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Date Read From the Order/)).toBeNull();
+    await userEvent.type(within(dialog).getByLabelText("Reason"), "The order clearly says 27.11.2026");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Correct" }));
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/next-dates/nd-7/correct")).toBe(true));
+    expect(await within(toastStatus()).findByText("Corrected. The next date is now 27 Nov 2026.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Report Wrong Next Date" }));
+    dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(inUse)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("Why the Date Looks Wrong"), "The order says the 29th, not the 25th.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Report" }));
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/next-dates/nd-7/report")).toBe(true));
+    expect(api.calls.some((c) => c.path.startsWith("/next-dates/nd-3"))).toBe(false);
+  });
+
+  it("Correct It to the date already in use is said in words", async () => {
+    await correctionCard({
+      "POST /next-dates/nd-7/correct": json(409, { detail: { code: "already_entered", message: "This is already the corrected date in use." } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Correct It" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Reason"), "The order clearly says 25.11.2026");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Correct" }));
+    expect(await within(dialog).findByText("This is already the corrected date in use.")).toBeInTheDocument();
   });
 });
 
@@ -1974,7 +2067,13 @@ describe("the case page after the screen fixes (portal-screen-fixes-work, decisi
   it("Next Date From Orders is a card with View All to #next-dates, and its three buttons share one toolbar", async () => {
     const c = detail({
       next_date_from_orders: ND,
-      workflow: { ...detail().workflow, next_dates: true, next_date_report: true, next_date_correct: true },
+      workflow: {
+        ...detail().workflow,
+        next_dates: true,
+        next_date_report: true,
+        next_date_correct: true,
+        next_date_target: { id: "nd-1", next_date: "2026-11-20", corrected: false, order: { id: "o-4", order_no: "4", order_date: "2026-10-12" } },
+      },
     } as Partial<CaseDetail>);
     browserApi({ ...overviewRoutes(c, ownership(actions())), [`GET ${BASE}/orders`]: { items: [ORDER], total: 1 } });
     renderWithClient(<Overview caseRef={REF} />);

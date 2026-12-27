@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { OfficeNameMap } from "./api/types";
 import { timelineDetail } from "./timeline";
 import { nb } from "@/test/dates";
 
@@ -148,5 +149,76 @@ describe("what happened at a hearing (show-business-new-hearings, decision 10)",
     expect(
       timelineDetail("hearing_business_recorded", { business_date: "2026-12-23", business: "Disposed of", short_order: null }),
     ).toBe(nb("Hearing of 23 Dec 2026 · Disposed of"));
+  });
+});
+
+// design next-date-direct-followups-2, decisions 4 to 7
+describe("next hearing changes and corrections read plainly", () => {
+  const change = (extra: Record<string, unknown>) => ({
+    from_date: "2026-11-15",
+    to_date: "2026-11-20",
+    from_basis: "order",
+    to_basis: "manual",
+    source: "correction",
+    office_code: "EDU",
+    reason: null,
+    order_date: null,
+    ...extra,
+  });
+  const offices = new Map([["EDU", { code: "EDU", name: "Education" }]]) as unknown as OfficeNameMap;
+
+  it("names where each change came from", () => {
+    const words: Record<string, string> = {
+      court_record: "From the Court's Record",
+      confirmation: "Confirmed",
+      correction: "Corrected by Hand",
+      entered_date: "Entered by Hand",
+      order_archived: "Order Archived",
+      date_passed: "Date Passed",
+      repair: "Recalculated",
+    };
+    for (const [source, word] of Object.entries(words)) {
+      expect(timelineDetail("next_hearing_changed", change({ source, office_code: null }))).toBe(nb(`15 Nov 2026 → 20 Nov 2026 · ${word}`));
+    }
+    expect(timelineDetail("next_hearing_changed", change({ source: "order_reading", order_date: "2026-10-12", office_code: null }))).toBe(
+      nb("15 Nov 2026 → 20 Nov 2026 · Read From the Order of 12 Oct 2026"),
+    );
+  });
+
+  it("says No date for a missing side and gives the office and the reason", () => {
+    expect(timelineDetail("next_hearing_changed", change({ from_date: null, source: "court_record", office_code: null }))).toBe(
+      nb("No date → 20 Nov 2026 · From the Court's Record"),
+    );
+    expect(timelineDetail("next_hearing_changed", change({ to_date: null, source: "date_passed", office_code: null }))).toBe(
+      nb("15 Nov 2026 → No date · Date Passed"),
+    );
+    expect(timelineDetail("next_hearing_changed", change({ reason: "The order says the 20th." }), { offices })).toBe(
+      nb("15 Nov 2026 → 20 Nov 2026 · Corrected by Hand · Education · Reason: The order says the 20th."),
+    );
+  });
+
+  it("a correction reads as one, with and without a date, and when a correction is corrected again", () => {
+    expect(
+      timelineDetail("next_date_reviewed", { action: "corrected", next_date: "2026-11-15", corrected_to: "2026-11-20", office_code: "EDU" }, { offices }),
+    ).toBe(nb("Corrected · 15 Nov 2026 → 20 Nov 2026 · Education"));
+    expect(timelineDetail("next_date_reviewed", { action: "corrected", next_date: "2026-11-15", corrected_to: null, office_code: "EDU" }, { offices })).toBe(
+      nb("Corrected · 15 Nov 2026 marked wrong, no date given · Education"),
+    );
+    expect(
+      timelineDetail(
+        "next_date_reviewed",
+        { action: "corrected", next_date: "2026-11-20", corrected_to: "2026-11-25", office_code: "EDU", was_correction: true },
+        { offices },
+      ),
+    ).toBe(nb("Correction corrected again · 20 Nov 2026 → 25 Nov 2026 · Education"));
+  });
+
+  it("an entered date that corrects a reading reads Corrected date; a plain one as before", () => {
+    expect(
+      timelineDetail("next_date_entered", { next_date: "2026-11-20", office_code: "EDU", ref_no: "ASLMS/EDU/NXT/2026/000007", corrects: "nd-1" }, { offices }),
+    ).toBe(nb("Corrected date · 20 Nov 2026 · Education · ASLMS/EDU/NXT/2026/000007"));
+    expect(timelineDetail("next_date_entered", { next_date: "2026-11-20", office_code: "EDU", ref_no: "ASLMS/EDU/NXT/2026/000008" }, { offices })).toBe(
+      nb("20 Nov 2026 · Education · ASLMS/EDU/NXT/2026/000008"),
+    );
   });
 });

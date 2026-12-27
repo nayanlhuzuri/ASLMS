@@ -9,10 +9,14 @@ functions alone whether the caller holds the file, works on the case or may set 
 - `set_stage`: the case is owned and a membership with a working basis holds `stages.set`.
 - `next_dates`: the case is owned and a membership with a working basis holds `next_dates.review` — the rule
   `next_dates._check_write` runs before every confirm, reject and enter (design `portal-next-dates`, decision 3) —
-  and the court has given no next date; `next_dates_blocked` is `court_date_fixed` when it has (design
-  `next-date-direct`, decision 6, recomputed for the case as the writes do).
+  and `next_hearing.entry_block` is None; `next_dates_blocked` is the block: `court_date_fixed` while the court has
+  given the next date (design `next-date-direct`, decision 6), `correction_stands` while a correction of the latest
+  order's reading stands (design `next-date-direct-followups-2`, decision 2), recomputed for the case as the writes
+  do.
 - `next_date_report` / `next_date_correct` (next-date-direct, decision 19): the caller holds
-  `next_dates.report_wrong` / `next_dates.correct`, may see the case, and the latest order's reading can be reported.
+  `next_dates.report_wrong` / `next_dates.correct`, may see the case, and the latest order's reading or standing
+  correction can be reported (followups-2, decision 3); `next_date_target` is that row
+  (`{id, next_date, corrected, order}`) when either is true, else None.
 - `close`, `close_as`, `close_blocked`, `reopen`, `reopen_blocked` (design `close-case`, decision 20): from
   `case_closure.close_flags` and `reopen_flags`, the checks `close` and `reopen` run.
 
@@ -24,7 +28,9 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from aslms.domain.alerts import NextDate, NextDateSource
 from aslms.domain.cases import Case
+from aslms.domain.documents import Order
 from aslms.domain.org import User
 from aslms.domain.reference import Permission
 from aslms.domain.workflow import Custody
@@ -50,7 +56,7 @@ def available(session: Session, user: User | Member, case: Case) -> dict[str, An
     may_enter = (
         owned and acting_member_for_case(session, user, case, Permission.NEXT_DATES_REVIEW) is not None
     )
-    fixed = next_hearing.court_given(session, case)
+    block = next_hearing.entry_block(session, case)
     reportable = None
     report = access.has(session, user, Permission.NEXT_DATES_REPORT_WRONG)
     correct = access.has(session, user, Permission.NEXT_DATES_CORRECT)
@@ -60,10 +66,27 @@ def available(session: Session, user: User | Member, case: Case) -> dict[str, An
         "note_mode": note_mode,
         "upload": upload,
         "set_stage": set_stage,
-        "next_dates": may_enter and not fixed,
-        "next_dates_blocked": "court_date_fixed" if fixed else None,
+        "next_dates": may_enter and block is None,
+        "next_dates_blocked": block,
         "next_date_report": bool(report and reportable is not None),
         "next_date_correct": bool(correct and reportable is not None),
+        "next_date_target": _target(session, reportable) if reportable is not None else None,
         **case_closure.close_flags(session, user, case),
         **case_closure.reopen_flags(session, user, case),
+    }
+
+
+def _target(session: Session, row: NextDate) -> dict[str, Any]:
+    """Followups-2, decision 3: the row Report Wrong Next Date and Correct It act on; `corrected` for a standing
+    correction (a `manual` step-2 candidate)."""
+    order = session.get(Order, row.order_id) if row.order_id else None
+    return {
+        "id": row.id,
+        "next_date": row.next_date,
+        "corrected": NextDateSource(row.source) == NextDateSource.MANUAL,
+        "order": (
+            {"id": order.id, "order_no": order.order_no, "order_date": order.order_date}
+            if order is not None
+            else None
+        ),
     }

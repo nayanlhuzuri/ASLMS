@@ -274,6 +274,7 @@ export const NOT_SHOWN: Record<string, string> = {
   "CaseClosureOut.reopen_kind": "Chooses the reopen line's wording; never printed as a code",
   "CaseWorkflowActionsOut.close_as": "Chooses the Close Case dialog's wording; never printed",
   "CaseWorkflowActionsOut.close_blocked": "Chooses the sentence saying why a case cannot be closed",
+  "CaseWorkflowActionsOut.next_dates_blocked": "Chooses the sentence saying why no next date can be entered",
   "CaseWorkflowActionsOut.note_mode": "Chooses whether the note composer saves drafts; never printed",
   "CauselistDateOut.state": "Chooses the cause-list date's tone and sentence; never printed as a code",
   "CauselistDayOut.state": "Chooses the cause-list day's sentence; never printed as a code",

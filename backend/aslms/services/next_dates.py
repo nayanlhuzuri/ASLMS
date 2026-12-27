@@ -22,11 +22,14 @@ next dates (`NXT`).
   `next_dates.review` has a working basis. *confirm* items no longer exist (the kind is accepted and empty).
 - Writes (decisions 10-12, 15; next-date-direct decision 6): `confirm`, `reject` (with an optional replacement date)
   and `enter` take the case row lock, need the function, a visible case, a claim and a working basis in the same
-  membership, and answer 409 `court_date_fixed` while the case has a court-given next date; they close the order's
-  review alert, emit `next_date_reviewed` / `next_date_entered`, audit `next_date.*` (the note's length and hash,
-  never its text) and refresh the case's next hearing.
+  membership, and answer 409 `court_date_fixed` while the case has a court-given next date, or 409
+  `correction_stands` while a correction of the latest order's reading is its next hearing (design
+  next-date-direct-followups-2, decision 2); they close the order's review alert, emit `next_date_reviewed` /
+  `next_date_entered`, audit `next_date.*` (the note's length and hash, never its text) and refresh the case's next
+  hearing, naming the change for its history (`next_hearing.HearingChange`, decisions 4 to 6).
 - Misread readings (next-date-direct, decisions 17 and 18): `report_wrong` (an alert to the holders of
-  `next_dates.correct`), `correct` (the reading `rejected`, an optional `manual` date) and `keep`.
+  `next_dates.correct`), `correct` (the reading, or a standing correction, `rejected`; an optional `manual` date) and
+  `keep` (followups-2, decision 3: a standing correction is reported and corrected like a reading).
 - Reads (decisions 9, 18): `effective_for_case` (the latest open order reading, else the latest open manual row: the
   "Next Date From Orders" card), `case_next_dates`, `next_date_out`."""
 
@@ -108,6 +111,7 @@ FAILURE_KIND = "next_date_read"
 MATCH_FAILURE_KIND = "next_date_match"
 NOTE_MAX = 300
 ORDER_SOURCES = (NextDateSource.ORDER_SPECIFIC, NextDateSource.ORDER_PERIOD)
+ORDER_READING = next_hearing.HearingChange("order_reading")
 EFFECTIVE_SOURCES = (NextDateSource.MANUAL, *ORDER_SOURCES)
 OPEN_REVIEW = (ReviewStatus.NOT_NEEDED, ReviewStatus.PENDING, ReviewStatus.CONFIRMED)
 CLOSED_REVIEW = (ReviewStatus.REJECTED, ReviewStatus.SUPERSEDED, ReviewStatus.EXPIRED)
@@ -117,6 +121,13 @@ REVIEW_READINGS = (rules.UNCLEAR, rules.NONE, rules.NO_TEXT)
 MARKED_WRONG = "marked_wrong"
 REASON_MIN, REASON_MAX = 10, 300
 COURT_DATE_FIXED = "The court has given the next date for this case, so it cannot be changed."
+# design next-date-direct-followups-2, decision 2 (owner, 3 Nov 2026, option A)
+CORRECTION_STANDS = (
+    "A correction of the next date stands for the latest order of this case, so a date entered here would not be "
+    "used. If the order gives a different date, the reading is corrected again: use Correct It, or Report Wrong Next "
+    "Date to ask for it."
+)
+ALREADY_CORRECTED = "This is already the corrected date in use."
 NOT_ORDER_READING = "Only a next date read from the latest order can be reported or corrected."
 READABLE_TEXT = (TextStatus.EXTRACTED, TextStatus.NONE)
 KINDS = ("confirm", "enter")
@@ -206,10 +217,12 @@ def review_condition(session: Session, who: User | Member | Office) -> ColumnEle
 
 def answered_condition(order=Order) -> ColumnElement[bool]:
     """Over `orders`: a manual next date answers the order — one linked to it (`order_id`, which survives a
-    `--reread`), or any manual date of the case entered since the order was read (decision 7)."""
+    `--reread`), or any manual date of the case entered since the order was read (decision 7). A `rejected` manual row
+    (a correction corrected again without a date, followups-2 decision 3) answers nothing."""
     return exists().where(
         NextDate.case_id == order.case_id,
         NextDate.source == NextDateSource.MANUAL,
+        NextDate.review_status != ReviewStatus.REJECTED,
         or_(NextDate.order_id == order.id, NextDate.created_at >= order.next_date_read_at),
     )
 
@@ -570,12 +583,12 @@ def read_order(
         counters["superseded"] = counters.get("superseded", 0) + supersede(session, case.id, keep=row.id)
         # the newer order's date replaces the dates of older orders (Deviation 11, kept for dated readings too)
         counters["superseded"] = counters.get("superseded", 0) + supersede_older(session, order)
-        next_hearing.refresh(session, [case.id], today=today)
+        next_hearing.refresh(session, [case.id], today=today, change=ORDER_READING)
         _extracted_event(session, case, order, reading, row, False)
     else:
         # the latest order gives no date to use: the dates of older orders stop (Deviation 11)
         counters["superseded"] = counters.get("superseded", 0) + supersede_older(session, order)
-        next_hearing.refresh(session, [case.id], today=today)
+        next_hearing.refresh(session, [case.id], today=today, change=ORDER_READING)
         if reading.status in REVIEW_READINGS and is_enter_item(session, case, order, today=today, cfg=cfg):
             counters["review_items"] = counters.get("review_items", 0) + 1
             _extracted_event(session, case, order, reading, None, True)
@@ -607,6 +620,7 @@ def _answered(session: Session, order: Order) -> bool:
                 exists().where(
                     NextDate.case_id == order.case_id,
                     NextDate.source == NextDateSource.MANUAL,
+                    NextDate.review_status != ReviewStatus.REJECTED,
                     NextDate.order_id == order.id,
                 )
             )
@@ -1058,12 +1072,16 @@ def _check_write(session: Session, user: User | Member, case: Case) -> Member:
     return _check_working(session, user, case)
 
 
-def check_no_court_date(session: Session, case: Case, *, today: date | None = None) -> None:
-    """Next-date-direct, decision 6: for every user and every type, nothing is entered, confirmed or rejected while
-    the case has a court-given next date (recomputed for the case under its lock, never the stored column). A refused
-    attempt writes no audit row."""
-    if next_hearing.court_given(session, case, today=today or today_ist()):
+def check_date_open(session: Session, case: Case, *, today: date | None = None) -> None:
+    """Next-date-direct, decision 6, and followups-2, decision 2: for every user and every type, nothing is entered,
+    confirmed or rejected while the case has a court-given next date (409 `court_date_fixed`) or while a correction
+    of the latest order's reading stands (409 `correction_stands`), recomputed for the case under its lock
+    (`next_hearing.entry_block`), never the stored column. A refused attempt writes no row, event or audit row."""
+    block = next_hearing.entry_block(session, case, today=today or today_ist())
+    if block == "court_date_fixed":
         raise conflict("court_date_fixed", COURT_DATE_FIXED)
+    if block == "correction_stands":
+        raise conflict("correction_stands", CORRECTION_STANDS)
 
 
 def check_date(d: date | None, *, today: date, cfg: NextDateConfig, name: str = "next_date") -> date:
@@ -1146,7 +1164,7 @@ def confirm(
     row = resolve_next_date(session, next_date_id)
     case = session.get(Case, row.case_id)
     member = _check_write(session, user, case)
-    check_no_court_date(session, case)
+    check_date_open(session, case)
     row = _locked_row(session, row.id)
     if ReviewStatus(row.review_status) != ReviewStatus.PENDING:
         raise conflict("not_pending", "the next date is not waiting for review")
@@ -1171,7 +1189,11 @@ def confirm(
         before=before,
         after={**_snapshot(row), "office_code": member.office.code},
     )
-    next_hearing.refresh(session, [case.id])
+    next_hearing.refresh(
+        session,
+        [case.id],
+        change=next_hearing.HearingChange("confirmation", actor.user_id, member.office.code),
+    )
     return row
 
 
@@ -1195,7 +1217,7 @@ def reject(
     if replacement is not None:
         check_date(replacement, today=today_ist(), cfg=cfg)
     member = _check_working(session, user, case)
-    check_no_court_date(session, case)
+    check_date_open(session, case)
     row = _locked_row(session, row.id)
     if ReviewStatus(row.review_status) != ReviewStatus.PENDING:
         raise conflict("not_pending", "the next date is not waiting for review")
@@ -1229,7 +1251,12 @@ def reject(
             session, actor, member, case, next_date=replacement, note=None, order_id=row.order_id
         )
     close_moot_review_alerts(session, case.id, "rejected", actor_user_id=actor.user_id, cfg=cfg)
-    next_hearing.refresh(session, [case.id])
+    # followups-2, decision 5: "Not accepted" of an old pending reading is a correction (row 203, decision 1)
+    next_hearing.refresh(
+        session,
+        [case.id],
+        change=next_hearing.HearingChange("correction", actor.user_id, member.office.code, text_),
+    )
     return row, entered
 
 
@@ -1260,11 +1287,15 @@ def enter(
             raise bad("order is not an order of this case")
     if member is None:
         member = _check_working(session, user, case)
-    check_no_court_date(session, case)
+    check_date_open(session, case)
     actor = access.actor_as(actor, member)
     row = _insert_manual(session, actor, member, case, next_date=next_date, note=text_, order_id=oid)
     close_moot_review_alerts(session, case.id, "entered", actor_user_id=actor.user_id, cfg=cfg)
-    next_hearing.refresh(session, [case.id])
+    next_hearing.refresh(
+        session,
+        [case.id],
+        change=next_hearing.HearingChange("entered_date", actor.user_id, member.office.code, text_),
+    )
     return row
 
 
@@ -1364,9 +1395,20 @@ def _close_rows(
     return n
 
 
-def _reopen(session: Session, actor: Actor, row: NextDate, reason: dict[str, Any]) -> None:
+def _reopen(
+    session: Session, actor: Actor, row: NextDate, reason: dict[str, Any], *, clear: bool = False
+) -> None:
+    """A closed row opened again, audited `next_date.reopened`. `clear` (followups-2, decision 3: a correction to a
+    date its order already had a closed manual row for) opens it as `not_needed` with reviewer, time and note
+    cleared."""
     before = _snapshot(row)
-    row.review_status = ReviewStatus.CONFIRMED if row.reviewed_at is not None else ReviewStatus.NOT_NEEDED
+    if clear:
+        row.review_status = ReviewStatus.NOT_NEEDED
+        row.reviewed_by_user_id = None
+        row.reviewed_at = None
+        row.note = None
+    else:
+        row.review_status = ReviewStatus.CONFIRMED if row.reviewed_at is not None else ReviewStatus.NOT_NEEDED
     row.updated_by = actor.user_id
     session.flush()
     write_audit(
@@ -1528,7 +1570,11 @@ def end_archived_order(session: Session, actor: Actor, order: Order) -> dict[str
         )
         out["reread"] = int(result.rowcount or 0)
     session.flush()
-    next_hearing.refresh(session, [order.case_id])
+    next_hearing.refresh(
+        session,
+        [order.case_id],
+        change=next_hearing.HearingChange("order_archived", actor.user_id, actor.office_code),
+    )
     return out
 
 
@@ -1708,12 +1754,13 @@ def sample(
 
 def reportable_row(session: Session, case: Case, *, today: date | None = None) -> NextDate | None:
     """Decision 17's row, following decision 4 step 2 as row 203 (decision 2) builds it: the latest order's step-2
-    candidate when it is a reading (not a correction) dated today or later; None otherwise, also when the latest
-    order has no open reading (an older order's reading is never reportable)."""
+    candidate when it is dated today or later, a reading or a correction (followups-2, decision 3: a standing
+    correction can be reported and corrected again); None otherwise, also when the latest order has no open reading
+    or correction (an older order's reading is never reportable)."""
     today = today or today_ist()
     session.flush()
     candidate = next_hearing.latest_order_candidates(session, [case.id]).get(case.id)
-    if candidate is None or candidate.corrected or candidate.date < today:
+    if candidate is None or candidate.date < today:
         return None
     return session.get(NextDate, candidate.id)
 
@@ -1881,7 +1928,9 @@ def correct(
 ) -> tuple[NextDate, NextDate | None]:
     """Decision 18: the reading becomes `rejected` (the reason in `note`, reviewer and time set; the order's reading
     columns untouched); with a date, a `manual` row on the corrector's office linked to the same order. Open report
-    alerts close `done` / `corrected`; event `next_date_reviewed` (action `corrected`); audit `next_date.correct`."""
+    alerts close `done` / `corrected`; event `next_date_reviewed` (action `corrected`); audit `next_date.correct`.
+    Followups-2, decision 3: the row may be a standing correction, corrected again the same way (`was_correction` on
+    the event); correcting it to the date already in use is 409 `already_entered`."""
     from aslms.services.alerts import close_alert
 
     cfg = cfg or NextDateConfig.from_settings()
@@ -1896,6 +1945,9 @@ def correct(
     current = reportable_row(session, case)
     if current is None or current.id != row.id:
         raise conflict("not_order_reading", NOT_ORDER_READING)
+    was_correction = NextDateSource(row.source) == NextDateSource.MANUAL
+    if was_correction and next_date is not None and next_date == row.next_date:
+        raise conflict("already_entered", ALREADY_CORRECTED)
     member = _member_holding(session, user, Permission.NEXT_DATES_CORRECT)
     office = (
         member.office if member is not None else _acting_office(session, user, Permission.NEXT_DATES_CORRECT)
@@ -1926,8 +1978,14 @@ def correct(
             "next_date": row.next_date,
             "corrected_to": next_date,
             "office_code": office.code,
+            "was_correction": was_correction,
         },
-        dedupe=f"next_date_reviewed:{row.id}",
+        # a correction reopened (decision 3) can be corrected again: its later reviews keep their own event
+        dedupe=(
+            f"next_date_reviewed:{row.id}:{row.reviewed_at.isoformat()}"
+            if was_correction
+            else f"next_date_reviewed:{row.id}"
+        ),
         actor_user_id=actor.user_id,
     )
     write_audit(
@@ -1947,14 +2005,36 @@ def correct(
         },
     )
     close_moot_review_alerts(session, case.id, "corrected", actor_user_id=actor.user_id, cfg=cfg)
-    next_hearing.refresh(session, [case.id])
+    next_hearing.refresh(
+        session,
+        [case.id],
+        change=next_hearing.HearingChange("correction", actor.user_id, office.code, text_),
+    )
     return row, entered
 
 
 def _insert_corrected(
     session: Session, actor: Actor, office: Office, case: Case, row: NextDate, *, next_date: date
 ) -> NextDate:
-    """The corrected date: a `manual` row (`NXT` on the corrector's office) linked to the order of the reading."""
+    """The corrected date: a `manual` row (`NXT` on the corrector's office) linked to the order of the reading.
+    Followups-2, decision 3: when that order already has a `manual` row of the same date (the table's unique key), a
+    closed one is reopened with reviewer, time and note cleared (`next_date.reopened`) and an open one is used as it
+    is, instead of inserting."""
+    held = session.scalar(
+        select(NextDate)
+        .where(
+            NextDate.case_id == case.id,
+            NextDate.next_date == next_date,
+            NextDate.source == NextDateSource.MANUAL,
+            NextDate.order_id.is_not_distinct_from(row.order_id),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if held is not None:
+        if ReviewStatus(held.review_status) not in OPEN_REVIEW:
+            _reopen(session, actor, held, {"basis": "correction", "corrects": row.id}, clear=True)
+        return held
     entered = NextDate(
         ref_no=allocate_ref_no(session, office.code, RecordType.NXT.value),
         case_id=case.id,
@@ -2187,6 +2267,7 @@ def direct_apply(
     refreshed = next_hearing.refresh_all(session, today=today, page=page, commit=commit)
     out["cases_refreshed"] = refreshed.refreshed
     out["manual_superseded"] = refreshed.manual_superseded
+    out["changes_recorded"] = refreshed.changes_recorded  # followups-2, decision 8
     if superseded_before:
         for nid, ref in session.execute(
             select(NextDate.id, Case.ref_no)

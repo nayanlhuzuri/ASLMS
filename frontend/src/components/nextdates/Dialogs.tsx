@@ -18,7 +18,7 @@ import { api } from "@/lib/api/client";
 import type { NextDate, NextDateCorrectOut, NextDateReportOut } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
 import type { NextHearing } from "@/lib/hearingDate";
-import { NEXT_DATE_ERRORS, T } from "@/lib/messages";
+import { CORRECT_NEXT_DATE_ERRORS, NEXT_DATE_ERRORS, T } from "@/lib/messages";
 import { apiCasePath } from "@/lib/refs";
 import { useAction } from "@/lib/useAction";
 import { todayIst } from "@/lib/workflow";
@@ -185,21 +185,54 @@ export function EnterNextDate({
   );
 }
 
-/** The reading a report or a correction is about: the case's one next hearing read from its latest order. */
+/**
+ * The reading a report or a correction is about: the case's one next hearing read from its latest order, or the
+ * correction of it in use (`workflow.next_date_target`, design next-date-direct-followups-2, decision 10).
+ */
 interface ReadingProps {
   caseRef: string;
   name: string;
-  /** The `next_dates` row read from the latest order (the shown value, or the reading that differs from the court). */
+  /** The `next_dates` row read from the latest order, or the correction of it (the shown value, or the reading that
+   *  differs from the court). */
   nextDateId: string;
-  /** The date read from the order. */
+  /** The date read from the order, or the corrected date in use. */
   dateRead: string;
+  /** The row is a correction made by hand (`next_date_target.corrected`). */
+  corrected?: boolean;
+  /** The date of the order the row belongs to. */
+  orderDate?: string | null;
   next: NextHearing | null;
   open: boolean;
   onClose: () => void;
 }
 
+/** The date the dialog is about: "Date Read From the Order", or for a correction "The date in use, …, was corrected by
+ *  hand from the order of …" (decision 10). */
+function DateAbout({ dateRead, corrected, orderDate, next }: Pick<ReadingProps, "dateRead" | "corrected" | "orderDate" | "next">) {
+  if (corrected) {
+    return <p data-corrected-in-use="">{T.nd.correctedInUse(formatDate(dateRead), orderDate ? formatDate(orderDate) : null)}</p>;
+  }
+  return (
+    <p>
+      {T.nd.dateRead}: <strong>{formatDate(dateRead)}</strong>
+      {next?.order ? <> · {T.nd.orderOf(formatDate(next.order.order_date))}</> : null}
+    </p>
+  );
+}
+
 /** Design next-date-direct, decision 17: the reason (10 to 300 characters) is shown to the people who correct dates. */
-export function ReportWrongNextDate({ caseRef, name, nextDateId, dateRead, next, open, onClose, ...outcome }: ReadingProps & DialogOutcome) {
+export function ReportWrongNextDate({
+  caseRef,
+  name,
+  nextDateId,
+  dateRead,
+  corrected,
+  orderDate,
+  next,
+  open,
+  onClose,
+  ...outcome
+}: ReadingProps & DialogOutcome) {
   const { action, run } = useNextDateAction(caseRef, outcome);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
@@ -235,10 +268,7 @@ export function ReportWrongNextDate({ caseRef, name, nextDateId, dateRead, next,
       messages={NEXT_DATE_ERRORS}
       confirmLabel={T.nd.reportSend}
     >
-      <p>
-        {T.nd.dateRead}: <strong>{formatDate(dateRead)}</strong>
-        {next?.order ? <> · {T.nd.orderOf(formatDate(next.order.order_date))}</> : null}
-      </p>
+      <DateAbout dateRead={dateRead} corrected={corrected} orderDate={orderDate} next={next} />
       <Sentence phrase={next?.phrase} />
       <ReasonField label={T.nd.reportReason} hint={T.nd.reportHint} value={reason} onChange={setReason} error={tried ? error : null} />
       <p className="muted">{T.nd.reportLine}</p>
@@ -255,6 +285,8 @@ export function CorrectNextDate({
   name,
   nextDateId,
   dateRead,
+  corrected,
+  orderDate,
   next,
   open,
   onClose,
@@ -303,15 +335,12 @@ export function CorrectNextDate({
       onConfirm={submit}
       busy={action.busy || keep.action.busy}
       error={action.error ?? keep.action.error}
-      messages={NEXT_DATE_ERRORS}
+      messages={CORRECT_NEXT_DATE_ERRORS}
       confirmLabel={T.nd.correctSave}
       cancelLabel={reported ? T.nd.readingIsRight : undefined}
       onCancel={reported ? keepIt : undefined}
     >
-      <p>
-        {T.nd.dateRead}: <strong>{formatDate(dateRead)}</strong>
-        {next?.order ? <> · {T.nd.orderOf(formatDate(next.order.order_date))}</> : null}
-      </p>
+      <DateAbout dateRead={dateRead} corrected={corrected} orderDate={orderDate} next={next} />
       <Sentence phrase={next?.phrase} />
       <ReasonField label={T.nd.correctReason} hint={T.nd.correctReasonHint} value={reason} onChange={setReason} error={tried ? error : null} />
       <TextField

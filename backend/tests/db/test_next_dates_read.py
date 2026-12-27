@@ -553,10 +553,13 @@ def test_no_outside_call(world, monkeypatch):
         actor, admin = world.actor(s, "edu_admin")
         root_actor, root = world.actor(s, "root")
         next_dates.report_wrong(s, actor, admin, row.id, reason="the order says four weeks")
-        next_dates.correct(
+        _, corrected = next_dates.correct(
             s, root_actor, root, row.id, reason="the order says four weeks", next_date=h.days(30)
         )
-        next_dates.enter(s, actor, admin, case, next_date=h.days(40))
+        # followups-2, decision 3: entering is refused while the correction stands; it is corrected again instead
+        next_dates.correct(
+            s, root_actor, root, corrected.id, reason="the order says six weeks", next_date=h.days(40)
+        )
         alerts.scan_events(s)
         alerts.sweep_dates(s)
         assert {e.type for e in h.events(s, case, EventType.NEXT_DATE_ENTERED)} == {

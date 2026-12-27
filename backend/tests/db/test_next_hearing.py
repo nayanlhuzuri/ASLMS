@@ -568,7 +568,8 @@ def test_a_correction_beats_a_second_open_reading(world):
         v = _value(s, case)
         assert (v.date, v.basis, v.next_date_id) == (h.days(21), NextHearingBasis.MANUAL, entered.id)
         assert h.refreshed(s, first).review_status == ReviewStatus.NOT_NEEDED  # still open, not the value
-        assert next_dates.reportable_row(s, case) is None  # a correction is not a reading to report
+        # followups-2, decision 3: a standing correction can itself be reported and corrected again
+        assert next_dates.reportable_row(s, case).id == entered.id
         assert _superseded_audits(s, entered.id) == 0
         s.rollback()
 
@@ -630,27 +631,36 @@ def test_step_3_takes_the_later_passed_date(world):
         s.rollback()
 
 
+def _world_columns(s, exclude) -> dict:
+    cols = [Case.id, *(getattr(Case, c) for c in next_hearing.COLUMNS)]
+    return {r[0]: tuple(r[1:]) for r in s.execute(sa.select(*cols).where(Case.id.not_in(exclude))).all()}
+
+
 def test_refresh_all_commits_each_page(world, monkeypatch):
+    """Followups-2, decision 11: scoped to the test's own five cases (`among`); the world's other cases are never
+    refreshed."""
     with world.Session() as s:
+        mine = []
         for n in range(5):
-            make_case(s).next_hearing_date = h.days(20 + n)
+            c = make_case(s)
+            c.next_hearing_date = h.days(20 + n)
+            mine.append(c.id)
         s.flush()
-        s.execute(sa.update(Case).values(next_hearing_set_at=None))
+        s.execute(sa.update(Case).where(Case.id.in_(mine)).values(next_hearing_set_at=None))
+        others = _world_columns(s, mine)
         s.commit()
+    mine = sorted(mine)
     with world.Session() as s:
-        live = list(
-            s.scalars(sa.select(Case.id).where(Case.merged_into_case_id.is_(None)).order_by(Case.id)).all()
-        )
         commits = []
 
         def commit():
             commits.append(1)
             s.commit()
 
-        next_hearing.refresh_all(s, page=2, commit=commit)
-        assert len(live) >= 5 and len(commits) == (len(live) + 1) // 2
+        result = next_hearing.refresh_all(s, page=2, commit=commit, among=mine)
+        assert len(commits) == 3 and result.refreshed == 5
     with world.Session() as s:
-        s.execute(sa.update(Case).values(next_hearing_set_at=None))
+        s.execute(sa.update(Case).where(Case.id.in_(mine)).values(next_hearing_set_at=None))
         s.commit()
     real = next_hearing.refresh
     calls = {"n": 0}
@@ -663,9 +673,267 @@ def test_refresh_all_commits_each_page(world, monkeypatch):
 
     monkeypatch.setattr(next_hearing, "refresh", failing)
     with world.Session() as s, pytest.raises(RuntimeError):
-        next_hearing.refresh_all(s, page=2, commit=s.commit)
+        next_hearing.refresh_all(s, page=2, commit=s.commit, among=mine)
     with world.Session() as s:
         written = {
-            cid for cid, at in s.execute(sa.select(Case.id, Case.next_hearing_set_at)).all() if at is not None
+            cid
+            for cid, at in s.execute(
+                sa.select(Case.id, Case.next_hearing_set_at).where(Case.id.in_(mine))
+            ).all()
+            if at is not None
         }
-        assert written == set(live[:4])  # the first two pages stay written
+        assert written == set(mine[:4])  # the first two pages stay written, the fifth not
+        assert _world_columns(s, mine) == others  # the world's other cases are untouched
+
+
+# ------------------------------------------------------------------------------------------------ followups-2
+# design next-date-direct-followups-2, decisions 4, 5, 8 and 11: one history event for every change of the date
+
+
+def _changes(s, case) -> list[dict]:
+    return [
+        e.payload
+        for e in s.scalars(
+            sa.select(Event)
+            .where(Event.case_id == case.id, Event.type == EventType.NEXT_HEARING_CHANGED)
+            .order_by(Event.id)
+        ).all()
+    ]
+
+
+def _change_events(s, case) -> list[Event]:
+    return list(
+        s.scalars(
+            sa.select(Event)
+            .where(Event.case_id == case.id, Event.type == EventType.NEXT_HEARING_CHANGED)
+            .order_by(Event.id)
+        ).all()
+    )
+
+
+def test_every_change_of_the_date_is_recorded(world):
+    from aslms.services import next_dates
+
+    with world.Session() as s:
+        case = make_case(s)
+        next_hearing.refresh(s, [case.id])  # computed once: no date, no event
+        assert _changes(s, case) == []
+        _listed(s, case, h.days(8))
+        next_hearing.refresh_after_court_change(s, [case.id])
+        # the listing passes (written directly) and a new order is read
+        s.execute(
+            sa.text(
+                "UPDATE causelists SET list_date = :d WHERE id IN "
+                "(SELECT causelist_id FROM causelist_entries WHERE case_id = :c)"
+            ),
+            {"d": h.days(-3), "c": case.id},
+        )
+        order = h.order_with_text(s, case, f"List this matter on {h.dmy(h.days(15))}.", order_date=h.days(-1))
+        h.read(s)
+        (reading,) = h.rows(s, case)
+        actor, root = world.actor(s, "root")
+        _, corr = next_dates.correct(s, actor, root, reading.id, reason=REASON, next_date=h.days(20))
+        case.next_hearing_date = h.days(9)
+        s.flush()
+        next_hearing.refresh_after_court_change(s, [case.id])
+        changes = _changes(s, case)
+        assert [c["source"] for c in changes] == [
+            "court_record",
+            "order_reading",
+            "correction",
+            "court_record",
+        ]
+        assert [(c["from_date"], c["to_date"]) for c in changes] == [
+            (None, str(h.days(8))),
+            (str(h.days(8)), str(h.days(15))),
+            (str(h.days(15)), str(h.days(20))),
+            (str(h.days(20)), str(h.days(9))),
+        ]
+        assert [(c["from_basis"], c["to_basis"]) for c in changes] == [
+            (None, "court"),
+            ("court", "order"),
+            ("order", "manual"),
+            ("manual", "court"),
+        ]
+        assert [(c["from_corrected"], c["to_corrected"]) for c in changes] == [
+            (False, False),
+            (False, False),
+            (False, True),
+            (True, False),
+        ]
+        read_, corrected, court = changes[1], changes[2], changes[3]
+        assert (read_["order_id"], read_["next_date_id"], read_["order_date"]) == (
+            str(order.id),
+            str(reading.id),
+            str(order.order_date),
+        )
+        assert (read_["office_code"], read_["reason"]) == (None, None)
+        assert (corrected["next_date_id"], corrected["ref_no"], corrected["order_no"]) == (
+            str(corr.id),
+            corr.ref_no,
+            order.order_no,
+        )
+        reviewed = s.scalar(
+            sa.select(Event.payload).where(
+                Event.case_id == case.id, Event.type == EventType.NEXT_DATE_REVIEWED
+            )
+        )
+        assert corrected["reason"] == REASON and corrected["office_code"] == reviewed["office_code"]
+        assert (court["next_date_id"], court["order_id"], court["office_code"]) == (None, None, None)
+        events = _change_events(s, case)
+        assert events[2].actor_user_id == root.id
+        assert {e.actor_user_id for i, e in enumerate(events) if i != 2} == {None}
+        s.rollback()
+
+
+def test_no_change_event_when_only_the_basis_changes(world):
+    with world.Session() as s:
+        case = make_case(s)
+        h.order_with_text(s, case, f"List this matter on {h.dmy(h.days(20))}.", order_date=h.days(-1))
+        h.read(s)
+        assert _stored(s, case)[:2] == (h.days(20), "order")
+        _listed(s, case, h.days(20))
+        next_hearing.refresh_after_court_change(s, [case.id])
+        assert _stored(s, case)[:2] == (h.days(20), "court")
+        assert _changes(s, case) == []
+        s.rollback()
+
+
+def test_no_change_event_for_the_first_value(world):
+    with world.Session() as s:
+        case = make_case(s, next_hearing=h.days(9))
+        result = next_hearing.refresh(s, [case.id])
+        assert result.changes_recorded == 0 and _stored(s, case)[0] == h.days(9)
+        s.execute(sa.update(Case).where(Case.id == case.id).values(next_hearing_set_at=None))
+        case.next_hearing_date = h.days(10)
+        s.flush()
+        next_hearing.refresh(s, [case.id])
+        assert _stored(s, case)[0] == h.days(10) and _changes(s, case) == []
+        s.rollback()
+
+
+def test_rollover_records_date_passed(world):
+    with world.Session() as s:
+        case = make_case(s)
+        _manual(s, case, h.days(5))
+        next_hearing.refresh(s, [case.id])
+        assert _stored(s, case)[:2] == (h.days(5), "manual")
+        counters = next_hearing.refresh_due(s, today=h.days(6))
+        assert counters["hearing_changes_recorded"] == 1
+        (change,) = _changes(s, case)
+        assert (change["source"], change["from_date"], change["to_date"]) == (
+            "date_passed",
+            str(h.days(5)),
+            None,
+        )
+        assert (change["from_basis"], change["to_basis"]) == ("manual", None)
+        s.rollback()
+
+
+def test_repair_commands_record_repair(world):
+    from aslms.services import next_dates
+
+    with world.Session() as s:
+        case = make_case(s, next_hearing=h.days(9))
+        next_hearing.refresh(s, [case.id])
+        case.next_hearing_date = h.days(12)  # changed without a refresh
+        s.flush()
+        result = next_hearing.refresh_all(s, among=[case.id])
+        assert result.changes_recorded == 1
+        case.next_hearing_date = h.days(14)
+        s.flush()
+        counts = next_dates.hearing_refresh(s, case=case)
+        assert counts["changes_recorded"] == 1
+        assert [(c["source"], c["to_date"]) for c in _changes(s, case)] == [
+            ("repair", str(h.days(12))),
+            ("repair", str(h.days(14))),
+        ]
+        s.rollback()
+
+
+def test_preview_counts_would_record(world):
+    with world.Session() as s:
+        computed = make_case(s, next_hearing=h.days(9))
+        next_hearing.refresh(s, [computed.id])
+        computed.next_hearing_date = h.days(12)
+        never = make_case(s)  # never computed: a first value, no history
+        never.next_hearing_date = h.days(9)
+        s.flush()
+        out = next_hearing.preview_all(s, among=[computed.id, never.id])
+        assert (out["cases"], out["would_change"], out["would_record"]) == (2, 2, 1)
+        assert _changes(s, computed) == []  # the dry run writes nothing
+        s.rollback()
+
+
+@pytest.mark.parametrize(
+    ("basis", "corrected", "source"),
+    [
+        (NextHearingBasis.COURT, False, "court_record"),
+        (NextHearingBasis.ORDER, False, "order_reading"),
+        (NextHearingBasis.AROUND, False, "order_reading"),
+        (NextHearingBasis.CONFIRMED, False, "confirmation"),
+        (NextHearingBasis.MANUAL, True, "correction"),
+        (NextHearingBasis.MANUAL, False, "entered_date"),
+        (None, False, "date_passed"),
+    ],
+)
+def test_change_without_a_named_source_reads_it_from_the_value(basis, corrected, source):
+    value = (
+        None
+        if basis is None
+        else next_hearing.NextHearing(
+            h.days(3), basis, None if basis == NextHearingBasis.COURT else uuid.uuid4(), corrected=corrected
+        )
+    )
+    assert next_hearing.change_source(value, corrected) == source
+    with pytest.raises(ValueError, match="unknown"):
+        next_hearing.HearingChange("guess")
+
+
+def test_change_without_a_named_source_in_a_refresh(world):
+    with world.Session() as s:
+        case = make_case(s)
+        _manual(s, case, h.days(30))
+        next_hearing.refresh(s, [case.id])
+        case.next_hearing_date = h.days(9)
+        s.flush()
+        next_hearing.refresh(s, [case.id])  # no change named: read from the new value
+        (change,) = _changes(s, case)
+        assert (change["source"], change["to_basis"]) == ("court_record", "court")
+        s.rollback()
+
+
+def test_two_changes_of_the_same_dates_are_both_kept(world):
+    with world.Session() as s:
+        case = make_case(s, next_hearing=h.days(9))
+        next_hearing.refresh(s, [case.id])
+        for on in (12, 9, 12):
+            case.next_hearing_date = h.days(on)
+            s.flush()
+            next_hearing.refresh(s, [case.id])
+        assert [(c["from_date"], c["to_date"]) for c in _changes(s, case)] == [
+            (str(h.days(9)), str(h.days(12))),
+            (str(h.days(12)), str(h.days(9))),
+            (str(h.days(9)), str(h.days(12))),
+        ]
+        s.rollback()
+
+
+def test_an_entered_date_records_its_source_actor_and_reason(world):
+    """Design next-date-direct-followups-2, decisions 5 and 6: an entered date records source `entered_date`, the
+    actor and the note as the reason."""
+    from aslms.services import next_dates
+
+    with world.Session() as s:
+        case = h.claimed(s, world, officer_user_id=world.user(s, "edu_off1").id)
+        next_hearing.refresh(s, [case.id])
+        actor, admin = world.actor(s, "edu_admin")
+        entered = next_dates.enter(
+            s, actor, admin, case, next_date=h.days(30), note="Entered after the hearing."
+        )
+        (last,) = _changes(s, case)
+        assert last["source"] == "entered_date" and last["to_date"] == str(h.days(30))
+        assert last["next_date_id"] == str(entered.id)
+        assert last["reason"] == "Entered after the hearing."
+        assert _change_events(s, case)[-1].actor_user_id == admin.id
+        s.rollback()

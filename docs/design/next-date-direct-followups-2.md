@@ -309,3 +309,40 @@ of this note: decision 3 (a standing correction can be reported and corrected ag
 exists; changes next-date-direct decision 17's row), decision 1's last bullet (cases entered by hand are not refused,
 since their entered date already takes effect) and decision 6 (the history entry carries the reason text; changes
 "no payload carries the note text" for this one event).
+
+## Deviations
+Recorded by the developer while building (27 Dec 2026); none changes a business rule or an API field.
+1. **The reader's own "answered" check follows decision 3 too.** Besides `answered_condition`, `next_dates._answered`
+   (used by `is_enter_item` when an order is read) also leaves out `rejected` manual rows, so the reader and the queue
+   agree on whether a withdrawn correction answers its order.
+2. **A correction corrected again keeps one review event per review.** The `next_date_reviewed` event of a correction
+   takes the key `next_date_reviewed:<row id>:<reviewed_at>` (a reading keeps `next_date_reviewed:<row id>`), because
+   a reopened correction (decision 3, 20 → 25 → 20) can be corrected a second time and the first key would drop that
+   event. A reopened row writes no new `next_date_entered` event (its key exists); the `next_date_reviewed` and
+   `next_hearing_changed` events carry the change.
+3. **`was_correction` is on every `corrected` event**, `false` for a reading, `true` for a correction (decision 7 reads
+   only `true`).
+4. **An open manual row of the same date and order is used as it is.** `_insert_corrected` reopens a closed row of the
+   same date and order (decision 3) and, when such a row is already open (only after an earlier entry linked to the
+   order), returns it without inserting, so the unique key never answers 500.
+5. **A case both rolled over and with an unresolved refresh failure** is refreshed once, in `refresh_due`'s failure
+   call (source `court_record`), not twice.
+6. **The entered date's note on a case entered by hand** (decision 5's `case_entry.project`) is the entry's next
+   purpose, the same text `project_entry_date` stores as the manual row's note; null when the case is disposed.
+7. **`direct_apply --apply`** reports `changes_recorded` like `hearing-refresh` (decision 8); the dry run of `direct`
+   is unchanged.
+8. **Portal texts.** `correction_stands` in `NEXT_DATE_ERRORS` is a fixed copy of the server's `CORRECTION_STANDS`
+   sentence (the portal's `errorText` hands a contextual text the error's extra fields, not its message); Correct It
+   uses `CORRECT_NEXT_DATE_ERRORS`, `NEXT_DATE_ERRORS` with `already_entered` worded "This is already the corrected
+   date in use.", so Enter Next Date keeps its own wording. `CaseWorkflowActionsOut.next_dates_blocked` (now two
+   values, so an enum to the label guard) is placed in `NOT_SHOWN`.
+9. **Where the vitest cases are.** The card's cases (the refusal line, Report and Correct on `next_date_target` with
+   the corrected wording, `already_entered`) are in `src/components/case/case.test.tsx`, beside the card's existing
+   fixtures; the 409 `correction_stands` in the server's sentence is in `src/components/nextdates/nextdates.test.tsx`.
+   Three existing case-page cases gained `next_date_target`, which now drives the two buttons.
+10. **Existing tests changed by the owner's decisions.** `test_correct_with_a_date` now expects 409 `correction_stands`
+    for a date entered while the correction stands (owner check J reversed by option A);
+    `test_a_correction_beats_a_second_open_reading` expects the correction to be reportable (decision 3);
+    `test_no_outside_call` corrects the correction again instead of entering a date.
+11. **Migration test.** `tests/db/test_migration_0052.py` also checks that a row the seed wrote first is kept by the
+    upgrade (`ON CONFLICT DO NOTHING`); `events` is append-only, so the refusal fixture is emptied by the suite's wipe.

@@ -238,6 +238,24 @@ describe("Enter Date (portal-next-dates, decisions 7, 9, 16, 17)", () => {
       await within(dialog).findByText("The court has given the next date for this case, so it cannot be changed."),
     ).toBeInTheDocument();
   });
+
+  // design next-date-direct-followups-2, decision 2: a correction that came to stand meanwhile, in the server's sentence
+  const STANDS =
+    "A correction of the next date stands for the latest order of this case, so a date entered here would not be used. If the order gives a different date, the reading is corrected again: use Correct It, or Report Wrong Next Date to ask for it.";
+
+  it("a date refused behind a standing correction shows the server's sentence", async () => {
+    browserApi(
+      routes([enterItem()], {
+        "POST /cases/ASLMS-GHC-CASE-2026-000002/next-dates": json(409, { detail: { code: "correction_stands", message: STANDS } }),
+      }),
+    );
+    renderWithClient(<ReviewList params={{}} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Enter date for WA/55/2026" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Next Date"), SOON);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText(STANDS)).toBeInTheDocument();
+  });
 });
 
 describe("lists are DataTables, cards on phones (design portal-ui-polish, decision 15)", () => {

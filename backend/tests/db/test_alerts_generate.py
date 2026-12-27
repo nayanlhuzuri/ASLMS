@@ -139,6 +139,38 @@ def test_next_date_changed_rules(world):
         assert a.due_at == rules.hearing_due_at(d(10))
 
 
+def test_next_hearing_changed_raises_no_alert(world):
+    """Design next-date-direct-followups-2, decision 4: the history event of a change of the shown date is not an
+    alert source (the alerts read the stored value and the court's own events)."""
+    from aslms.services import next_hearing
+
+    assert EventType.NEXT_HEARING_CHANGED not in alerts.HANDLED_EVENTS
+    with world.Session() as s:
+        case = make_case(s)
+        h.claim(s, world, "edu_admin", case)
+        next_hearing.refresh(s, [case.id])
+        s.add(
+            NextDate(
+                ref_no="T/NXT/hearing-changed",
+                case_id=case.id,
+                next_date=d(30),
+                source=NextDateSource.MANUAL,
+                review_status=ReviewStatus.NOT_NEEDED,
+            )
+        )
+        s.flush()
+        assert next_hearing.refresh(s, [case.id]).changes_recorded == 1
+        s.commit()
+        before = len(h.alerts_of(s, case))
+        alerts.scan_events(s, now=h.now_utc())
+        s.commit()
+        assert len(h.alerts_of(s, case)) == before
+        changed = s.scalar(
+            sa.select(Event).where(Event.case_id == case.id, Event.type == EventType.NEXT_HEARING_CHANGED)
+        )
+        assert changed is not None
+
+
 def test_status_changed_rules(world):
     with world.Session() as s:
         a_case = make_case(s)
