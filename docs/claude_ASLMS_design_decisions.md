@@ -6210,3 +6210,14 @@ recreate `api worker worker2 scheduler web` with the court-data switch on, check
 check, the first day's `next_hearing_changed` count by source, the owner's browser check). Guides not changed: the
 Process Workflows section was updated; the Word guides and `operations.md` need no change (no new command or setting).
 
+
+### Row 218 deployed (2026-12-27)
+On the owner's go, with the owner present, row 218 `next-date-direct-followups-2` was deployed from `main` at b109a84.
+Images built from a clean worktree; the app services and PgBouncer stopped at 17:42:24; the `migrate` step passed its
+code check (migrations up to 0052), wrote and listed the backup `20261227-1742-pre-migrate`, applied 0052 (seed nothing
+to insert, audit row `system.migrated`) and ended at 18:26:15. At 18:26:53 `api worker worker2 scheduler web ai-writer`
+were recreated with `--no-deps --force-recreate` and the court-data switch on (true in api, worker and worker2;
+`SUMMARIES_ENABLED`, `PRECEDENT_NOTES_ENABLED` and `RESEARCH_INDEX_ENABLED` true in api; `HEARING_BUSINESS_FROM`
+2026-12-27), web build ID cvMinOKnIpqWyRqhcvLxY equal to the image's, `/` 307, `/login` 200, API health 200, 18
+containers, `aslms-backup-1` up; `ref_event_type` holds `next_hearing_changed` at 500. Portal down 17:42 to 18:26. The
+next-hearing history starts now (no backfill). Next, by the owner: row 345, then rows 209 and 210.
