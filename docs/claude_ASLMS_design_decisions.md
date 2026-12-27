@@ -6155,3 +6155,19 @@ decision 6 copies the officer's reason into the `next_hearing_changed` event pay
 Enter, Confirm and Reject answer 409 `correction_stands` while a correction stands; every change of a case's next
 hearing date writes `next_hearing_changed` with old and new date, source, person, office and reason; no backfill;
 migration 0052 (reference data, one `ref_event_type` row).
+
+### Row 221 deployed (2026-12-27)
+On the owner's go, with the owner present, row 221 `show-business-new-hearings` was deployed from `main` at 8556d14,
+which carries the owner-approved fix of 0051 before it was applied: `hearing_business_recorded` at sort order 490, the
+seed's value (row 345 point 1, closed by 707b1f3; row 221's tests and migration test 30 passed). Images built from a
+clean worktree; the app services and PgBouncer stopped at 07:08:26; the `migrate` step passed its code check
+(migrations up to 0051), wrote and listed the backup `20261227-0708-pre-migrate`, applied 0051 (seed nothing to
+insert, audit row `system.migrated`) and ended at 07:51:07. At 07:51:42 `api worker worker2 scheduler web ai-writer`
+were recreated with `--no-deps --force-recreate` and the court-data switch on (true in api, worker and worker2;
+`SUMMARIES_ENABLED`, `PRECEDENT_NOTES_ENABLED` and `RESEARCH_INDEX_ENABLED` true in api), web build ID
+GytwEVPVPWChhlWSKpLPl equal to the image's, `/` 307, `/login` 200, API health 200, 18 containers, `aslms-backup-1` up.
+Portal down 07:08 to 07:51. The owner set `HEARING_BUSINESS_FROM=2026-12-27` in `.env` before the recreate; it reads
+2026-12-27 in api, worker, worker2 and scheduler. `aslms daily-cycle hearing-business --dry-run` registered 0 and
+queued 0: the latest held hearing is 23 Dec 2026 (court vacation), so the first asks follow the court's next sitting.
+`ref_event_type` holds `hearing_business_recorded` at 490. Still to come: Verification step 4 (the actual form of a
+"not recorded" answer from the first nights) and the owner's browser check of the Hearings tab.
