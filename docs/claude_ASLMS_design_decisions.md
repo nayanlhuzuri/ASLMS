@@ -6145,3 +6145,13 @@ Branch `feature/show-business-new-hearings`, in review. Design: `docs/design/sho
 - The manual row's short-order line ("Pending", "Disposed: ...") is still read by the research sheet as before; left
   for the reviewer's decision.
 - The guides carry this in the next catch-up round.
+
+## Row 218 next-date-direct-followups-2: design approved (2026-12-27)
+The owner approved `docs/design/next-date-direct-followups-2.md` as written, with the three decisions flagged beyond
+the owner's option A of 3 Nov 2026: decision 1 leaves cases entered by hand out of the refusal (their newer entered date
+already takes effect); decision 3 lets a standing correction be reported and corrected again, or withdrawn so entering
+is allowed again (and reopens a closed manual row of the same order and date, fixing the latent unique-key 500);
+decision 6 copies the officer's reason into the `next_hearing_changed` event payload (audit rows keep only the hash).
+Enter, Confirm and Reject answer 409 `correction_stands` while a correction stands; every change of a case's next
+hearing date writes `next_hearing_changed` with old and new date, source, person, office and reason; no backfill;
+migration 0052 (reference data, one `ref_event_type` row).
