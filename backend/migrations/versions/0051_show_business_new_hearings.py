@@ -42,13 +42,13 @@ TYPES = (
     ("hearing_business_state", ("waiting", "given", "not_given")),
     ("hearing_business_answer", ("given", "empty", "not_found", "date_mismatch", "input_refused")),
 )
-# code, label, timeline label, on the tracking card, sort order (the seed's values: the enum's 49th member)
+# code, label, timeline label, on the tracking card, sort order (the seed's values: the enum's 49th member, x 10)
 EVENT_TYPE = (
     "hearing_business_recorded",
     "Hearing business recorded",
     "What happened at a hearing",
     False,
-    49,
+    490,
 )
 
 
