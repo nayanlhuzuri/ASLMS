@@ -6221,3 +6221,14 @@ were recreated with `--no-deps --force-recreate` and the court-data switch on (t
 2026-12-27), web build ID cvMinOKnIpqWyRqhcvLxY equal to the image's, `/` 307, `/login` 200, API health 200, 18
 containers, `aslms-backup-1` up; `ref_event_type` holds `next_hearing_changed` at 500. Portal down 17:42 to 18:26. The
 next-hearing history starts now (no backfill). Next, by the owner: row 345, then rows 209 and 210.
+
+## Row 345 show-business-new-hearings-advisories: design approved (2026-12-27)
+The owner approved `docs/design/show-business-new-hearings-advisories.md` as written: point 1 (sort order 490) already
+closed by 707b1f3 with a test that every migration-inserted `ref_event_type` row matches the seed; the 21:30 job ends
+every waiting check more than 14 days past its hearing as `not_given` (`expire_overdue`), the ask re-checks the case's
+scope before any court call, counts leave out merged and family-less cases; only the input-error status codes end a
+check at once; the case row lock on a given answer and in `_sync_hearings`, and adoption of a `show_business` row
+beside a manual row; Case Details and the research sheet read business and short-order text only from `dossier` and
+`show_business` rows (officers' typed text never reaches State-wide readers); an end-to-end `sync_sheets` test; guides,
+napix notes section 7, runbook section 36. No migration, endpoint, field or screen change; deploy is a rebuild and
+recreate of the app services.
