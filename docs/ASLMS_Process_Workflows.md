@@ -315,7 +315,11 @@ In short:
   14th day after it, at most 3,000 asks a night, High Court and District Court cases alike (District Court asks use
   that court's separate allowance). The text appears in the Business column of the case's Hearings tab and on its
   timeline, and the Case Assistant can read it. If the court gives nothing by the last ask the hearing shows "Not
-  Recorded by the Court". Older hearings are not filled in. It starts only when the deploy date is set.
+  Recorded by the Court"; a hearing still waiting 14 days after it is marked so even when it can no longer be
+  asked about (for example the case was merged with a duplicate). Only a refusal of the request itself stops the
+  asking early; any other answer from the court counts as nothing recorded yet. The Case Assistant and the meaning
+  search read a hearing's text only from the court's records, never from what an officer typed with Update After
+  Hearing. Older hearings are not filled in. It starts only when the deploy date is set.
 - **A person can ask for a fresh fetch at any time:** "Fetch from court" on a case page, for a case not yet fully
   fetched. Re-fetching a case already fetched is an operator function.
 
@@ -442,8 +446,9 @@ court is treated as a temporary fault and retried on the same ladder.
 
 ### 2.7 What is not fetched, and how long data is kept
 
-- **Not used:** the court's *Show Business* API (the daily business text of each hearing) is used only by the
-  System health test. *Act Details*, *Neutral Citation* and *Advocate Bar Registration* are not used.
+- **Not used:** *Act Details*, *Neutral Citation* and *Advocate Bar Registration*. The court's *Show Business* API
+  (the business text of a hearing) is used for what happened at each new hearing (section 2.4) and by the System
+  health test.
 - **Not stored:** search rows without a valid CNR. Error answers are kept only as short text in the call log.
 - **Retention:** nothing is deleted except the call log. Cases, orders, documents, notes, the audit log and every
   answer as received are all kept forever. The **call log is kept for 2 years**: a nightly job at 03:45 removes older

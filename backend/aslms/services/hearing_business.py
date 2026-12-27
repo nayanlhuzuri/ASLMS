@@ -14,6 +14,13 @@ The 21:30 IST job (`run_daily`, decision 6) registers the new hearings and queue
 is stored verbatim (`napix_responses`), a given text fills the hearing (`cases.apply_show_business`, decision 9) and
 writes one `hearing_business_recorded` event (decision 10). No audit row: system work, no person acts.
 
+Review advisories (design `show-business-new-hearings-advisories`, row 345): a waiting check ends `not_given` at the job
+once the run's IST date is later than its hearing date + 14, whatever its case's state (`expire_overdue`, decision 2);
+the handler re-checks decision 4 before it calls (`out_of_scope`, decision 3); only the input-refusal statuses end a
+check at once, any other status is one empty answer (`ends_at_once`, decision 5); a given answer takes the case row lock
+before it writes the hearing (decision 6); the counts leave out checks of merged cases and of courts without a family
+and count an ended `not_given` check by `updated_at` (decision 4).
+
 The only writer of `hearing_business_checks`."""
 
 from __future__ import annotations
@@ -22,7 +29,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from aslms.core.clock import today_ist
@@ -33,9 +40,11 @@ from aslms.domain.cases import (
     HearingBusinessCheck,
     HearingBusinessState,
 )
+from aslms.domain.courts import Court
 from aslms.domain.ops import FetchKind, FetchLane
 from aslms.domain.reference import EventType
-from aslms.services import queue
+from aslms.integration.napix.client import HTTP_ERROR_INPUT_CODES
+from aslms.services import queue, source_failures
 from aslms.services.napix_values import as_date, as_text
 
 STEPS = (1, 3, 7, 14)
@@ -85,6 +94,14 @@ def classify(data: Any, asked: date) -> HearingBusinessAnswer:
     if court_text(data.get("business")) or court_text(data.get("short_order_det")):
         return HearingBusinessAnswer.GIVEN
     return HearingBusinessAnswer.EMPTY
+
+
+def ends_at_once(exc: NapixInputError) -> bool:
+    """Design show-business-new-hearings-advisories, decision 5, pure: an input refusal ends the check at once only
+    for the input-refusal statuses (603 to 608, 619, 620, 623) or a request ASLMS refused before any call (no status).
+    Any other status (601, 602, 609, 616, 624, 632 to 634, an unknown code) is read as one empty answer."""
+    status = getattr(exc, "napix_status", None)
+    return status is None or int(status) in HTTP_ERROR_INPUT_CODES
 
 
 def parse_ref(ref: str) -> tuple[str, date]:
@@ -185,17 +202,49 @@ def due_refs(session: Session, d: date, limit: int) -> list[str]:
     return [make_ref(cnr, bd) for cnr, bd in rows]
 
 
+def expire_overdue(session: Session, d: date) -> int:
+    """Design show-business-new-hearings-advisories, decision 2: every `waiting` check whose hearing date is more than
+    14 days before the run's IST date `d` ends `not_given` (`asks` and `last_answer` kept), whatever its case's state,
+    and the open `fetch_show_business` failure of each is resolved. Two statements; the number of checks ended."""
+    rows = session.execute(
+        text(
+            """
+            WITH ended AS (
+                UPDATE hearing_business_checks
+                SET state = 'not_given'::hearing_business_state, next_ask_on = NULL
+                WHERE state = 'waiting' AND business_date < CAST(:d AS date) - :days
+                RETURNING case_id, business_date
+            )
+            SELECT c.cnr, e.business_date FROM ended e JOIN cases c ON c.id = e.case_id
+            """
+        ),
+        {"d": d, "days": WINDOW_DAYS},
+    ).all()
+    refs = sorted({make_ref(cnr, bd)[: source_failures.MAX_REF] for cnr, bd in rows if cnr})
+    if refs:
+        session.execute(
+            text(
+                "UPDATE source_failures SET resolved_at = now() "
+                "WHERE kind = :kind AND resolved_at IS NULL AND ref = ANY(:refs)"
+            ),
+            {"kind": queue.failure_kind(FetchKind.SHOW_BUSINESS), "refs": refs},
+        )
+    return len(rows)
+
+
 def run_daily(
     session: Session, settings: Any, *, today: date | None = None, dry_run: bool = False
 ) -> dict[str, Any]:
-    """Decision 6: register the new hearings, then queue the due asks (52, daily lane, `as_new`), oldest hearing first,
-    at most `HEARING_BUSINESS_DAILY_MAX`. Empty `HEARING_BUSINESS_FROM`: nothing registered or queued (`off`).
-    `dry_run`: the counts, nothing written (the registrations are rolled back and nothing is queued)."""
+    """Decision 6: end the overdue checks (row 345 decision 2, always, even when off or capped at 0), register the new
+    hearings, then queue the due asks (52, daily lane, `as_new`), oldest hearing first, at most
+    `HEARING_BUSINESS_DAILY_MAX`. Empty `HEARING_BUSINESS_FROM`: nothing registered or queued (`off`). `dry_run`: the
+    counts, nothing written (the expiry and the registrations are rolled back and nothing is queued)."""
     d = today or today_ist()
     start = settings.hearing_business_from
     cap = int(settings.hearing_business_daily_max)
     out: dict[str, Any] = {
         "from": start.isoformat() if start else None,
+        "expired": 0,
         "registered_court_status": 0,
         "registered_case_history": 0,
         "due": 0,
@@ -204,21 +253,25 @@ def run_daily(
         "off": start is None,
         "dry_run": dry_run,
     }
-    if start is None:
-        return out
     if dry_run:
         savepoint = session.begin_nested()
         try:
-            reg = register_new(session, d, start)
-            due = due_count(session, d)
+            out["expired"] = expire_overdue(session, d)
+            if start is not None:
+                reg = register_new(session, d, start)
+                due = due_count(session, d)
         finally:
             savepoint.rollback()
-        out.update(
-            registered_court_status=reg["court_status"],
-            registered_case_history=reg["case_history"],
-            due=due,
-            capped=max(0, due - cap),
-        )
+        if start is not None:
+            out.update(
+                registered_court_status=reg["court_status"],
+                registered_case_history=reg["case_history"],
+                due=due,
+                capped=max(0, due - cap),
+            )
+        return out
+    out["expired"] = expire_overdue(session, d)
+    if start is None:
         return out
     reg = register_new(session, d, start)
     due = due_count(session, d)
@@ -269,11 +322,14 @@ async def ask(
     now: datetime | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """The runner's handler of one `show_business` row (decision 7). Locks the check; a check already `given` (or ended)
-    makes no call (`skipped`). Calls `source.show_business`, stores the answer verbatim, classifies it, and on `given`
-    fills the hearing and writes the event; otherwise moves the ladder. `NapixNotFound` (628) is an empty answer,
-    `NapixInputError` ends the check `not_given`; every other error reaches the queue's failure ladder with the check
-    unchanged (the caller rolls back)."""
+    makes no call (`skipped`), nor does a check whose case no longer meets decision 4 (`out_of_scope`, row 345 decision
+    3; the check is left for the 14-day end). Calls `source.show_business`, stores the answer verbatim, classifies it,
+    and on `given` takes the case row lock (row 345 decision 6), fills the hearing and writes the event; otherwise moves
+    the ladder. `NapixNotFound` (628) is an empty answer; a `NapixInputError` ends the check `not_given` only when
+    `ends_at_once`, any other status is an empty answer (row 345 decision 5); every other error reaches the queue's
+    failure ladder with the check unchanged (the caller rolls back)."""
     from aslms.services.cases import apply_show_business, emit_event
+    from aslms.services.workflow_common import lock_case
 
     cnr, business_date = parse_ref(ref)
     case = session.scalar(select(Case).where(Case.cnr == cnr))
@@ -285,6 +341,9 @@ async def ask(
     if check.state != HearingBusinessState.WAITING:
         reason = "already_given" if check.state == HearingBusinessState.GIVEN else "ended"
         return {"cnr": cnr, "business_date": business_date.isoformat(), "reason": reason}, True
+    family = session.scalar(select(Court.napix_family).where(Court.id == case.court_id))
+    if case.merged_into_case_id is not None or str(getattr(family, "value", family)) not in ("hc", "dc"):
+        return {"cnr": cnr, "business_date": business_date.isoformat(), "reason": "out_of_scope"}, True
 
     data: dict[str, Any] | None = None
     response_id: uuid.UUID | None = None
@@ -293,8 +352,8 @@ async def ask(
         answer = classify(data, business_date)
     except NapixNotFound:
         answer = HearingBusinessAnswer.NOT_FOUND
-    except NapixInputError:
-        answer = HearingBusinessAnswer.INPUT_REFUSED
+    except NapixInputError as exc:
+        answer = HearingBusinessAnswer.INPUT_REFUSED if ends_at_once(exc) else HearingBusinessAnswer.EMPTY
     if data is not None and recorder is not None:
         response_id = recorder.store_now(session, getattr(source, "last", None))
 
@@ -307,6 +366,9 @@ async def ask(
         check.response_id = response_id
     if answer == HearingBusinessAnswer.GIVEN:
         assert data is not None
+        # row 345 decision 6: the case row lock, the same as the full record's, taken after the court call (never held
+        # across it) and before the case's hearing rows are read, so the two writers of a date never miss each other
+        lock_case(session, case)
         apply_show_business(session, case, data)
         check.state = HearingBusinessState.GIVEN
         check.given_at = now
@@ -359,26 +421,37 @@ def states_for(
 
 
 def counts(session: Session, d: date | None = None, now: datetime | None = None) -> dict[str, Any]:
-    """Waiting checks; given and not given in the last 7 and 30 days (by `given_at`, and by the ending ask for a
-    `not_given` check); the average asks of the checks that ended in the last 30 days."""
+    """Waiting checks; given and not given in the last 7 and 30 days (by `given_at`, and by `updated_at`, the time it
+    ended, for a `not_given` check: an ended check is never written again); the average asks of the checks that ended in
+    the last 30 days by `updated_at`. Checks of merged cases, of cases without a CNR or of courts without a NAPIX family
+    count nowhere (design show-business-new-hearings-advisories, decision 4)."""
     now = now or datetime.now(UTC)
     since7, since30 = now - timedelta(days=7), now - timedelta(days=30)
-    C = HearingBusinessCheck
-    waiting = session.scalar(select(func.count()).where(C.state == HearingBusinessState.WAITING)) or 0
-
-    def ended(state: HearingBusinessState, since: datetime) -> int:
-        col = C.given_at if state == HearingBusinessState.GIVEN else C.last_asked_at
-        return int(session.scalar(select(func.count()).where(C.state == state, col >= since)) or 0)
-
-    avg = session.scalar(
-        select(func.avg(C.asks)).where(C.state != HearingBusinessState.WAITING, C.last_asked_at >= since30)
-    )
+    row = session.execute(
+        text(
+            f"""
+            SELECT
+                count(*) FILTER (WHERE b.state = 'waiting') AS waiting,
+                count(*) FILTER (WHERE b.state = 'given' AND b.given_at >= :s7) AS given_7d,
+                count(*) FILTER (WHERE b.state = 'not_given' AND b.updated_at >= :s7) AS not_given_7d,
+                count(*) FILTER (WHERE b.state = 'given' AND b.given_at >= :s30) AS given_30d,
+                count(*) FILTER (WHERE b.state = 'not_given' AND b.updated_at >= :s30) AS not_given_30d,
+                avg(b.asks) FILTER (WHERE b.state <> 'waiting' AND b.updated_at >= :s30) AS asks_per_check
+            FROM hearing_business_checks b
+            JOIN cases c ON c.id = b.case_id
+            JOIN courts ct ON ct.id = c.court_id
+            WHERE {CASE_CONDITIONS}
+            """
+        ),
+        {"s7": since7, "s30": since30},
+    ).one()
+    avg = row.asks_per_check
     return {
-        "waiting": int(waiting),
-        "given_7d": ended(HearingBusinessState.GIVEN, since7),
-        "not_given_7d": ended(HearingBusinessState.NOT_GIVEN, since7),
-        "given_30d": ended(HearingBusinessState.GIVEN, since30),
-        "not_given_30d": ended(HearingBusinessState.NOT_GIVEN, since30),
+        "waiting": int(row.waiting or 0),
+        "given_7d": int(row.given_7d or 0),
+        "not_given_7d": int(row.not_given_7d or 0),
+        "given_30d": int(row.given_30d or 0),
+        "not_given_30d": int(row.not_given_30d or 0),
         "asks_per_check": round(float(avg), 2) if avg is not None else None,
     }
 
@@ -393,6 +466,8 @@ __all__ = [
     "court_text",
     "due_count",
     "due_refs",
+    "ends_at_once",
+    "expire_overdue",
     "first_ask_on",
     "make_ref",
     "next_ask_on",

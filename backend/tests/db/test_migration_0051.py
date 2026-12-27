@@ -46,11 +46,12 @@ def test_migration_0051_up_refused_down_up(db_url, engine):
             assert _state(conn) == {"table": True, "enums": 3, "event": 1, "kind": 1}
             row = conn.execute(
                 sa.text(
-                    "SELECT label, timeline_label, is_tracking_card FROM ref_event_type "
+                    "SELECT label, timeline_label, is_tracking_card, sort_order FROM ref_event_type "
                     "WHERE code = 'hearing_business_recorded'"
                 )
             ).one()
-            assert tuple(row) == ("Hearing business recorded", "What happened at a hearing", False)
+            # the seed's sort order, the enum's 49th member x 10 (design show-business-new-hearings-advisories, 1)
+            assert tuple(row) == ("Hearing business recorded", "What happened at a hearing", False, 490)
             indexes = set(
                 conn.execute(
                     sa.text("SELECT indexname FROM pg_indexes WHERE tablename = :t"), {"t": TABLE}

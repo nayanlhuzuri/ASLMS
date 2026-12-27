@@ -226,8 +226,8 @@ def run_hearing_business(
     session: Session, settings=None, *, today: date | None = None, dry_run: bool = False
 ) -> dict[str, Any]:
     """The 21:30 IST job (design `show-business-new-hearings`, decision 6): `hearing_business.run_daily` recorded as one
-    `job_runs` row `hearing-business` with its counters. A system enqueue: no audit row. `dry_run` writes nothing, no
-    run row either."""
+    `job_runs` row `hearing-business` with its counters (`expired` among them: row 345, decision 2). A system enqueue:
+    no audit row. `dry_run` writes nothing, no run row either."""
     from aslms.core.config import get_settings
     from aslms.services import hearing_business
 

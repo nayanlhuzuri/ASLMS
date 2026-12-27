@@ -354,8 +354,9 @@ def daily_cycle(
     cases disposed within a year that are due (design court-data-freshness, decision 3; not part of `all`).
     `nightly` queues what the 22:00 job queues, with its `job_runs` row (design rolling-case-refresh, decision 21);
     `--dry-run` prints its counts and writes nothing. `hearing-business` does what the 21:30 job does (design
-    show-business-new-hearings, decision 13): registers the new hearings and queues their due Show Business asks, with
-    its `job_runs` row; `--dry-run` prints the counts and writes nothing. No audit row."""
+    show-business-new-hearings, decision 13): ends the checks more than 14 days past their hearing (`expired`, row 345),
+    registers the new hearings and queues their due Show Business asks, with its `job_runs` row; `--dry-run` prints the
+    counts and writes nothing. No audit row."""
     from aslms.services import schedules
     from aslms.services.tracking import enqueue_disposed_refresh, enqueue_nightly_refresh
 

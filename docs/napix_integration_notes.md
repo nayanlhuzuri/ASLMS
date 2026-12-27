@@ -151,6 +151,33 @@ ORDER BY called_at;
 
 Dates are `yyyy-mm-dd`. Update the Status column (and this file) whenever an endpoint is verified live, and save a decrypted sample to `docs/specs/samples/<api>_<date>.json` (no credentials in samples).
 
+### Show Business in daily use (rows 221 and 345)
+Since 27 Dec 2026 (`HEARING_BUSINESS_FROM=2026-12-27`) Show Business is no longer used only for the System Health
+test: it is asked for what happened at each new hearing (designs `show-business-new-hearings` and
+`show-business-new-hearings-advisories`), through the case's family client (`hc-` or `dc-`), in that family's window.
+- **The job:** 21:30 IST `hearing-business` registers each hearing the court's own record names (the case's
+  `last_hearing_date` from Current Status or a full record, or a dossier hearing row) and queues the due asks
+  (`show_business` queue rows, ref `<CNR>|<YYYY-MM-DD>`, daily lane, priority 52), oldest hearing first, at most
+  `HEARING_BUSINESS_DAILY_MAX` (default 3,000) a night.
+- **The ladder:** asked on days 1, 3, 7 and 14 after the hearing (IST) while the answer is empty; never again once
+  given. On a working night that is about 600 to 1,500 calls.
+- **How each answer is read:**
+  - text given (`business` or `short_order_det` for the date asked): stored verbatim (`napix_responses`), written on
+    the hearing, one `hearing_business_recorded` event; the check ends `given`;
+  - an object with an empty `business` and `short_order_det` (or the sentinels `0`, `-`, `NULL`, `NA`), no
+    `business_date`, or another date: one empty answer, next ask day;
+  - 628 `RECORD_NOT_FOUND`: one empty answer (`not_found`), next ask day;
+  - an input-refusal code (603 to 608, 619, 620, 623) or ASLMS's own refusal before the call: the check ends at once
+    (`input_refused`);
+  - any other status (601, 602, 609, 616, 624, 632 to 634, an unknown code): one empty answer, next ask day; the code
+    stays in `napix_call_log.napix_status`;
+  - a gateway fault (empty HTTP 200, 629, time-out, auth or gateway error): the queue's failure ladder, the check
+    unchanged.
+- **The 14-day end:** a check still waiting once the run's IST date is later than its hearing date + 14 is ended
+  `not_given` by the job, whatever its case's state, and its open `fetch_show_business` failure resolved.
+- **The first nights' forms** (filled in by the integrator at row 345's Verification 4): *to be recorded* — the share
+  `given` on day 1, and the real form of "not yet recorded" (an empty `business`, 628, 601 or another code).
+
 ## 8. Observed data notes
 - Cause List Bench returns judges' benches **and** registrars' benches (Joint Registrar, Deputy Registrar, Officer on Special Duty). `bench_id` is an integer; `judge_name` may list two judges for a division bench.
 - **Past dates are served** ✅ (1 Oct): Cause List Bench, Details and Show Cause List answered for 2025-01-06 (22 benches)
@@ -215,7 +242,7 @@ Backlog row 222 `district-court-live-check`. Run with `backend/tools/dc_probe.py
 | Case Type master | GET `/dc-casetype-master-api/casetypeMaster` | `est_code` | ✅ 6 Dec: flat `casetype{n}.case_type` (a string), `type_name` (no wrapper key, as spec §10.2). `ASKM01`: 93 types, `ASJR06`: 79. Every `type_name` is `short : full` (15 of 93 differ only in letter case). **Codes are per establishment:** 60 codes appear in both, 49 with the same name and 11 naming different types (`96` is Title Suit (R) at ASKM01 and Commercial Appeal at ASJR06), so a code is only meaningful with its `est_code`. Types 44 (L A Reference Case) and 46 (Title Appeal) are the same at both. `ASJR06` (Majuli's CJM under Jorhat's prefix) answers normally |
 | Search by Case Number | GET `/dc-case-number-api/caseSearch` | `est_code\|case_type\|reg_no\|reg_year` | ✅ 6 Dec: `establishment_name`, `casenos.case{n}.cino, type_name, reg_no, reg_year, pet_name, res_name` (Annexure B; no `case_type_id`, `police_st_code` or `uniform_code`). Type 44, 49/2023 → `ASKM010024792023`; type 46, 24/2019 → `ASKM010028022019` (one row each, the expected CNRs). 9999999/2023 → **HTTP 400, encrypted 628**. **Case type 0 → also 628, not 604**: an unknown type is "no record", so the input-error form was not produced. `establishment_name` is `District Judge and Addl. Dist. Judges`, not the court-complex master's `District and Sessions Judge` for the same `ASKM01` |
 | Search by Filing Number | GET `/dc-filing-number-api/filingNumber` | `est_code\|case_type\|fil_no\|fil_year` | ✅ 6 Dec: the same shape with `fil_no`, `fil_year` in place of `reg_no`, `reg_year`. Type 44, 780/2023 → `ASKM010024792023`; type 46, 524/2019 → `ASKM010028022019`; 9999999/2023 → HTTP 400, encrypted 628 |
-| Show Business | GET `/dc-show-business-api/showBusiness` | `cino\|business_date` | ✅ `desgname, case_number, business_date, business, short_order_det`. `case_number` is zero-padded (`L A Reference Case/0000049/2023`; the cause list gives `/49/2023`); `business` was `""` for the same day's date |
+| Show Business | GET `/dc-show-business-api/showBusiness` | `cino\|business_date` | ✅ `desgname, case_number, business_date, business, short_order_det`. `case_number` is zero-padded (`L A Reference Case/0000049/2023`; the cause list gives `/49/2023`); `business` was `""` for the same day's date. In daily use since 27 Dec 2026: see §7, Show Business in daily use |
 | Show Order | GET `/dc-oreder-api/order` | `cino\|order_no\|order_date` | ✅ PDF, 103,442 bytes, 2 pages, with a text layer |
 | Caveat by name | GET `/dc-caveat-name-api/caveatName` | `est_code\|caveat_party_name\|search_type` | ⚠️ path and input accepted, but only "no record" seen. `STATE OF ASSAM` and `ASSAM` (type `A`) at ASKM01 both answered **HTTP 400 with an encrypted `{"status": …}` body** that decrypts to `{"status_code":"628","status":"RECORD_NOT_FOUND"}`. The client then raised `NapixProtocolError` for any non-200 before reading the body; since row 293 it decrypts the status first (628 → `NapixNotFound`, §10.1). No caveat fields seen. |
 | Police Station master, Act, Search by Party / Advocate / FIR, Filing and Registration date lists, Caveat number / details | stubs in `docs/specs/napix/dc/` | | not tried |

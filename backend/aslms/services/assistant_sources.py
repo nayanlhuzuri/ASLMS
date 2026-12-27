@@ -361,10 +361,11 @@ def case_details(
                     "next_date": h.hearing_date,
                     "purpose": h.purpose or None,
                     "bench": h.bench_text,
-                    # design show-business-new-hearings, decision 12: what happened, from the court only; a
-                    # `manual` row's text is the officer's Update After Hearing record (manual-case-entry, decision 45)
+                    # design show-business-new-hearings, decision 12, and row 345 decision 8: what happened and the
+                    # short order, from the court only; a `manual` row's texts are the officer's Update After Hearing
+                    # record (manual-case-entry, decision 45)
                     "business": h.business_text if h.source in _COURT_HEARING_SOURCES else None,
-                    "short_order": h.short_order_text,
+                    "short_order": h.short_order_text if h.source in _COURT_HEARING_SOURCES else None,
                 }
             )
     by_case_l: dict[uuid.UUID, list[dict[str, Any]]] = {i: [] for i in ids}

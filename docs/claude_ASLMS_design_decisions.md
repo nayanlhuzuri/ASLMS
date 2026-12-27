@@ -6232,3 +6232,25 @@ beside a manual row; Case Details and the research sheet read business and short
 `show_business` rows (officers' typed text never reaches State-wide readers); an end-to-end `sync_sheets` test; guides,
 napix notes section 7, runbook section 36. No migration, endpoint, field or screen change; deploy is a rebuild and
 recreate of the app services.
+
+## Row 345 show-business-new-hearings-advisories: built (2026-12-27)
+Branch `feature/show-business-new-hearings-advisories`, no migration, no endpoint, field, error code or screen change.
+`services/hearing_business.py`: `expire_overdue` (first step of the 21:30 job, also when `HEARING_BUSINESS_FROM` is
+empty or the cap is 0, counted and rolled back in a dry run) ends every waiting check whose hearing date is more than 14
+days before the run's IST date as `not_given` (asks and last answer kept) and resolves its open `fetch_show_business`
+failure; `expired` in the job's result, `job_runs` counters and `aslms daily-cycle hearing-business [--dry-run]`.
+`ask` skips a merged or family-less case as `out_of_scope` with no call; `ends_at_once` keeps `input_refused` for
+603 to 608, 619, 620, 623 or no status, any other status is one empty answer; a given answer takes the case row lock
+after the call and before the write. `counts` joins the case conditions and counts a `not_given` check by
+`updated_at`. `services/cases.py::_sync_hearings` takes the case row lock before it reads the hearing rows and adopts a
+`show_business` row of the date when the record's (date, purpose) is held by an officer's `manual` row (its purpose
+kept, the officer's row untouched). Case Details and the research case sheet read both hearing texts only from
+`dossier` and `show_business` rows; a `manual` row takes none of the sheet's five hearing places. Tests: the status
+rule (unit), the 14-day end, the out-of-scope skip, the counts, two-session lock tests both ways, the adoption beside a
+manual row, the manual short order, the sheet pass end to end, 0051's sort order and a guard that every
+`ref_event_type` row 0046 to 0052 insert matches the seed. Documents: Software Documentation 1.18, napix notes §7
+(Show Business in daily use, with a placeholder for the first nights' forms) and §10.3, runbook §36, the Process
+Workflows sections 2.4 and 2.7, the schema note. Deviations in the design note (the guard reaches back to 0045; a
+repeated history entry; `asks_per_check` by `updated_at`; the lock statement in place; the Process Workflows and the
+`TOC_PAGES` check by a Word rendering). Deploy: rebuild and recreate the app services with the court-data switch on;
+then Verification 2 to 6.

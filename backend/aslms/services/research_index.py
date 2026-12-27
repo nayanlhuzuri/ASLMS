@@ -271,18 +271,17 @@ def sheet_inputs(session: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID,
     ).all():
         acts[cid].append(f"{name} {section}".strip())
     # the last hearings' business text with their short order (design show-business-new-hearings, decision 12);
-    # business text only from the court's rows: a `manual` row's is the officer's own record (manual-case-entry,
-    # decision 45), never in the State-wide sheet
+    # only the court's rows: a `manual` row's texts are the officer's own record (manual-case-entry, decision 45),
+    # never in the State-wide sheet, and it takes none of the sheet's hearing places (row 345, decision 8)
     orders: dict[uuid.UUID, list[str]] = defaultdict(list)
     for cid, business, so in session.execute(
         text(
             """
             SELECT case_id, business_text, short_order_text FROM (
-                SELECT h.case_id,
-                       CASE WHEN h.source IN ('dossier', 'show_business') THEN h.business_text END AS business_text,
-                       h.short_order_text,
+                SELECT h.case_id, h.business_text, h.short_order_text,
                        row_number() OVER (PARTITION BY h.case_id ORDER BY h.business_date DESC NULLS LAST, h.id) AS n
-                FROM case_hearings h WHERE h.case_id = ANY(:ids)
+                FROM case_hearings h
+                WHERE h.case_id = ANY(:ids) AND h.source IN ('dossier', 'show_business')
             ) x WHERE n <= :n ORDER BY case_id, n
             """
         ),

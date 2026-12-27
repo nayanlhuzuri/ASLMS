@@ -40,6 +40,7 @@ from aslms.domain.ops import (
     JobRun,
     JobStatus,
     NapixCallLog,
+    SourceFailure,
 )
 from aslms.domain.reference import EventType
 from aslms.integration.napix.dc import NapixDistrictCourt
@@ -50,6 +51,7 @@ from aslms.services import ownership as own
 from aslms.services.cases import _sync_hearings, apply_dossier, apply_show_business
 from aslms.services.napix_store import NapixRecorder
 from aslms.services.runner import QueueRunner, RunReport
+from tests.db import research_support as rs
 from tests.db.auth_support import bearer
 from tests.db.conftest import router, sample
 from tests.db.test_case_entry import DC_CNR, _dc
@@ -72,9 +74,23 @@ def _cfg(start: date | None = D - timedelta(days=60), cap: int = 3000) -> Settin
 
 
 def _hearing(
-    s, case: Case, day: date, *, source=HearingSource.DOSSIER, purpose="HEARING", text=None
+    s,
+    case: Case,
+    day: date,
+    *,
+    source=HearingSource.DOSSIER,
+    purpose="HEARING",
+    text=None,
+    short_order=None,
 ) -> CaseHearing:
-    h = CaseHearing(case_id=case.id, business_date=day, purpose=purpose, source=source, business_text=text)
+    h = CaseHearing(
+        case_id=case.id,
+        business_date=day,
+        purpose=purpose,
+        source=source,
+        business_text=text,
+        short_order_text=short_order,
+    )
     s.add(h)
     s.flush()
     return h
@@ -585,6 +601,20 @@ def test_manual_hearing_text_never_in_sheet_or_case_details(world):
         assert "issue notice" in sheet and "list after two weeks" in sheet and typed not in sheet
         (row,) = src.case_details(s, [case.id], hearings=5, listings=0)
         assert [h["business"] for h in row["hearings"]] == ["issue notice", "list after two weeks", None]
+        # row 345, decision 8: a `manual` row's short order ("Pending", "Disposed: …") is the officer's record too
+        disposed = make_case(s)
+        _hearing(
+            s, disposed, D - timedelta(days=2), source=HearingSource.MANUAL, short_order="Disposed: withdrawn"
+        )
+        assert "Disposed: withdrawn" not in research_index.sheet_inputs(s, [disposed.id])[disposed.id]
+        (row,) = src.case_details(s, [disposed.id], hearings=5, listings=0)
+        assert [(h["business"], h["short_order"]) for h in row["hearings"]] == [(None, None)]
+        assert "withdrawn" not in ollama.details_text(row, compact=False)
+        # with six court rows and one newer manual row, the sheet's hearing places hold the five newest court rows
+        for n in range(1, 7):
+            _hearing(s, disposed, D - timedelta(days=30 - n), text=f"court {n}")
+        sheet = research_index.sheet_inputs(s, [disposed.id])[disposed.id]
+        assert "Hearings: court 6 | court 5 | court 4 | court 3 | court 2" in sheet
         s.rollback()
 
 
@@ -610,3 +640,344 @@ def test_schedule_view_hearing_business(world):
         assert entry["when"] == "21:30" and "what happened at each new hearing" in entry["what"]
         assert entry["facts"] == {"waiting": 1, "given_7d": 1, "not_given_7d": 0}
         s.rollback()
+
+
+# ------------------------------------------------------------------------------------------------ row 345 advisories
+# design show-business-new-hearings-advisories: the 14-day end, the out-of-scope skip, the status rule, the counts, the
+# case lock between the two writers of a case's hearings, the adoption beside an officer's row, the sheet pass
+
+
+def _forum_case(s, code: str = "TSTFRM") -> Case:
+    """A case whose court has no NAPIX family (a forum)."""
+    court = Court(
+        name=f"A Test Forum {code}", court_level=CourtLevel.TRIBUNAL, ref_code=code, napix_family=None
+    )
+    s.add(court)
+    s.flush()
+    case = make_case(s)
+    case.court_id = court.id
+    s.flush()
+    return case
+
+
+def _merged_case(s) -> Case:
+    into = make_case(s)
+    case = make_case(s)
+    case.merged_into_case_id = into.id
+    s.flush()
+    return case
+
+
+def _failure(s, case: Case, day: date) -> SourceFailure:
+    f = SourceFailure(
+        kind="fetch_show_business", ref=hearing_business.make_ref(case.cnr, day), error="NapixUnavailable"
+    )
+    s.add(f)
+    s.flush()
+    return f
+
+
+def test_ask_other_status_counts_as_empty(world):
+    with world.Session() as s:
+        s.execute(sa.delete(FetchQueueItem))
+        case = make_case(s)
+        heard = D - timedelta(days=1)
+        _hearing(s, case, heard)
+        check = _check(s, case, heard, next_ask=D)
+        ref = hearing_business.make_ref(case.cnr, heard)
+        result, skipped = _ask(s, FakeSource(NapixInputError("NAPIX 601", napix_status=601)), ref, today=D)
+        s.refresh(check)
+        assert not skipped and result["answer"] == "empty"
+        assert check.asks == 1 and check.last_answer == HearingBusinessAnswer.EMPTY
+        assert check.state == HearingBusinessState.WAITING and check.next_ask_on == heard + timedelta(days=3)
+        assert (
+            s.scalar(
+                sa.select(sa.func.count())
+                .select_from(CaseHearing)
+                .where(CaseHearing.case_id == case.id, CaseHearing.business_text.is_not(None))
+            )
+            == 0
+        )
+        # an input-refusal status, or ASLMS's own refusal before the call, ends the check at once
+        for status in (605, None):
+            other = make_case(s)
+            oc = _check(s, other, heard, next_ask=D)
+            exc = NapixInputError("refused", napix_status=status)
+            _ask(s, FakeSource(exc), hearing_business.make_ref(other.cnr, heard), today=D)
+            s.refresh(oc)
+            assert oc.state == HearingBusinessState.NOT_GIVEN, status
+            assert oc.last_answer == HearingBusinessAnswer.INPUT_REFUSED and oc.next_ask_on is None
+        # through the runner, a 601 answer ends the queue row done, not skipped
+        queued = make_case(s)
+        _check(s, queued, heard, next_ask=D)
+        qref = hearing_business.make_ref(queued.cnr, heard)
+        queue.enqueue(s, FetchKind.SHOW_BUSINESS, qref, 52)
+        item = queue.claim(s, [FetchKind.SHOW_BUSINESS])
+        assert item.ref == qref
+        s.commit()
+        item_id, queued_id = item.id, queued.id
+    fake = FakeSource(NapixInputError("NAPIX 601", napix_status=601))
+    runner = QueueRunner(world.Session, fake, settings=_cfg(), dc=fake)
+    report = RunReport()
+    error = asyncio.run(runner._process(item_id, FetchKind.SHOW_BUSINESS, qref, report))
+    assert error is None and len(fake.calls) == 1
+    with world.Session() as s:
+        assert s.get(FetchQueueItem, item_id).status == FetchStatus.DONE
+        check = s.scalar(sa.select(HearingBusinessCheck).where(HearingBusinessCheck.case_id == queued_id))
+        assert (
+            check.state == HearingBusinessState.WAITING and check.last_answer == HearingBusinessAnswer.EMPTY
+        )
+
+
+def test_overdue_checks_end_not_given(world):
+    with world.Session() as s:
+        s.execute(sa.delete(FetchQueueItem))
+        s.execute(sa.delete(HearingBusinessCheck))
+        old, edge = D - timedelta(days=15), D - timedelta(days=14)
+        faulted = make_case(s)  # only ever met gateway faults: never answered
+        fc = _check(s, faulted, old, next_ask=old + timedelta(days=1))
+        failure = _failure(s, faulted, old)
+        kept = make_case(s)  # its day-14 ask is today
+        kc = _check(s, kept, edge, next_ask=D)
+        merged = _merged_case(s)
+        mc = _check(s, merged, old, next_ask=old + timedelta(days=1))
+        forum = _forum_case(s)
+        tc = _check(s, forum, old, next_ask=old + timedelta(days=1))
+        # the dry run counts and writes nothing
+        dry = schedules.run_hearing_business(s, _cfg(), today=D, dry_run=True)
+        assert dry["expired"] == 3 and dry["queued"] == 0
+        assert all(c.state == HearingBusinessState.WAITING for c in _checks(s).values())
+        s.refresh(failure)
+        assert failure.resolved_at is None
+
+        out = schedules.run_hearing_business(s, _cfg(), today=D)
+        assert out["expired"] == 3 and out["queued"] == 1
+        checks = _checks(s)
+        for c in (fc, mc, tc):
+            row = checks[(c.case_id, c.business_date)]
+            assert row.state == HearingBusinessState.NOT_GIVEN and row.next_ask_on is None
+            assert row.asks == 0 and row.last_answer is None and row.given_at is None
+        assert checks[(kc.case_id, edge)].state == HearingBusinessState.WAITING
+        refs = set(
+            s.scalars(
+                sa.select(FetchQueueItem.ref).where(FetchQueueItem.kind == FetchKind.SHOW_BUSINESS)
+            ).all()
+        )
+        assert refs == {hearing_business.make_ref(kept.cnr, edge)}
+        s.refresh(failure)
+        assert failure.resolved_at is not None
+        (run,) = s.scalars(sa.select(JobRun).where(JobRun.job == "hearing-business")).all()
+        assert run.counters["expired"] == 3
+        # a pending row of an ended check runs skipped `ended`, with no call
+        fake = FakeSource()
+        result, skipped = _ask(s, fake, hearing_business.make_ref(faulted.cnr, old))
+        assert skipped and result["reason"] == "ended" and fake.calls == []
+        # the expiry runs when the job is off, and when the cap is 0
+        for cfg in (_cfg(start=None), _cfg(cap=0)):
+            late = make_case(s)
+            _check(s, late, old, next_ask=old + timedelta(days=1))
+            got = hearing_business.run_daily(s, cfg, today=D)
+            assert got["expired"] == 1 and got["queued"] == 0
+            assert _checks(s)[(late.id, old)].state == HearingBusinessState.NOT_GIVEN
+        s.rollback()
+
+
+def test_ask_out_of_scope_case_makes_no_call(world):
+    with world.Session() as s:
+        heard = D - timedelta(days=1)
+        for case in (_merged_case(s), _forum_case(s)):
+            check = _check(s, case, heard, next_ask=D)
+            fake = FakeSource()
+            result, skipped = _ask(s, fake, hearing_business.make_ref(case.cnr, heard), today=D)
+            assert skipped and result["reason"] == "out_of_scope" and fake.calls == []
+            s.refresh(check)
+            assert check.state == HearingBusinessState.WAITING and check.asks == 0 and check.next_ask_on == D
+        s.rollback()
+
+
+def test_counts_leave_out_dead_cases(world):
+    with world.Session() as s:
+        s.execute(sa.delete(HearingBusinessCheck))
+        live = [make_case(s) for _ in range(3)]
+        _check(s, live[0], D - timedelta(days=1), next_ask=D)
+        given = _check(s, live[1], D - timedelta(days=2))
+        given.state, given.given_at, given.next_ask_on, given.asks = (
+            HearingBusinessState.GIVEN,
+            sa.func.now(),
+            None,
+            1,
+        )
+        _check(s, live[2], D - timedelta(days=20))  # never answered, ended by the 14-day rule below
+        merged, forum = _merged_case(s), _forum_case(s)
+        for case in (merged, forum):
+            _check(s, case, D - timedelta(days=1), next_ask=D)
+            g = _check(s, case, D - timedelta(days=3))
+            g.state, g.given_at, g.next_ask_on, g.asks = HearingBusinessState.GIVEN, sa.func.now(), None, 2
+            _check(s, case, D - timedelta(days=25))
+        s.flush()
+        # the merged and forum cases' overdue checks end too; only the live one is counted
+        assert hearing_business.expire_overdue(s, D) == 3
+        c = hearing_business.counts(s)
+        assert c == {
+            "waiting": 1,
+            "given_7d": 1,
+            "not_given_7d": 1,
+            "given_30d": 1,
+            "not_given_30d": 1,
+            "asks_per_check": 0.5,
+        }
+        s.rollback()
+
+
+def test_show_business_write_waits_for_full_record(world):
+    answer = {"business_date": PENDING_DATE.isoformat(), "business": "Heard in part", "short_order_det": None}
+    with world.Session() as s0:
+        x = make_case(s0, cnr="GAHC010129772026", case_no="WP(C)/3600/2026")
+        _check(s0, x, PENDING_DATE, next_ask=D)
+        z = D - timedelta(days=2)
+        y = make_case(s0)
+        _check(s0, y, z, next_ask=D)
+        s0.commit()
+        x_id, y_id, y_cnr = x.id, y.id, y.cnr
+    x_ref = hearing_business.make_ref("GAHC010129772026", PENDING_DATE)
+    y_ref = hearing_business.make_ref(y_cnr, z)
+
+    def rows(s, case_id, day):
+        return s.scalars(
+            sa.select(CaseHearing)
+            .where(CaseHearing.case_id == case_id, CaseHearing.business_date == day)
+            .execution_options(populate_existing=True)
+        ).all()
+
+    # a full record of X not yet committed holds the case lock: the given write waits
+    with world.Session() as full, world.Session() as asker:
+        apply_dossier(full, full.get(Case, x_id), sample("cnr_pending.json"))
+        asker.execute(sa.text("SET lock_timeout = '300ms'"))
+        with pytest.raises(sa.exc.OperationalError):
+            _ask(asker, FakeSource(answer), x_ref)
+        asker.rollback()
+        full.commit()
+    with world.Session() as asker:
+        result, _ = _ask(asker, FakeSource(answer), x_ref)
+        assert result["state"] == "given"
+        (h,) = rows(asker, x_id, PENDING_DATE)
+        assert h.source == HearingSource.DOSSIER and h.business_text == "Heard in part"
+        assert (
+            asker.scalar(
+                sa.select(sa.func.count())
+                .select_from(CaseHearing)
+                .where(CaseHearing.case_id == x_id, CaseHearing.source == HearingSource.SHOW_BUSINESS)
+            )
+            == 0
+        )
+        asker.commit()
+
+    # the other way round: an ask's uncommitted show_business row holds the lock, the full record waits, then adopts it
+    y_answer = {"business_date": z.isoformat(), "business": "Notice issued"}
+    record = {
+        "historyofcasehearing": {"sr_no1": {"business_date": z.isoformat(), "purpose_of_listing": "MOTION"}}
+    }
+    with world.Session() as asker, world.Session() as full:
+        _ask(asker, FakeSource(y_answer), y_ref)
+        (sb,) = rows(asker, y_id, z)
+        assert sb.source == HearingSource.SHOW_BUSINESS
+        full.execute(sa.text("SET lock_timeout = '300ms'"))
+        with pytest.raises(sa.exc.OperationalError):
+            _sync_hearings(full, full.get(Case, y_id), record, {})
+        full.rollback()
+        asker.commit()
+    with world.Session() as full:
+        _sync_hearings(full, full.get(Case, y_id), record, {})
+        full.flush()
+        (h,) = rows(full, y_id, z)
+        assert (
+            h.source == HearingSource.DOSSIER and h.purpose == "MOTION" and h.business_text == "Notice issued"
+        )
+        full.commit()
+
+
+def test_full_record_adopts_show_business_beside_manual_row(world):
+    with world.Session() as s:
+        case = make_case(s)
+        h = D - timedelta(days=4)
+        officer_date = D + timedelta(days=10)
+        manual = _hearing(
+            s, case, h, source=HearingSource.MANUAL, text="Officer's record", short_order="Pending"
+        )
+        manual.hearing_date, manual.bench_text = officer_date, "Officer's bench"
+        sb = _hearing(s, case, h, source=HearingSource.SHOW_BUSINESS, purpose="Show Business", text="Heard")
+        s.flush()
+        nxt = D + timedelta(days=20)
+        _sync_hearings(
+            s,
+            case,
+            {
+                "historyofcasehearing": {
+                    "sr_no1": {
+                        "business_date": h.isoformat(),
+                        "purpose_of_listing": "HEARING",
+                        "hearing_date": nxt.isoformat(),
+                        "judge_name": "HON'BLE THE CHIEF JUSTICE",
+                        "causelist_type": "Daily List",
+                    }
+                }
+            },
+            {},
+        )
+        s.flush()
+        s.refresh(sb)
+        s.refresh(manual)
+        assert sb.source == HearingSource.DOSSIER and sb.purpose == "Show Business"
+        assert sb.business_text == "Heard" and sb.hearing_date == nxt
+        assert sb.bench_text == "HON'BLE THE CHIEF JUSTICE" and sb.causelist_type == "Daily List"
+        assert manual.source == HearingSource.MANUAL and manual.purpose == "HEARING"
+        assert manual.business_text == "Officer's record" and manual.short_order_text == "Pending"
+        assert manual.hearing_date == officer_date and manual.bench_text == "Officer's bench"
+        assert (
+            s.scalar(
+                sa.select(sa.func.count())
+                .select_from(CaseHearing)
+                .where(CaseHearing.case_id == case.id, CaseHearing.business_date == h)
+            )
+            == 2
+        )
+        s.rollback()
+
+
+def test_sheet_rewritten_only_for_changed_case(world):
+    heard = D - timedelta(days=2)
+    with world.Session() as s:
+        cases = [make_case(s, pet=f"PETITIONER {n}", res="THE STATE OF ASSAM") for n in "ABC"]
+        for c in cases:
+            _hearing(s, c, heard)
+        a, b, c = cases
+        _check(s, a, heard, next_ask=D)
+        assert research_index.write_sheets(s, [x.id for x in cases], profile=rs.PROFILE)["sheets"] == 3
+        s.commit()
+        ids = {x.id: x for x in cases}
+        a_id, b_id, c_id, a_cnr = a.id, b.id, c.id, a.cnr
+    with world.Session() as s:
+        before = {ch.case_id: ch.id for ch in rs.chunks(s, kind="case_sheet") if ch.case_id in ids}
+        since = s.scalar(sa.select(sa.func.now()))
+        answer = {"business_date": heard.isoformat(), "business": "Heard in part"}
+        result, _ = _ask(s, FakeSource(answer), hearing_business.make_ref(a_cnr, heard))
+        assert result["state"] == "given"
+        c_case = s.get(Case, c_id)
+        _hearing(
+            s,
+            c_case,
+            D - timedelta(days=1),
+            source=HearingSource.MANUAL,
+            text="Officer: reply to be filed",
+            short_order="Pending",
+        )
+        out = research_index.sync_sheets(s, profile=rs.PROFILE, since=since)
+        assert out["sheets"] == 1 and out["sheet_candidates"] == 2
+        now = {ch.case_id: ch for ch in rs.chunks(s, kind="case_sheet") if ch.case_id in ids}
+        assert now[a_id].id != before[a_id] and "Hearings: Heard in part" in now[a_id].text
+        assert now[b_id].id == before[b_id] and now[c_id].id == before[c_id]
+        retired = [ch for ch in rs.chunks(s, current=False, kind="case_sheet") if ch.retired_at is not None]
+        assert [(ch.case_id, str(ch.retire_reason)) for ch in retired if ch.case_id in ids] == [
+            (a_id, "sheet_changed")
+        ]
+        s.commit()

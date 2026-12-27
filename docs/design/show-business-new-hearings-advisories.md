@@ -255,3 +255,23 @@ Database (`tests/db`, scripted gateway):
 
 ## Open questions
 None.
+
+## Deviations
+Recorded by the developer (27 Dec 2026); none changes a rule, field or screen.
+1. **The guard's reach (decision 1).** `test_reference_rows_match_seed` empties the database, downgrades to 0045 and
+   upgrades to head, so it re-runs the `ref_event_type` inserts of 0046, 0051 and 0052 (ten rows) and compares each
+   with what `seed_ref_tables` would write (sort order, label, timeline label, tracking-card flag). Going further back
+   would run some forty downgrades on every suite run; the codes, labels and sort orders in the older migrations'
+   constants (0018, 0021, 0023, 0034, 0035) were compared once with the seed's values and agree.
+2. **A repeated history entry after an adoption (decision 7).** When a full record names the same (date, purpose)
+   twice and the first one adopted a `show_business` row beside an officer's row, the second matches the adopted row,
+   not the officer's, so the officer's row is never written in that run.
+3. **`asks_per_check` (decision 4)** averages the checks that ended in the last 30 days by `updated_at` for `given`
+   and `not_given` alike: an ended check is never written again, so `updated_at` is its end time either way.
+4. **The case lock in `_sync_hearings` (decision 6)** is the `SELECT … FOR UPDATE` statement written in place, not a
+   call to `workflow_common.lock_case`, to keep `services/cases.py` free of an import of the workflow module; `ask`
+   calls `lock_case` itself.
+5. **Documents.** `docs/ASLMS_Process_Workflows.md` (sections 2.4 and 2.7) is brought into step as well, since it
+   also said Show Business was used only by the System Health test. `TOC_PAGES` was checked against a Word rendering
+   of the old and the new Software Documentation (no LibreOffice on this host): every heading stays on the same page,
+   so it is unchanged. The Hosting Guide does not describe row 221 and is not changed.

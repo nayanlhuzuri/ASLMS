@@ -94,3 +94,17 @@ def test_ref_round_trip_and_court_text():
     assert hb.court_text("  issue   notice ") == "issue notice"
     assert hb.court_text("NULL") is None and hb.court_text(None) is None
     assert hb.court_text("x" * 400, 300) == "x" * 300
+
+
+def test_hearing_business_ends_at_once():
+    """Design show-business-new-hearings-advisories, decision 5: only the input-refusal statuses, or a request ASLMS
+    refused before any call (no status), end a check at once; any other status reads as one empty answer."""
+    from aslms.core.errors import NapixInputError
+    from aslms.integration.napix.client import HTTP_ERROR_INPUT_CODES
+
+    assert hb.ends_at_once(NapixInputError("bad cino"))
+    assert HTTP_ERROR_INPUT_CODES == {603, 604, 605, 606, 607, 608, 619, 620, 623}
+    for status in HTTP_ERROR_INPUT_CODES:
+        assert hb.ends_at_once(NapixInputError("refused", napix_status=status)), status
+    for status in (601, 602, 609, 616, 624, 632, 633, 634, 699):
+        assert not hb.ends_at_once(NapixInputError("other", napix_status=status)), status

@@ -193,6 +193,14 @@ written from this document plus the approved addendum. **As built (1 Oct 2026):*
 > discovery` and is numbered on the court like every case (design `case-ref-court-prefix`, decision 4).
 > `recommendations.origin` gains `discovery`.
 
+> As built from show-business-new-hearings-advisories (row 345, no migration): a `waiting` check ends `not_given` at
+> the 21:30 job once the run's IST date is later than `business_date` + 14, whatever its case's state (`asks` and
+> `last_answer` kept; its open `fetch_show_business` failure resolved). `last_answer` `input_refused` only for the
+> input-refusal statuses (603 to 608, 619, 620, 623) or a request ASLMS refused before the call; any other status
+> other than 628 reads as `empty` and takes the next step. An ended check is never written again, so `updated_at` is
+> its end time. Checks of merged cases or of courts without a NAPIX family are left out of every count. The case row
+> lock is taken by the Show Business write and by the full record before they read a case's hearing rows.
+
 ## Group 4 — Cause lists
 | Table | Columns | Notes |
 |---|---|---|

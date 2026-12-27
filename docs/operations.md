@@ -1542,6 +1542,26 @@ District Court window allows.
 - **Watch:** Data Collection, Automatic Collection shows the Hearing Business counts (waiting, given, not given,
   asks per check). After the first 21:30 run check the calls made against the cap.
 
+From row 345 (`show-business-new-hearings-advisories`, no migration):
+
+- **The 14-day end:** the job first ends every check still waiting whose hearing date is more than 14 days before the
+  run's IST date. It is marked Not Recorded by the Court (`not_given`), whatever happened to its case (merged, CNR
+  gone, court without a NAPIX family), with its asks and last answer kept, and its open `fetch_show_business` failure
+  on Problems and Fixes resolved. This runs even when `HEARING_BUSINESS_FROM` is empty or
+  `HEARING_BUSINESS_DAILY_MAX` is 0. The job's result, its `job_runs` counters and the dry run show `expired`. A queue
+  row left for an ended check runs later as `skipped` (`ended`) with no call; a check whose case is no longer in
+  scope is skipped as `out_of_scope` with no call.
+- **The status rule:** only the input-refusal statuses (603 to 608, 619, 620, 623) or a request ASLMS refused before
+  the call end a check at once (`input_refused`). 628 and any other status (601, 602, 609, 616, 624, 632 to 634, an
+  unknown code) count as one empty answer and take the next ask day. The status of each call stays in
+  `napix_call_log.napix_status`.
+- **The counts** leave out checks of merged cases, of cases without a CNR and of courts without a NAPIX family. A
+  Not Recorded check is counted by the time it ended (`updated_at`).
+- **If an input-refusal code shows on valid refs** (read the first nights' calls: `SELECT napix_status, ok, count(*)
+  FROM napix_call_log WHERE api LIKE '%show-business-api/showBusiness' AND created_at > <21:30> GROUP BY 1, 2`): set
+  `HEARING_BUSINESS_DAILY_MAX=0` in `.env`, recreate `api worker worker2 scheduler` with the court-data switch on, and
+  report it. Such a code would end good checks on their first ask.
+
 ## Pilot go-live checklist
 
 - [ ] Rows 76, 16, 77 and 78 merged.
