@@ -6,6 +6,9 @@
 - A new code for the same login and purpose at most every `OTP_RESEND_SECONDS`; at most `OTP_MAX_PER_HOUR` codes
   per login across purposes (`TooManyCodes`, 429 with `retry_after`).
 - The code is never logged, never put in an audit row, never returned by the API; only the mail body holds it.
+- Design `totp-authenticator` (decisions 2 and 5): each row records its `method`. An authenticator-app challenge
+  (`issue_challenge`, method `totp`) sends nothing and has no hash; the resend wait and the hourly cap count only the
+  rows that sent a code.
 - `verify` never raises on a wrong code: the caller commits the attempt counter (decision 5).
 - A send failure leaves no live code (the unsent row is removed, the older ones stay consumed): `OtpMailFailed`.
 - Concurrency: `issue` locks the login's `users` row (`lock_user`) and `verify` locks the `otp_codes` row
@@ -30,6 +33,7 @@ from sqlalchemy.orm import Session
 from aslms.api.security import jwt_secret
 from aslms.core.config import Settings
 from aslms.domain.org import OtpCode, OtpPurpose, User
+from aslms.domain.reference import SecondFactor
 from aslms.services.mailer import Mailer, MailError, mask_address
 
 log = logging.getLogger(__name__)
@@ -134,9 +138,14 @@ def latest(session: Session, user: User, purpose: OtpPurpose) -> OtpCode | None:
     )
 
 
+SENT = OtpCode.method != SecondFactor.TOTP  # rows that sent a code (decision 5)
+
+
 def _latest_created(session: Session, user: User, purpose: OtpPurpose) -> datetime | None:
     return session.scalar(
-        select(func.max(OtpCode.created_at)).where(OtpCode.user_id == user.id, OtpCode.purpose == purpose)
+        select(func.max(OtpCode.created_at)).where(
+            OtpCode.user_id == user.id, OtpCode.purpose == purpose, SENT
+        )
     )
 
 
@@ -160,7 +169,7 @@ def seconds_until_hourly_slot(
     since = now - timedelta(hours=1)
     rows = session.scalars(
         select(OtpCode.created_at)
-        .where(OtpCode.user_id == user.id, OtpCode.created_at > since)
+        .where(OtpCode.user_id == user.id, OtpCode.created_at > since, SENT)
         .order_by(OtpCode.created_at.desc())
     ).all()
     if len(rows) < settings.otp_max_per_hour:
@@ -206,6 +215,7 @@ def issue(
     row = OtpCode(
         user_id=user.id,
         purpose=purpose,
+        method=SecondFactor.EMAIL,
         code_hash=code_hash(code, settings),
         expires_at=now + timedelta(minutes=settings.otp_ttl_minutes),
         created_at=now,
@@ -229,6 +239,41 @@ def issue(
     return row
 
 
+def issue_challenge(
+    session: Session,
+    user: User,
+    purpose: OtpPurpose,
+    method: SecondFactor,
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+) -> OtpCode:
+    """A challenge that sends nothing (design `totp-authenticator`, decision 5): an `otp_codes` row of the method
+    with no hash, the same validity and tries as a mailed code, ending the login's older live rows of the purpose.
+    It does not count toward the resend wait or the hourly cap."""
+    if SecondFactor(method) == SecondFactor.EMAIL:
+        raise ValueError("an e-mailed code is issued by otp.issue")
+    now = now or utcnow()
+    lock_user(session, user.id)
+    session.execute(
+        update(OtpCode)
+        .where(OtpCode.user_id == user.id, OtpCode.purpose == purpose, OtpCode.consumed_at.is_(None))
+        .values(consumed_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    row = OtpCode(
+        user_id=user.id,
+        purpose=purpose,
+        method=SecondFactor(method),
+        code_hash=None,
+        expires_at=now + timedelta(minutes=settings.otp_ttl_minutes),
+        created_at=now,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
 def verify(
     session: Session,
     challenge_id: uuid.UUID | str | None,
@@ -237,9 +282,11 @@ def verify(
     settings: Settings,
     *,
     now: datetime | None = None,
+    method: SecondFactor = SecondFactor.EMAIL,
 ) -> VerifyResult:
-    """Checks a code against its challenge. A success consumes the code; a wrong code adds an attempt and the
-    last allowed attempt spends it. Never raises on a wrong code."""
+    """Checks an e-mailed code against its challenge. A success consumes the code; a wrong code adds an attempt
+    and the last allowed attempt spends it. Never raises on a wrong code. A challenge of another method is unknown
+    here (an app challenge is checked by `services/second_factor.py`)."""
     now = now or utcnow()
     try:
         cid = uuid.UUID(str(challenge_id))
@@ -247,6 +294,8 @@ def verify(
         return VerifyResult(False, reason="unknown")
     row = session.get(OtpCode, cid)
     if row is None or OtpPurpose(row.purpose) not in purposes:
+        return VerifyResult(False, reason="unknown")
+    if SecondFactor(row.method) != SecondFactor(method) or row.code_hash is None:
         return VerifyResult(False, reason="unknown")
     user = lock_user(session, row.user_id)
     row = lock_code(session, cid)  # attempts and consumption are read and written under the row lock

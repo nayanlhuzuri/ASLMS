@@ -291,6 +291,73 @@ def sign_out(email: str = typer.Option(..., "--email")) -> None:
         )
 
 
+def _mailer(settings):
+    """The configured mailer (tests give a recording one)."""
+    from aslms.services.mailer import get_mailer
+
+    return get_mailer(settings)
+
+
+@users_app.command("reset-authenticator")
+def reset_authenticator(
+    email: str = typer.Option(..., "--email"),
+    reason: str = typer.Option(..., "--reason", help="why the app is reset (10 to 500 characters)"),
+) -> None:
+    """Reset the Super Administrator's own authenticator app (design `totp-authenticator`, decision 15): the app,
+    its recovery code and every session of the login end; audited `auth.authenticator_reset` `{by: "cli"}`. Any
+    other login is refused: raise an Authenticator App Reset ticket."""
+    from aslms.core.config import get_settings
+    from aslms.services import authenticators
+    from aslms.services.otp import OtpError
+
+    text = (reason or "").strip()
+    if not 10 <= len(text) <= 500:
+        raise typer.BadParameter("a reason of 10 to 500 characters is required")
+    settings = get_settings()
+    with session_scope() as s:
+        actor, _ = _actor(s)
+        user = _user(s, email)
+        if not access.is_super_admin(user):
+            raise typer.BadParameter(
+                "this command resets only the Super Administrator's own app; for any other login, raise an "
+                "Authenticator App Reset ticket"
+            )
+        try:
+            result = authenticators.reset(
+                s, actor, user, settings, _mailer(settings), by="cli", reason=text, ticket=None
+            )
+        except OtpError as exc:
+            raise _refused(exc) from exc
+        rprint(f"authenticator app reset for {email}; {result['sessions_ended']} session(s) ended")
+
+
+@users_app.command("authenticator-status")
+def authenticator_status(email: str | None = typer.Option(None, "--email")) -> None:
+    """How many logins use the authenticator app, by user type; with `--email`, one login's state. Never a secret
+    or a code."""
+    from aslms.services import authenticators
+
+    with session_scope() as s:
+        if email:
+            user = _user(s, email)
+            info = authenticators.admin_summary(s, user)
+            rprint(
+                f"{user.email}: app {'on' if info['enabled'] else 'off'}"
+                f"; confirmed {info['confirmed_at'] or '-'}; last used {info['last_used_at'] or '-'}"
+                f"; recovery code {'live' if authenticators.has_live_recovery(s, user) else 'none'}"
+                f"; open reset ticket {info['open_reset_ticket'] or '-'}"
+            )
+            return
+        table = Table("user type", "logins", "with the app")
+        total = with_app = 0
+        for role, n, app in authenticators.counts_by_type(s):
+            table.add_row(role, str(n), str(app))
+            total += n
+            with_app += app
+        rprint(table)
+        rprint(f"{with_app} of {total} login(s) use the authenticator app")
+
+
 @memberships_app.command("list")
 def memberships_list(email: str, ended: bool = typer.Option(False, "--ended", help="include ended")) -> None:
     """A login's memberships."""

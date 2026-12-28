@@ -109,7 +109,7 @@ written from this document plus the approved addendum. **As built (1 Oct 2026):*
 | `ref_alert_kind` | + default_severity | (custody-workflow) + `workflow` ("Workflow", `normal`); `request_due` retired. (alerts-visibility-roles) + `new_note` ("New note", `normal`, sort 130) and `listed_tomorrow` ("Listed for tomorrow", `critical`, sort 140), migration 0022 and the seed. |
 | `ref_event_type` | + timeline_label, icon_key, is_tracking_card | Timeline labels live in data. `case_taken_over` (tracking card) added by recommend-and-claim (seed only). (custody-workflow) `request_sent`, `request_answered` retired. (data-load-console) `case_merged` ("Case merged", not on the tracking card), seed only. (ownership-refinements) `recommendation_closed` ("Recommendation closed", `timeline_label` the same, not on the tracking card, `sort_order` 370, active), migration 0021 and the seed (`EventType.RECOMMENDATION_CLOSED`); payload `{recommendation_id, office_code, claimed_by_office_code, ownership_id, origin, band}`, plus `backfill: true` from the one-off command; shown on the timeline like `dismissed` (to the named department and to State-wide readers). |
 | `ref_permission` | + module (`users`, `access`, `admin`, `cases`, `custody`, `requests`, `stages`, `notes`, `documents`, `alerts`, `next_dates`, `reports`, `dashboard`, `assistant`, `audit`) | The functions of the application, seeded from `Permission` (added 1 Oct 2026, migration 0003); `admin.designations` added 4 Oct 2026 (43 functions, seed only, no migration); `admin.scoring` and `cases.take_over` added by recommend-and-claim (45 functions, seed only), `cases.release` relabelled "Stop watching"; `users.propose_head` and `admin.tickets` (reserved: enabled for no type, never overridden) added by `user-memberships` (47 functions, seed only); `custody.recall` and `custody.track` added and `requests.send`, `requests.answer` retired (`is_active = false`, matrix rows disabled, ignored by access) by `custody-workflow` (49 rows, 47 active, seed only); `admin.sourcetrace` ("SourceTrace ingestion", enabled by default for `central_operator`) added by `sourcetrace-connector` (50 rows, 48 active, seed only); `admin.data_load` ("Manage the data load", module `admin`, enabled for no type by default) added by `data-load-console` (51 rows, 49 active, seed only); `admin.service_health` ("System health", module `admin`, enabled for no type by default) added by `api-health-checker` (52 rows, 50 active, seed only); `cases.view_private_all` ("View private records State-wide", module `cases`; "With View all cases: also the notes, documents and file remarks kept private to an office") added by `alerts-visibility-roles` (53 rows, 51 active, seed only); it takes effect only in a State-wide membership (super admin or `cases.view_all`), is enabled by default for `auditor`, and the super admin holds it always; `seed` refreshes labels and descriptions from `PERMISSION_LABELS`. |
-| `ref_ticket_kind` | code (PK), label, description, sort_order, is_active | Seeded from `TicketKind`: `head_change` ("Head of department change"). Added by `user-memberships` (migration 0008). |
+| `ref_ticket_kind` | code (PK), label, description, sort_order, is_active | Seeded from `TicketKind`: `head_change` ("Head of department change"). Added by `user-memberships` (migration 0008). (totp-authenticator, migration 0053) + `authenticator_reset` ("Authenticator App Reset"); `ref_second_factor` added, see "Authenticator app" below. |
 | `ref_sequences` | office_code, record_type (FK ref_record_type), year, last_value; PK (office_code, record_type, year) | Locked row by row by `allocate_ref_no`. `office_code` holds the office code, or for `CASE` the court's `ref_code`. |
 
 > `ref_alert_kind` gains `next_date_review` (default severity `normal`); `ref_event_type` gains
@@ -143,10 +143,10 @@ written from this document plus the approved addendum. **As built (1 Oct 2026):*
 | `admin_tickets` (transaction) | id (uuid v7 PK), ref_no (unique, `ASLMS/<department code>/TKT/<yyyy>/<n>`), kind (→ `ref_ticket_kind`), status (`ticket_status`: `open` / `approved` / `rejected` / `withdrawn`), department_id (→ offices RESTRICT, NULL for a kind with no department), target_user_id (→ users RESTRICT, NULL), target_membership_id (→ user_memberships RESTRICT, NULL; for `add` filled on approval), requested_by_user_id (→ users RESTRICT), requested_by_membership_id (→ user_memberships RESTRICT), actor snapshot (actor_user_id, actor_name, actor_designation, actor_office_code — the requesting membership), payload jsonb NOT NULL (the proposed change, per kind), request_remark (≤ 2,000, NULL), result jsonb NULL (what approval applied), decision_remark (≤ 2,000, NULL), decided_by_user_id (→ users SET NULL), decided_by_name, decided_by_designation, decided_by_office_code (snapshot), decided_at, created_at, updated_at | CHECKs `ck_admin_tickets_decided` ((status = 'open') = (decided_at IS NULL)), `ck_admin_tickets_reject_remark` (status <> 'rejected' OR decision_remark IS NOT NULL), `ck_admin_tickets_head_change` (kind <> 'head_change' OR department_id IS NOT NULL). Partial unique `ix_admin_tickets_one_open_head_change` (department_id) WHERE kind = 'head_change' AND status = 'open'; indexes `ix_admin_tickets_status_created` (status, created_at), `ix_admin_tickets_department_status` (department_id, status). Trigger `admin_tickets_closed_frozen` refuses UPDATE of a row whose old status is not `open`. Never deleted. Written only by `services/tickets.py` (design `user-memberships` decisions 15–19, migration 0008). |
 | `admin_ticket_documents` (transaction, append-only) | id (uuid v7 PK), ticket_id (→ admin_tickets RESTRICT), document_id (→ documents RESTRICT), actor snapshot, created_at | Unique (ticket_id, document_id). The document is kind `admin`. No UPDATE or DELETE for `aslms_app`. |
 | `membership_documents` (transaction, append-only) | id (uuid v7 PK), membership_id (→ user_memberships RESTRICT), document_id (→ documents RESTRICT), ticket_id (→ admin_tickets RESTRICT, NULL), actor snapshot, created_at | Unique (membership_id, document_id). The order that authorised the membership's change, findable after the ticket. No UPDATE or DELETE for `aslms_app`. |
-| `otp_codes` (derived) | user_id (CASCADE), purpose (`login` / `password_reset` / `new_device`), code_hash, expires_at (10 min), attempts (max 5), consumed_at | The `id` is the challenge id. `code_hash` is HMAC-SHA256 of the 6-digit code keyed with `ASLMS_JWT_SECRET`. `consumed_at` is set on success, on the last failed attempt, and when a newer code of the same purpose is issued. Index `ix_otp_codes_user_purpose_created` (user_id, purpose, created_at) for the resend wait and the hourly cap (`otp-and-profile`, migration 0010). |
+| `otp_codes` (derived) | user_id (CASCADE), purpose (`login` / `password_reset` / `new_device`), code_hash, expires_at (10 min), attempts (max 5), consumed_at | The `id` is the challenge id. `code_hash` is HMAC-SHA256 of the 6-digit code keyed with `ASLMS_JWT_SECRET`. `consumed_at` is set on success, on the last failed attempt, and when a newer code of the same purpose is issued. Index `ix_otp_codes_user_purpose_created` (user_id, purpose, created_at) for the resend wait and the hourly cap (`otp-and-profile`, migration 0010). (totp-authenticator, migration 0053) + `method` (→ `ref_second_factor`), `code_hash` NULL for an app challenge; see "Authenticator app". |
 | `refresh_tokens` (derived) | user_id (CASCADE), token_hash, expires_at, revoked_at, device_label, device_id (→ user_devices RESTRICT, NULL for tokens issued before 0010; index `ix_refresh_tokens_device_id`), session_id (→ user_sessions RESTRICT, NULL for tokens issued before 0031; index `ix_refresh_tokens_session_id`) | Rotating refresh tokens within one sign-in session: each rotation keeps `session_id`, and `expires_at` is the session's `expires_at` (no longer 14 days). Access tokens are 30-minute JWTs carrying `sid`, never past the session's end. A token without a session is refused. Presenting a rotated token again revokes every refresh token of the login (`otp-and-profile`, decision 10). |
 | `user_devices` (derived) | id (uuid v7 PK), user_id (→ users RESTRICT; logins are never deleted), token_hash (char 64, unique; SHA-256 of the device token), label (text ≤ 200, the client's name for itself, NULL), user_agent (≤ 400), first_ip, last_ip (inet as text ≤ 64, valid addresses only), first_seen_at, last_seen_at, verified_at (last successful code from this device), revoked_at (NULL), created_at, updated_at | Index `ix_user_devices_user_id`. CHECK `ck_user_devices_seen` (last_seen_at >= first_seen_at). The client holds a random 32-byte device token issued after its first successful code; each sign-in names its device and refresh tokens are tied to it; a code is still asked at every sign-in (no device trust). Written only by `services/auth.py`; never deleted (`aslms_app` SELECT / INSERT / UPDATE); a revoked device stays as a record. `updated_at` trigger. Design `otp-and-profile` decision 6, migration 0010. |
-| `user_sessions` (derived) | id (uuid v7 PK; the access token's `sid`), user_id (→ users RESTRICT; logins are never deleted), device_id (→ user_devices RESTRICT, NOT NULL), started_at (timestamptz NOT NULL; the e-mailed-code sign-in), expires_at (timestamptz NOT NULL; started_at + `SESSION_MAX_HOURS`, fixed at sign-in), last_activity_at (timestamptz NOT NULL; moved only by `POST /me/activity`), ended_at (timestamptz NULL), end_reason (`session_end_reason`: `signed_out` / `idle` / `limit` / `replaced` / `ended`, NULL), created_at, updated_at | One row per sign-in (design `session-timeout`, migration 0031). CHECKs `ck_user_sessions_times` (expires_at > started_at AND last_activity_at >= started_at), `ck_user_sessions_ended` ((ended_at IS NULL) = (end_reason IS NULL)). Indexes `ix_user_sessions_user_id`, `ix_user_sessions_device_id`, partial `ix_user_sessions_open` (last_activity_at) WHERE ended_at IS NULL (the sweep). Idle ends are written at `last_activity_at + SESSION_IDLE_MINUTES` and limit ends at `expires_at` by the 5-minute sweep, each with one audit row (`auth.signed_out_idle`, `auth.session_limit`). Every authenticated request checks its row. Written only by `services/sessions.py` and `services/auth.py`; never deleted (`aslms_app` SELECT / INSERT / UPDATE). `updated_at` trigger. |
+| `user_sessions` (derived) | id (uuid v7 PK; the access token's `sid`), user_id (→ users RESTRICT; logins are never deleted), device_id (→ user_devices RESTRICT, NOT NULL), started_at (timestamptz NOT NULL; the e-mailed-code sign-in), expires_at (timestamptz NOT NULL; started_at + `SESSION_MAX_HOURS`, fixed at sign-in), last_activity_at (timestamptz NOT NULL; moved only by `POST /me/activity`), ended_at (timestamptz NULL), end_reason (`session_end_reason`: `signed_out` / `idle` / `limit` / `replaced` / `ended`, NULL), created_at, updated_at | One row per sign-in (design `session-timeout`, migration 0031). CHECKs `ck_user_sessions_times` (expires_at > started_at AND last_activity_at >= started_at), `ck_user_sessions_ended` ((ended_at IS NULL) = (end_reason IS NULL)). Indexes `ix_user_sessions_user_id`, `ix_user_sessions_device_id`, partial `ix_user_sessions_open` (last_activity_at) WHERE ended_at IS NULL (the sweep). Idle ends are written at `last_activity_at + SESSION_IDLE_MINUTES` and limit ends at `expires_at` by the 5-minute sweep, each with one audit row (`auth.signed_out_idle`, `auth.session_limit`). Every authenticated request checks its row. Written only by `services/sessions.py` and `services/auth.py`; never deleted (`aslms_app` SELECT / INSERT / UPDATE). `updated_at` trigger. (totp-authenticator, migration 0053) + `signed_in_with` (`sign_in_proof`). |
 | `user_notification_preferences` (master) | user_id (CASCADE), channel (`in_app` / `email` / `sms`), enabled, digest (`none` / `daily`), critical_only | |
 
 ## Group 2 — Court masters (NAPIX) and places
@@ -961,6 +961,107 @@ default only by the Super Administrator; grantable; no table or column. The seed
 the type-matrix rows (not granted for every type); the requests are audit rows `case.update_from_court_requested` and
 `case.order_fetch_requested`, and the work is `fetch_queue` rows at the existing priority value 3 (`NOW_ONE`). No
 migration (row 177); the case summary's `court_data` counts are read from existing `orders` and `order_pdf` rows.
+
+### Authenticator app (design `totp-authenticator`, row 209, migration 0053)
+
+An optional second sign-in method (decision 1): a login that switches the authenticator app on signs in with the app's
+code only; every other login keeps the e-mailed code. The design names migration 0036; 0036 to 0052 were taken by
+later rows, so it takes the next free number, 0053 (the design's own rule). Groups 0 and 1.
+
+> **`ref_second_factor`** (reference; Group 0): code (PK, varchar 40), label varchar(120) NOT NULL, description text
+> NULL, sort_order int NOT NULL default 0, is_active bool NOT NULL default true, created_at, updated_at. Seeded from
+> `SecondFactor`: `email` ("E-mail Code", "A 6-digit code e-mailed to the login's address", 10) and `totp`
+> ("Authenticator App", "A 6-digit code from an authenticator app on the person's phone", 20). Inserted by migration
+> 0053 (`ON CONFLICT (code) DO NOTHING`) and the seed (labels on insert only). `otp_codes.method` → RESTRICT. A later
+> SMS row adds `sms` (design `totp-authenticator`, decision 3).
+
+> **`ref_ticket_kind`** (Group 0): + `authenticator_reset` ("Authenticator App Reset", "Reset a login's authenticator
+> app after a lost phone; decided by the Super Administrator", sort 20), by migration 0053 and the seed.
+
+> **`ref_permission`** (Group 0, seed only): + `admin.sign_in_security` ("Sign-In Security", "Choose which sign-in
+> methods people may switch on (reserved to the Super Administrator).", module `admin`). Reserved like `admin.tickets`
+> (`RESERVED_FUNCTIONS`): enabled for no type, never overridden; in the Administration group of `PERMISSION_GROUPS`.
+
+> **`auth_settings`** (master, versioned; Group 1): id (uuid v7 PK), version integer NOT NULL UNIQUE, methods_enabled
+> varchar(40)[] NOT NULL default '{}' (codes of optional methods in `ref_second_factor`; `email` is the base method,
+> never listed), reason text NOT NULL (3–500), is_current boolean NOT NULL default false, valid_from timestamptz NOT
+> NULL default now(), valid_to timestamptz NULL, created_at, updated_at, created_by, updated_by (→ users SET NULL).
+> - CHECKs: `ck_auth_settings_current` (is_current = (valid_to IS NULL)); `ck_auth_settings_no_email` (NOT ('email' =
+>   ANY(methods_enabled))); `ck_auth_settings_reason` (char_length(reason) BETWEEN 3 AND 500).
+> - Index: partial unique `ix_auth_settings_current` (is_current) WHERE is_current.
+> - Versioning: a save inserts a new version and closes the previous one. Values are never updated in place and rows
+>   never deleted (as `scoring_settings`).
+> - Validation: arrays cannot carry foreign keys, so the service validates each code against `ref_second_factor` and
+>   the registry's available optional methods.
+> - Defaults: an empty table means `{totp}`. Version 1 (`{totp}`, "Owner's decision of 30 Oct 2026") is inserted by
+>   `aslms seed`.
+> - Writer: only `services/second_factor.py` (decision 4). Switching a method off stops new set-ups only.
+> - Grants: `aslms_app` SELECT / INSERT / UPDATE. `updated_at` trigger.
+
+> **`user_authenticators`** (master; Group 1): id (uuid v7 PK), user_id (→ users RESTRICT; logins are never deleted),
+> state (`authenticator_state` enum: `pending` / `active` / `ended`) NOT NULL, secret_ciphertext bytea NULL,
+> secret_nonce bytea NULL (12 bytes), key_fingerprint char(8) NULL, algorithm varchar(10) NOT NULL default 'SHA1',
+> digits smallint NOT NULL default 6, period_seconds smallint NOT NULL default 30, setup_expires_at timestamptz NULL,
+> setup_attempts smallint NOT NULL default 0, confirmed_at timestamptz NULL, last_used_step bigint NULL, last_used_at
+> timestamptz NULL, ended_at timestamptz NULL, end_reason (`authenticator_end_reason` enum: `abandoned` / `replaced` /
+> `removed` / `reset_by_ticket` / `reset_by_cli`) NULL, ticket_id (→ admin_tickets RESTRICT) NULL, created_at,
+> updated_at, created_by, updated_by (→ users SET NULL).
+> - CHECKs:
+>   - `ck_user_authenticators_secret`: (state = 'ended') equals each of secret_ciphertext IS NULL, secret_nonce IS
+>     NULL and key_fingerprint IS NULL.
+>   - `ck_user_authenticators_ended`: (state = 'ended') = (ended_at IS NOT NULL) AND (ended_at IS NULL) =
+>     (end_reason IS NULL).
+>   - `ck_user_authenticators_active`: state <> 'active' OR confirmed_at IS NOT NULL.
+>   - `ck_user_authenticators_pending`: state <> 'pending' OR setup_expires_at IS NOT NULL.
+>   - `ck_user_authenticators_ticket`: end_reason IS DISTINCT FROM 'reset_by_ticket' OR ticket_id IS NOT NULL.
+>   - `ck_user_authenticators_params`: algorithm = 'SHA1' AND digits = 6 AND period_seconds = 30.
+> - Indexes: partial uniques `ix_user_authenticators_one_active` (user_id) WHERE state = 'active' and
+>   `ix_user_authenticators_one_pending` (user_id) WHERE state = 'pending'; plain `ix_user_authenticators_user_id`,
+>   `ix_user_authenticators_ticket_id`.
+> - A login with an `active` row signs in with the app only.
+> - Secret: AES-256-GCM under `ASLMS_TOTP_KEY`, with associated data `aslms-totp:<id>`. It is wiped (NULL) when the
+>   row ends.
+> - Abandoned set-ups: a pending row past `setup_expires_at` is ended `abandoned` by the next setup and by the 5-minute
+>   session sweep.
+> - Never deleted (`aslms_app` SELECT / INSERT / UPDATE). `updated_at` trigger.
+> - Writer: only `services/authenticators.py`.
+
+> **`user_recovery_codes`** (derived; Group 1): id (uuid v7 PK), user_id (→ users RESTRICT), authenticator_id
+> (→ user_authenticators RESTRICT), code_hash text NOT NULL (argon2id of the normalised 20-character code), created_at,
+> ended_at timestamptz NULL, end_reason (`recovery_code_end_reason` enum: `used` / `replaced` / `authenticator_ended`)
+> NULL, updated_at.
+> - CHECK `ck_user_recovery_codes_ended`: (ended_at IS NULL) = (end_reason IS NULL).
+> - Indexes: partial unique `ix_user_recovery_codes_live` (user_id) WHERE ended_at IS NULL; `ix_user_recovery_codes_user_id`,
+>   `ix_user_recovery_codes_authenticator_id`.
+> - Never deleted (`aslms_app` SELECT / INSERT / UPDATE). `updated_at` trigger.
+> - The code itself is never stored, logged or audited (decision 11). Writer: only `services/authenticators.py`.
+
+> **`otp_codes`** (derived) — one column, one change, one CHECK:
+> - `method` varchar(40) NOT NULL default 'email' (→ `ref_second_factor` RESTRICT; index `ix_otp_codes_method`).
+> - `code_hash` becomes NULL-able.
+> - CHECK `ck_otp_codes_code_hash`: (method = 'totp') = (code_hash IS NULL).
+> - A `totp` row is a sign-in or reset challenge with no sent code. The `id` is still the challenge id; `attempts`,
+>   `expires_at` and `consumed_at` keep their meaning.
+> - The resend wait and the hourly cap count only rows with `method <> 'totp'`.
+> - The CASCADE to `users` is unchanged.
+
+> **`user_sessions`** (derived) — one column: `signed_in_with` (`sign_in_proof` enum: `email_code` /
+> `authenticator_code` / `recovery_code`) NULL (NULL for sessions opened before 0053). A session opened by a recovery
+> code may replace the app without a current code (decision 12). `started_at` now reads "the code step (any method)".
+
+> **`admin_tickets`** (transaction) — one CHECK and one index:
+> - CHECK `ck_admin_tickets_authenticator_reset`: kind <> 'authenticator_reset' OR target_user_id IS NOT NULL.
+> - Partial unique `ix_admin_tickets_one_open_authenticator_reset` (target_user_id) WHERE kind =
+>   'authenticator_reset' AND status = 'open'.
+> - Payload of the kind: `{user_id, reason}`. Result: `{authenticator_id, sessions_ended}`. `department_id` is the
+>   target's primary-membership department, NULL for a State-tier login (the `ref_no` then on the State root code).
+
+Enums, grants and downgrade: four new native enums `authenticator_state`, `authenticator_end_reason`,
+`recovery_code_end_reason`, `sign_in_proof`. `aslms_app` gets SELECT / INSERT / UPDATE on `auth_settings`,
+`user_authenticators` and `user_recovery_codes`; ALL to `aslms_owner`, SELECT to `aslms_readonly`. Every new FK is
+RESTRICT, so the cascade list is unchanged. The downgrade refuses (raises) while any `user_authenticators` row, any
+`otp_codes` row with `method = 'totp'` or any `authenticator_reset` ticket exists; otherwise it drops what 0053 added
+and restores `code_hash NOT NULL`.
 
 ## Not carried over from the prototype's 56 tables
 AI and knowledge-base tables (ai_jobs, research_*, document_chunks, chunk_embeddings, order_analyses,

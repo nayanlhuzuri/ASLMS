@@ -6265,3 +6265,26 @@ layers cached, equal to the running one); the api runs image db2fd088e462 with `
 200, API health 200, 18 containers, `aslms-backup-1` up. The 21:30 job's dry run: expired 0, registered 0, queued 0
 (court vacation). By the owner (28 Dec 2026): rows 347, 349 and 350 come as one cycle right after row 209, before
 row 210 and before the courts sit again.
+
+## Row 209 totp-authenticator: built (2026-12-28)
+Branch `feature/totp-authenticator`, migration 0053 (not applied to the dev database). An optional authenticator app
+for every login, the Super Administrator included, replacing the e-mailed code once switched on (this changes
+`otp-and-profile` decision 1, as approved on 30 Oct 2026). Data: `ref_second_factor` (`email`, `totp`),
+`auth_settings` (versioned, version 1 `{totp}` by the seed), `user_authenticators` (secret AES-256-GCM under
+`ASLMS_TOTP_KEY`, row id as associated data, wiped when the app ends), `user_recovery_codes` (argon2id),
+`otp_codes.method` with a nullable `code_hash`, `user_sessions.signed_in_with`, the `authenticator_reset` ticket kind
+with one open ticket per login, the reserved function `admin.sign_in_security`. Services `totp.py` (RFC 6238 with the
+standard library, the window t-1..t+1, replay by `last_used_step`, the `segno` QR code, the key), `second_factor.py`
+(the method layer, SMS shown as a later provision only), `authenticators.py` (set-up, confirmation, recovery code,
+switching off, reset, rekey); sign-in, resend and password reset go through the method layer; every wrong app,
+recovery, replacement or switch-off code counts toward the sign-in lock; set-up codes do not. API: `POST
+/auth/recovery/verify`, `/me/authenticator` (state, setup, confirm, recovery-code, remove, reset-request),
+`GET/PUT /admin/sign-in-security`, `POST /admin/tickets/authenticator-reset`; `method`, `recovery_allowed` and a
+nullable `sent_to` on the login step; `authenticator_code` on the reset confirm; `authenticator` on
+`GET /admin/users/{id}`. CLI `aslms users reset-authenticator` (the Super Administrator's own app only),
+`aslms users authenticator-status`, `aslms ops totp-rekey`. Preflight names `ASLMS_TOTP_KEY` (an error in prod) and a
+previous key equal to it (a warning). The 5-minute session sweep ends stale set-ups. Runbook sections 5, 14, 15 and the
+new 37 (server clock); `.env.example`. Deviations in the design note (12, none changes a rule). Deploy: the owner adds
+`ASLMS_TOTP_KEY` to `.env` with a sealed offline copy; `pre-migrate` backup, the `migrate` step (0053), `init` (seed),
+`docker compose build`, recreate the app services with the court-data switch on. The portal is row 210.
+

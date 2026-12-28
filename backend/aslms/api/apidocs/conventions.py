@@ -113,7 +113,7 @@ TAGS: list[dict] = [
     {
         "name": "auth",
         "x-displayName": "Sign-In and Profile",
-        "description": "Signing in with password and e-mailed code, renewing and ending sessions, the first-sign-in "
+        "description": "Signing in with password and e-mailed code or authenticator app, renewing and ending sessions, the first-sign-in "
         "steps, and the person's own login, profile and devices.",
     },
     {
@@ -221,9 +221,15 @@ TAGS: list[dict] = [
     },
     {
         "name": "tickets",
-        "x-displayName": "Head-Change Requests",
-        "description": "Requests to name, replace or end a department head, with their government orders, decided "
-        "by the Super Administrator.",
+        "x-displayName": "Administrator Tickets",
+        "description": "Requests decided by the Super Administrator: naming, replacing or ending a department head, "
+        "with their government orders, and resetting a login's authenticator app after a lost phone.",
+    },
+    {
+        "name": "sign-in-security",
+        "x-displayName": "Sign-In Security",
+        "description": "The optional sign-in methods people may switch on, such as the authenticator app, kept by "
+        "the Super Administrator.",
     },
     {
         "name": "requests",
@@ -311,6 +317,7 @@ TAG_GROUPS: list[dict] = [
             "offices",
             "courts",
             "tickets",
+            "sign-in-security",
             "requests",
             "matching",
             "discovery",

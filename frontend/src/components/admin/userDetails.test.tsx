@@ -52,6 +52,7 @@ const USER: UserOut = {
   is_active: true,
   must_confirm_profile: false,
   must_change_password: false,
+  authenticator_enabled: false,
   last_login_at: "2026-10-20T04:30:00Z",
   created_at: "2026-01-05T00:00:00Z",
   memberships: [PRIMARY, SECOND],

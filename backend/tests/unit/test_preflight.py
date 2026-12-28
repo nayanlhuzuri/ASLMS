@@ -18,12 +18,15 @@ RO = "ro-0123456789abcdef0123"
 GRAFANA = "grafana admin pass 0123"
 FLOWER = "ops:flower-0123456789abcdef"
 JWT = "j" * 48
+TOTP_KEY = "dG90cC1rZXktZm9yLXRlc3RzLW9ubHktMDEyMzQ1Njc="  # 32 bytes, sample only
+TOTP_OLD = "b2xkLXRvdHAta2V5LWZvci10ZXN0cy0wMTIzNDU2Nzg="
 
 
 def good(**over) -> Settings:
     values = dict(
         app_env="prod",
         aslms_jwt_secret=JWT,
+        aslms_totp_key=TOTP_KEY,
         postgres_user="aslms",
         postgres_password=PG,
         aslms_app_password=APP,
@@ -334,3 +337,50 @@ def test_preflight_warns_summaries_without_the_local_model():
         assert "ASSISTANT_MODE" in found[0].message
     assert preflight.summaries_mode(good()) is None
     assert preflight.summaries_mode(good(summaries_enabled=True, assistant_mode="ollama")) is None
+
+
+# design totp-authenticator, "Tests": the authenticator key, named and never printed
+
+
+@pytest.mark.parametrize(
+    ("key", "words"),
+    [
+        (None, "is not set"),
+        ("", "is not set"),
+        ("c2hvcnQ=", "is not 32 bytes"),
+        ("not base64 at all !!", "is not 32 bytes"),
+        (JWT, "is not 32 bytes"),
+    ],
+)
+def test_preflight_refuses_a_missing_or_malformed_totp_key(key, words):
+    findings = [f for f in preflight.check(good(aslms_totp_key=key)) if f.variable == "ASLMS_TOTP_KEY"]
+    assert len(findings) == 1 and findings[0].level == preflight.ERROR
+    assert words in findings[0].message
+    if key:
+        assert key not in findings[0].message
+
+
+def test_preflight_refuses_a_totp_key_equal_to_the_jwt_secret():
+    findings = preflight.check(
+        good(aslms_jwt_secret=TOTP_KEY + "-padding-to-be-long", aslms_totp_key=TOTP_KEY)
+    )
+    assert not [f for f in findings if f.variable == "ASLMS_TOTP_KEY"]
+    findings = preflight.check(good(aslms_jwt_secret=TOTP_KEY, aslms_totp_key=TOTP_KEY))
+    [f] = [f for f in findings if f.variable == "ASLMS_TOTP_KEY"]
+    assert "equals ASLMS_JWT_SECRET" in f.message and TOTP_KEY not in f.message
+
+
+def test_totp_key_findings_only_warn_in_dev():
+    findings = preflight.check(good(app_env="dev", aslms_totp_key=None))
+    [f] = [f for f in findings if f.variable == "ASLMS_TOTP_KEY"]
+    assert f.level == preflight.WARNING
+
+
+def test_previous_totp_key_equal_to_the_current_is_a_warning():
+    assert not [f for f in preflight.check(good(aslms_totp_key_previous=TOTP_OLD)) if "TOTP" in f.variable]
+    findings = preflight.check(good(aslms_totp_key_previous=TOTP_KEY))
+    [f] = [f for f in findings if f.variable == "ASLMS_TOTP_KEY_PREVIOUS"]
+    assert f.level == preflight.WARNING and TOTP_KEY not in f.message
+    [f] = [f for f in preflight.check(good(aslms_totp_key_previous="short")) if "TOTP" in f.variable]
+    assert f.level == preflight.WARNING and "short" not in f.message
+    preflight.raise_on_errors(findings, True)  # a warning never stops a prod start

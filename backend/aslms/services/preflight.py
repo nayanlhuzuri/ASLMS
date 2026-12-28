@@ -39,6 +39,8 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
 
+from aslms.services import totp
+
 FATAL = "fatal"
 ERROR = "error"
 WARNING = "warning"
@@ -208,7 +210,13 @@ def check(settings: Any, component: str = "init") -> list[Finding]:
     if mail:
         raw.append(mail)
     raw.extend(_monitoring_rules(settings))
+    totp_problem = totp.key_problem(settings)
+    if totp_problem:
+        raw.append(("ASLMS_TOTP_KEY", f"{totp_problem}; the authenticator app answers 503 until it is set"))
     findings = [Finding(level, variable, message) for variable, message in raw]
+    previous = totp.previous_key_problem(settings)
+    if previous:
+        findings.append(Finding(WARNING, "ASLMS_TOTP_KEY_PREVIOUS", previous))
     findings.extend(assistant_rules(settings))
     findings.extend(ollama_rules(settings))
     summaries = summaries_mode(settings)

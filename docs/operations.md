@@ -144,6 +144,16 @@ Every container's logs are rotated (`json-file`, 20 MB × 5). The backend image 
 - **`GRAFANA_ADMIN_PASSWORD`:** Grafana applies it only when its volume is first created. Change it in `.env`, then
   `docker compose exec grafana grafana cli admin reset-admin-password '<new>'`.
 - **`FLOWER_BASIC_AUTH`:** change it in `.env`, then `docker compose up -d flower`.
+- **`ASLMS_TOTP_KEY`** (design totp-authenticator, decision 10; it encrypts the authenticator app secrets): never just
+  replace it, or every login with the app is locked out until reset. Move the current value to
+  `ASLMS_TOTP_KEY_PREVIOUS`, set a new `ASLMS_TOTP_KEY` (generate it with
+  `python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"`), recreate
+  `api worker worker2 scheduler` with the court-data switch on, then `docker compose exec api aslms ops totp-rekey`
+  (a dry run: how many rows are under the old key) and `docker compose exec api aslms ops totp-rekey --apply`
+  (audited `auth.totp_rekeyed`). When the dry run shows 0 rows under an older key, clear `ASLMS_TOTP_KEY_PREVIOUS` and
+  recreate the services again. Keep a sealed offline copy of the current key (with the backup media's key, not with
+  the backups): if it is lost, every login with the app needs an Authenticator App Reset ticket, and the Super
+  Administrator's own login needs `aslms users reset-authenticator`.
 
 ## 6. Upgrading (decision 12)
 
@@ -348,7 +358,7 @@ backlog row 27) or Mailtrap's sending service with a verified domain. Test with
 ## 14. Routine checks
 
 - **Daily:** the Grafana "ASLMS overview" dashboard and any firing alert (section 17); the data-health screen
-  (queue, jobs, mail, the last `backup` job); `aslms ops backup-status`.
+  (queue, jobs, mail, the last `backup` job); `aslms ops backup-status`; the host clock is synchronised (section 37).
 - **Weekly:** the restore check passed (`status/restore-check.json`); disk space of the host and of `BACKUP_DIR`;
   the off-machine copy.
 - **Monthly:** certificate expiry
@@ -378,6 +388,15 @@ backlog row 27) or Mailtrap's sending service with a verified domain. Test with
   switch as always). The scheduler's `sessions-sweep` (every 5 minutes) writes the idle and limit ends to
   `user_sessions` with one `auth.signed_out_idle` / `auth.session_limit` audit row each;
   `docker compose exec api aslms sessions sweep --dry-run` shows what it would end now, and without `--dry-run` runs it.
+- **A person's authenticator codes are always refused** (design totp-authenticator): first the clock. The app and
+  the server must agree within 30 seconds either side; check `timedatectl` on the host (section 37) and the phone's
+  automatic time. The `drift` in each `auth.login` audit row (-1, 0 or +1 steps of 30 s) shows a clock drifting before
+  it fails. Then the key: `docker compose exec api aslms ops preflight` names `ASLMS_TOTP_KEY` when it is missing or
+  malformed (set-up and sign-in then answer 503 `authenticator_unavailable`); a key changed without the rotation
+  steps of section 5 makes every stored secret unreadable. A code is accepted once: a second sign-in inside the same
+  30 seconds answers "This code was already used; wait for the next one." A person who lost the phone uses the
+  recovery code, or asks their Department Administrator for an Authenticator App Reset ticket;
+  `aslms users authenticator-status --email <e-mail>` shows the login's state (never a secret).
 - **Upload refused 413 `too_large`:** the file is over `UPLOAD_MAX_BYTES`. The proxy and the API use the same limit.
 - **A job shows `running` for hours:** `aslms ops repair-jobs --dry-run`, then without `--dry-run`.
 - **Disk full:** check `BACKUP_DIR` (lower `BACKUP_KEEP_*`, never delete the store mirror), the store, and Docker's
@@ -1561,6 +1580,27 @@ From row 345 (`show-business-new-hearings-advisories`, no migration):
   FROM napix_call_log WHERE api LIKE '%show-business-api/showBusiness' AND created_at > <21:30> GROUP BY 1, 2`): set
   `HEARING_BUSINESS_DAILY_MAX=0` in `.env`, recreate `api worker worker2 scheduler` with the court-data switch on, and
   report it. Such a code would end good checks on their first ask.
+
+## 37. Server clock (row 209)
+
+The authenticator app's codes change every 30 seconds and ASLMS accepts one step either side (design
+totp-authenticator, decision 9), so the host clock must be synchronised; the containers use the host clock.
+
+- **Set up:** chrony or systemd-timesyncd on the host, pointed at the State Data Centre's NTP server, or the national
+  time service when no State server is given. With timesyncd: `NTP=<server>` in `/etc/systemd/timesyncd.conf`, then
+  `systemctl restart systemd-timesyncd`.
+- **Check:** `timedatectl` shows "System clock synchronized: yes" and "NTP service: active"; `chronyc tracking` (with
+  chrony) shows an offset well under a second. A daily look is part of section 14.
+- **Signs of drift:** `auth.login` audit rows with `drift` -1 or +1 for many people, then refused codes. Fix the clock;
+  no setting in ASLMS widens the window.
+- **Commands:** `aslms users authenticator-status [--email]` (counts by user type, or one login's state; never a
+  secret); `aslms users reset-authenticator --email <super admin> --reason "<text>"` (the Super Administrator's own
+  app only; every other login goes through an Authenticator App Reset ticket); `aslms ops totp-rekey [--apply]`
+  (section 5).
+- **Deploy (row 209):** migration 0053 with the `migrate` step (section 6), then `init` for the seed (the
+  `authenticator_reset` ticket kind, `ref_second_factor` and Sign-In Security version 1 with the app switched on for
+  new set-ups). The owner adds `ASLMS_TOTP_KEY` to `.env` first; without it preflight reports the variable and the app
+  answers 503 until it is set. Nobody's sign-in changes until a person switches the app on.
 
 ## Pilot go-live checklist
 

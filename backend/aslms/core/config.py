@@ -136,6 +136,15 @@ class Settings(BaseSettings):
     otp_max_per_hour: int = 10  # codes per login per hour across purposes
     login_max_failures: int = 10  # failed passwords or codes per login inside the window lock it
     login_lock_minutes: int = 15
+    # the authenticator app (design totp-authenticator, decisions 6, 7 and 10): the secret is AES-256-GCM under
+    # ASLMS_TOTP_KEY (32 random bytes, URL-safe base64; never equal to ASLMS_JWT_SECRET; a sealed offline copy is kept);
+    # ASLMS_TOTP_KEY_PREVIOUS decrypts only, during a rotation (`aslms ops totp-rekey`)
+    aslms_totp_key: SecretStr | None = None
+    aslms_totp_key_previous: SecretStr | None = None
+    auth_totp_issuer: str = Field("ASLMS", min_length=1, max_length=40)
+    auth_totp_setup_minutes: int = Field(15, ge=5, le=60)
+    auth_totp_setup_attempts: int = Field(5, ge=1, le=10)
+    auth_totp_setups_per_hour: int = Field(5, ge=1, le=20)
 
     # --- documents and uploads (design documents-uploads, decisions 1, 2, 4, 10) -----------------------
     upload_max_bytes: int = 20 * 1024 * 1024  # 20 MB per file, below ClamAV's default StreamMaxLength (25 MB)

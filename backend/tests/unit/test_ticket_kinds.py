@@ -86,3 +86,23 @@ def test_documents_are_internal_and_head_change_takes_government_orders():
         for dt in kind.doc_types:
             assert DOC_GROUP.get(dt, "internal") == "internal"
     assert tickets.HeadChange.doc_types == {DocType.GOVERNMENT_ORDER}
+
+
+# design totp-authenticator, decision 14
+
+
+def test_authenticator_reset_payload():
+    uid = str(uuid.uuid4())
+    p = tickets.AuthenticatorReset.validate({"user_id": uid, "reason": "  phone lost on tour  "})
+    assert str(p.user_id) == uid and p.reason == "phone lost on tour"
+    for bad in (
+        {"user_id": uid, "reason": "short"},
+        {"reason": "phone lost on tour"},
+        {"user_id": "x", "reason": "x" * 20},
+    ):
+        with pytest.raises(tickets.TicketError) as exc:
+            tickets.AuthenticatorReset.validate(bad)
+        assert exc.value.code == "bad_field"
+    assert tickets.AuthenticatorReset.remark_required and not tickets.HeadChange.remark_required
+    assert tickets.AuthenticatorReset.doc_types == frozenset()
+    assert Permission.ADMIN_SIGN_IN_SECURITY in RESERVED_FUNCTIONS

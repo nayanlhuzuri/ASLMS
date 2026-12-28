@@ -35,6 +35,9 @@ dependencies = [
   "openpyxl>=3.1,<4",
   "defusedxml>=0.7",
   "prometheus-client>=0.20",
+  # design totp-authenticator, decision 8: the authenticator app's QR code made on the server (pure Python, no
+  # dependencies, BSD licence); no online QR service
+  "segno>=1.6,<2",
 ]
 
 [project.optional-dependencies]

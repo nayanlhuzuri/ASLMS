@@ -243,7 +243,9 @@ def test_head_change_and_the_ticket_panel(world, api):
     assert api.get("/admin/tickets?status=all&department=EDU&mine=true", headers=admin).json()["total"] == 1
     assert api.get("/admin/tickets?status=approved", headers=root).json()["total"] == 0
     assert api.get("/admin/tickets", headers=health).json()["total"] == 0
-    assert api.get("/admin/tickets", headers=login(api, "edu_off1")).status_code == 403
+    # totp-authenticator: any signed-in login lists the tickets it raised; an officer who raised none sees none
+    off = api.get("/admin/tickets", headers=login(api, "edu_off1"))
+    assert off.status_code == 200 and off.json()["total"] == 0 and off.json()["counts"]["open"] == 0
     counts = api.get("/admin/tickets/counts", headers=root).json()
     assert counts["open_by_kind"] == {"head_change": 1} and counts["oldest_open_at"]
     ref = t1["ref_no"].replace("/", "-")

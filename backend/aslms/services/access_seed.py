@@ -189,6 +189,11 @@ PERMISSION_LABELS: dict[P, tuple[str, str]] = {
         "Keep the courts and forums list: add forums and their case types, and queue a court's case types "
         "(Super Administrator).",
     ),
+    # design totp-authenticator, decision 3
+    P.ADMIN_SIGN_IN_SECURITY: (
+        "Sign-In Security",
+        "Choose which sign-in methods people may switch on, such as the authenticator app (Super Administrator).",
+    ),
     P.CASES_ENTER: (
         "Enter Cases",
         "Enter a case by hand for any court after ASLMS looks it up; saving it claims it for your department.",
@@ -300,6 +305,7 @@ PERMISSION_GROUPS: tuple[tuple[str, str, tuple[P, ...]], ...] = (
             P.REQUESTS_HANDLE,  # design general-requests, decision 21
             P.ADMIN_REQUESTS,  # (reserved)
             P.ADMIN_COURTS,  # design manual-case-entry, decision 50 (reserved)
+            P.ADMIN_SIGN_IN_SECURITY,  # design totp-authenticator, decision 3 (reserved)
         ),
     ),
 )

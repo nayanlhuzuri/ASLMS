@@ -11,7 +11,13 @@ decision, with their supporting documents and alerts.
 - Supporting documents (kind `admin`, type `government_order`) come with the request or are attached while the
   ticket is open; on approval they are linked to every membership the ticket changed.
 - Visibility in SQL: `admin.tickets` (the super admin only, reserved) sees every ticket; a holder of
-  `users.propose_head` sees the tickets of the departments where they hold it. Others get 404."""
+  `users.propose_head` sees the tickets of the departments where they hold it; the requester sees the tickets they
+  raised (design `totp-authenticator`, decision 14). Others get 404.
+- `authenticator_reset` (design `totp-authenticator`, decision 14): a login's authenticator app reset after a lost
+  phone, raised by a holder of `users.reset_password` in scope, by the person from an open session, or applied at
+  once by the Super Administrator; one open ticket per login; approval needs a remark, re-checks that the app is
+  still active (`ticket_stale`), ends it and every session of the login. Never for the Super Administrator's own
+  login (403 `super_admin_cli_only`: the command line only)."""
 
 from __future__ import annotations
 
@@ -36,6 +42,7 @@ from aslms.services.access import DELEGABLE_ROLES, Conflict, Forbidden, Member
 from aslms.services.admin_files import IncomingFile
 from aslms.services.audit import Actor, snapshot, write_audit
 from aslms.services.memberships import MembershipError
+from aslms.services.otp import OtpError
 from aslms.services.refno import allocate_ref_no
 
 MAX_FILES = 5
@@ -166,6 +173,25 @@ class HeadChange:
     kind = TicketKind.HEAD_CHANGE
     label = "Head of department change"
     doc_types: frozenset[DocType] = frozenset({DocType.GOVERNMENT_ORDER})
+    remark_required = False
+
+    @classmethod
+    def recheck_and_apply(
+        cls, session: Session, actor: Actor, t: AdminTicket, p: HeadChangePayload, **_: Any
+    ) -> dict:
+        """Decision 17: the requesting membership is still active, the requester's rules hold now, then exactly
+        what was proposed is applied."""
+        requester = session.get(UserMembership, t.requested_by_membership_id)
+        if requester is None or not requester.is_active:
+            raise Conflict("requester_ended", "the requesting membership has ended")
+        checked = cls.check(session, p, super_admin=False, stale_code="ticket_stale")
+        if checked.incoming_membership is not None:
+            session.execute(
+                select(UserMembership.id)
+                .where(UserMembership.id == checked.incoming_membership.id)
+                .with_for_update()
+            )
+        return cls.apply(session, actor, p, t.ref_no, stale_code="ticket_stale")
 
     @staticmethod
     def validate(payload: dict[str, Any]) -> HeadChangePayload:
@@ -317,10 +343,116 @@ class HeadChange:
         return out
 
 
-KINDS: dict[TicketKind, type[HeadChange]] = {TicketKind.HEAD_CHANGE: HeadChange}
+# ------------------------------------------------------------------------------------------------ authenticator reset
+
+RESET_REASON_MIN, RESET_REASON_MAX = 10, 500
 
 
-def handler(kind: TicketKind | str) -> type[HeadChange]:
+class AuthenticatorResetPayload(BaseModel):
+    user_id: uuid.UUID
+    reason: str = Field(min_length=RESET_REASON_MIN, max_length=RESET_REASON_MAX)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _strip(cls, data: Any) -> Any:
+        if isinstance(data, dict) and isinstance(data.get("reason"), str):
+            data = {**data, "reason": data["reason"].strip()}
+        return data
+
+
+class AuthenticatorReset:
+    """Design `totp-authenticator`, decision 14: payload `{user_id, reason}`, result `{authenticator_id,
+    sessions_ended}`; no documents; approval needs a remark."""
+
+    kind = TicketKind.AUTHENTICATOR_RESET
+    label = "Authenticator App Reset"
+    doc_types: frozenset[DocType] = frozenset()
+    remark_required = True
+
+    @staticmethod
+    def validate(payload: dict[str, Any]) -> AuthenticatorResetPayload:
+        try:
+            return AuthenticatorResetPayload.model_validate(payload)
+        except ValidationError as exc:
+            msg = "; ".join(e.get("msg", "invalid") for e in exc.errors())
+            raise TicketError("bad_field", f"the request is not valid: {msg}") from exc
+
+    @staticmethod
+    def check(session: Session, p: AuthenticatorResetPayload, **_: Any) -> User:
+        """The login exists, is not the Super Administrator's (403 `super_admin_cli_only`) and has an active
+        authenticator app (409 `not_enrolled`)."""
+        from aslms.services import authenticators
+
+        target = session.get(User, p.user_id)
+        if target is None:
+            raise TicketError("not_found", "no such user", 404)
+        if access.is_super_admin(target):
+            raise Forbidden(
+                "the Super Administrator's authenticator app is reset only from the server's command line",
+                "super_admin_cli_only",
+            )
+        if authenticators.active(session, target) is None:
+            raise Conflict("not_enrolled", "the authenticator app is not switched on for this login")
+        return target
+
+    @classmethod
+    def recheck_and_apply(
+        cls,
+        session: Session,
+        actor: Actor,
+        t: AdminTicket,
+        p: AuthenticatorResetPayload,
+        *,
+        remark: str | None = None,
+        mailer: Any = None,
+        settings: Any = None,
+        **_: Any,
+    ) -> dict:
+        from aslms.services import authenticators
+
+        target = cls.check(session, p)
+        return authenticators.reset(
+            session,
+            actor,
+            target,
+            settings or _settings(),
+            mailer,
+            by="ticket",
+            reason=remark or p.reason,
+            ticket=t,
+        )
+
+    @staticmethod
+    def describe(session: Session, ticket: AdminTicket) -> dict[str, Any]:
+        p = ticket.payload or {}
+        target = session.get(User, ticket.target_user_id) if ticket.target_user_id else None
+        return {
+            "user_id": p.get("user_id"),
+            "user_name": target.full_name if target else None,
+            "email": target.email if target else None,
+            "reason": p.get("reason"),
+            "target": {
+                "user_name": target.full_name if target else None,
+                "designation": target.designation if target else None,
+                "role_from": None,
+                "role_to": None,
+            },
+        }
+
+
+def _settings():
+    from aslms.core.config import get_settings
+
+    return get_settings()
+
+
+KINDS: dict[TicketKind, type[HeadChange] | type[AuthenticatorReset]] = {
+    TicketKind.HEAD_CHANGE: HeadChange,
+    TicketKind.AUTHENTICATOR_RESET: AuthenticatorReset,
+}
+
+
+def handler(kind: TicketKind | str) -> type[HeadChange] | type[AuthenticatorReset]:
     return KINDS[TicketKind(kind)]
 
 
@@ -340,13 +472,16 @@ def sees_all(session: Session, user: User | Member) -> bool:
 
 
 def visible_condition(session: Session, user: User | Member) -> ColumnElement[bool]:
-    """Decision 18, over `admin_tickets`."""
+    """Decision 18, over `admin_tickets`; the requester also sees the tickets they raised (design
+    `totp-authenticator`, decision 14)."""
     if sees_all(session, user):
         return true()
+    uid = user.user.id if isinstance(user, Member) else user.id
+    own = AdminTicket.requested_by_user_id == uid
     ids = [d.id for d in _propose_departments(session, user)]
     if not ids:
-        return false()
-    return AdminTicket.department_id.in_(ids)
+        return own
+    return or_(AdminTicket.department_id.in_(ids), own)
 
 
 def admin_document_condition(session: Session, user: User | Member) -> ColumnElement[bool]:
@@ -723,6 +858,122 @@ def request_head_change(
     return t
 
 
+def request_authenticator_reset(
+    session: Session,
+    actor: Actor,
+    user: User | Member,
+    target: User,
+    reason: str | None,
+    *,
+    mailer: Any = None,
+    settings: Any = None,
+) -> AdminTicket:
+    """Design `totp-authenticator`, decision 14. The raisers: the Super Administrator (applied at once and recorded
+    as an approved ticket); the person themself, from an open session; or a holder of `users.reset_password` whose
+    scope covers the login (`login_scope_member`, so a head or a Department Administrator is 403 `not_delegable`).
+    The login must have an active app (409 `not_enrolled`), never be the Super Administrator's (403
+    `super_admin_cli_only`), and have no open reset ticket (409 `ticket_open`). An open ticket raises the usual
+    `admin_ticket` alert to the Super Administrator and mails the person a notice. `department_id` is the target's
+    primary-membership department, NULL for a State-tier login (the `ref_no` then on the State root's code)."""
+    from aslms.services import authenticators
+    from aslms.services import sessions as sessions_service
+
+    kind = AuthenticatorReset
+    p = kind.validate({"user_id": str(target.id), "reason": reason or ""})
+    if access.is_super_admin(target):
+        raise Forbidden(
+            "the Super Administrator's authenticator app is reset only from the server's command line",
+            "super_admin_cli_only",
+        )
+    sa = access.super_admin_member(session, user)
+    uid = user.user.id if isinstance(user, Member) else user.id
+    if sa is not None:
+        member, is_super = sa, True
+    elif target.id == uid:
+        member, is_super = access.primary_member(session, user), False
+        if member is None:
+            raise Forbidden(
+                "a login with no office asks the Super Administrator for a reset directly", "no_office"
+            )
+    else:
+        member, is_super = access.login_scope_member(session, user, target, "reset_password"), False
+    kind.check(session, p)
+    actor = access.actor_as(actor, member)
+    open_ticket = session.scalar(
+        select(AdminTicket).where(
+            AdminTicket.kind == TicketKind.AUTHENTICATOR_RESET,
+            AdminTicket.status == TicketStatus.OPEN,
+            AdminTicket.target_user_id == target.id,
+        )
+    )
+    if open_ticket is not None and not is_super:
+        raise Conflict(
+            "ticket_open", f"the login already has an open authenticator reset ticket ({open_ticket.ref_no})"
+        )
+    primary = access.primary_member(session, target)
+    dept = primary.department if primary is not None else None
+    ref = allocate_ref_no(
+        session,
+        (dept.code if dept is not None else memberships.state_root(session).code),
+        RecordType.TKT.value,
+    )
+    stored_payload = p.model_dump(mode="json")
+    common = {
+        "ref_no": ref,
+        "kind": TicketKind.AUTHENTICATOR_RESET,
+        "department_id": dept.id if dept is not None else None,
+        "target_user_id": target.id,
+        "target_membership_id": primary.membership_id if primary is not None else None,
+        "requested_by_user_id": member.user.id,
+        "requested_by_membership_id": member.membership_id,
+        "payload": stored_payload,
+        "request_remark": p.reason,
+        **snapshot(actor),
+    }
+    opened_after = {
+        "ticket_ref": ref,
+        "kind": TicketKind.AUTHENTICATOR_RESET.value,
+        "payload": stored_payload,
+    }
+    if not is_super:
+        t = AdminTicket(status=TicketStatus.OPEN, **common)
+        _insert(session, t)
+        write_audit(session, actor, "ticket.opened", "admin_ticket", t.id, after=opened_after)
+        _raise_opened_alert(session, t)
+        authenticators.reset_requested_notice(mailer, target, settings or _settings(), actor.name, ref)
+        return t
+    # the Super Administrator: applied at once, recorded as an approved ticket (an open one is superseded)
+    if open_ticket is not None:
+        _decide(
+            session,
+            actor,
+            open_ticket,
+            TicketStatus.REJECTED,
+            f"superseded by the Super Administrator's reset {ref}",
+        )
+    row = authenticators.active(session, target)
+    result = {
+        "authenticator_id": str(row.id),
+        "sessions_ended": len(sessions_service.open_rows(session, target.id)),
+    }
+    t = AdminTicket(status=TicketStatus.APPROVED, result=result, decision_remark=p.reason, **common)
+    _decider_snapshot(t, actor)
+    _insert(session, t)
+    authenticators.reset(
+        session, actor, target, settings or _settings(), mailer, by="ticket", reason=p.reason, ticket=t
+    )
+    write_audit(session, actor, "ticket.opened", "admin_ticket", t.id, after=opened_after)
+    write_audit(
+        session,
+        actor,
+        "ticket.approved",
+        "admin_ticket",
+        t.id,
+        after={"ticket_ref": ref, "result": result, "direct": True},
+    )
+    return t
+
+
 def record_direct_set(
     session: Session, actor: Actor, user: User | Member, department: Office, incoming: dict[str, Any]
 ) -> AdminTicket:
@@ -788,6 +1039,8 @@ def _insert(session: Session, t: AdminTicket) -> None:
     except IntegrityError as exc:
         if "ix_admin_tickets_one_open_head_change" in str(exc.orig):
             raise Conflict("ticket_open", "the department already has an open head-change ticket") from exc
+        if "ix_admin_tickets_one_open_authenticator_reset" in str(exc.orig):
+            raise Conflict("ticket_open", "the login already has an open authenticator reset ticket") from exc
         raise
 
 
@@ -831,29 +1084,36 @@ def _super_admin(session: Session, user: User | Member) -> Member:
 
 
 def approve(
-    session: Session, actor: Actor, user: User | Member, t: AdminTicket, remark: str | None = None
+    session: Session,
+    actor: Actor,
+    user: User | Member,
+    t: AdminTicket,
+    remark: str | None = None,
+    *,
+    mailer: Any = None,
+    settings: Any = None,
 ) -> AdminTicket:
-    """Decision 17: lock, re-check against the current state (the requester's rules), apply exactly what was
-    proposed; a moved world → 409 `ticket_stale`, audited `ticket.approve_refused`, the ticket stays open."""
+    """Decision 17: lock, re-check against the current state (the kind's own re-check), apply exactly what was
+    proposed; a moved world → 409 `ticket_stale`, audited `ticket.approve_refused`, the ticket stays open. A kind
+    with `remark_required` (`authenticator_reset`) refuses an approval without a remark (422 `bad_field`)."""
     sa = _super_admin(session, user)
     actor = access.actor_as(actor, sa)
+    kind = handler(t.kind)
+    if kind.remark_required and len((remark or "").strip()) < MIN_REJECT_REMARK:
+        raise TicketError(
+            "bad_field",
+            f"a decision remark of {MIN_REJECT_REMARK} to {MAX_REMARK} characters is required for this kind",
+            422,
+        )
     remark = _remark(remark)
     _lock_open(session, t)
-    kind = handler(t.kind)
     p = kind.validate(t.payload)
-    requester = session.get(UserMembership, t.requested_by_membership_id)
     try:
         with session.begin_nested():
-            if requester is None or not requester.is_active:
-                raise Conflict("requester_ended", "the requesting membership has ended")
-            checked = kind.check(session, p, super_admin=False, stale_code="ticket_stale")
-            if checked.incoming_membership is not None:
-                for m_id in (checked.incoming_membership.id,):
-                    session.execute(
-                        select(UserMembership.id).where(UserMembership.id == m_id).with_for_update()
-                    )
-            result = kind.apply(session, actor, p, t.ref_no, stale_code="ticket_stale")
-    except (Conflict, MembershipError, Forbidden, TicketError) as exc:
+            result = kind.recheck_and_apply(
+                session, actor, t, p, remark=remark, mailer=mailer, settings=settings
+            )
+    except (Conflict, MembershipError, Forbidden, TicketError, OtpError) as exc:
         reason = getattr(exc, "code", "stale")
         write_audit(
             session,
@@ -1199,18 +1459,19 @@ def ticket_item(session: Session, t: AdminTicket) -> dict[str, Any]:
     out = desc.get("outgoing") or {}
     target_user = session.get(User, t.target_user_id) if t.target_user_id else None
     now = _now()
+    target = desc.get("target") or {
+        "user_name": inc.get("user_name") or (target_user.full_name if target_user else None),
+        "designation": inc.get("designation"),
+        "role_from": inc.get("role_from"),
+        "role_to": "dept_head" if p.get("operation") in ("set", "replace") else out.get("role_to"),
+    }
     return {
         "ref_no": t.ref_no,
         "kind": TicketKind(t.kind).value,
         "status": TicketStatus(t.status).value,
         "department_code": _department_code(session, t),
         "operation": p.get("operation"),
-        "target": {
-            "user_name": inc.get("user_name") or (target_user.full_name if target_user else None),
-            "designation": inc.get("designation"),
-            "role_from": inc.get("role_from"),
-            "role_to": "dept_head" if p.get("operation") in ("set", "replace") else out.get("role_to"),
-        },
+        "target": target,
         "requested_by": {
             "name": t.actor_name,
             "designation": t.actor_designation,
@@ -1256,7 +1517,7 @@ def ticket_out(session: Session, user: User | Member, t: AdminTicket) -> dict[st
     open_ = TicketStatus(t.status) == TicketStatus.OPEN
     out: dict[str, Any] = {
         **item,
-        "payload": handler(t.kind).describe(session, t),
+        "payload": {k: v for k, v in handler(t.kind).describe(session, t).items() if k != "target"},
         "request_remark": t.request_remark,
         "decision_remark": t.decision_remark,
         "result": t.result,

@@ -296,6 +296,9 @@ class Permission(enum.StrEnum):
     # Update From the Court on the case (design data-collection-redesign, decision 50; appended so earlier sort
     # orders stay): the case's details and missing order PDFs fetched at once; the super admin's by default
     CASES_UPDATE_FROM_COURT = "cases.update_from_court"
+    # Sign-In Security (design totp-authenticator, decision 4; appended so earlier sort orders stay): which optional
+    # sign-in methods people may switch on; reserved to the Super Administrator like admin.tickets
+    ADMIN_SIGN_IN_SECURITY = "admin.sign_in_security"
 
     @property
     def module(self) -> str:
@@ -318,6 +321,17 @@ class TicketKind(enum.StrEnum):
     """Requests that need the super admin's decision (design `user-memberships`, decision 17)."""
 
     HEAD_CHANGE = "head_change"
+    # design totp-authenticator, decision 14: a login's authenticator app reset after a lost phone
+    AUTHENTICATOR_RESET = "authenticator_reset"
+
+
+class SecondFactor(enum.StrEnum):
+    """The second step of sign-in (design `totp-authenticator`, decision 2): `email` is the base method (the e-mailed
+    code) and `totp` the optional authenticator app. SMS is a planned method with no member and no row yet
+    (decision 3)."""
+
+    EMAIL = "email"
+    TOTP = "totp"
 
 
 class GeneralRequestKind(enum.StrEnum):
@@ -392,6 +406,12 @@ class RefGeneralRequestKind(RefMixin, Base):
     __tablename__ = "ref_general_request_kind"
 
 
+class RefSecondFactor(RefMixin, Base):
+    """The second-factor methods (design `totp-authenticator`, migration 0053)."""
+
+    __tablename__ = "ref_second_factor"
+
+
 class RefPermission(RefMixin, Base):
     __tablename__ = "ref_permission"
     module: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
@@ -422,6 +442,7 @@ REF_TABLES: dict[str, tuple[type, type[enum.Enum]]] = {
     "ref_permission": (RefPermission, Permission),
     "ref_ticket_kind": (RefTicketKind, TicketKind),
     "ref_general_request_kind": (RefGeneralRequestKind, GeneralRequestKind),
+    "ref_second_factor": (RefSecondFactor, SecondFactor),
 }
 
 # Codes kept as Python members (old rows still load) but retired: `aslms seed` sets their `ref_*` rows

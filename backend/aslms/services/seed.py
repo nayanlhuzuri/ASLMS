@@ -36,10 +36,14 @@ from aslms.domain.reference import (
     RefPermission,
     RefRecordType,
     RefRole,
+    RefSecondFactor,
+    RefTicketKind,
     Role,
+    SecondFactor,
     Stage,
+    TicketKind,
 )
-from aslms.services import insights_groups, scoring_settings
+from aslms.services import insights_groups, scoring_settings, second_factor
 from aslms.services.access_seed import PERMISSION_LABELS, seed_matrix, seed_super_admin
 
 
@@ -292,7 +296,29 @@ EVENT_TYPE_LABELS = {
 }
 
 
+# design totp-authenticator (the same rows as migration 0053)
+SECOND_FACTOR_COLUMNS = {
+    SecondFactor.EMAIL: ("E-mail Code", "A 6-digit code e-mailed to the login's address"),
+    SecondFactor.TOTP: (
+        "Authenticator App",
+        "A 6-digit code from an authenticator app on the person's phone",
+    ),
+}
+TICKET_KIND_COLUMNS = {
+    TicketKind.AUTHENTICATOR_RESET: (
+        "Authenticator App Reset",
+        "Reset a login's authenticator app after a lost phone; decided by the Super Administrator",
+    ),
+}
+
+
 def _extra_columns(model: type, member: enum.Enum) -> dict:
+    if model is RefSecondFactor:
+        label, description = SECOND_FACTOR_COLUMNS[member]
+        return {"label": label, "description": description}
+    if model is RefTicketKind and member in TICKET_KIND_COLUMNS:
+        label, description = TICKET_KIND_COLUMNS[member]
+        return {"label": label, "description": description}
     if model is RefCaseStage:
         out = {"phase": STAGE_PHASE.get(member, "main")}
         if member in STAGE_LABELS:
@@ -575,6 +601,7 @@ def seed_all(session: Session) -> SeedReport:
     seed_matrix(session, report)
     seed_super_admin(session, report, root)
     scoring_settings.seed_default(session, report)
+    second_factor.seed_default(session, report)  # design totp-authenticator, decision 3
     # design state-insights, decisions 14 to 16: the groupings (the same lists as migration 0039)
     insights_groups.seed(session, report)
     return report

@@ -37,6 +37,7 @@ from aslms.api.routers import ownership as ownership_router
 from aslms.api.routers import precedent_notes as precedent_notes_router
 from aslms.api.routers import reference as reference_router
 from aslms.api.routers import reports as reports_router
+from aslms.api.routers import sign_in_security as sign_in_security_router
 from aslms.api.routers import sourcetrace as sourcetrace_router
 from aslms.api.routers import summaries as summaries_router
 from aslms.api.routers import system_health as system_health_router
@@ -125,6 +126,7 @@ def create_app(settings: Settings | None = None, session_factory=None, apart_ses
     app.include_router(ownership_router.router)
     app.include_router(alerts_router.router)
     app.include_router(tickets_router.router)
+    app.include_router(sign_in_security_router.router)
     app.include_router(general_requests_router.router)
     app.include_router(general_requests_router.admin_router)
     app.include_router(workflow_router.router)

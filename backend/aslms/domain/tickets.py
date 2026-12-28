@@ -51,6 +51,16 @@ class AdminTicket(TimestampMixin, RefNoMixin, ActorSnapshotMixin, Base):
             unique=True,
             postgresql_where=text("kind = 'head_change' AND status = 'open'"),
         ),
+        # design totp-authenticator (migration 0053): a reset names its login; one open reset per login
+        CheckConstraint(
+            "kind <> 'authenticator_reset' OR target_user_id IS NOT NULL", name="authenticator_reset"
+        ),
+        Index(
+            "ix_admin_tickets_one_open_authenticator_reset",
+            "target_user_id",
+            unique=True,
+            postgresql_where=text("kind = 'authenticator_reset' AND status = 'open'"),
+        ),
         Index("ix_admin_tickets_status_created", "status", "created_at"),
         Index("ix_admin_tickets_department_status", "department_id", "status"),
     )

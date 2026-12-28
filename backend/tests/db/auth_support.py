@@ -71,6 +71,51 @@ def sign_in(api: TestClient, email: str, password: str, **extra) -> dict:
     return v.json()
 
 
+def app_secret(setup: dict) -> bytes:
+    """The authenticator secret from a setup answer's key text (design `totp-authenticator`)."""
+    import base64
+
+    raw = setup["key_text"].replace(" ", "")
+    return base64.b32decode(raw + "=" * (-len(raw) % 8))
+
+
+def app_code(secret: bytes, offset_steps: int = 0) -> str:
+    """The app's code now (the services' clock, `otp.utcnow`), `offset_steps` steps away."""
+    from aslms.services import otp, totp
+
+    return totp.code_at(secret, totp.step_at(otp.utcnow()) + offset_steps)
+
+
+def unspend_step(api: TestClient, email: str) -> None:
+    """Moves the login's `last_used_step` back, so a test may sign the same login in twice within one 30-second step
+    (the clock, not the replay rule)."""
+    with api.app.state.session_factory() as s:
+        s.execute(
+            sa.text(
+                "UPDATE user_authenticators SET last_used_step = last_used_step - 3 WHERE state = 'active' "
+                "AND last_used_step IS NOT NULL AND user_id = (SELECT id FROM users WHERE email = :e)"
+            ),
+            {"e": email.strip().lower()},
+        )
+        s.commit()
+
+
+def sign_in_with_app(api: TestClient, email: str, password: str, secret: bytes, **extra) -> dict:
+    """Both steps for a login with the authenticator app: the challenge asks for the app's code (nothing is mailed);
+    the code is computed from `secret`. The verify answer."""
+    unspend_step(api, email)
+    r = start(api, email, password, **extra)
+    assert r.status_code == 200, r.text
+    assert r.json()["method"] == "totp" and r.json()["sent_to"] is None, r.text
+    device = {k: v for k, v in extra.items() if k in ("device_token", "device_label")}
+    v = api.post(
+        "/auth/otp/verify",
+        json={"challenge_id": r.json()["challenge_id"], "code": app_code(secret), **device},
+    )
+    assert v.status_code == 200, v.text
+    return v.json()
+
+
 def ready_all(session) -> None:
     """Fixture logins skip the first-sign-in steps (own password, profile confirmation) unless a test is about
     them: both flags cleared for every login in the session's database."""
@@ -127,6 +172,8 @@ def bearer(api: TestClient, email: str, password: str) -> dict:
 __all__ = [
     "age_codes",
     "age_session",
+    "app_code",
+    "app_secret",
     "bearer",
     "forget_devices",
     "last_code",
@@ -134,5 +181,7 @@ __all__ = [
     "ready",
     "ready_all",
     "sign_in",
+    "sign_in_with_app",
     "start",
+    "unspend_step",
 ]

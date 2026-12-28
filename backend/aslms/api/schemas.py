@@ -64,6 +64,9 @@ class UserOut(BaseModel):
     last_login_at: datetime | None
     created_at: datetime
     memberships: list[MembershipOut] = Field(default_factory=list)
+    authenticator_enabled: bool = Field(
+        False, description="the login has the authenticator app switched on (design totp-authenticator)"
+    )
 
 
 class MeOut(BaseModel):
@@ -2533,7 +2536,15 @@ class LoginStepOut(BaseModel):
     step: Literal["otp"] = "otp"
     challenge_id: uuid.UUID
     purpose: str
-    sent_to: str
+    method: Literal["email", "totp"] = Field(
+        "email",
+        description="how the second step is proved (design totp-authenticator): totp for a login with the "
+        "authenticator app switched on, else email",
+    )
+    recovery_allowed: bool = Field(
+        False, description="a totp step with a live recovery code: the portal may offer Use a Recovery Code"
+    )
+    sent_to: str | None = Field(description="the masked address the code was e-mailed to; null for totp")
     expires_in: int
     resend_after: int
 
@@ -2563,6 +2574,141 @@ class ResetConfirmIn(BaseModel):
     challenge_id: uuid.UUID
     code: str = Field(pattern=r"^[0-9]{6}$")
     new_password: str = Field(min_length=1, max_length=200)
+    authenticator_code: str | None = Field(
+        None,
+        pattern=r"^[0-9]{6}$",
+        description="the code from the authenticator app, required for a login with the app (design "
+        "totp-authenticator, decision 16); without it 409 authenticator_code_required",
+    )
+
+
+# ------------------------------------------------------------------------------------------------ authenticator app
+
+
+class RecoveryVerifyIn(BaseModel):
+    challenge_id: uuid.UUID
+    recovery_code: str = Field(
+        min_length=1, max_length=40, description="XXXXX-XXXXX-XXXXX-XXXXX; case, spaces and dashes ignored"
+    )
+    device_token: str | None = Field(None, max_length=200)
+    device_label: str | None = Field(None, max_length=200)
+
+
+class RecoveryTokenOut(TokenOut):
+    recovery_code: str = Field(description="the new recovery code, shown once; the used one has ended")
+
+
+class AuthenticatorStateOut(BaseModel):
+    available: bool = Field(description="the method is on for new set-ups and the server's key is usable")
+    state: Literal["none", "pending", "active"]
+    confirmed_at: datetime | None
+    last_used_at: datetime | None
+    has_recovery_code: bool
+    can_replace_without_code: bool = Field(
+        description="this session was opened with a recovery code, so a replacement needs no current code"
+    )
+
+
+class AuthenticatorSetupIn(BaseModel):
+    current_code: str | None = Field(
+        None, pattern=r"^[0-9]{6}$", description="a code from the current app, for a replacement"
+    )
+
+
+class AuthenticatorSetupOut(BaseModel):
+    setup_id: uuid.UUID
+    otpauth_uri: str = Field(description="the otpauth:// address of the new key; shown once, never again")
+    key_text: str = Field(description="the key in groups of four letters, for typing into the app")
+    qr_data_uri: str = Field(description="an SVG QR code of otpauth_uri as a data: address")
+    issuer: str
+    account: str
+    expires_in: int
+    attempts: int
+
+
+class AuthenticatorConfirmIn(BaseModel):
+    setup_id: uuid.UUID
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class AuthenticatorConfirmOut(BaseModel):
+    recovery_code: str = Field(description="shown once")
+    authenticator: AuthenticatorStateOut
+
+
+class AuthenticatorCodeIn(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class RecoveryCodeOut(BaseModel):
+    recovery_code: str = Field(description="shown once; the earlier recovery code has ended")
+
+
+class AuthenticatorResetRequestIn(BaseModel):
+    reason: str = Field(min_length=10, max_length=500)
+
+
+class AuthenticatorResetIn(BaseModel):
+    user_id: uuid.UUID
+    reason: str = Field(min_length=10, max_length=500)
+
+
+class UserAuthenticatorOut(BaseModel):
+    enabled: bool
+    confirmed_at: datetime | None
+    last_used_at: datetime | None
+    open_reset_ticket: str | None = Field(
+        description="the reference of an open Authenticator App Reset ticket"
+    )
+
+
+class UserDetailOut(UserOut):
+    """`GET /admin/users/{id}`: the login with its authenticator line (design totp-authenticator)."""
+
+    authenticator: UserAuthenticatorOut
+
+
+class SignInSecurityCurrentOut(BaseModel):
+    version: int
+    methods_enabled: list[str]
+    reason: str
+    changed_by: str | None
+    valid_from: datetime | None
+
+
+class SignInMethodOut(BaseModel):
+    code: str
+    label: str
+    available: bool
+    enabled: bool
+    always_on: bool
+    needs: list[str] | None = Field(None, description="what a planned method needs before it can be built")
+    logins_using: int
+
+
+class SignInSecurityVersionOut(BaseModel):
+    version: int
+    methods_enabled: list[str]
+    reason: str
+    changed_by: str | None
+    valid_from: datetime | None
+    valid_to: datetime | None
+
+
+class SignInSecurityOut(BaseModel):
+    current: SignInSecurityCurrentOut
+    methods: list[SignInMethodOut]
+    history: list[SignInSecurityVersionOut]
+
+
+class SignInSecurityIn(BaseModel):
+    methods_enabled: list[str] = Field(
+        max_length=10,
+        description="the optional methods people may switch on; email is always on and not listed",
+    )
+    reason: str | None = Field(
+        None, max_length=2000, description="3 to 500 characters; checked by the server (422 bad_field)"
+    )
 
 
 class PasswordChangeIn(BaseModel):

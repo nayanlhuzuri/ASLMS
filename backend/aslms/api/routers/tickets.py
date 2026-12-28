@@ -5,7 +5,11 @@ supporting documents (attach while open, download, archive). Visibility is decid
 
 The head-change request is multipart: the `request` form field holds the JSON request
 (`{department, operation, incoming?, outgoing?, request_remark?, files?: [{doc_type, doc_date?, description?}]}`,
-`files` describing the uploaded parts in order) and `files` the uploaded parts (at most 5)."""
+`files` describing the uploaded parts in order) and `files` the uploaded parts (at most 5).
+
+`POST /admin/tickets/authenticator-reset` (design `totp-authenticator`, decision 14) opens an Authenticator App
+Reset ticket for a login in the caller's scope; the list, a ticket and withdraw are open to any signed-in login,
+which sees the tickets it raised (visibility in SQL)."""
 
 from __future__ import annotations
 
@@ -17,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from aslms.api import schemas
-from aslms.api.deps import actor_of, get_scanner, get_session, require_any
+from aslms.api.deps import actor_of, current_user, get_mailer, get_scanner, get_session, require_any
 from aslms.api.errors import HANDLED, http_error, list_error
 from aslms.api.routers.documents import _serve, dispatch_extract
 from aslms.domain.org import User
@@ -27,6 +31,7 @@ from aslms.services import tickets
 from aslms.services.documents import FileMissing, UploadRefused
 from aslms.services.list_search import ListSearchError
 from aslms.services.list_sort import ListSortError
+from aslms.services.mailer import Mailer
 from aslms.services.scanner import Scanner
 from aslms.services.storage import LocalStore
 
@@ -134,6 +139,44 @@ def request_head_change(
     return JSONResponse(status_code=code, content=json.loads(out.model_dump_json()))
 
 
+@router.post(
+    "/authenticator-reset", status_code=status.HTTP_202_ACCEPTED, response_model=schemas.TicketDetailOut
+)
+def request_authenticator_reset(
+    body: schemas.AuthenticatorResetIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(require_any(Permission.USERS_RESET_PASSWORD, Permission.ADMIN_TICKETS)),
+    mailer: Mailer = Depends(get_mailer),
+):
+    """A lost phone: 202 with an open ticket for the Super Administrator's decision, or 201 with the reset already
+    applied when the Super Administrator raises it (every session of the login ends). 404 for a login outside the
+    caller's scope, as `/admin/users`; 403 `super_admin_cli_only`, `not_delegable`; 409 `ticket_open`,
+    `not_enrolled`."""
+    from aslms.api.routers.users import _load
+
+    target = _load(session, user, body.user_id)
+    try:
+        t = tickets.request_authenticator_reset(
+            session,
+            actor_of(request, user, session),
+            user,
+            target,
+            body.reason,
+            mailer=mailer,
+            settings=request.app.state.settings,
+        )
+    except HANDLED as exc:
+        raise http_error(exc) from exc
+    out = _detail(session, user, t)
+    code = (
+        status.HTTP_201_CREATED
+        if TicketStatus(t.status) == TicketStatus.APPROVED
+        else status.HTTP_202_ACCEPTED
+    )
+    return JSONResponse(status_code=code, content=json.loads(out.model_dump_json()))
+
+
 @router.get("", response_model=schemas.TicketListOut)
 def list_tickets(
     status_: str | None = Query("open", alias="status"),
@@ -148,9 +191,9 @@ def list_tickets(
     limit: int = 50,
     offset: int = 0,
     session: Session = Depends(get_session),
-    user: User = Depends(panel),
+    user: User = Depends(current_user),
 ) -> schemas.TicketListOut:
-    """Oldest first; `status` = `open` (default), `approved`, `rejected`, `withdrawn` or `all`. Design list-search,
+    """Any signed-in login sees the tickets it may see (decision 18, and the ones it raised). Oldest first; `status` = `open` (default), `approved`, `rejected`, `withdrawn` or `all`. Design list-search,
     round 3: `q` narrows (400 `bad_q`), `total_all` is the count without it; `sort` and `dir` order (400
     `bad_sort`)."""
     try:
@@ -187,7 +230,7 @@ def ticket_counts(
 
 @router.get("/{ref}", response_model=schemas.TicketDetailOut)
 def get_ticket(
-    ref: str, session: Session = Depends(get_session), user: User = Depends(panel)
+    ref: str, session: Session = Depends(get_session), user: User = Depends(current_user)
 ) -> schemas.TicketDetailOut:
     return _detail(session, user, _ticket(session, user, ref))
 
@@ -199,12 +242,21 @@ def approve(
     body: schemas.TicketRemarkIn | None = None,
     session: Session = Depends(get_session),
     user: User = Depends(panel),
+    mailer: Mailer = Depends(get_mailer),
 ) -> schemas.TicketDetailOut:
     """The super admin applies exactly what was proposed; 409 `ticket_closed`, `ticket_stale` (with the
-    reason; audited, the ticket stays open)."""
+    reason; audited, the ticket stays open). An Authenticator App Reset needs a remark (422 `bad_field`)."""
     t = _ticket(session, user, ref)
     try:
-        tickets.approve(session, actor_of(request, user, session), user, t, body.remark if body else None)
+        tickets.approve(
+            session,
+            actor_of(request, user, session),
+            user,
+            t,
+            body.remark if body else None,
+            mailer=mailer,
+            settings=request.app.state.settings,
+        )
     except tickets.TicketStale as exc:
         session.commit()  # the refusal's audit row survives
         raise http_error(exc) from exc
@@ -235,7 +287,7 @@ def withdraw(
     request: Request,
     body: schemas.TicketRemarkIn | None = None,
     session: Session = Depends(get_session),
-    user: User = Depends(panel),
+    user: User = Depends(current_user),
 ) -> schemas.TicketDetailOut:
     t = _ticket(session, user, ref)
     try:

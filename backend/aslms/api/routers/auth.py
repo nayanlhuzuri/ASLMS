@@ -1,7 +1,8 @@
 """`/auth/*` and `/me` (design `otp-and-profile`, "API"): sign-in in two steps (password, then the e-mailed
 code), code resend, password reset by e-mail, refresh with reuse detection, logout; the caller's own login,
 password, profile and devices; `POST /me/activity`, the only request that counts as the person's activity (design
-`session-timeout`, decisions 4 and 14).
+`session-timeout`, decisions 4 and 14). The authenticator app (design `totp-authenticator`): the recovery sign-in,
+the person's own set-up, confirmation, new recovery code, switching off and reset request under `/me/authenticator`.
 
 Decision 5: a refused sign-in step is *returned* as a response, never raised, so the request transaction
 commits the attempt counter, the spent code, the audit row and any revocation with it. Every error carries
@@ -17,9 +18,11 @@ from sqlalchemy.orm import Session
 
 from aslms.api import schemas
 from aslms.api.deps import actor_of, current_user, current_user_pending, get_mailer, get_session
+from aslms.api.errors import HANDLED, http_error
 from aslms.api.security import revoke_refresh_token
-from aslms.domain.org import Office, SessionEndReason, User
-from aslms.services import access, auth, memberships, profile, sessions
+from aslms.domain.org import Office, SessionEndReason, User, UserSession
+from aslms.domain.tickets import TicketStatus
+from aslms.services import access, auth, authenticators, memberships, profile, sessions, tickets
 from aslms.services.assistant import portal_mode
 from aslms.services.audit import write_audit
 from aslms.services.mailer import Mailer
@@ -97,13 +100,28 @@ def _client(
     )
 
 
+def own_user_out(session: Session, user: User, *, functions: bool = False) -> schemas.UserOut:
+    """The caller's own login, with `authenticator_enabled` (design `totp-authenticator`)."""
+    out = user_out(session, user, functions=functions)
+    out.authenticator_enabled = authenticators.active(session, user) is not None
+    return out
+
+
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _no_store(model, status_code: int = status.HTTP_200_OK) -> JSONResponse:
+    """An answer carrying a secret or a recovery code: never cached (design `totp-authenticator`, "API")."""
+    return JSONResponse(status_code=status_code, content=model.model_dump(mode="json"), headers=NO_STORE)
+
+
 def _token_out(session: Session, signed: auth.Signed) -> schemas.TokenOut:
     return schemas.TokenOut(
         access_token=signed.access_token,
         refresh_token=signed.refresh_token,
         expires_in=signed.expires_in,
         session_expires_in=signed.session_expires_in,
-        user=user_out(session, signed.user),
+        user=own_user_out(session, signed.user),
         next_step=signed.next_step,
         device_token=signed.device_token,
     )
@@ -114,6 +132,8 @@ def _step_out(step: auth.LoginStep | auth.ResetStep):
         return schemas.LoginStepOut(
             challenge_id=step.challenge_id,
             purpose=step.purpose,
+            method=step.method,
+            recovery_allowed=step.recovery_allowed,
             sent_to=step.sent_to,
             expires_in=step.expires_in,
             resend_after=step.resend_after,
@@ -136,9 +156,10 @@ def login(
     session: Session = Depends(get_session),
     mailer: Mailer = Depends(get_mailer),
 ):
-    """Step one: e-mail and password; a 6-digit code is e-mailed (every sign-in). 401 `invalid_credentials`
-    (one answer for a wrong e-mail, a wrong password and a disabled login), 429 `locked` / `too_many_codes`,
-    502 `mail_failed`, 503 `mail_not_configured`."""
+    """Step one: e-mail and password; a 6-digit code is e-mailed (every sign-in), or, for a login with the
+    authenticator app, the app's code is asked for (`method` `totp`, nothing sent; design `totp-authenticator`).
+    401 `invalid_credentials` (one answer for a wrong e-mail, a wrong password and a disabled login), 429 `locked` /
+    `too_many_codes`, 502 `mail_failed`, 503 `mail_not_configured`."""
     try:
         step = auth.start_login(
             session,
@@ -160,8 +181,9 @@ def verify_code(
     session: Session = Depends(get_session),
     mailer: Mailer = Depends(get_mailer),
 ):
-    """Step two: the code; the tokens, `next_step`, and a `device_token` when the device is new. 401
-    `otp_invalid` with `attempts_left`, 401 `otp_expired` (expired or spent), 429 `locked`."""
+    """Step two: the code (checked by the challenge's method); the tokens, `next_step`, and a `device_token` when
+    the device is new. 401 `otp_invalid` with `attempts_left` (a replayed app code too), 401 `otp_expired` (expired
+    or spent), 429 `locked`, 503 `authenticator_unavailable` (the server's key is missing)."""
     try:
         signed = auth.complete_login(
             session,
@@ -184,12 +206,40 @@ def resend_code(
     mailer: Mailer = Depends(get_mailer),
 ):
     """A new code for a challenge (the old one ends). Sign-in: 429 `too_many_codes` with `retry_after` inside
-    the wait. A reset challenge (or an unknown id): the neutral 202 answer of the reset request."""
+    the wait; 409 `nothing_to_resend` on an authenticator-app challenge. A reset challenge (or an unknown id): the
+    neutral 202 answer of the reset request."""
     try:
         step = auth.resend(session, body.challenge_id, _client(request), mailer, request.app.state.settings)
     except REFUSED as exc:
         return _refused(exc)
     return _step_out(step)
+
+
+@router.post("/auth/recovery/verify", response_model=schemas.RecoveryTokenOut)
+def verify_recovery(
+    body: schemas.RecoveryVerifyIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    mailer: Mailer = Depends(get_mailer),
+):
+    """Step two with the recovery code instead of the app's code (design `totp-authenticator`, decision 11): the
+    tokens and a new recovery code, shown once. 401 `otp_invalid` with `attempts_left` (counted), 401
+    `otp_expired`, 409 `no_recovery_code` (also for an e-mail challenge), 429 `locked`."""
+    try:
+        signed = auth.complete_with_recovery(
+            session,
+            body.challenge_id,
+            body.recovery_code,
+            _client(request, body.device_token, body.device_label),
+            mailer,
+            request.app.state.settings,
+        )
+    except REFUSED as exc:
+        return _refused(exc)
+    out = schemas.RecoveryTokenOut(
+        **_token_out(session, signed).model_dump(), recovery_code=signed.recovery_code or ""
+    )
+    return _no_store(out)
 
 
 @router.post(
@@ -213,8 +263,10 @@ def password_reset_request(
 def password_reset_confirm(
     body: schemas.ResetConfirmIn, request: Request, session: Session = Depends(get_session)
 ):
-    """The code and a new password; every session ends; the user signs in again. 401 `otp_invalid`, 429
-    `locked`, 422 `weak_password`."""
+    """The code and a new password; every session ends; the user signs in again. A login with the authenticator
+    app also gives `authenticator_code` (design `totp-authenticator`, decision 16): 409
+    `authenticator_code_required` after a right e-mailed code without it. 401 `otp_invalid`, 429 `locked`, 422
+    `weak_password`."""
     try:
         auth.confirm_reset(
             session,
@@ -223,6 +275,7 @@ def password_reset_confirm(
             body.new_password,
             _client(request),
             request.app.state.settings,
+            authenticator_code=body.authenticator_code,
         )
     except REFUSED as exc:
         return _refused(exc)
@@ -288,7 +341,7 @@ def me(
     `memberships` for a login after its last exit (design `user-memberships`, decision 22). `assistant_mode` says
     whether the portal shows the Case Assistant (design `assistant`, "API")."""
     return schemas.MeOut(
-        user=user_out(session, user),
+        user=own_user_out(session, user),
         memberships=membership_list(session, user, functions=True),
         functions=sorted(access.effective_permissions(session, user)),
         assistant_mode=portal_mode(request.app.state.settings),
@@ -396,3 +449,164 @@ def revoke_my_device(
     except REFUSED as exc:
         return _refused(exc)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ------------------------------------------------------------------------------------------------ authenticator app
+
+
+def _session_row(session: Session, request: Request) -> UserSession | None:
+    sid = getattr(request.state, "auth_session_id", None)
+    return session.get(UserSession, sid) if sid is not None else None
+
+
+def _app_state(session: Session, request: Request, user: User) -> schemas.AuthenticatorStateOut:
+    return schemas.AuthenticatorStateOut(
+        **authenticators.state(session, user, request.app.state.settings, _session_row(session, request))
+    )
+
+
+@router.get("/me/authenticator", response_model=schemas.AuthenticatorStateOut)
+def authenticator_state(
+    request: Request, session: Session = Depends(get_session), user: User = Depends(current_user)
+) -> schemas.AuthenticatorStateOut:
+    """The caller's authenticator app: whether it may be set up now, its state and dates, whether a recovery code
+    is live. Never the secret (design `totp-authenticator`)."""
+    return _app_state(session, request, user)
+
+
+@router.post("/me/authenticator/setup", response_model=schemas.AuthenticatorSetupOut)
+def authenticator_setup(
+    request: Request,
+    body: schemas.AuthenticatorSetupIn | None = None,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+):
+    """A new key, shown once as a QR code, an address and grouped text; confirm with a first code within
+    `AUTH_TOTP_SETUP_MINUTES`. A replacement gives `current_code` unless this session was opened with a recovery
+    code. 409 `method_disabled`, `already_enrolled`; 401 `otp_invalid` (a wrong `current_code`, counted); 429
+    `too_many_setups`; 503 `authenticator_unavailable`."""
+    try:
+        start = authenticators.start_setup(
+            session,
+            actor_of(request, user, session),
+            user,
+            request.app.state.settings,
+            current_code=body.current_code if body else None,
+            session_row=_session_row(session, request),
+        )
+    except REFUSED as exc:
+        return _refused(exc)
+    return _no_store(
+        schemas.AuthenticatorSetupOut(
+            setup_id=start.setup_id,
+            otpauth_uri=start.otpauth_uri,
+            key_text=start.key_text,
+            qr_data_uri=start.qr_data_uri,
+            issuer=start.issuer,
+            account=start.account,
+            expires_in=start.expires_in,
+            attempts=start.attempts,
+        )
+    )
+
+
+@router.post("/me/authenticator/confirm", response_model=schemas.AuthenticatorConfirmOut)
+def authenticator_confirm(
+    body: schemas.AuthenticatorConfirmIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+    mailer: Mailer = Depends(get_mailer),
+):
+    """The first code from the app switches it on and returns the recovery code once. 401 `otp_invalid` with
+    `attempts_left` (not counted toward the sign-in lock); 410 `setup_expired` (also after the last try)."""
+    try:
+        recovery, _row = authenticators.confirm_setup(
+            session,
+            actor_of(request, user, session),
+            user,
+            body.setup_id,
+            body.code,
+            request.app.state.settings,
+            mailer,
+            session_row=_session_row(session, request),
+        )
+    except REFUSED as exc:
+        return _refused(exc)
+    return _no_store(
+        schemas.AuthenticatorConfirmOut(
+            recovery_code=recovery, authenticator=_app_state(session, request, user)
+        )
+    )
+
+
+@router.post("/me/authenticator/recovery-code", response_model=schemas.RecoveryCodeOut)
+def authenticator_recovery_code(
+    body: schemas.AuthenticatorCodeIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+):
+    """A new recovery code for a current app code; the old one ends. 401 `otp_invalid` (counted), 409
+    `not_enrolled`."""
+    try:
+        code = authenticators.new_recovery_code_for(
+            session, actor_of(request, user, session), user, body.code, request.app.state.settings
+        )
+    except REFUSED as exc:
+        return _refused(exc)
+    return _no_store(schemas.RecoveryCodeOut(recovery_code=code))
+
+
+@router.post("/me/authenticator/remove", status_code=status.HTTP_204_NO_CONTENT)
+def authenticator_remove(
+    body: schemas.AuthenticatorCodeIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+    mailer: Mailer = Depends(get_mailer),
+):
+    """Switches the app off with a current app code; the next sign-in e-mails a code again; this session is kept.
+    Any login, the Super Administrator included. 401 `otp_invalid` (counted), 409 `not_enrolled`."""
+    try:
+        authenticators.remove(
+            session, actor_of(request, user, session), user, body.code, request.app.state.settings, mailer
+        )
+    except REFUSED as exc:
+        return _refused(exc)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/me/authenticator/reset-request",
+    response_model=schemas.TicketDetailOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def authenticator_reset_request(
+    body: schemas.AuthenticatorResetRequestIn,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+    mailer: Mailer = Depends(get_mailer),
+):
+    """Opens an Authenticator App Reset ticket for the caller's own login (a phone lost while still signed in).
+    409 `ticket_open`, `not_enrolled`; 403 `super_admin_cli_only`, `no_office`."""
+    try:
+        t = tickets.request_authenticator_reset(
+            session,
+            actor_of(request, user, session),
+            user,
+            user,
+            body.reason,
+            mailer=mailer,
+            settings=request.app.state.settings,
+        )
+    except HANDLED as exc:
+        raise http_error(exc) from exc
+    out = schemas.TicketDetailOut(**tickets.ticket_out(session, user, t))
+    code = (
+        status.HTTP_201_CREATED
+        if TicketStatus(t.status) == TicketStatus.APPROVED
+        else status.HTTP_202_ACCEPTED
+    )
+    return JSONResponse(status_code=code, content=out.model_dump(mode="json"))

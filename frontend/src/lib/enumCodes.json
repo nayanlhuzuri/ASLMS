@@ -13,6 +13,11 @@
     "assistant.court_order_opened",
     "assistant.internal_included",
     "assistant.similar_searched",
+    "auth.authenticator_enrolled",
+    "auth.authenticator_removed",
+    "auth.authenticator_reset",
+    "auth.authenticator_setup_failed",
+    "auth.authenticator_setup_started",
     "auth.device_revoked",
     "auth.locked",
     "auth.login",
@@ -24,10 +29,14 @@
     "auth.password_changed",
     "auth.password_reset",
     "auth.password_reset_requested",
+    "auth.recovery_code_issued",
+    "auth.recovery_code_used",
     "auth.refresh_reused",
     "auth.session_limit",
+    "auth.settings_changed",
     "auth.signed_out",
     "auth.signed_out_idle",
+    "auth.totp_rekeyed",
     "case.closed",
     "case.court_duplicate_linked",
     "case.fetch_court",
@@ -374,6 +383,18 @@
       "research",
       "my_cases",
       "my_work"
+    ],
+    "AuthenticatorEndReason": [
+      "abandoned",
+      "replaced",
+      "removed",
+      "reset_by_ticket",
+      "reset_by_cli"
+    ],
+    "AuthenticatorState": [
+      "pending",
+      "active",
+      "ended"
     ],
     "CaseEntryLookupOutcome": [
       "found",
@@ -935,7 +956,8 @@
       "admin.courts",
       "cases.enter",
       "cases.enter_bulk",
-      "cases.update_from_court"
+      "cases.update_from_court",
+      "admin.sign_in_security"
     ],
     "PermissionEffect": [
       "grant",
@@ -982,6 +1004,11 @@
       "ALR",
       "TKT",
       "GRQ"
+    ],
+    "RecoveryCodeEndReason": [
+      "used",
+      "replaced",
+      "authenticator_ended"
     ],
     "ResearchChunkKind": [
       "order_body",
@@ -1037,6 +1064,10 @@
       "high",
       "medium"
     ],
+    "SecondFactor": [
+      "email",
+      "totp"
+    ],
     "SessionEndReason": [
       "signed_out",
       "idle",
@@ -1048,6 +1079,11 @@
       "critical",
       "high",
       "normal"
+    ],
+    "SignInProof": [
+      "email_code",
+      "authenticator_code",
+      "recovery_code"
     ],
     "SnapshotSource": [
       "cnr",
@@ -1107,7 +1143,8 @@
       "none"
     ],
     "TicketKind": [
-      "head_change"
+      "head_change",
+      "authenticator_reset"
     ],
     "TicketStatus": [
       "open",

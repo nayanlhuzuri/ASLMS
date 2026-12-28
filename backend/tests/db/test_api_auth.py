@@ -101,7 +101,17 @@ def test_password_then_code_gives_tokens_and_one_answer_for_bad_credentials(api)
     step = start(api, EDU_OFF, PW)
     assert step.status_code == 200
     body = step.json()
-    assert set(body) == {"step", "challenge_id", "purpose", "sent_to", "expires_in", "resend_after"}
+    assert set(body) == {
+        "step",
+        "challenge_id",
+        "purpose",
+        "method",
+        "recovery_allowed",
+        "sent_to",
+        "expires_in",
+        "resend_after",
+    }
+    assert (body["method"], body["recovery_allowed"]) == ("email", False)  # totp-authenticator: no app
     assert body["step"] == "otp" and "access_token" not in step.text  # no token from step one
     assert live_tokens(api, EDU_OFF) == 0
     v = api.post(

@@ -586,8 +586,10 @@ record.
   the current (an error in prod, a warning in dev; no value printed).
 - **Wording:** the backend guard's new modules; the frontend deny rule for TOTP, 2FA and MFA.
 
-**Database.** The files are `tests/db/test_authenticator.py`, `test_auth_methods.py`,
-`test_authenticator_reset_tickets.py`, `test_sign_in_security.py` and `test_migration_0036.py`, run with a
+**Database.** The files are `tests/db/test_authenticator.py`, `test_authenticator_reset_tickets.py`,
+`test_sign_in_security.py` (which also holds the method-choice tests: `method_for`, an empty table meaning `totp`, the
+reserved function; `sms` and `email` refused are in `tests/unit/test_second_factor.py`; Deviation 11) and
+`test_migration_0053.py` (Deviation 1), run with a
 `RecordingMailer`. The helper `auth_support.sign_in_with_app(api, email, password, secret)` computes the code and moves
 `last_used_step` back when a test signs the same login in twice within one step (the clock, not the rule). The existing
 `sign_in` helper is unchanged, because no login has the app unless a test sets it up.
@@ -748,3 +750,41 @@ Two design choices go to the owner for approval with the note, though they are n
   step, the My Profile → Authenticator App section, Sign-In Security under Administration, the ticket kind, the Reset
   Authenticator and Request a Reset actions, the BFF handlers, the Vitest and uicheck additions, and the owner's live
   check above. It depends on row 209.
+
+## Deviations
+Recorded by the developer while building row 209 (28 Dec 2026); none changes a rule, a field the design names or a
+decision.
+1. **Migration number.** The design says 0036 "or the next free number": it is `0053_totp_authenticator.py` (0052 is
+   the head on `main`).
+2. **Replacing the app while the method is switched off for new set-ups.** `POST /me/authenticator/setup` answers 409
+   `method_disabled` only for a login with no active app; a login that already uses the app may still replace it
+   (with a current code or a recovery-code session), since switching the method off "stops new set-ups only" and a
+   person with a broken phone must not be stranded.
+3. **The same list saved again writes nothing.** `PUT /admin/sign-in-security` with the current list answers the
+   current settings with no new version and no audit row (as the scoring settings).
+4. **The ticket read routes are open to any signed-in login.** `GET /admin/tickets`, `GET /admin/tickets/{ref}` and
+   `POST /admin/tickets/{ref}/withdraw` now take any signed-in login (they took `admin.tickets` or
+   `users.propose_head`), so an officer who raised a reset for their own login sees and withdraws it; visibility stays
+   in SQL (`visible_condition` adds "requested by me"). A signed-in caller who may not see a ticket now gets 404 where
+   it got 403. `GET /admin/tickets/counts` and every decision route keep their functions.
+5. **A self-request from a login with no office** answers 403 `no_office` (a ticket needs a requesting membership);
+   such a login asks the Super Administrator, who resets it directly.
+6. **The `ref_no` of a reset ticket** is on the target's primary department code, or the State root's code for a
+   State-tier login (`department_id` NULL), as the general requests.
+7. **Error codes.** The 429 of set-ups an hour is `too_many_setups` (with `retry_after`); the purposes in
+   `auth.otp_failed` are `login`, `password_reset`, `replace`, `remove` and `recovery_code` (a wrong code on
+   `POST /me/authenticator/recovery-code`); a wrong recovery code at sign-in writes `method: "recovery"`.
+8. **`GET /admin/users/{id}`** answers a new schema `UserDetailOut` (`UserOut` plus `authenticator`); `UserOut` gains
+   `authenticator_enabled`, filled for the caller's own login (`GET /me` and the token answers) and `false` elsewhere.
+9. **New API group.** The Sign-In Security routes are their own reference group (`sign-in-security`, under
+   Administration); the `tickets` group is renamed "Administrator Tickets".
+10. **`POST /auth/recovery/verify`** carries tokens, so it is added to `frontend/src/server/token-routes.json` (the
+    relay refuses it); its session handler is row 210. Two portal fixtures and a nullable `sent_to` in the sign-in form
+    were adjusted so the portal type-checks against the new schema; no screen changed.
+11. **Database test files.** `method_for` and the catalogue are tested in `tests/db/test_sign_in_security.py` and
+    `tests/unit/test_second_factor.py`; no separate `test_auth_methods.py`. The migration test is
+    `tests/db/test_migration_0053.py` (Deviation 1). The Tests section's file list is corrected to match.
+12. **`aslms ops totp-rekey --apply`** is audited as the system actor `cli` (an operations command, like the other
+    `aslms ops` commands); `aslms users reset-authenticator` is audited as the Super Administrator, like the other user
+    commands.
+

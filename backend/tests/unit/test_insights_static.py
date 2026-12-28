@@ -151,8 +151,8 @@ def test_permissions_seed_defaults():
     assert reports.index(Permission.INSIGHTS_STATE) == reports.index(Permission.DASHBOARD_STATE) + 1
     # appended after them: general-requests' two functions
     # manual-case-entry appends admin.courts, cases.enter and cases.enter_bulk; data-collection-redesign round 4
-    # appends cases.update_from_court
-    assert list(Permission)[-9:-6] == [
+    # appends cases.update_from_court; totp-authenticator appends admin.sign_in_security
+    assert list(Permission)[-10:-7] == [
         Permission.INSIGHTS_STATE,
         Permission.INSIGHTS_DEPARTMENT,
         Permission.ADMIN_INSIGHTS_GROUPS,

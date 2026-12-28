@@ -2138,6 +2138,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sign-in-security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Sign-In Methods
+         * @description Which optional sign-in methods people may switch on: the current version with its reason, who made it and when; every method with its label, whether it is built (`available`), whether people may switch it on (`enabled`), whether it is always on (the e-mailed code), what a planned method needs, and how many logins sign in with it now; and the earlier versions, newest first.
+         *
+         *     **Who may call it.** Requires the function Sign-In Security (`admin.sign_in_security`). Reserved to the Super Administrator: the function cannot be given to a user type or a person.
+         */
+        get: operations["get_sign_in_security_admin_sign_in_security_get"];
+        /**
+         * Change the Sign-In Methods
+         * @description Saves a new version of the optional methods people may switch on (`methods_enabled`, today `totp` or none) with a reason of 3 to 500 characters. The e-mailed code is always on and is not listed (422 `bad_field`); a planned method such as Text Message answers 422 `method_not_available`. Switching a method off stops new set-ups only: people who already use it keep it. The same list again writes nothing. Audited.
+         *
+         *     **Who may call it.** Requires the function Sign-In Security (`admin.sign_in_security`). Reserved to the Super Administrator: the function cannot be given to a user type or a person.
+         */
+        put: operations["put_sign_in_security_admin_sign_in_security_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sourcetrace/documents/{doc}/retry": {
         parameters: {
             query?: never;
@@ -2502,14 +2530,36 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Head-Change Requests
-         * @description Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`. `q` (2 to 100 characters) keeps the requests whose reference, operation, department code or name, target or requester holds every word, or opened on a date given as one; `total_all` is the count without `q` (null without it). `sort` (`opened`, `department`, `kind`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.
+         * List Administrator Tickets
+         * @description Head-change requests and authenticator app resets, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`. `q` (2 to 100 characters) keeps the requests whose reference, operation, department code or name, target or requester holds every word, or opened on a date given as one; `total_all` is the count without `q` (null without it). `sort` (`opened`, `department`, `kind`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         get: operations["list_tickets_admin_tickets_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/tickets/authenticator-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request an Authenticator App Reset
+         * @description For a login whose phone is lost: asks for its authenticator app to be reset. `user_id` names the login and `reason` (10 to 500 characters) says why. A request answers 202 with an open request for the Super Administrator's decision and e-mails the person a notice; the Super Administrator's own request answers 201, already approved and applied. When applied, the app, its recovery code and every session of the login end, and the next sign-in uses the e-mailed code. One open request per login (409 `ticket_open`); the login must have the app switched on (409 `not_enrolled`). Audited.
+         *
+         *     **Who may call it.** Requires one of the functions Reset Passwords (`users.reset_password`) or Decide Admin Tickets (`admin.tickets`). A login outside the caller's offices answers 404, as `GET /admin/users/{user_id}`; a head or a department administrator answers 403 `not_delegable`, as a password reset. The Super Administrator's own app is reset only from the server's command line (403 `super_admin_cli_only`).
+         */
+        post: operations["request_authenticator_reset_admin_tickets_authenticator_reset_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2568,10 +2618,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read a Head-Change Request
+         * Read an Administrator Ticket
          * @description One request with what it proposes, who asked and when, its documents, its state and the decision with its remark. `{ref}` is the request's id or reference number.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         get: operations["get_ticket_admin_tickets__ref__get"];
         put?: never;
@@ -2592,10 +2642,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Approve a Head-Change Request
-         * @description Applies exactly what was proposed, after checking it against the current state. A request no longer open answers 409 `ticket_closed`; one the world has moved past answers 409 `ticket_stale` with the reason (the refusal is audited and the request stays open). Audited. `{ref}` is the request's id or reference number.
+         * Approve an Administrator Ticket
+         * @description Applies exactly what was proposed, after checking it against the current state. A request no longer open answers 409 `ticket_closed`; one the world has moved past answers 409 `ticket_stale` with the reason (the refusal is audited and the request stays open), such as an authenticator app the person has already switched off. An authenticator app reset needs a `remark` (422 `bad_field`). Audited. `{ref}` is the request's id or reference number.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["approve_admin_tickets__ref__approve_post"];
         delete?: never;
@@ -2617,7 +2667,7 @@ export interface paths {
          * Attach a Document to a Head-Change Request
          * @description Adds a supporting order to an open request (409 `ticket_closed` after any decision), as `multipart/form-data`; only the request kind's document types, scanned before storage. Audited. `{ref}` is the request's id or reference number.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["attach_document_admin_tickets__ref__documents_post"];
         delete?: never;
@@ -2639,7 +2689,7 @@ export interface paths {
          * Archive a Head-Change Request's Document
          * @description Archives a supporting document while the request is open; it stays, listed as archived. Audited. `{ref}` is the request's id or reference number.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The uploader or the Super Administrator. The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The uploader or the Super Administrator. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["archive_document_admin_tickets__ref__documents__doc__archive_post"];
         delete?: never;
@@ -2659,7 +2709,7 @@ export interface paths {
          * Download a Head-Change Request's Document
          * @description The file of one supporting document. Audited. `{ref}` is the request's id or reference number.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         get: operations["document_file_admin_tickets__ref__documents__doc__file_get"];
         put?: never;
@@ -2680,10 +2730,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reject a Head-Change Request
+         * Reject an Administrator Ticket
          * @description Refuses the request with a remark (required). Nothing changes. Audited. `{ref}` is the request's id or reference number.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["reject_admin_tickets__ref__reject_post"];
         delete?: never;
@@ -2702,10 +2752,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Withdraw a Head-Change Request
+         * Withdraw an Administrator Ticket
          * @description The person who asked withdraws their open request. Audited. `{ref}` is the request's id or reference number.
          *
-         *     **Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). Only the requester, while their membership is active. The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps. Only the requester, while their membership is active. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.
          */
         post: operations["withdraw_admin_tickets__ref__withdraw_post"];
         delete?: never;
@@ -2889,7 +2939,7 @@ export interface paths {
         };
         /**
          * Read a Login
-         * @description One login with all of its memberships (office, designation, user type, active or ended), its contact details and sign-in state.
+         * @description One login with all of its memberships (office, designation, user type, active or ended), its contact details and sign-in state, and `authenticator`: whether it signs in with the authenticator app, when it was switched on and last used, and any open reset request. Never the app's key.
          *
          *     **Who may call it.** Requires the function See Users (`users.view`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.
          */
@@ -3861,7 +3911,7 @@ export interface paths {
         put?: never;
         /**
          * Sign In: Step One (Password)
-         * @description Checks the e-mail address and password and e-mails a six-digit code to the login's address; a code is sent at every sign-in. The answer names the challenge to complete with `POST /auth/otp/verify`, where the code was sent (masked), how long the code lasts and when a new one may be asked for. A wrong e-mail, a wrong password and a turned-off login all give the same answer, `invalid_credentials`. Repeated failures lock the login for a while (`locked`, with `retry_after`). The attempt is counted and audited.
+         * @description Checks the e-mail address and password and e-mails a six-digit code to the login's address; a code is sent at every sign-in. For a login that has switched the authenticator app on, nothing is sent: `method` is `totp`, `sent_to` is null and the six-digit code comes from the app; `recovery_allowed` says whether the recovery code may be used instead (`POST /auth/recovery/verify`). The answer names the challenge to complete with `POST /auth/otp/verify`, where the code was sent (masked), how long the code lasts and when a new one may be asked for. A wrong e-mail, a wrong password and a turned-off login all give the same answer, `invalid_credentials`. Repeated failures lock the login for a while (`locked`, with `retry_after`). The attempt is counted and audited.
          *
          *     **Who may call it.** Public: no sign-in is needed.
          */
@@ -3905,7 +3955,7 @@ export interface paths {
         put?: never;
         /**
          * Send a New Sign-In Code
-         * @description Sends a new code for a sign-in challenge; the previous code stops working. Inside the waiting time the answer is 429 `too_many_codes` with `retry_after`. For a password-reset challenge, or an unknown challenge, the answer is the same neutral 202 answer as `POST /auth/password-reset/request`, so nobody can learn whether an account exists.
+         * @description Sends a new code for a sign-in challenge; the previous code stops working. Inside the waiting time the answer is 429 `too_many_codes` with `retry_after`. For a password-reset challenge, or an unknown challenge, the answer is the same neutral 202 answer as `POST /auth/password-reset/request`, so nobody can learn whether an account exists. An authenticator-app challenge has nothing to send: 409 `nothing_to_resend`.
          *
          *     **Who may call it.** Public: no sign-in is needed.
          */
@@ -3926,8 +3976,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sign In: Step Two (E-Mailed Code)
-         * @description Completes the sign-in with the six-digit code. Answers the access token (a bearer token sent as `Authorization: Bearer <token>`), the refresh token, the login, `next_step` (`ready`, `change_password` or `confirm_profile`) and, when the device is new, a `device_token` to keep and send at the next sign-in (a new device also gets an e-mailed notice). A wrong code answers `otp_invalid` with `attempts_left`; an expired or used code `otp_expired`.
+         * Sign In: Step Two (Code)
+         * @description Completes the sign-in with the six-digit code: the e-mailed code, or the code from the authenticator app when the challenge's `method` is `totp` (each app code is accepted once; a code already used answers `otp_invalid`). Answers the access token (a bearer token sent as `Authorization: Bearer <token>`), the refresh token, the login, `next_step` (`ready`, `change_password` or `confirm_profile`) and, when the device is new, a `device_token` to keep and send at the next sign-in (a new device also gets an e-mailed notice). A wrong code answers `otp_invalid` with `attempts_left`; an expired or used code `otp_expired`. When the server's authenticator key is missing, an app code cannot be checked and the answer is 503 `authenticator_unavailable`.
          *
          *     **Who may call it.** Public: no sign-in is needed.
          */
@@ -3949,7 +3999,7 @@ export interface paths {
         put?: never;
         /**
          * Set a New Password With the Reset Code
-         * @description Takes the reset code and the new password. On success every session of the login ends and the person signs in again with the new password. Audited.
+         * @description Takes the reset code and the new password. A login with the authenticator app also gives `authenticator_code`, a current code from the app: after a right e-mailed code without it the answer is 409 `authenticator_code_required`, the e-mailed code stays usable and nothing is counted. An app code alone, or a recovery code, is never accepted. On success every session of the login ends and the person signs in again with the new password. Audited.
          *
          *     **Who may call it.** Public: no sign-in is needed.
          */
@@ -3976,6 +4026,28 @@ export interface paths {
          *     **Who may call it.** Public: no sign-in is needed.
          */
         post: operations["password_reset_request_auth_password_reset_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/recovery/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign In With the Recovery Code
+         * @description Completes an authenticator-app sign-in with the login's recovery code in place of the app's code, for a person whose phone is lost or broken. The recovery code works once: the answer carries the tokens, as `POST /auth/otp/verify`, and a new recovery code in `recovery_code`, shown only this once (the answer is never cached). The session opened this way may set up a new app without a current app code. A wrong recovery code answers `otp_invalid` with `attempts_left` and counts toward the sign-in lock; an e-mail challenge, or a login with no recovery code, answers 409 `no_recovery_code`. Audited, and the person is e-mailed a notice that carries no code.
+         *
+         *     **Who may call it.** Public: no sign-in is needed.
+         */
+        post: operations["verify_recovery_auth_recovery_verify_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6157,7 +6229,7 @@ export interface paths {
         };
         /**
          * Read My Login
-         * @description The caller's own login, each active membership (office, designation, user type) with its functions, and the union of those functions, which decides what the caller may do. `memberships` is empty for a login that has left its last office. `assistant_mode` says whether the Case Assistant is offered.
+         * @description The caller's own login, each active membership (office, designation, user type) with its functions, and the union of those functions, which decides what the caller may do. `memberships` is empty for a login that has left its last office. `assistant_mode` says whether the Case Assistant is offered; `user.authenticator_enabled` whether the login signs in with the authenticator app.
          *
          *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
@@ -6186,6 +6258,138 @@ export interface paths {
          *     **Who may call it.** Any signed-in login, also before the first-sign-in steps are done.
          */
         post: operations["activity_me_activity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read My Authenticator App
+         * @description Whether the caller may set the authenticator app up now (`available`: the method is switched on for new set-ups and the server's key is usable), its state (`none`, `pending` or `active`), when it was switched on and last used, whether a recovery code is live, and whether this session may replace the app without a current code (it was opened with the recovery code). Never the secret.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        get: operations["authenticator_state_me_authenticator_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the Authenticator App
+         * @description The first code from the app switches it on. The answer carries the recovery code, shown only this once (never cached), and the app's state. From the next sign-in ASLMS asks for the app's code instead of an e-mailed code; any e-mailed sign-in code still open stops working. A wrong code answers `otp_invalid` with `attempts_left` and does not count toward the sign-in lock; past its time, or after the last try, the set-up answers 410 `setup_expired`. Audited, with an e-mailed notice.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        post: operations["authenticator_confirm_me_authenticator_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator/recovery-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a New Recovery Code
+         * @description A current code from the app issues a new recovery code, shown only this once (never cached); the earlier recovery code stops working. A wrong code counts toward the sign-in lock. Audited.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        post: operations["authenticator_recovery_code_me_authenticator_recovery_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the Authenticator App Off
+         * @description A current code from the app switches it off, with its recovery code; the next sign-in e-mails a code again and this session is kept. No password or recovery code stands in for the app's code, and a wrong code counts toward the sign-in lock. Any login may do it, the Super Administrator included. Audited, with an e-mailed notice.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        post: operations["authenticator_remove_me_authenticator_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator/reset-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a Reset of My Authenticator App
+         * @description For a person still signed in whose phone is lost: opens an Authenticator App Reset request for their own login, decided by the Super Administrator (202 with the request). On approval the app, its recovery code and every session of the login end, and the next sign-in uses the e-mailed code. One open request per login. The Super Administrator's own app is reset only from the server's command line. Audited, and the person is e-mailed a notice.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        post: operations["authenticator_reset_request_me_authenticator_reset_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/authenticator/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Setting Up the Authenticator App
+         * @description Creates a new key and answers it once, as an `otpauth://` address, a QR code (`qr_data_uri`, an SVG image) and the key in groups of four letters for typing; the answer is never cached and the key is never shown again. The set-up waits for its first code (`POST /me/authenticator/confirm`) for `expires_in` seconds and `attempts` tries. Replacing an active app needs `current_code`, a code from the current app, unless this session was opened with the recovery code; a wrong `current_code` counts toward the sign-in lock. A new set-up ends an earlier unfinished one. Audited.
+         *
+         *     **Who may call it.** Any signed-in login that has finished the first-sign-in steps.
+         */
+        post: operations["authenticator_setup_me_authenticator_setup_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8696,6 +8900,108 @@ export interface components {
             ip: string | null;
             /** User Agent */
             user_agent: string | null;
+        };
+        /** AuthenticatorCodeIn */
+        AuthenticatorCodeIn: {
+            /** Code */
+            code: string;
+        };
+        /** AuthenticatorConfirmIn */
+        AuthenticatorConfirmIn: {
+            /** Code */
+            code: string;
+            /**
+             * Setup Id
+             * Format: uuid
+             */
+            setup_id: string;
+        };
+        /** AuthenticatorConfirmOut */
+        AuthenticatorConfirmOut: {
+            authenticator: components["schemas"]["AuthenticatorStateOut"];
+            /**
+             * Recovery Code
+             * @description shown once
+             */
+            recovery_code: string;
+        };
+        /** AuthenticatorResetIn */
+        AuthenticatorResetIn: {
+            /** Reason */
+            reason: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** AuthenticatorResetRequestIn */
+        AuthenticatorResetRequestIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** AuthenticatorSetupIn */
+        AuthenticatorSetupIn: {
+            /**
+             * Current Code
+             * @description a code from the current app, for a replacement
+             */
+            current_code?: string | null;
+        };
+        /** AuthenticatorSetupOut */
+        AuthenticatorSetupOut: {
+            /** Account */
+            account: string;
+            /** Attempts */
+            attempts: number;
+            /** Expires In */
+            expires_in: number;
+            /** Issuer */
+            issuer: string;
+            /**
+             * Key Text
+             * @description the key in groups of four letters, for typing into the app
+             */
+            key_text: string;
+            /**
+             * Otpauth Uri
+             * @description the otpauth:// address of the new key; shown once, never again
+             */
+            otpauth_uri: string;
+            /**
+             * Qr Data Uri
+             * @description an SVG QR code of otpauth_uri as a data: address
+             */
+            qr_data_uri: string;
+            /**
+             * Setup Id
+             * Format: uuid
+             */
+            setup_id: string;
+        };
+        /** AuthenticatorStateOut */
+        AuthenticatorStateOut: {
+            /**
+             * Available
+             * @description the method is on for new set-ups and the server's key is usable
+             */
+            available: boolean;
+            /**
+             * Can Replace Without Code
+             * @description this session was opened with a recovery code, so a replacement needs no current code
+             */
+            can_replace_without_code: boolean;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Has Recovery Code */
+            has_recovery_code: boolean;
+            /** Last Used At */
+            last_used_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "pending" | "active";
         };
         /** BenchRefOut */
         BenchRefOut: {
@@ -15710,12 +16016,28 @@ export interface components {
             challenge_id: string;
             /** Expires In */
             expires_in: number;
+            /**
+             * Method
+             * @description how the second step is proved (design totp-authenticator): totp for a login with the authenticator app switched on, else email
+             * @default email
+             * @enum {string}
+             */
+            method: "email" | "totp";
             /** Purpose */
             purpose: string;
+            /**
+             * Recovery Allowed
+             * @description a totp step with a live recovery code: the portal may offer Use a Recovery Code
+             * @default false
+             */
+            recovery_allowed: boolean;
             /** Resend After */
             resend_after: number;
-            /** Sent To */
-            sent_to: string;
+            /**
+             * Sent To
+             * @description the masked address the code was e-mailed to; null for totp
+             */
+            sent_to: string | null;
             /**
              * Step
              * @default otp
@@ -17858,7 +18180,7 @@ export interface components {
          *     (`user_permissions`). The part before the dot is the module.
          * @enum {string}
          */
-        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts" | "cases.enter" | "cases.enter_bulk" | "cases.update_from_court";
+        Permission: "users.view" | "users.create" | "users.edit" | "users.set_type" | "users.enable_disable" | "users.grant" | "users.reset_password" | "users.propose_head" | "access.manage_types" | "offices.manage" | "admin.counsel_codes" | "admin.keywords" | "admin.watchlist" | "admin.masters_sync" | "admin.napix_refetch" | "admin.config" | "admin.designations" | "admin.scoring" | "admin.tickets" | "admin.sourcetrace" | "admin.data_load" | "admin.service_health" | "cases.view_scope" | "cases.view_all" | "cases.view_private_all" | "cases.search_court" | "cases.claim" | "cases.dismiss" | "cases.suggest_elsewhere" | "cases.transfer_request" | "cases.transfer_decide" | "cases.allot" | "cases.release" | "cases.take_over" | "custody.move" | "custody.recall" | "custody.track" | "requests.send" | "requests.answer" | "stages.set" | "notes.add" | "notes.view_counsel_shared" | "notes.view_private_office" | "documents.upload" | "documents.view" | "documents.download" | "alerts.acknowledge" | "next_dates.review" | "next_dates.report_wrong" | "next_dates.correct" | "reports.department" | "reports.state" | "dashboard.state" | "assistant.use" | "audit.view" | "cases.close" | "cases.reopen" | "insights.state" | "insights.department" | "admin.insights_groups" | "requests.handle" | "admin.requests" | "admin.courts" | "cases.enter" | "cases.enter_bulk" | "cases.update_from_court" | "admin.sign_in_security";
         /** PermissionOut */
         PermissionOut: {
             code: components["schemas"]["Permission"];
@@ -18756,6 +19078,67 @@ export interface components {
             /** Suggested By Office Code */
             suggested_by_office_code: string | null;
         };
+        /** RecoveryCodeOut */
+        RecoveryCodeOut: {
+            /**
+             * Recovery Code
+             * @description shown once; the earlier recovery code has ended
+             */
+            recovery_code: string;
+        };
+        /** RecoveryTokenOut */
+        RecoveryTokenOut: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Device Token
+             * @description issued once, when the device is new; keep it
+             */
+            device_token?: string | null;
+            /** Expires In */
+            expires_in: number;
+            /**
+             * Next Step
+             * @default ready
+             * @enum {string}
+             */
+            next_step: "ready" | "change_password" | "confirm_profile";
+            /**
+             * Recovery Code
+             * @description the new recovery code, shown once; the used one has ended
+             */
+            recovery_code: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * Session Expires In
+             * @description seconds to the session's hard limit (design session-timeout); the refresh token dies with it
+             */
+            session_expires_in: number;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            user: components["schemas"]["UserOut"];
+        };
+        /** RecoveryVerifyIn */
+        RecoveryVerifyIn: {
+            /**
+             * Challenge Id
+             * Format: uuid
+             */
+            challenge_id: string;
+            /** Device Label */
+            device_label?: string | null;
+            /** Device Token */
+            device_token?: string | null;
+            /**
+             * Recovery Code
+             * @description XXXXX-XXXXX-XXXXX-XXXXX; case, spaces and dashes ignored
+             */
+            recovery_code: string;
+        };
         /** ReferenceInputOut */
         ReferenceInputOut: {
             /** Format */
@@ -19088,6 +19471,11 @@ export interface components {
         /** ResetConfirmIn */
         ResetConfirmIn: {
             /**
+             * Authenticator Code
+             * @description the code from the authenticator app, required for a login with the app (design totp-authenticator, decision 16); without it 409 authenticator_code_required
+             */
+            authenticator_code?: string | null;
+            /**
              * Challenge Id
              * Format: uuid
              */
@@ -19387,6 +19775,75 @@ export interface components {
             overall: components["schemas"]["OverallOut"];
             /** Services */
             services: components["schemas"]["ServiceCheckOut"][];
+        };
+        /** SignInMethodOut */
+        SignInMethodOut: {
+            /** Always On */
+            always_on: boolean;
+            /** Available */
+            available: boolean;
+            /** Code */
+            code: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Label */
+            label: string;
+            /** Logins Using */
+            logins_using: number;
+            /**
+             * Needs
+             * @description what a planned method needs before it can be built
+             */
+            needs?: string[] | null;
+        };
+        /** SignInSecurityCurrentOut */
+        SignInSecurityCurrentOut: {
+            /** Changed By */
+            changed_by: string | null;
+            /** Methods Enabled */
+            methods_enabled: string[];
+            /** Reason */
+            reason: string;
+            /** Valid From */
+            valid_from: string | null;
+            /** Version */
+            version: number;
+        };
+        /** SignInSecurityIn */
+        SignInSecurityIn: {
+            /**
+             * Methods Enabled
+             * @description the optional methods people may switch on; email is always on and not listed
+             */
+            methods_enabled: string[];
+            /**
+             * Reason
+             * @description 3 to 500 characters; checked by the server (422 bad_field)
+             */
+            reason?: string | null;
+        };
+        /** SignInSecurityOut */
+        SignInSecurityOut: {
+            current: components["schemas"]["SignInSecurityCurrentOut"];
+            /** History */
+            history: components["schemas"]["SignInSecurityVersionOut"][];
+            /** Methods */
+            methods: components["schemas"]["SignInMethodOut"][];
+        };
+        /** SignInSecurityVersionOut */
+        SignInSecurityVersionOut: {
+            /** Changed By */
+            changed_by: string | null;
+            /** Methods Enabled */
+            methods_enabled: string[];
+            /** Reason */
+            reason: string;
+            /** Valid From */
+            valid_from: string | null;
+            /** Valid To */
+            valid_to: string | null;
+            /** Version */
+            version: number;
         };
         /**
          * SimilarCaseOut
@@ -20627,6 +21084,20 @@ export interface components {
             /** Max Bytes */
             max_bytes: number;
         };
+        /** UserAuthenticatorOut */
+        UserAuthenticatorOut: {
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Last Used At */
+            last_used_at: string | null;
+            /**
+             * Open Reset Ticket
+             * @description the reference of an open Authenticator App Reset ticket
+             */
+            open_reset_ticket: string | null;
+        };
         /** UserCallsOut */
         UserCallsOut: {
             /** Calls */
@@ -20668,6 +21139,56 @@ export interface components {
             /** @description with `office_code`; both null create a login with no office yet (Super Administrator) */
             role?: components["schemas"]["Role"] | null;
         };
+        /**
+         * UserDetailOut
+         * @description `GET /admin/users/{id}`: the login with its authenticator line (design totp-authenticator).
+         */
+        UserDetailOut: {
+            authenticator: components["schemas"]["UserAuthenticatorOut"];
+            /**
+             * Authenticator Enabled
+             * @description the login has the authenticator app switched on (design totp-authenticator)
+             * @default false
+             */
+            authenticator_enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Designation */
+            designation: string | null;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Memberships */
+            memberships?: components["schemas"]["MembershipOut"][];
+            /** Mobile */
+            mobile: string | null;
+            /**
+             * Must Change Password
+             * @default false
+             */
+            must_change_password: boolean;
+            /** Must Confirm Profile */
+            must_confirm_profile: boolean;
+            /** @description the primary membership's office (display); null only for a login with no office yet (office-head-picker) */
+            office: components["schemas"]["OfficeOut"] | null;
+            /** Profile Confirmed At */
+            profile_confirmed_at?: string | null;
+            /** @description the primary membership's type (display); null only for a login with no office yet (office-head-picker) */
+            role: components["schemas"]["Role"] | null;
+        };
         /** UserFunctionsOut */
         UserFunctionsOut: {
             /** Functions */
@@ -20695,6 +21216,12 @@ export interface components {
         };
         /** UserOut */
         UserOut: {
+            /**
+             * Authenticator Enabled
+             * @description the login has the authenticator app switched on (design totp-authenticator)
+             * @default false
+             */
+            authenticator_enabled: boolean;
             /**
              * Created At
              * Format: date-time
@@ -27666,6 +28193,103 @@ export interface operations {
             };
         };
     };
+    get_sign_in_security_admin_sign_in_security_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInSecurityOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    put_sign_in_security_admin_sign_in_security_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "methods_enabled": [
+                 *         "totp"
+                 *       ],
+                 *       "reason": "Owner's decision"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SignInSecurityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInSecurityOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the content is not acceptable. Codes: `bad_field`, `method_not_available`. A body or parameter that does not fit the schema answers the validation error instead. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     retry_document_admin_sourcetrace_documents__doc__retry_post: {
         parameters: {
             query?: never;
@@ -28567,8 +29191,86 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_authenticator_reset_admin_tickets_authenticator_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorResetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `no_office`, `not_delegable`, `password_change_required`, `profile_confirmation_required`, `super_admin_cli_only`. It may also be a plain sentence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not found, or not visible to the caller. The answer is a plain sentence. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_enrolled`, `ticket_open`. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28750,7 +29452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence. */
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28839,13 +29541,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Refused: the content is not acceptable. Codes: `bad_field`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorAnswer"] | components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -29889,7 +30591,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["UserDetailOut"];
                 };
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
@@ -33086,7 +33788,9 @@ export interface operations {
                      * @example {
                      *       "challenge_id": "0190f7a2-0000-7000-8000-0000000000c1",
                      *       "expires_in": 600,
+                     *       "method": "email",
                      *       "purpose": "login",
+                     *       "recovery_allowed": false,
                      *       "resend_after": 120,
                      *       "sent_to": "o***@example.org",
                      *       "step": "otp"
@@ -33206,6 +33910,15 @@ export interface operations {
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_expired`. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `nothing_to_resend`. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33340,6 +34053,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
+            /** @description Not available just now; try again shortly. Codes: `authenticator_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
         };
     };
     password_reset_confirm_auth_password_reset_confirm_post: {
@@ -33371,6 +34093,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorAnswer"];
                 };
             };
+            /** @description Refused: the current state does not allow it. Codes: `authenticator_code_required`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
             /** @description Refused: the content is not acceptable. Codes: `weak_password`. A body or parameter that does not fit the schema answers the validation error instead. */
             422: {
                 headers: {
@@ -33382,6 +34113,15 @@ export interface operations {
             };
             /** @description Refused for now: too many attempts; try again later. Codes: `locked`. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `authenticator_unavailable`. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33441,6 +34181,75 @@ export interface operations {
                 };
             };
             /** @description Not available just now; try again shortly. Codes: `mail_not_configured`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    verify_recovery_auth_recovery_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryVerifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryTokenOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_expired`, `otp_invalid`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `no_recovery_code`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `authenticator_unavailable`. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -41280,6 +42089,414 @@ export interface operations {
             };
             /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    authenticator_state_me_authenticator_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticatorStateOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    authenticator_confirm_me_authenticator_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticatorConfirmOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused. Codes: `setup_expired`. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `authenticator_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    authenticator_recovery_code_me_authenticator_recovery_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodeOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_enrolled`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `authenticator_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    authenticator_remove_me_authenticator_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_enrolled`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `authenticator_unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    authenticator_reset_request_me_authenticator_reset_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorResetRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketDetailOut"];
+                };
+            };
+            /** @description Refused: the request is not acceptable as sent. Codes: `bad_field`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `no_office`, `password_change_required`, `profile_confirmation_required`, `super_admin_cli_only`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `not_enrolled`, `ticket_open`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    authenticator_setup_me_authenticator_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorSetupIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticatorSetupOut"];
+                };
+            };
+            /** @description Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Refused: the current state does not allow it. Codes: `already_enrolled`, `method_disabled`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Refused for now: too many attempts; try again later. Codes: `locked`, `too_many_setups`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not available just now; try again shortly. Codes: `authenticator_unavailable`. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

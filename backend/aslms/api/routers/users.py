@@ -19,7 +19,7 @@ from aslms.api.errors import HANDLED, http_error, list_error
 from aslms.api.routers.auth import user_out
 from aslms.domain.org import Office, PermissionEffect, User, UserMembership
 from aslms.domain.reference import Permission, Role
-from aslms.services import access, list_sort, memberships, tickets
+from aslms.services import access, authenticators, list_sort, memberships, tickets
 from aslms.services.list_sort import ListSortError
 from aslms.services.mailer import Mailer
 from aslms.services.users import create_user, set_password, update_profile
@@ -307,16 +307,21 @@ def _create_without_office(
     return user_out(session, user)
 
 
-@router.get("/{user_id}", response_model=schemas.UserOut)
+@router.get("/{user_id}", response_model=schemas.UserDetailOut)
 def get_user(
     user_id: uuid.UUID,
     session: Session = Depends(get_session),
     caller: User = Depends(require(Permission.USERS_VIEW)),
-) -> schemas.UserOut:
+) -> schemas.UserDetailOut:
+    """The login, with whether it uses the authenticator app and any open reset ticket (design
+    `totp-authenticator`), so an administrator sees it before raising a reset. Never the secret."""
     user = session.get(User, user_id)
     if user is None or not _visible(session, caller, user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such user")
-    return user_out(session, user)
+    return schemas.UserDetailOut(
+        **user_out(session, user).model_dump(),
+        authenticator=schemas.UserAuthenticatorOut(**authenticators.admin_summary(session, user)),
+    )
 
 
 @router.patch("/{user_id}", response_model=schemas.UserOut)

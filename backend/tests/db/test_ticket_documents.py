@@ -80,7 +80,8 @@ def test_documents_with_the_request_and_after_while_open(world, api):
     # readable by the super admin and the EDU admin; not by an EDU officer or the HEALTH admin
     assert api.get(f"/admin/tickets/{ref}/documents/{doc_id}/file", headers=root).status_code == 200
     assert api.get(f"/admin/tickets/{ref}/documents/{doc_id}/file", headers=admin).content == order
-    assert api.get(f"/admin/tickets/{ref}", headers=login(api, "edu_off1")).status_code == 403
+    # totp-authenticator: any signed-in login reaches the route and sees only its own tickets, so 404, not 403
+    assert api.get(f"/admin/tickets/{ref}", headers=login(api, "edu_off1")).status_code == 404
     assert api.get(f"/admin/tickets/{ref}", headers=login(api, "health_admin")).status_code == 404
     # invisible through the case document paths
     assert api.get(f"/documents/{doc_id}", headers=root).status_code == 404

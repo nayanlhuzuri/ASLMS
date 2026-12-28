@@ -54,7 +54,8 @@ OPS: dict[str, Op] = {
     "GET /admin/users/{user_id}": Op(
         "Read a Login",
         "One login with all of its memberships (office, designation, user type, active or ended), its contact "
-        "details and sign-in state.",
+        "details and sign-in state, and `authenticator`: whether it signs in with the authenticator app, when it "
+        "was switched on and last used, and any open reset request. Never the app's key.",
         fn("users.view"),
         rule=SCOPE,
         errors={404: PLAIN},

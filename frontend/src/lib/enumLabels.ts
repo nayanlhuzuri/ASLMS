@@ -327,5 +327,14 @@ export const NOT_SHOWN: Record<string, string> = {
   "StoredResponseOut.source": "Chooses the console's response heading; never printed as a code",
   TextStatus: "Shown in plain words by lib/documents.ts on the Documents tab",
   "TokenOut.next_step": "Chooses the sign-in step the portal opens next; never printed",
+  // design totp-authenticator (row 209; the screens are row 210)
+  "RecoveryTokenOut.next_step": "Chooses the sign-in step the portal opens next; never printed",
+  "LoginStepOut.method": "Chooses the e-mail or authenticator-app variant of the code page; never printed",
+  "AuthenticatorStateOut.state": "Chooses the My Profile authenticator app section's state; never printed as a code",
+  AuthenticatorEndReason: "Recorded when an authenticator app ends, for the audit trail; not shown",
+  AuthenticatorState: "An authenticator app's state; shown through AuthenticatorStateOut.state",
+  RecoveryCodeEndReason: "Recorded when a recovery code ends; not shown",
+  SecondFactor: "GET /admin/sign-in-security methods' label (ref_second_factor)",
+  SignInProof: "Recorded with a session for the audit trail; not shown",
   "causelists.FetchStatus": "A cause list's fetch state shown as a sentence on the data screens",
 };

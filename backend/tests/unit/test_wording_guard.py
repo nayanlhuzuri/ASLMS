@@ -34,6 +34,10 @@ MODULES = [
     "aslms/services/case_closure.py",  # design close-case: the refusal messages
     "aslms/cli/reports.py",
     "aslms/cli/users.py",
+    # design totp-authenticator: the notices, refusals and labels of the authenticator app
+    "aslms/services/authenticators.py",
+    "aslms/services/second_factor.py",
+    "aslms/services/totp.py",
 ]
 
 WORD = re.compile(r"\bfiles?\b", re.IGNORECASE)

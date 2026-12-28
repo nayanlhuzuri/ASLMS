@@ -4,6 +4,7 @@ every table on `Base.metadata` (Alembic autogenerate and the metadata tests rely
 from aslms.domain import (  # noqa: F401
     alerts,
     assistant,
+    auth_methods,
     cases,
     causelists,
     courts,

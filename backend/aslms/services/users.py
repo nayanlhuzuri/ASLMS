@@ -84,16 +84,16 @@ def end_sessions(
     return result.rowcount or 0
 
 
-def end_codes(session: Session, user: User, at: datetime | None = None) -> int:
+def end_codes(session: Session, user: User, at: datetime | None = None, purposes: tuple | None = None) -> int:
     """Spends every live code of the login, whatever its purpose: a code vouches for the password and the
     mailbox it was sent under, so a change of either ends it (sign-in, new-device and reset codes alike); the
-    count."""
+    count. `purposes` narrows it (design `totp-authenticator`, decision 6: enrolment spends the sign-in codes)."""
     at = at or _now()
+    conds = [OtpCode.user_id == user.id, OtpCode.consumed_at.is_(None)]
+    if purposes is not None:
+        conds.append(OtpCode.purpose.in_(purposes))
     result = session.execute(
-        update(OtpCode)
-        .where(OtpCode.user_id == user.id, OtpCode.consumed_at.is_(None))
-        .values(consumed_at=at)
-        .execution_options(synchronize_session=False)
+        update(OtpCode).where(*conds).values(consumed_at=at).execution_options(synchronize_session=False)
     )
     return result.rowcount or 0
 

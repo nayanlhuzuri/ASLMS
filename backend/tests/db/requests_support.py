@@ -119,7 +119,8 @@ def system_actor() -> Actor:
 
 def seed_ref_tables_present(engine):
     """A context in which `aslms seed` leaves out the `ref_*` tables a database below migration 0043 does not have yet
-    (`ref_general_request_kind`), for the migration tests that run today's seed on an older schema."""
+    (`ref_general_request_kind`), and below 0053 `ref_second_factor` and the Sign-In Security version (`auth_settings`,
+    design totp-authenticator), for the migration tests that run today's seed on an older schema."""
     from contextlib import ExitStack
     from unittest.mock import patch
 
@@ -136,4 +137,10 @@ def seed_ref_tables_present(engine):
         stack.enter_context(patch.dict(seed_module.REF_TABLES))
         for t in missing:
             del seed_module.REF_TABLES[t]
+    with engine.connect() as conn:
+        has_auth_settings = conn.execute(
+            sa.text("select to_regclass('public.auth_settings') is not null")
+        ).scalar()
+    if not has_auth_settings:
+        stack.enter_context(patch.object(seed_module.second_factor, "seed_default", lambda s, report: None))
     return stack

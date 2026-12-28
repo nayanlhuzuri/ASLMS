@@ -43,12 +43,14 @@ NOT_OFFICERS = frozenset({Role.SUPER_ADMIN, Role.STATE_OVERSIGHT, Role.AUDITOR, 
 # design state-insights, decision 14: Insights Groups is the Super Administrator's alone, as admin.tickets
 # design general-requests, decision 21: the State level of general requests, as admin.tickets
 # design manual-case-entry, decision 50: Courts and Forums, as admin.insights_groups
+# design totp-authenticator, decision 3: Sign-In Security, as admin.courts
 RESERVED_FUNCTIONS = frozenset(
     {
         Permission.ADMIN_TICKETS,
         Permission.ADMIN_INSIGHTS_GROUPS,
         Permission.ADMIN_REQUESTS,
         Permission.ADMIN_COURTS,
+        Permission.ADMIN_SIGN_IN_SECURITY,
     }
 )
 # retired functions (design custody-workflow, decision 22): nobody holds them, the super admin included

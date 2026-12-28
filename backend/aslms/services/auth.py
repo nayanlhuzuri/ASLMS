@@ -18,6 +18,10 @@
 - Every step that reads or writes the lock counter or a code first locks the login's `users` row
   (`otp.lock_user`), so parallel requests for one login run one after another: the 5 tries per code and the lock
   of decision 4 hold under concurrency.
+- Design `totp-authenticator`: the code step goes through the method layer (`services/second_factor.py`). A login
+  with an active authenticator app is asked only for the app's code (nothing is e-mailed, resend answers 409
+  `nothing_to_resend`) or its recovery code (`complete_with_recovery`); every other login keeps the e-mailed code.
+  Each session records the proof that opened it. A password reset of a login with the app also needs an app code.
 Nothing here logs or audits a code, a password or a token."""
 
 from __future__ import annotations
@@ -42,11 +46,13 @@ from aslms.domain.org import (
     OtpPurpose,
     RefreshToken,
     SessionEndReason,
+    SignInProof,
     User,
     UserDevice,
     UserSession,
 )
-from aslms.services import access, otp, sessions
+from aslms.domain.reference import SecondFactor
+from aslms.services import access, otp, second_factor, sessions
 from aslms.services.audit import Actor, write_audit
 from aslms.services.mailer import Mailer, MailError, mask_address
 from aslms.services.otp import OtpError, OtpMailFailed, TooManyCodes
@@ -107,6 +113,20 @@ class DeviceNotFound(AuthFailure):
     code = "not_found"
 
 
+class NothingToResend(AuthFailure):
+    """An authenticator-app challenge sends no code (design `totp-authenticator`, decision 5)."""
+
+    http_status = 409
+    code = "nothing_to_resend"
+
+
+class AuthenticatorCodeRequired(AuthFailure):
+    """A password reset of a login with the app needs an app code too (decision 16); no failure is counted."""
+
+    http_status = 409
+    code = "authenticator_code_required"
+
+
 @dataclass
 class Client:
     """Where a request came from: IP, user agent and the device the client names."""
@@ -121,10 +141,12 @@ class Client:
 class LoginStep:
     challenge_id: uuid.UUID
     purpose: str
-    sent_to: str
+    sent_to: str | None
     expires_in: int
     resend_after: int
     step: str = "otp"
+    method: str = SecondFactor.EMAIL.value
+    recovery_allowed: bool = False
 
 
 @dataclass
@@ -144,6 +166,9 @@ class Signed:
     session_expires_in: int
     device_id: uuid.UUID | None = None
     device_token: str | None = None
+    recovery_code: str | None = (
+        None  # a new recovery code, once, after a recovery sign-in (design totp-authenticator)
+    )
 
 
 def next_step(user: User) -> str:
@@ -223,7 +248,13 @@ def _failed(
     session: Session, user: User, client: Client, action: str, after: dict, settings: Settings
 ) -> None:
     """One failure row; the row that reaches the limit also writes `auth.locked`."""
-    actor = _actor(user, client)
+    failed_as(session, user, _actor(user, client), action, after, settings)
+
+
+def failed_as(
+    session: Session, user: User, actor: Actor, action: str, after: dict, settings: Settings
+) -> None:
+    """`_failed` with the actor given (a signed-in step: design `totp-authenticator`, decisions 12 and 13)."""
     write_audit(session, actor, action, "user", user.id, after=after)
     if is_locked(session, user, settings):
         since = otp.utcnow() - timedelta(minutes=settings.login_lock_minutes)
@@ -430,13 +461,26 @@ def _otp_sent(session: Session, user: User, client: Client, row: OtpCode) -> Non
     )
 
 
-def _login_step(user: User, row: OtpCode, settings: Settings) -> LoginStep:
+def _login_step(session: Session, user: User, row: OtpCode, settings: Settings) -> LoginStep:
+    method = SecondFactor(row.method)
+    if method == SecondFactor.EMAIL:
+        return LoginStep(
+            challenge_id=row.id,
+            purpose=OtpPurpose(row.purpose).value,
+            sent_to=mask_address(user.email),
+            expires_in=settings.otp_ttl_minutes * 60,
+            resend_after=settings.otp_resend_seconds,
+        )
+    from aslms.services import authenticators
+
     return LoginStep(
         challenge_id=row.id,
         purpose=OtpPurpose(row.purpose).value,
-        sent_to=mask_address(user.email),
+        sent_to=None,
         expires_in=settings.otp_ttl_minutes * 60,
-        resend_after=settings.otp_resend_seconds,
+        resend_after=0,
+        method=method.value,
+        recovery_allowed=authenticators.has_live_recovery(session, user),
     )
 
 
@@ -461,38 +505,66 @@ def start_login(
     if not user.is_active:
         _failed(session, user, client, "auth.login_failed", {"reason": "inactive"}, settings)
         raise InvalidCredentials("e-mail or password is wrong, or the account is disabled")
-    row = otp.issue(session, user, OtpPurpose.LOGIN, mailer, settings)
-    _otp_sent(session, user, client, row)
-    return _login_step(user, row, settings)
+    method = second_factor.method_for(session, user)
+    row = second_factor.handler(method).start(session, user, OtpPurpose.LOGIN, mailer, settings)
+    if second_factor.handler(method).sends_code:
+        _otp_sent(session, user, client, row)
+    return _login_step(session, user, row, settings)
+
+
+PROOF = {SecondFactor.EMAIL: SignInProof.EMAIL_CODE, SecondFactor.TOTP: SignInProof.AUTHENTICATOR_CODE}
+REPLAYED = "This code was already used; wait for the next one."
 
 
 def complete_login(
     session: Session, challenge_id, code: str, client: Client, mailer: Mailer, settings: Settings
 ) -> Signed:
-    """Step two: the code; the device is created or refreshed, the tokens issued."""
+    """Step two: the code, checked by the challenge's method; the device is created or refreshed, the tokens
+    issued. An e-mailed challenge never completes for a login that now has the app (design `totp-authenticator`,
+    decision 1)."""
     row = _challenge(session, challenge_id)
     if row is None or OtpPurpose(row.purpose) not in SIGN_IN_PURPOSES:
         raise OtpExpired("the code has expired or was already used; sign in again")
     user = otp.lock_user(session, row.user_id)
     _refuse_if_locked(session, user, settings)
-    result = otp.verify(session, row.id, code, SIGN_IN_PURPOSES, settings)
+    method = SecondFactor(row.method)
+    if method == SecondFactor.EMAIL and second_factor.method_for(session, user) != SecondFactor.EMAIL:
+        raise OtpExpired("the code has expired or was already used; sign in again")
+    result = second_factor.handler(method).check(session, user, row, code, settings)
     if not result.ok:
-        if result.reason == "invalid":
+        if result.reason in ("invalid", "replayed"):
             _failed(
                 session,
                 user,
                 client,
                 "auth.otp_failed",
-                {"purpose": OtpPurpose(row.purpose).value, "attempts": row.attempts},
+                {"purpose": OtpPurpose(row.purpose).value, "method": method.value, "attempts": row.attempts},
                 settings,
             )
-            raise OtpInvalid("the code is wrong", attempts_left=result.attempts_left)
+            message = REPLAYED if result.reason == "replayed" else "the code is wrong"
+            raise OtpInvalid(message, attempts_left=result.attempts_left)
         raise OtpExpired("the code has expired or was already used; sign in again")
     if not user.is_active:
         raise InvalidCredentials("e-mail or password is wrong, or the account is disabled")
+    return _open(session, user, client, mailer, settings, PROOF[method], method.value, result.drift)
+
+
+def _open(
+    session: Session,
+    user: User,
+    client: Client,
+    mailer: Mailer,
+    settings: Settings,
+    proof: SignInProof,
+    method: str,
+    drift: int | None,
+    recovery_code: str | None = None,
+) -> Signed:
+    """The device, the session (with its proof) and the tokens after a successful code step; audited `auth.login`
+    `{device_id, new_device, method, drift}`."""
     now = otp.utcnow()
     device, raw_device = _touch_device(session, user, client, now)
-    session_row = sessions.open_session(session, user, device, now, settings)
+    session_row = sessions.open_session(session, user, device, now, settings, proof)
     user.last_login_at = now
     session.flush()
     actor = _actor(user, client)
@@ -512,9 +584,58 @@ def complete_login(
         "auth.login",
         "user",
         user.id,
-        after={"device_id": str(device.id), "new_device": bool(raw_device)},
+        after={"device_id": str(device.id), "new_device": bool(raw_device), "method": method, "drift": drift},
     )
-    return _signed(session, user, settings, device, session_row, raw_device)
+    signed = _signed(session, user, settings, device, session_row, raw_device)
+    signed.recovery_code = recovery_code
+    return signed
+
+
+def complete_with_recovery(
+    session: Session, challenge_id, raw: str, client: Client, mailer: Mailer, settings: Settings
+) -> Signed:
+    """The recovery code on an app challenge (design `totp-authenticator`, decision 11): a right code is spent, the
+    session opens with `signed_in_with = recovery_code` and a new code is returned once; a wrong one adds an attempt
+    to the challenge and writes `auth.otp_failed` `{method: "recovery"}`, counted. 409 `no_recovery_code` for an
+    e-mail challenge or a login with no live recovery code."""
+    from aslms.services import authenticators
+
+    row = _challenge(session, challenge_id)
+    if row is None or OtpPurpose(row.purpose) not in SIGN_IN_PURPOSES:
+        raise OtpExpired("the code has expired or was already used; sign in again")
+    user = otp.lock_user(session, row.user_id)
+    if SecondFactor(row.method) != SecondFactor.TOTP:
+        raise authenticators.NoRecoveryCode("there is no recovery code for this sign-in")
+    _refuse_if_locked(session, user, settings)
+    row = otp.lock_code(session, row.id)
+    now = otp.utcnow()
+    if row.consumed_at is not None or row.expires_at <= now:
+        raise OtpExpired("the code has expired or was already used; sign in again")
+    if not user.is_active:
+        raise InvalidCredentials("e-mail or password is wrong, or the account is disabled")
+    new_code = authenticators.use_recovery_code(session, _actor(user, client), user, raw, settings, mailer)
+    if new_code is None:
+        row.attempts = (row.attempts or 0) + 1
+        if row.attempts >= settings.otp_max_attempts:
+            row.consumed_at = now
+        session.flush()
+        _failed(
+            session,
+            user,
+            client,
+            "auth.otp_failed",
+            {"purpose": OtpPurpose(row.purpose).value, "method": "recovery", "attempts": row.attempts},
+            settings,
+        )
+        raise OtpInvalid(
+            "the recovery code is wrong",
+            attempts_left=max(0, settings.otp_max_attempts - row.attempts),
+        )
+    row.consumed_at = now
+    session.flush()
+    return _open(
+        session, user, client, mailer, settings, SignInProof.RECOVERY_CODE, "recovery", None, new_code
+    )
 
 
 def _fake_reset(settings: Settings) -> ResetStep:
@@ -549,12 +670,16 @@ def resend(
     purpose = OtpPurpose(row.purpose)
     if purpose == OtpPurpose.PASSWORD_RESET:
         return _reset_code(session, user, client, mailer, settings)
+    if SecondFactor(row.method) != SecondFactor.EMAIL:
+        raise NothingToResend("nothing is sent for this sign-in; enter the code from your authenticator app")
     if not user.is_active or not _resendable(session, user, row, settings, otp.utcnow()):
+        raise OtpExpired("this sign-in has ended; sign in again")
+    if second_factor.method_for(session, user) != SecondFactor.EMAIL:
         raise OtpExpired("this sign-in has ended; sign in again")
     _refuse_if_locked(session, user, settings)
     new = otp.issue(session, user, purpose, mailer, settings)
     _otp_sent(session, user, client, new)
-    return _login_step(user, new, settings)
+    return _login_step(session, user, new, settings)
 
 
 # ------------------------------------------------------------------------------------------------ password reset
@@ -607,10 +732,20 @@ def request_reset(
 
 
 def confirm_reset(
-    session: Session, challenge_id, code: str, new_password: str, client: Client, settings: Settings
+    session: Session,
+    challenge_id,
+    code: str,
+    new_password: str,
+    client: Client,
+    settings: Settings,
+    authenticator_code: str | None = None,
 ) -> User:
     """The code and a new password: sets it (the person's own), clears `must_change_password`, revokes every
-    refresh token; does not sign in. Every failed code answers `otp_invalid` alike."""
+    refresh token; does not sign in. Every failed code answers `otp_invalid` alike. A login with the authenticator
+    app also gives an app code (design `totp-authenticator`, decision 16): the e-mailed code is checked first; with
+    no app code the answer is 409 `authenticator_code_required` and the e-mailed code stays usable, no failure
+    counted; a wrong app code is counted and adds an attempt to the reset challenge. An app code alone, or a
+    recovery code, is never accepted."""
     check_policy(new_password)
     row = _challenge(session, challenge_id)
     if row is None or OtpPurpose(row.purpose) != OtpPurpose.PASSWORD_RESET:
@@ -637,10 +772,45 @@ def confirm_reset(
         row.consumed_at = None  # the code stays usable with a different password
         session.flush()
         raise
+    if second_factor.method_for(session, user) == SecondFactor.TOTP:
+        _check_reset_app_code(session, user, row, authenticator_code, client, settings)
     actor = _actor(user, client)
     set_password(session, actor, user, new_password, by_self=True)
     write_audit(session, actor, "auth.password_reset", "user", user.id, after={"sessions_ended": True})
     return user
+
+
+def _check_reset_app_code(
+    session: Session, user: User, row: OtpCode, code: str | None, client: Client, settings: Settings
+) -> None:
+    """Decision 16: the app code of a reset, after the e-mailed code was accepted (and spent)."""
+    from aslms.services import authenticators
+
+    if not (code or "").strip():
+        row.consumed_at = None  # the e-mailed code stays usable; nothing is counted
+        session.flush()
+        raise AuthenticatorCodeRequired(
+            "this login uses an authenticator app: enter the code from the app as well"
+        )
+    result = authenticators.check_code(session, user, code, settings)
+    if result.ok or result.reason == "not_enrolled":
+        return
+    row.attempts = (row.attempts or 0) + 1
+    row.consumed_at = otp.utcnow() if row.attempts >= settings.otp_max_attempts else None
+    session.flush()
+    _failed(
+        session,
+        user,
+        client,
+        "auth.otp_failed",
+        {
+            "purpose": OtpPurpose.PASSWORD_RESET.value,
+            "method": SecondFactor.TOTP.value,
+            "attempts": row.attempts,
+        },
+        settings,
+    )
+    raise OtpInvalid("the code is wrong or has expired")
 
 
 # ------------------------------------------------------------------------------------------------ signed in
@@ -733,11 +903,13 @@ def refresh(session: Session, raw: str, client: Client, settings: Settings) -> S
 
 __all__ = [
     "AuthFailure",
+    "AuthenticatorCodeRequired",
     "Client",
     "DeviceNotFound",
     "InvalidCredentials",
     "Locked",
     "LoginStep",
+    "NothingToResend",
     "OtpExpired",
     "OtpInvalid",
     "RefreshInvalid",
@@ -749,6 +921,7 @@ __all__ = [
     "WrongPassword",
     "change_password",
     "complete_login",
+    "complete_with_recovery",
     "confirm_reset",
     "devices",
     "find_device",

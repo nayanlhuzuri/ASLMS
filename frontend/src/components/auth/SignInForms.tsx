@@ -61,7 +61,7 @@ export function LoginForm({ onSent, headingLevel = "h1" }: { onSent: () => void;
     setError(null);
     try {
       const step = await session<LoginStep>("login", { email, password });
-      saveStep({ sent_to: step.sent_to, expires_in: step.expires_in, resend_after: step.resend_after });
+      saveStep({ sent_to: step.sent_to ?? undefined, expires_in: step.expires_in, resend_after: step.resend_after });
       onSent();
       // the home page's card keeps this form mounted while it fades out and brings the same one back if the step
       // returns within that time (Back, Start Again), so it must not stay busy (row 274 review advisory)
@@ -175,7 +175,7 @@ export function CodeForm({
     setResent(false);
     try {
       const out = await session<LoginStep>("resend");
-      saveStep({ sent_to: out.sent_to, expires_in: out.expires_in, resend_after: out.resend_after });
+      saveStep({ sent_to: out.sent_to ?? undefined, expires_in: out.expires_in, resend_after: out.resend_after });
       setLeft(out.resend_after ?? 0);
       setResent(true);
     } catch (err) {

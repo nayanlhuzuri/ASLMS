@@ -20,7 +20,7 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.orm import Session
 
 from aslms.core.config import Settings
-from aslms.domain.org import SessionEndReason, User, UserDevice, UserSession
+from aslms.domain.org import SessionEndReason, SignInProof, User, UserDevice, UserSession
 from aslms.services import otp
 from aslms.services.audit import Actor, write_audit
 from aslms.services.otp import OtpError
@@ -125,10 +125,16 @@ def end(
 
 
 def open_session(
-    session: Session, user: User, device: UserDevice, at: datetime, settings: Settings
+    session: Session,
+    user: User,
+    device: UserDevice,
+    at: datetime,
+    settings: Settings,
+    proof: SignInProof | None = None,
 ) -> UserSession:
     """Decisions 2 and 3: a device's sessions that already lapsed are swept (their idle or limit end is audited, it
-    happened); its other open sessions end as `replaced`; a new row starts now with the hard limit fixed."""
+    happened); its other open sessions end as `replaced`; a new row starts now with the hard limit fixed. `proof`
+    records what opened it (design `totp-authenticator`, decision 17)."""
     sweep(session, settings, at, device_id=device.id)
     end(session, SessionEndReason.REPLACED, at, device_id=device.id)
     row = UserSession(
@@ -137,6 +143,7 @@ def open_session(
         started_at=at,
         expires_at=at + timedelta(hours=settings.session_max_hours),
         last_activity_at=at,
+        signed_in_with=proof,
     )
     session.add(row)
     session.flush()
@@ -274,6 +281,12 @@ def sweep(
                     **extra_after,
                 },
             )
+    if user_id is None and device_id is None:
+        # design totp-authenticator, "Jobs": pending authenticator set-ups past their time end `abandoned` in the
+        # same transaction, with no audit row (the setup row is its own record)
+        from aslms.services import authenticators
+
+        authenticators.end_abandoned(session, at)
     return {"limit": len(limit_rows), "idle": len(idle_rows)}
 
 

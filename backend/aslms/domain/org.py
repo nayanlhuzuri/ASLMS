@@ -33,7 +33,7 @@ from aslms.db.base import (
     uuid_fk,
     uuid_pk,
 )
-from aslms.domain.reference import OfficeKind, Permission, Role
+from aslms.domain.reference import OfficeKind, Permission, Role, SecondFactor
 
 
 class Office(TimestampMixin, MasterMixin, CreatedByMixin, Base):
@@ -191,15 +191,20 @@ class OtpPurpose(enum.StrEnum):
 
 class OtpCode(Base):
     """A one-time code; the `id` is the challenge id (design `otp-and-profile`, decision 2). `code_hash` is the
-    HMAC-SHA256 of the code keyed with `ASLMS_JWT_SECRET`."""
+    HMAC-SHA256 of the code keyed with `ASLMS_JWT_SECRET`. Design `totp-authenticator` (migration 0053): `method`
+    names the second factor; an authenticator-app challenge (`totp`) sends no code and has no hash."""
 
     __tablename__ = "otp_codes"
     __table_class__ = TableClass.DERIVED
-    __table_args__ = (Index("ix_otp_codes_user_purpose_created", "user_id", "purpose", "created_at"),)
+    __table_args__ = (
+        Index("ix_otp_codes_user_purpose_created", "user_id", "purpose", "created_at"),
+        CheckConstraint("(method = 'totp') = (code_hash IS NULL)", name="code_hash"),
+    )
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = uuid_fk("users.id", ondelete="CASCADE")
     purpose: Mapped[OtpPurpose] = mapped_column(pg_enum(OtpPurpose, "otp_purpose"), nullable=False)
-    code_hash: Mapped[str] = mapped_column(String(300), nullable=False)
+    method: Mapped[SecondFactor] = ref_code(SecondFactor, "ref_second_factor", server_default="email")
+    code_hash: Mapped[str | None] = mapped_column(String(300), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -260,6 +265,14 @@ class SessionEndReason(enum.StrEnum):
     ENDED = "ended"
 
 
+class SignInProof(enum.StrEnum):
+    """What opened a sign-in session (design `totp-authenticator`, decision 17)."""
+
+    EMAIL_CODE = "email_code"
+    AUTHENTICATOR_CODE = "authenticator_code"
+    RECOVERY_CODE = "recovery_code"
+
+
 class UserSession(TimestampMixin, Base):
     """One row per sign-in (design `session-timeout`, decision 1): opened by the e-mailed-code step, never by a
     refresh. `expires_at` is the hard limit fixed at sign-in; `last_activity_at` moves only with `POST /me/activity`.
@@ -282,6 +295,10 @@ class UserSession(TimestampMixin, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_reason: Mapped[SessionEndReason | None] = mapped_column(
         pg_enum(SessionEndReason, "session_end_reason"), nullable=True
+    )
+    # design totp-authenticator (migration 0053): the proof that opened the session; NULL before 0053
+    signed_in_with: Mapped[SignInProof | None] = mapped_column(
+        pg_enum(SignInProof, "sign_in_proof"), nullable=True
     )
 
 
@@ -323,6 +340,7 @@ __all__ = [
     "RefreshToken",
     "User",
     "SessionEndReason",
+    "SignInProof",
     "UserDevice",
     "UserSession",
     "UserMembership",

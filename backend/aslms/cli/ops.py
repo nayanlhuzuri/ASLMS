@@ -289,6 +289,41 @@ def repair_jobs_cmd(
     rprint(f"{'would repair' if dry_run else 'repaired'} {n} row(s)")
 
 
+@ops_app.command("totp-rekey")
+def totp_rekey_cmd(
+    apply: bool = typer.Option(False, "--apply", help="re-encrypt; without it a dry run"),
+) -> None:
+    """Re-encrypt every live authenticator secret under the current `ASLMS_TOTP_KEY` (design `totp-authenticator`,
+    decision 10); rows under `ASLMS_TOTP_KEY_PREVIOUS` are read with it. Dry run by default; `--apply` is audited
+    `auth.totp_rekeyed` `{rows}`. Never prints a key or a secret."""
+    from aslms.db.session import session_scope
+    from aslms.services import authenticators
+    from aslms.services.audit import Actor, write_audit
+    from aslms.services.otp import OtpError
+
+    settings = get_settings()
+    with session_scope() as s:
+        try:
+            r = authenticators.rekey(s, settings, apply=apply)
+        except OtpError as exc:
+            raise typer.BadParameter(f"{exc.code}: {exc}") from exc
+        if apply and r["rekeyed"]:
+            write_audit(
+                s,
+                Actor.system("cli"),
+                "auth.totp_rekeyed",
+                "user_authenticators",
+                None,
+                after={"rows": r["rekeyed"]},
+            )
+    if apply:
+        rprint(f"re-encrypted {r['rekeyed']} of {r['rows']} live row(s)")
+    else:
+        rprint(
+            f"{r['stale']} of {r['rows']} live row(s) are under an older key; run with --apply to re-encrypt"
+        )
+
+
 @ops_app.command("load-report")
 def load_report_cmd(fmt: str = typer.Option("md", "--format", help="md | json")) -> None:
     """The load counts (decision 19). Read-only; no NAPIX call."""

@@ -4441,6 +4441,226 @@
         "title": "AuditRowOut",
         "type": "object"
       },
+      "AuthenticatorCodeIn": {
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "AuthenticatorCodeIn",
+        "type": "object"
+      },
+      "AuthenticatorConfirmIn": {
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "setup_id": {
+            "format": "uuid",
+            "title": "Setup Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setup_id",
+          "code"
+        ],
+        "title": "AuthenticatorConfirmIn",
+        "type": "object"
+      },
+      "AuthenticatorConfirmOut": {
+        "properties": {
+          "authenticator": {
+            "$ref": "#/components/schemas/AuthenticatorStateOut"
+          },
+          "recovery_code": {
+            "description": "shown once",
+            "title": "Recovery Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recovery_code",
+          "authenticator"
+        ],
+        "title": "AuthenticatorConfirmOut",
+        "type": "object"
+      },
+      "AuthenticatorResetIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "reason"
+        ],
+        "title": "AuthenticatorResetIn",
+        "type": "object"
+      },
+      "AuthenticatorResetRequestIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AuthenticatorResetRequestIn",
+        "type": "object"
+      },
+      "AuthenticatorSetupIn": {
+        "properties": {
+          "current_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "a code from the current app, for a replacement",
+            "title": "Current Code"
+          }
+        },
+        "title": "AuthenticatorSetupIn",
+        "type": "object"
+      },
+      "AuthenticatorSetupOut": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          },
+          "key_text": {
+            "description": "the key in groups of four letters, for typing into the app",
+            "title": "Key Text",
+            "type": "string"
+          },
+          "otpauth_uri": {
+            "description": "the otpauth:// address of the new key; shown once, never again",
+            "title": "Otpauth Uri",
+            "type": "string"
+          },
+          "qr_data_uri": {
+            "description": "an SVG QR code of otpauth_uri as a data: address",
+            "title": "Qr Data Uri",
+            "type": "string"
+          },
+          "setup_id": {
+            "format": "uuid",
+            "title": "Setup Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setup_id",
+          "otpauth_uri",
+          "key_text",
+          "qr_data_uri",
+          "issuer",
+          "account",
+          "expires_in",
+          "attempts"
+        ],
+        "title": "AuthenticatorSetupOut",
+        "type": "object"
+      },
+      "AuthenticatorStateOut": {
+        "properties": {
+          "available": {
+            "description": "the method is on for new set-ups and the server's key is usable",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "can_replace_without_code": {
+            "description": "this session was opened with a recovery code, so a replacement needs no current code",
+            "title": "Can Replace Without Code",
+            "type": "boolean"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "has_recovery_code": {
+            "title": "Has Recovery Code",
+            "type": "boolean"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "pending",
+              "active"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "state",
+          "confirmed_at",
+          "last_used_at",
+          "has_recovery_code",
+          "can_replace_without_code"
+        ],
+        "title": "AuthenticatorStateOut",
+        "type": "object"
+      },
       "BenchRefOut": {
         "properties": {
           "bench_id": {
@@ -25834,17 +26054,41 @@
             "title": "Expires In",
             "type": "integer"
           },
+          "method": {
+            "default": "email",
+            "description": "how the second step is proved (design totp-authenticator): totp for a login with the authenticator app switched on, else email",
+            "enum": [
+              "email",
+              "totp"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
           "purpose": {
             "title": "Purpose",
             "type": "string"
+          },
+          "recovery_allowed": {
+            "default": false,
+            "description": "a totp step with a live recovery code: the portal may offer Use a Recovery Code",
+            "title": "Recovery Allowed",
+            "type": "boolean"
           },
           "resend_after": {
             "title": "Resend After",
             "type": "integer"
           },
           "sent_to": {
-            "title": "Sent To",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the masked address the code was e-mailed to; null for totp",
+            "title": "Sent To"
           },
           "step": {
             "const": "otp",
@@ -32183,7 +32427,8 @@
           "admin.courts",
           "cases.enter",
           "cases.enter_bulk",
-          "cases.update_from_court"
+          "cases.update_from_court",
+          "admin.sign_in_security"
         ],
         "title": "Permission",
         "type": "string"
@@ -35012,6 +35257,132 @@
         "title": "RecommendationOut",
         "type": "object"
       },
+      "RecoveryCodeOut": {
+        "properties": {
+          "recovery_code": {
+            "description": "shown once; the earlier recovery code has ended",
+            "title": "Recovery Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recovery_code"
+        ],
+        "title": "RecoveryCodeOut",
+        "type": "object"
+      },
+      "RecoveryTokenOut": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "device_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "issued once, when the device is new; keep it",
+            "title": "Device Token"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "next_step": {
+            "default": "ready",
+            "enum": [
+              "ready",
+              "change_password",
+              "confirm_profile"
+            ],
+            "title": "Next Step",
+            "type": "string"
+          },
+          "recovery_code": {
+            "description": "the new recovery code, shown once; the used one has ended",
+            "title": "Recovery Code",
+            "type": "string"
+          },
+          "refresh_token": {
+            "title": "Refresh Token",
+            "type": "string"
+          },
+          "session_expires_in": {
+            "description": "seconds to the session's hard limit (design session-timeout); the refresh token dies with it",
+            "title": "Session Expires In",
+            "type": "integer"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in",
+          "session_expires_in",
+          "user",
+          "recovery_code"
+        ],
+        "title": "RecoveryTokenOut",
+        "type": "object"
+      },
+      "RecoveryVerifyIn": {
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "device_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Label"
+          },
+          "device_token": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Token"
+          },
+          "recovery_code": {
+            "description": "XXXXX-XXXXX-XXXXX-XXXXX; case, spaces and dashes ignored",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Recovery Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "recovery_code"
+        ],
+        "title": "RecoveryVerifyIn",
+        "type": "object"
+      },
       "ReferenceInputOut": {
         "properties": {
           "format": {
@@ -35897,6 +36268,19 @@
       },
       "ResetConfirmIn": {
         "properties": {
+          "authenticator_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the code from the authenticator app, required for a login with the app (design totp-authenticator, decision 16); without it 409 authenticator_code_required",
+            "title": "Authenticator Code"
+          },
           "challenge_id": {
             "format": "uuid",
             "title": "Challenge Id",
@@ -36762,6 +37146,233 @@
           "groups"
         ],
         "title": "ServicesOut",
+        "type": "object"
+      },
+      "SignInMethodOut": {
+        "properties": {
+          "always_on": {
+            "title": "Always On",
+            "type": "boolean"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "logins_using": {
+            "title": "Logins Using",
+            "type": "integer"
+          },
+          "needs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what a planned method needs before it can be built",
+            "title": "Needs"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "available",
+          "enabled",
+          "always_on",
+          "logins_using"
+        ],
+        "title": "SignInMethodOut",
+        "type": "object"
+      },
+      "SignInSecurityCurrentOut": {
+        "properties": {
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
+          "methods_enabled": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Methods Enabled",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "methods_enabled",
+          "reason",
+          "changed_by",
+          "valid_from"
+        ],
+        "title": "SignInSecurityCurrentOut",
+        "type": "object"
+      },
+      "SignInSecurityIn": {
+        "properties": {
+          "methods_enabled": {
+            "description": "the optional methods people may switch on; email is always on and not listed",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Methods Enabled",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "3 to 500 characters; checked by the server (422 bad_field)",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "methods_enabled"
+        ],
+        "title": "SignInSecurityIn",
+        "type": "object"
+      },
+      "SignInSecurityOut": {
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/SignInSecurityCurrentOut"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/SignInSecurityVersionOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/SignInMethodOut"
+            },
+            "title": "Methods",
+            "type": "array"
+          }
+        },
+        "required": [
+          "current",
+          "methods",
+          "history"
+        ],
+        "title": "SignInSecurityOut",
+        "type": "object"
+      },
+      "SignInSecurityVersionOut": {
+        "properties": {
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
+          "methods_enabled": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Methods Enabled",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "methods_enabled",
+          "reason",
+          "changed_by",
+          "valid_from",
+          "valid_to"
+        ],
+        "title": "SignInSecurityVersionOut",
         "type": "object"
       },
       "SimilarCaseOut": {
@@ -40544,6 +41155,58 @@
         "title": "UploadLimitsOut",
         "type": "object"
       },
+      "UserAuthenticatorOut": {
+        "properties": {
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "open_reset_ticket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the reference of an open Authenticator App Reset ticket",
+            "title": "Open Reset Ticket"
+          }
+        },
+        "required": [
+          "enabled",
+          "confirmed_at",
+          "last_used_at",
+          "open_reset_ticket"
+        ],
+        "title": "UserAuthenticatorOut",
+        "type": "object"
+      },
       "UserCallsOut": {
         "properties": {
           "calls": {
@@ -40669,6 +41332,142 @@
         "title": "UserCreateIn",
         "type": "object"
       },
+      "UserDetailOut": {
+        "description": "`GET /admin/users/{id}`: the login with its authenticator line (design totp-authenticator).",
+        "properties": {
+          "authenticator": {
+            "$ref": "#/components/schemas/UserAuthenticatorOut"
+          },
+          "authenticator_enabled": {
+            "default": false,
+            "description": "the login has the authenticator app switched on (design totp-authenticator)",
+            "title": "Authenticator Enabled",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/MembershipOut"
+            },
+            "title": "Memberships",
+            "type": "array"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "must_change_password": {
+            "default": false,
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "must_confirm_profile": {
+            "title": "Must Confirm Profile",
+            "type": "boolean"
+          },
+          "office": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfficeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the primary membership's office (display); null only for a login with no office yet (office-head-picker)"
+          },
+          "profile_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Confirmed At"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the primary membership's type (display); null only for a login with no office yet (office-head-picker)"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "full_name",
+          "role",
+          "office",
+          "designation",
+          "mobile",
+          "is_active",
+          "must_confirm_profile",
+          "last_login_at",
+          "created_at",
+          "authenticator"
+        ],
+        "title": "UserDetailOut",
+        "type": "object"
+      },
       "UserFunctionsOut": {
         "properties": {
           "functions": {
@@ -40739,6 +41538,12 @@
       },
       "UserOut": {
         "properties": {
+          "authenticator_enabled": {
+            "default": false,
+            "description": "the login has the authenticator app switched on (design totp-authenticator)",
+            "title": "Authenticator Enabled",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -53538,6 +54343,161 @@
         ]
       }
     },
+    "/admin/sign-in-security": {
+      "get": {
+        "description": "Which optional sign-in methods people may switch on: the current version with its reason, who made it and when; every method with its label, whether it is built (`available`), whether people may switch it on (`enabled`), whether it is always on (the e-mailed code), what a planned method needs, and how many logins sign in with it now; and the earlier versions, newest first.\n\n**Who may call it.** Requires the function Sign-In Security (`admin.sign_in_security`). Reserved to the Super Administrator: the function cannot be given to a user type or a person.",
+        "operationId": "get_sign_in_security_admin_sign_in_security_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSecurityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the Sign-In Methods",
+        "tags": [
+          "sign-in-security"
+        ],
+        "x-aslms-access": [
+          "admin.sign_in_security"
+        ]
+      },
+      "put": {
+        "description": "Saves a new version of the optional methods people may switch on (`methods_enabled`, today `totp` or none) with a reason of 3 to 500 characters. The e-mailed code is always on and is not listed (422 `bad_field`); a planned method such as Text Message answers 422 `method_not_available`. Switching a method off stops new set-ups only: people who already use it keep it. The same list again writes nothing. Audited.\n\n**Who may call it.** Requires the function Sign-In Security (`admin.sign_in_security`). Reserved to the Super Administrator: the function cannot be given to a user type or a person.",
+        "operationId": "put_sign_in_security_admin_sign_in_security_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "methods_enabled": [
+                  "totp"
+                ],
+                "reason": "Owner's decision"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SignInSecurityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSecurityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused: the content is not acceptable. Codes: `bad_field`, `method_not_available`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "bad_field",
+              "method_not_available"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change the Sign-In Methods",
+        "tags": [
+          "sign-in-security"
+        ],
+        "x-aslms-access": [
+          "admin.sign_in_security"
+        ]
+      }
+    },
     "/admin/sourcetrace/documents/{doc}/retry": {
       "post": {
         "description": "Puts a failed document (or one waiting to try again) back in the queue with its attempts reset. Any other document answers 409 `not_retryable`. Audited.\n\n**Who may call it.** Requires the function Case Assistant Intake (`admin.sourcetrace`). An unknown document and one the caller may not see both answer 404 `not_found`.",
@@ -54997,7 +55957,7 @@
     },
     "/admin/tickets": {
       "get": {
-        "description": "Head-change requests, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`. `q` (2 to 100 characters) keeps the requests whose reference, operation, department code or name, target or requester holds every word, or opened on a date given as one; `total_all` is the count without `q` (null without it). `sort` (`opened`, `department`, `kind`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "Head-change requests and authenticator app resets, oldest first; `status` is `open` (default), `approved`, `rejected`, `withdrawn` or `all`. `q` (2 to 100 characters) keeps the requests whose reference, operation, department code or name, target or requester holds every word, or opened on a date given as one; `total_all` is the count without `q` (null without it). `sort` (`opened`, `department`, `kind`) with `dir` (`asc` or `desc`) orders the list; a key outside these answers 400 `bad_sort`.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "list_tickets_admin_tickets_get",
         "parameters": [
           {
@@ -55183,12 +56143,11 @@
                 }
               }
             },
-            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
             "x-aslms-codes": [
               "password_change_required",
               "profile_confirmation_required"
-            ],
-            "x-aslms-plain-message": true
+            ]
           },
           "422": {
             "content": {
@@ -55206,13 +56165,133 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List Head-Change Requests",
+        "summary": "List Administrator Tickets",
+        "tags": [
+          "tickets"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/admin/tickets/authenticator-reset": {
+      "post": {
+        "description": "For a login whose phone is lost: asks for its authenticator app to be reset. `user_id` names the login and `reason` (10 to 500 characters) says why. A request answers 202 with an open request for the Super Administrator's decision and e-mails the person a notice; the Super Administrator's own request answers 201, already approved and applied. When applied, the app, its recovery code and every session of the login end, and the next sign-in uses the e-mailed code. One open request per login (409 `ticket_open`); the login must have the app switched on (409 `not_enrolled`). Audited.\n\n**Who may call it.** Requires one of the functions Reset Passwords (`users.reset_password`) or Decide Admin Tickets (`admin.tickets`). A login outside the caller's offices answers 404, as `GET /admin/users/{user_id}`; a head or a department administrator answers 403 `not_delegable`, as a password reset. The Super Administrator's own app is reset only from the server's command line (403 `super_admin_cli_only`).",
+        "operationId": "request_authenticator_reset_admin_tickets_authenticator_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorResetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `no_office`, `not_delegable`, `password_change_required`, `profile_confirmation_required`, `super_admin_cli_only`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "no_office",
+              "not_delegable",
+              "password_change_required",
+              "profile_confirmation_required",
+              "super_admin_cli_only"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller. The answer is a plain sentence.",
+            "x-aslms-codes": [],
+            "x-aslms-plain-message": true
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `not_enrolled`, `ticket_open`.",
+            "x-aslms-codes": [
+              "not_enrolled",
+              "ticket_open"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request an Authenticator App Reset",
         "tags": [
           "tickets"
         ],
         "x-aslms-access": [
-          "admin.tickets",
-          "users.propose_head"
+          "users.reset_password",
+          "admin.tickets"
         ]
       }
     },
@@ -55442,7 +56521,7 @@
     },
     "/admin/tickets/{ref}": {
       "get": {
-        "description": "One request with what it proposes, who asked and when, its documents, its state and the decision with its remark. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "One request with what it proposes, who asked and when, its documents, its state and the decision with its remark. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "get_ticket_admin_tickets__ref__get",
         "parameters": [
           {
@@ -55489,12 +56568,11 @@
                 }
               }
             },
-            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`. It may also be a plain sentence.",
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
             "x-aslms-codes": [
               "password_change_required",
               "profile_confirmation_required"
-            ],
-            "x-aslms-plain-message": true
+            ]
           },
           "404": {
             "content": {
@@ -55525,19 +56603,16 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Read a Head-Change Request",
+        "summary": "Read an Administrator Ticket",
         "tags": [
           "tickets"
         ],
-        "x-aslms-access": [
-          "admin.tickets",
-          "users.propose_head"
-        ]
+        "x-aslms-access": "signed-in"
       }
     },
     "/admin/tickets/{ref}/approve": {
       "post": {
-        "description": "Applies exactly what was proposed, after checking it against the current state. A request no longer open answers 409 `ticket_closed`; one the world has moved past answers 409 `ticket_stale` with the reason (the refusal is audited and the request stays open). Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "Applies exactly what was proposed, after checking it against the current state. A request no longer open answers 409 `ticket_closed`; one the world has moved past answers 409 `ticket_stale` with the reason (the refusal is audited and the request stays open), such as an authenticator app the person has already switched off. An authenticator app reset needs a `remark` (422 `bad_field`). Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "approve_admin_tickets__ref__approve_post",
         "parameters": [
           {
@@ -55641,11 +56716,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Refused: the content is not acceptable. Codes: `bad_field`. A body or parameter that does not fit the schema answers the validation error instead.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
           }
         },
         "security": [
@@ -55653,7 +56738,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Approve a Head-Change Request",
+        "summary": "Approve an Administrator Ticket",
         "tags": [
           "tickets"
         ],
@@ -55665,7 +56750,7 @@
     },
     "/admin/tickets/{ref}/documents": {
       "post": {
-        "description": "Adds a supporting order to an open request (409 `ticket_closed` after any decision), as `multipart/form-data`; only the request kind's document types, scanned before storage. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "Adds a supporting order to an open request (409 `ticket_closed` after any decision), as `multipart/form-data`; only the request kind's document types, scanned before storage. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "attach_document_admin_tickets__ref__documents_post",
         "parameters": [
           {
@@ -55847,7 +56932,7 @@
     },
     "/admin/tickets/{ref}/documents/{doc}/archive": {
       "post": {
-        "description": "Archives a supporting document while the request is open; it stays, listed as archived. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The uploader or the Super Administrator. The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "Archives a supporting document while the request is open; it stays, listed as archived. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The uploader or the Super Administrator. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "archive_document_admin_tickets__ref__documents__doc__archive_post",
         "parameters": [
           {
@@ -55974,7 +57059,7 @@
     },
     "/admin/tickets/{ref}/documents/{doc}/file": {
       "get": {
-        "description": "The file of one supporting document. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "The file of one supporting document. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "document_file_admin_tickets__ref__documents__doc__file_get",
         "parameters": [
           {
@@ -56113,7 +57198,7 @@
     },
     "/admin/tickets/{ref}/reject": {
       "post": {
-        "description": "Refuses the request with a remark (required). Nothing changes. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "Refuses the request with a remark (required). Nothing changes. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). The Super Administrator only (403 `super_admin_only`). The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "reject_admin_tickets__ref__reject_post",
         "parameters": [
           {
@@ -56233,7 +57318,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Reject a Head-Change Request",
+        "summary": "Reject an Administrator Ticket",
         "tags": [
           "tickets"
         ],
@@ -56245,7 +57330,7 @@
     },
     "/admin/tickets/{ref}/withdraw": {
       "post": {
-        "description": "The person who asked withdraws their open request. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Requires one of the functions Decide Admin Tickets (`admin.tickets`) or Propose a New Head (`users.propose_head`). Only the requester, while their membership is active. The Super Administrator sees every request; a department administrator sees the requests of their own department. A request the caller may not see answers 404 `not_found`.",
+        "description": "The person who asked withdraws their open request. Audited. `{ref}` is the request's id or reference number.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps. Only the requester, while their membership is active. The Super Administrator sees every request; a department administrator sees the requests of their own department; anyone sees the requests they raised. A request the caller may not see answers 404 `not_found`.",
         "operationId": "withdraw_admin_tickets__ref__withdraw_post",
         "parameters": [
           {
@@ -56359,14 +57444,11 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Withdraw a Head-Change Request",
+        "summary": "Withdraw an Administrator Ticket",
         "tags": [
           "tickets"
         ],
-        "x-aslms-access": [
-          "admin.tickets",
-          "users.propose_head"
-        ]
+        "x-aslms-access": "signed-in"
       }
     },
     "/admin/title-names": {
@@ -57572,7 +58654,7 @@
     },
     "/admin/users/{user_id}": {
       "get": {
-        "description": "One login with all of its memberships (office, designation, user type, active or ended), its contact details and sign-in state.\n\n**Who may call it.** Requires the function See Users (`users.view`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.",
+        "description": "One login with all of its memberships (office, designation, user type, active or ended), its contact details and sign-in state, and `authenticator`: whether it signs in with the authenticator app, when it was switched on and last used, and any open reset request. Never the app's key.\n\n**Who may call it.** Requires the function See Users (`users.view`). Only logins with an active membership in the offices the caller looks after are visible; any other answers 404.",
         "operationId": "get_user_admin_users__user_id__get",
         "parameters": [
           {
@@ -57591,7 +58673,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserOut"
+                  "$ref": "#/components/schemas/UserDetailOut"
                 }
               }
             },
@@ -63650,7 +64732,7 @@
     },
     "/auth/login": {
       "post": {
-        "description": "Checks the e-mail address and password and e-mails a six-digit code to the login's address; a code is sent at every sign-in. The answer names the challenge to complete with `POST /auth/otp/verify`, where the code was sent (masked), how long the code lasts and when a new one may be asked for. A wrong e-mail, a wrong password and a turned-off login all give the same answer, `invalid_credentials`. Repeated failures lock the login for a while (`locked`, with `retry_after`). The attempt is counted and audited.\n\n**Who may call it.** Public: no sign-in is needed.",
+        "description": "Checks the e-mail address and password and e-mails a six-digit code to the login's address; a code is sent at every sign-in. For a login that has switched the authenticator app on, nothing is sent: `method` is `totp`, `sent_to` is null and the six-digit code comes from the app; `recovery_allowed` says whether the recovery code may be used instead (`POST /auth/recovery/verify`). The answer names the challenge to complete with `POST /auth/otp/verify`, where the code was sent (masked), how long the code lasts and when a new one may be asked for. A wrong e-mail, a wrong password and a turned-off login all give the same answer, `invalid_credentials`. Repeated failures lock the login for a while (`locked`, with `retry_after`). The attempt is counted and audited.\n\n**Who may call it.** Public: no sign-in is needed.",
         "operationId": "login_auth_login_post",
         "requestBody": {
           "content": {
@@ -63674,7 +64756,9 @@
                 "example": {
                   "challenge_id": "0190f7a2-0000-7000-8000-0000000000c1",
                   "expires_in": 600,
+                  "method": "email",
                   "purpose": "login",
+                  "recovery_allowed": false,
                   "resend_after": 120,
                   "sent_to": "o***@example.org",
                   "step": "otp"
@@ -63815,7 +64899,7 @@
     },
     "/auth/otp/resend": {
       "post": {
-        "description": "Sends a new code for a sign-in challenge; the previous code stops working. Inside the waiting time the answer is 429 `too_many_codes` with `retry_after`. For a password-reset challenge, or an unknown challenge, the answer is the same neutral 202 answer as `POST /auth/password-reset/request`, so nobody can learn whether an account exists.\n\n**Who may call it.** Public: no sign-in is needed.",
+        "description": "Sends a new code for a sign-in challenge; the previous code stops working. Inside the waiting time the answer is 429 `too_many_codes` with `retry_after`. For a password-reset challenge, or an unknown challenge, the answer is the same neutral 202 answer as `POST /auth/password-reset/request`, so nobody can learn whether an account exists. An authenticator-app challenge has nothing to send: 409 `nothing_to_resend`.\n\n**Who may call it.** Public: no sign-in is needed.",
         "operationId": "resend_code_auth_otp_resend_post",
         "requestBody": {
           "content": {
@@ -63849,6 +64933,19 @@
             "description": "Not signed in, or the access token or its session is no longer valid. Codes: `otp_expired`.",
             "x-aslms-codes": [
               "otp_expired"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `nothing_to_resend`.",
+            "x-aslms-codes": [
+              "nothing_to_resend"
             ]
           },
           "422": {
@@ -63911,7 +65008,7 @@
     },
     "/auth/otp/verify": {
       "post": {
-        "description": "Completes the sign-in with the six-digit code. Answers the access token (a bearer token sent as `Authorization: Bearer <token>`), the refresh token, the login, `next_step` (`ready`, `change_password` or `confirm_profile`) and, when the device is new, a `device_token` to keep and send at the next sign-in (a new device also gets an e-mailed notice). A wrong code answers `otp_invalid` with `attempts_left`; an expired or used code `otp_expired`.\n\n**Who may call it.** Public: no sign-in is needed.",
+        "description": "Completes the sign-in with the six-digit code: the e-mailed code, or the code from the authenticator app when the challenge's `method` is `totp` (each app code is accepted once; a code already used answers `otp_invalid`). Answers the access token (a bearer token sent as `Authorization: Bearer <token>`), the refresh token, the login, `next_step` (`ready`, `change_password` or `confirm_profile`) and, when the device is new, a `device_token` to keep and send at the next sign-in (a new device also gets an e-mailed notice). A wrong code answers `otp_invalid` with `attempts_left`; an expired or used code `otp_expired`. When the server's authenticator key is missing, an app code cannot be checked and the answer is 503 `authenticator_unavailable`.\n\n**Who may call it.** Public: no sign-in is needed.",
         "operationId": "verify_code_auth_otp_verify_post",
         "requestBody": {
           "content": {
@@ -64007,9 +65104,22 @@
             "x-aslms-codes": [
               "locked"
             ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `authenticator_unavailable`.",
+            "x-aslms-codes": [
+              "authenticator_unavailable"
+            ]
           }
         },
-        "summary": "Sign In: Step Two (E-Mailed Code)",
+        "summary": "Sign In: Step Two (Code)",
         "tags": [
           "auth"
         ],
@@ -64018,7 +65128,7 @@
     },
     "/auth/password-reset/confirm": {
       "post": {
-        "description": "Takes the reset code and the new password. On success every session of the login ends and the person signs in again with the new password. Audited.\n\n**Who may call it.** Public: no sign-in is needed.",
+        "description": "Takes the reset code and the new password. A login with the authenticator app also gives `authenticator_code`, a current code from the app: after a right e-mailed code without it the answer is 409 `authenticator_code_required`, the e-mailed code stays usable and nothing is counted. An app code alone, or a recovery code, is never accepted. On success every session of the login ends and the person signs in again with the new password. Audited.\n\n**Who may call it.** Public: no sign-in is needed.",
         "operationId": "password_reset_confirm_auth_password_reset_confirm_post",
         "requestBody": {
           "content": {
@@ -64046,6 +65156,19 @@
             "x-aslms-codes": [
               "otp_expired",
               "otp_invalid"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `authenticator_code_required`.",
+            "x-aslms-codes": [
+              "authenticator_code_required"
             ]
           },
           "422": {
@@ -64079,6 +65202,19 @@
             "description": "Refused for now: too many attempts; try again later. Codes: `locked`.",
             "x-aslms-codes": [
               "locked"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `authenticator_unavailable`.",
+            "x-aslms-codes": [
+              "authenticator_unavailable"
             ]
           }
         },
@@ -64165,6 +65301,102 @@
           }
         },
         "summary": "Ask for a Password Reset Code",
+        "tags": [
+          "auth"
+        ],
+        "x-aslms-access": "public"
+      }
+    },
+    "/auth/recovery/verify": {
+      "post": {
+        "description": "Completes an authenticator-app sign-in with the login's recovery code in place of the app's code, for a person whose phone is lost or broken. The recovery code works once: the answer carries the tokens, as `POST /auth/otp/verify`, and a new recovery code in `recovery_code`, shown only this once (the answer is never cached). The session opened this way may set up a new app without a current app code. A wrong recovery code answers `otp_invalid` with `attempts_left` and counts toward the sign-in lock; an e-mail challenge, or a login with no recovery code, answers 409 `no_recovery_code`. Audited, and the person is e-mailed a notice that carries no code.\n\n**Who may call it.** Public: no sign-in is needed.",
+        "operationId": "verify_recovery_auth_recovery_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryTokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `otp_expired`, `otp_invalid`.",
+            "x-aslms-codes": [
+              "otp_expired",
+              "otp_invalid"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `no_recovery_code`.",
+            "x-aslms-codes": [
+              "no_recovery_code"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `locked`.",
+            "x-aslms-codes": [
+              "locked"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `authenticator_unavailable`.",
+            "x-aslms-codes": [
+              "authenticator_unavailable"
+            ]
+          }
+        },
+        "summary": "Sign In With the Recovery Code",
         "tags": [
           "auth"
         ],
@@ -81059,7 +82291,7 @@
     },
     "/me": {
       "get": {
-        "description": "The caller's own login, each active membership (office, designation, user type) with its functions, and the union of those functions, which decides what the caller may do. `memberships` is empty for a login that has left its last office. `assistant_mode` says whether the Case Assistant is offered.\n\n**Who may call it.** Any signed-in login, also before the first-sign-in steps are done.",
+        "description": "The caller's own login, each active membership (office, designation, user type) with its functions, and the union of those functions, which decides what the caller may do. `memberships` is empty for a login that has left its last office. `assistant_mode` says whether the Case Assistant is offered; `user.authenticator_enabled` whether the login signs in with the authenticator app.\n\n**Who may call it.** Any signed-in login, also before the first-sign-in steps are done.",
         "operationId": "me_me_get",
         "responses": {
           "200": {
@@ -81137,6 +82369,626 @@
           }
         ],
         "summary": "Record the Person's Activity",
+        "tags": [
+          "auth"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/me/authenticator": {
+      "get": {
+        "description": "Whether the caller may set the authenticator app up now (`available`: the method is switched on for new set-ups and the server's key is usable), its state (`none`, `pending` or `active`), when it was switched on and last used, whether a recovery code is live, and whether this session may replace the app without a current code (it was opened with the recovery code). Never the secret.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "authenticator_state_me_authenticator_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatorStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read My Authenticator App",
+        "tags": [
+          "auth"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/me/authenticator/confirm": {
+      "post": {
+        "description": "The first code from the app switches it on. The answer carries the recovery code, shown only this once (never cached), and the app's state. From the next sign-in ASLMS asks for the app's code instead of an e-mailed code; any e-mailed sign-in code still open stops working. A wrong code answers `otp_invalid` with `attempts_left` and does not count toward the sign-in lock; past its time, or after the last try, the set-up answers 410 `setup_expired`. Audited, with an e-mailed notice.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "authenticator_confirm_me_authenticator_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatorConfirmOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "otp_invalid",
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused. Codes: `setup_expired`.",
+            "x-aslms-codes": [
+              "setup_expired"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `authenticator_unavailable`.",
+            "x-aslms-codes": [
+              "authenticator_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm the Authenticator App",
+        "tags": [
+          "auth"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/me/authenticator/recovery-code": {
+      "post": {
+        "description": "A current code from the app issues a new recovery code, shown only this once (never cached); the earlier recovery code stops working. A wrong code counts toward the sign-in lock. Audited.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "authenticator_recovery_code_me_authenticator_recovery_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "otp_invalid",
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `not_enrolled`.",
+            "x-aslms-codes": [
+              "not_enrolled"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `locked`.",
+            "x-aslms-codes": [
+              "locked"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `authenticator_unavailable`.",
+            "x-aslms-codes": [
+              "authenticator_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get a New Recovery Code",
+        "tags": [
+          "auth"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/me/authenticator/remove": {
+      "post": {
+        "description": "A current code from the app switches it off, with its recovery code; the next sign-in e-mails a code again and this session is kept. No password or recovery code stands in for the app's code, and a wrong code counts toward the sign-in lock. Any login may do it, the Super Administrator included. Audited, with an e-mailed notice.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "authenticator_remove_me_authenticator_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "otp_invalid",
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `not_enrolled`.",
+            "x-aslms-codes": [
+              "not_enrolled"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `locked`.",
+            "x-aslms-codes": [
+              "locked"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `authenticator_unavailable`.",
+            "x-aslms-codes": [
+              "authenticator_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Switch the Authenticator App Off",
+        "tags": [
+          "auth"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/me/authenticator/reset-request": {
+      "post": {
+        "description": "For a person still signed in whose phone is lost: opens an Authenticator App Reset request for their own login, decided by the Super Administrator (202 with the request). On approval the app, its recovery code and every session of the login end, and the next sign-in uses the e-mailed code. One open request per login. The Super Administrator's own app is reset only from the server's command line. Audited, and the person is e-mailed a notice.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "authenticator_reset_request_me_authenticator_reset_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorResetRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the request is not acceptable as sent. Codes: `bad_field`.",
+            "x-aslms-codes": [
+              "bad_field"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `no_office`, `password_change_required`, `profile_confirmation_required`, `super_admin_cli_only`.",
+            "x-aslms-codes": [
+              "no_office",
+              "password_change_required",
+              "profile_confirmation_required",
+              "super_admin_cli_only"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `not_enrolled`, `ticket_open`.",
+            "x-aslms-codes": [
+              "not_enrolled",
+              "ticket_open"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask for a Reset of My Authenticator App",
+        "tags": [
+          "auth"
+        ],
+        "x-aslms-access": "signed-in"
+      }
+    },
+    "/me/authenticator/setup": {
+      "post": {
+        "description": "Creates a new key and answers it once, as an `otpauth://` address, a QR code (`qr_data_uri`, an SVG image) and the key in groups of four letters for typing; the answer is never cached and the key is never shown again. The set-up waits for its first code (`POST /me/authenticator/confirm`) for `expires_in` seconds and `attempts` tries. Replacing an active app needs `current_code`, a code from the current app, unless this session was opened with the recovery code; a wrong `current_code` counts toward the sign-in lock. A new set-up ends an earlier unfinished one. Audited.\n\n**Who may call it.** Any signed-in login that has finished the first-sign-in steps.",
+        "operationId": "authenticator_setup_me_authenticator_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AuthenticatorSetupIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatorSetupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not signed in, or the access token or its session is no longer valid. Codes: `otp_invalid`, `session_idle`, `session_limit`. It may also be a plain sentence.",
+            "x-aslms-codes": [
+              "otp_invalid",
+              "session_idle",
+              "session_limit"
+            ],
+            "x-aslms-plain-message": true
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the caller may not do this. Codes: `password_change_required`, `profile_confirmation_required`.",
+            "x-aslms-codes": [
+              "password_change_required",
+              "profile_confirmation_required"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused: the current state does not allow it. Codes: `already_enrolled`, `method_disabled`.",
+            "x-aslms-codes": [
+              "already_enrolled",
+              "method_disabled"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Refused for now: too many attempts; try again later. Codes: `locked`, `too_many_setups`.",
+            "x-aslms-codes": [
+              "locked",
+              "too_many_setups"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not available just now; try again shortly. Codes: `authenticator_unavailable`.",
+            "x-aslms-codes": [
+              "authenticator_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Setting Up the Authenticator App",
         "tags": [
           "auth"
         ],
@@ -87071,7 +88923,7 @@
   },
   "tags": [
     {
-      "description": "Signing in with password and e-mailed code, renewing and ending sessions, the first-sign-in steps, and the person's own login, profile and devices.",
+      "description": "Signing in with password and e-mailed code or authenticator app, renewing and ending sessions, the first-sign-in steps, and the person's own login, profile and devices.",
       "name": "auth",
       "x-displayName": "Sign-In and Profile"
     },
@@ -87161,9 +89013,14 @@
       "x-displayName": "Courts and Forums"
     },
     {
-      "description": "Requests to name, replace or end a department head, with their government orders, decided by the Super Administrator.",
+      "description": "Requests decided by the Super Administrator: naming, replacing or ending a department head, with their government orders, and resetting a login's authenticator app after a lost phone.",
       "name": "tickets",
-      "x-displayName": "Head-Change Requests"
+      "x-displayName": "Administrator Tickets"
+    },
+    {
+      "description": "The optional sign-in methods people may switch on, such as the authenticator app, kept by the Super Administrator.",
+      "name": "sign-in-security",
+      "x-displayName": "Sign-In Security"
     },
     {
       "description": "Requests any officer raises to the Department Administrator, who resolves them or forwards them to the Super Administrator, who resolves them or sends them back; every step is on a track the requester reads in full.",
@@ -87255,6 +89112,7 @@
         "offices",
         "courts",
         "tickets",
+        "sign-in-security",
         "requests",
         "matching",
         "discovery",
