@@ -6288,3 +6288,12 @@ new 37 (server clock); `.env.example`. Deviations in the design note (12, none c
 `ASLMS_TOTP_KEY` to `.env` with a sealed offline copy; `pre-migrate` backup, the `migrate` step (0053), `init` (seed),
 `docker compose build`, recreate the app services with the court-data switch on. The portal is row 210.
 
+
+## Row 356 show-business-row-fixes: design approved (2026-12-28)
+The owner approved `docs/design/show-business-row-fixes.md` with proposal A for decision 1: a full record never writes
+an officer's `manual` hearing row; the court's hearing is kept on its own `dossier` row beside it (migration 0054
+replaces the unique key on `case_hearings` by two partial unique indexes, court rows on (case, date, purpose) and manual
+rows on (case, date)). An adopted Show Business row takes the court's purpose, so the follow-up refreshes keep updating
+it (row 349); a status on a non-200 answer reads the same as on HTTP 200 through `answer_for_error` (row 350). The
+owner also chose to deploy rows 209 (migration 0053) and 356 (0054) together in one downtime once row 356 is merged,
+before the courts sit again; row 210 follows.
