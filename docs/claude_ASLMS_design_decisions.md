@@ -6254,3 +6254,14 @@ Workflows sections 2.4 and 2.7, the schema note. Deviations in the design note (
 repeated history entry; `asks_per_check` by `updated_at`; the lock statement in place; the Process Workflows and the
 `TOC_PAGES` check by a Word rendering). Deploy: rebuild and recreate the app services with the court-data switch on;
 then Verification 2 to 6.
+
+### Row 345 deployed (2026-12-28)
+On the owner's go, row 345 `show-business-new-hearings-advisories` was deployed from `main` at 1b5ab19 with no
+migration and no backup step: images built from a clean worktree, then `api worker worker2 scheduler web ai-writer`
+recreated with `--no-deps --force-recreate` and the court-data switch on, 08:10:57 to 08:11:15 (true in api, worker and
+worker2; `SUMMARIES_ENABLED`, `PRECEDENT_NOTES_ENABLED` and `RESEARCH_INDEX_ENABLED` true in api;
+`HEARING_BUSINESS_FROM` 2026-12-27). The portal is unchanged, so the web build ID stayed cvMinOKnIpqWyRqhcvLxY (image
+layers cached, equal to the running one); the api runs image db2fd088e462 with `expire_overdue`. `/` 307, `/login`
+200, API health 200, 18 containers, `aslms-backup-1` up. The 21:30 job's dry run: expired 0, registered 0, queued 0
+(court vacation). By the owner (28 Dec 2026): rows 347, 349 and 350 come as one cycle right after row 209, before
+row 210 and before the courts sit again.
