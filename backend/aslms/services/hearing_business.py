@@ -21,6 +21,11 @@ check at once, any other status is one empty answer (`ends_at_once`, decision 5)
 before it writes the hearing (decision 6); the counts leave out checks of merged cases and of courts without a family
 and count an ended `not_given` check by `updated_at` (decision 4).
 
+Row fixes (design `show-business-row-fixes`, row 356, decision 6): a status is read the same whether it came on HTTP 200
+or on another HTTP answer (the District Court's encrypted HTTP 400, notes §10.3): `answer_for_error` maps the client's
+exception to the answer, so a 601 or 609 on HTTP 400 is one empty answer, not a fault on the queue's failure ladder;
+629, 626, 627 and 631 and a body with no status stay faults.
+
 The only writer of `hearing_business_checks`."""
 
 from __future__ import annotations
@@ -33,7 +38,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from aslms.core.clock import today_ist
-from aslms.core.errors import NapixInputError, NapixNotFound
+from aslms.core.errors import NapixInputError, NapixNotFound, NapixProtocolError
 from aslms.domain.cases import (
     Case,
     HearingBusinessAnswer,
@@ -43,7 +48,13 @@ from aslms.domain.cases import (
 from aslms.domain.courts import Court
 from aslms.domain.ops import FetchKind, FetchLane
 from aslms.domain.reference import EventType
-from aslms.integration.napix.client import HTTP_ERROR_INPUT_CODES
+from aslms.integration.napix.client import (
+    AUTH_CODES,
+    GATEWAY_CODES,
+    HTTP_ERROR_INPUT_CODES,
+    NOT_FOUND_CODES,
+    RETRY_CODES,
+)
 from aslms.services import queue, source_failures
 from aslms.services.napix_values import as_date, as_text
 
@@ -96,12 +107,36 @@ def classify(data: Any, asked: date) -> HearingBusinessAnswer:
     return HearingBusinessAnswer.EMPTY
 
 
-def ends_at_once(exc: NapixInputError) -> bool:
+def ends_at_once(exc: NapixInputError | NapixProtocolError) -> bool:
     """Design show-business-new-hearings-advisories, decision 5, pure: an input refusal ends the check at once only
     for the input-refusal statuses (603 to 608, 619, 620, 623) or a request ASLMS refused before any call (no status).
     Any other status (601, 602, 609, 616, 624, 632 to 634, an unknown code) is read as one empty answer."""
     status = getattr(exc, "napix_status", None)
     return status is None or int(status) in HTTP_ERROR_INPUT_CODES
+
+
+def answer_for_error(exc: Exception) -> HearingBusinessAnswer | None:
+    """Design show-business-row-fixes, decision 6, pure: what a failed Show Business call means, read alike for a status
+    on HTTP 200 and on any other HTTP answer. `NapixNotFound` (600, 628) is `not_found`; a `NapixInputError` or a
+    `NapixProtocolError` naming an input-refusal status (or a `NapixInputError` with no status: ASLMS refused before the
+    call) is `input_refused`; one naming 629, 626, 627 or 631, a `NapixProtocolError` with no status (an undecryptable
+    or unreadable body) and every other error are None (re-raised: the queue's failure ladder); any other status is
+    `empty` (one ask, the next step)."""
+    if isinstance(exc, NapixNotFound):
+        return HearingBusinessAnswer.NOT_FOUND
+    if not isinstance(exc, NapixInputError | NapixProtocolError):
+        return None
+    status = getattr(exc, "napix_status", None)
+    if status is None:
+        return HearingBusinessAnswer.INPUT_REFUSED if isinstance(exc, NapixInputError) else None
+    code = int(status)
+    if code in NOT_FOUND_CODES:
+        return HearingBusinessAnswer.NOT_FOUND
+    if code in RETRY_CODES or code in AUTH_CODES or code in GATEWAY_CODES:
+        return None
+    # row 345 decision 5, for both exception types (the client raises NapixProtocolError for an "other" status on a
+    # non-200 answer and NapixInputError on HTTP 200)
+    return HearingBusinessAnswer.INPUT_REFUSED if ends_at_once(exc) else HearingBusinessAnswer.EMPTY
 
 
 def parse_ref(ref: str) -> tuple[str, date]:
@@ -325,9 +360,10 @@ async def ask(
     makes no call (`skipped`), nor does a check whose case no longer meets decision 4 (`out_of_scope`, row 345 decision
     3; the check is left for the 14-day end). Calls `source.show_business`, stores the answer verbatim, classifies it,
     and on `given` takes the case row lock (row 345 decision 6), fills the hearing and writes the event; otherwise moves
-    the ladder. `NapixNotFound` (628) is an empty answer; a `NapixInputError` ends the check `not_given` only when
-    `ends_at_once`, any other status is an empty answer (row 345 decision 5); every other error reaches the queue's
-    failure ladder with the check unchanged (the caller rolls back)."""
+    the ladder. A failed call is read by `answer_for_error` (row 356 decision 6, the same on HTTP 200 and on any other
+    HTTP answer): `NapixNotFound` (600, 628) is a not-found answer; an input-refusal status ends the check `not_given`
+    at once (row 345 decision 5), any other status is an empty answer; 629, 626, 627, 631, a body with no status and
+    every other error reach the queue's failure ladder with the check unchanged (the caller rolls back)."""
     from aslms.services.cases import apply_show_business, emit_event
     from aslms.services.workflow_common import lock_case
 
@@ -350,10 +386,11 @@ async def ask(
     try:
         data = await source.show_business(cnr, business_date)
         answer = classify(data, business_date)
-    except NapixNotFound:
-        answer = HearingBusinessAnswer.NOT_FOUND
-    except NapixInputError as exc:
-        answer = HearingBusinessAnswer.INPUT_REFUSED if ends_at_once(exc) else HearingBusinessAnswer.EMPTY
+    except (NapixNotFound, NapixInputError, NapixProtocolError) as exc:
+        failed = answer_for_error(exc)
+        if failed is None:
+            raise
+        answer = failed
     if data is not None and recorder is not None:
         response_id = recorder.store_now(session, getattr(source, "last", None))
 

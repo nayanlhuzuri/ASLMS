@@ -653,6 +653,45 @@ def test_update_after_hearing(world, settings):
         s.rollback()
 
 
+def test_update_after_hearing_beside_the_courts_row(world, settings):
+    """Design show-business-row-fixes, decision 2: an officer records a hearing whose court row already holds the same
+    (date, purpose); both rows are kept and the court's row is not written."""
+    with world.Session() as s:
+        _court, _ct, result = _manual(s, world, settings, number=33)
+        case = result.case
+        actor, user = world.actor(s, "edu_off1")
+        hearing = today_ist() - timedelta(days=1)
+        court_row = CaseHearing(
+            case_id=case.id, business_date=hearing, purpose="Reply", source=HearingSource.DOSSIER
+        )
+        s.add(court_row)
+        s.flush()
+        case_entry.hearing_update(
+            s,
+            actor,
+            user,
+            case,
+            {
+                "hearing_date": hearing,
+                "what_happened": "Adjourned at request",
+                "outcome": "adjourned",
+                "next_date": today_ist() + timedelta(days=20),
+                "next_purpose": "Reply",
+            },
+        )
+        rows = s.scalars(
+            sa.select(CaseHearing)
+            .where(CaseHearing.case_id == case.id)
+            .execution_options(populate_existing=True)
+        ).all()
+        assert sorted((r.source, r.purpose) for r in rows) == [
+            (HearingSource.DOSSIER, "Reply"),
+            (HearingSource.MANUAL, "Reply"),
+        ]
+        assert court_row.business_text is None and court_row.hearing_date is None
+        s.rollback()
+
+
 def test_update_after_hearing_records_entered_date(world, settings):
     """Design next-date-direct-followups-2, decision 5: the holder's new date from Update After Hearing is recorded in
     the case history as an entered date, with the person, the acting office and the purpose given."""

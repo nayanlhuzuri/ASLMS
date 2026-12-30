@@ -275,7 +275,24 @@ class CaseHearing(TimestampMixin, Base):
     __tablename__ = "case_hearings"
     __table_class__ = TableClass.TRANSACTION
     __table_args__ = (
-        UniqueConstraint("case_id", "business_date", "purpose"),
+        # design show-business-row-fixes (row 356, migration 0054): the court's key covers court rows only, so an
+        # officer's `manual` row (Update After Hearing) and the court's row of the same (date, purpose) live side by
+        # side; one officer's row per hearing date
+        Index(
+            "ix_case_hearings_court_key",
+            "case_id",
+            "business_date",
+            "purpose",
+            unique=True,
+            postgresql_where=text("source <> 'manual'"),
+        ),
+        Index(
+            "ix_case_hearings_manual_date",
+            "case_id",
+            "business_date",
+            unique=True,
+            postgresql_where=text("source = 'manual'"),
+        ),
         # the proceedings of a period (design reports-dashboards, migration 0012)
         Index("ix_case_hearings_business_date", "business_date"),
     )

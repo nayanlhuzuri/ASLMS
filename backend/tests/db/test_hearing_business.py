@@ -9,10 +9,12 @@ Every gateway is scripted; no test sets the master switch."""
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from datetime import date, timedelta
 from typing import Any
 
+import httpx
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
@@ -896,54 +898,6 @@ def test_show_business_write_waits_for_full_record(world):
         full.commit()
 
 
-def test_full_record_adopts_show_business_beside_manual_row(world):
-    with world.Session() as s:
-        case = make_case(s)
-        h = D - timedelta(days=4)
-        officer_date = D + timedelta(days=10)
-        manual = _hearing(
-            s, case, h, source=HearingSource.MANUAL, text="Officer's record", short_order="Pending"
-        )
-        manual.hearing_date, manual.bench_text = officer_date, "Officer's bench"
-        sb = _hearing(s, case, h, source=HearingSource.SHOW_BUSINESS, purpose="Show Business", text="Heard")
-        s.flush()
-        nxt = D + timedelta(days=20)
-        _sync_hearings(
-            s,
-            case,
-            {
-                "historyofcasehearing": {
-                    "sr_no1": {
-                        "business_date": h.isoformat(),
-                        "purpose_of_listing": "HEARING",
-                        "hearing_date": nxt.isoformat(),
-                        "judge_name": "HON'BLE THE CHIEF JUSTICE",
-                        "causelist_type": "Daily List",
-                    }
-                }
-            },
-            {},
-        )
-        s.flush()
-        s.refresh(sb)
-        s.refresh(manual)
-        assert sb.source == HearingSource.DOSSIER and sb.purpose == "Show Business"
-        assert sb.business_text == "Heard" and sb.hearing_date == nxt
-        assert sb.bench_text == "HON'BLE THE CHIEF JUSTICE" and sb.causelist_type == "Daily List"
-        assert manual.source == HearingSource.MANUAL and manual.purpose == "HEARING"
-        assert manual.business_text == "Officer's record" and manual.short_order_text == "Pending"
-        assert manual.hearing_date == officer_date and manual.bench_text == "Officer's bench"
-        assert (
-            s.scalar(
-                sa.select(sa.func.count())
-                .select_from(CaseHearing)
-                .where(CaseHearing.case_id == case.id, CaseHearing.business_date == h)
-            )
-            == 2
-        )
-        s.rollback()
-
-
 def test_sheet_rewritten_only_for_changed_case(world):
     heard = D - timedelta(days=2)
     with world.Session() as s:
@@ -981,3 +935,353 @@ def test_sheet_rewritten_only_for_changed_case(world):
             (a_id, "sheet_changed")
         ]
         s.commit()
+
+
+# ------------------------------------------------------------------------------------------------ row 356
+
+
+def _record(day: date, purpose: str, nxt: date, bench: str, list_type: str = "Daily List") -> dict:
+    return {
+        "historyofcasehearing": {
+            "sr_no1": {
+                "business_date": day.isoformat(),
+                "purpose_of_listing": purpose,
+                "hearing_date": nxt.isoformat(),
+                "judge_name": bench,
+                "causelist_type": list_type,
+                "desgname": "JUDGE",
+            }
+        }
+    }
+
+
+def _officer_row(s, case: Case, day: date, purpose: str = "HEARING") -> CaseHearing:
+    """An officer's Update After Hearing row: the next date, what happened and the outcome; never a bench or list."""
+    m = _hearing(
+        s,
+        case,
+        day,
+        source=HearingSource.MANUAL,
+        purpose=purpose,
+        text="Officer's record",
+        short_order="Pending",
+    )
+    m.hearing_date = D + timedelta(days=10)
+    s.flush()
+    return m
+
+
+def _columns(h: CaseHearing) -> dict[str, Any]:
+    return {c.key: getattr(h, c.key) for c in sa.inspect(CaseHearing).column_attrs}
+
+
+def _rows_of(s, case: Case, day: date) -> list[CaseHearing]:
+    return s.scalars(
+        sa.select(CaseHearing)
+        .where(CaseHearing.case_id == case.id, CaseHearing.business_date == day)
+        .order_by(CaseHearing.source)
+        .execution_options(populate_existing=True)
+    ).all()
+
+
+def test_full_record_leaves_manual_row_as_written(world):
+    """Row 347 (design show-business-row-fixes, decision 1): the court's hearing is its own dossier row beside the
+    officer's row of the same (date, purpose); the officer's row, its updated_at included, is never written."""
+    with world.Session() as s:
+        case = make_case(s)
+        h = D - timedelta(days=4)
+        manual = _officer_row(s, case, h)
+        s.commit()
+        before = _columns(manual)
+        nxt = D + timedelta(days=20)
+        counts: dict[str, int] = {}
+        _sync_hearings(s, case, _record(h, "HEARING", nxt, "HON'BLE THE CHIEF JUSTICE"), counts)
+        s.commit()
+        assert counts == {"case_hearings": 1}
+        rows = _rows_of(s, case, h)
+        assert len(rows) == 2
+        (court,) = [r for r in rows if r.source == HearingSource.DOSSIER]
+        assert court.purpose == "HEARING" and court.hearing_date == nxt
+        assert court.bench_text == "HON'BLE THE CHIEF JUSTICE" and court.causelist_type == "Daily List"
+        assert court.judge_designation == "JUDGE" and court.business_text is None
+        s.refresh(manual)
+        assert _columns(manual) == before
+        s.execute(sa.delete(CaseHearing).where(CaseHearing.case_id == case.id))
+        s.commit()
+
+
+def test_full_record_twice_updates_adopted_row(world):
+    """Row 349 (decision 4): the Show Business row beside an officer's row is adopted with the record's purpose, and
+    the next full record (a follow-up) writes onto it by the court's own key; the officer's row stays as written."""
+    with world.Session() as s:
+        case = make_case(s)
+        h = D - timedelta(days=4)
+        manual = _officer_row(s, case, h)
+        sb = _hearing(s, case, h, source=HearingSource.SHOW_BUSINESS, purpose="", text="Heard")
+        s.commit()
+        before = _columns(manual)
+        first, later = D + timedelta(days=20), D + timedelta(days=27)
+        counts: dict[str, int] = {}
+        _sync_hearings(s, case, _record(h, "HEARING", first, "HON'BLE THE CHIEF JUSTICE"), counts)
+        s.commit()
+        s.refresh(sb)
+        assert counts == {}
+        assert sb.source == HearingSource.DOSSIER and sb.purpose == "HEARING" and sb.business_text == "Heard"
+        assert sb.hearing_date == first and sb.bench_text == "HON'BLE THE CHIEF JUSTICE"
+        # the follow-up brings a later hearing date and another bench
+        counts = {}
+        _sync_hearings(
+            s,
+            case,
+            _record(h, "HEARING", later, "HON'BLE MR JUSTICE A", list_type="Supplementary List"),
+            counts,
+        )
+        s.commit()
+        s.refresh(sb)
+        assert counts == {}
+        assert sb.source == HearingSource.DOSSIER and sb.purpose == "HEARING" and sb.business_text == "Heard"
+        assert sb.hearing_date == later and sb.bench_text == "HON'BLE MR JUSTICE A"
+        assert sb.causelist_type == "Supplementary List"
+        s.refresh(manual)
+        assert _columns(manual) == before
+        assert {r.id for r in _rows_of(s, case, h)} == {manual.id, sb.id}
+        s.execute(sa.delete(CaseHearing).where(CaseHearing.case_id == case.id))
+        s.commit()
+
+
+def test_full_record_twice_without_show_business(world):
+    with world.Session() as s:
+        case = make_case(s)
+        h = D - timedelta(days=4)
+        manual = _officer_row(s, case, h, purpose="ORDERS")
+        s.commit()
+        before = _columns(manual)
+        first, later = D + timedelta(days=20), D + timedelta(days=27)
+        counts: dict[str, int] = {}
+        _sync_hearings(s, case, _record(h, "ORDERS", first, "BENCH ONE"), counts)
+        s.commit()
+        assert counts == {"case_hearings": 1}
+        counts = {}
+        _sync_hearings(s, case, _record(h, "ORDERS", later, "BENCH TWO"), counts)
+        s.commit()
+        assert counts == {}
+        rows = _rows_of(s, case, h)
+        assert len(rows) == 2
+        (court,) = [r for r in rows if r.source == HearingSource.DOSSIER]
+        assert court.purpose == "ORDERS" and court.hearing_date == later and court.bench_text == "BENCH TWO"
+        s.refresh(manual)
+        assert _columns(manual) == before
+        s.execute(sa.delete(CaseHearing).where(CaseHearing.case_id == case.id))
+        s.commit()
+
+
+def test_show_business_beside_manual_empty_purpose(world):
+    """Decision 5: beside an officer's row of purpose '' (a disposal) the court's Show Business row takes purpose '',
+    and a later full record of (H, '') adopts it by key."""
+    with world.Session() as s:
+        case = make_case(s)
+        h = D - timedelta(days=4)
+        manual = _officer_row(s, case, h, purpose="")
+        s.commit()
+        before = _columns(manual)
+        given = apply_show_business(s, case, {"business_date": h.isoformat(), "business": "Disposed of"})
+        s.commit()
+        assert given.source == HearingSource.SHOW_BUSINESS and given.purpose == ""
+        counts: dict[str, int] = {}
+        _sync_hearings(s, case, _record(h, "", D + timedelta(days=5), "BENCH ONE"), counts)
+        s.commit()
+        assert counts == {}
+        s.refresh(given)
+        assert given.source == HearingSource.DOSSIER and given.purpose == ""
+        assert given.business_text == "Disposed of" and given.bench_text == "BENCH ONE"
+        assert {r.id for r in _rows_of(s, case, h)} == {manual.id, given.id}
+        s.refresh(manual)
+        assert _columns(manual) == before
+        s.execute(sa.delete(CaseHearing).where(CaseHearing.case_id == case.id))
+        s.commit()
+
+
+def _status_answer(gw, http: int, status: int | None) -> Any:
+    """A Show Business answer of an encrypted status on HTTP `http`; None for a body the key cannot decrypt."""
+    body = (
+        {"status": gw.crypto.encrypt(json.dumps({"status": status}))} if status else {"status": "not-base64"}
+    )
+    return lambda p, q, r: httpx.Response(http, json=body)
+
+
+def _run_ask(world, client, runner, item_id, ref) -> Exception | None:
+    async def go():
+        async with client:
+            return await runner._process(item_id, FetchKind.SHOW_BUSINESS, ref, RunReport())
+
+    return asyncio.run(go())
+
+
+def _queue_check(s, case: Case, heard: date) -> tuple[uuid.UUID, str]:
+    _check(s, case, heard, next_ask=D)
+    ref = hearing_business.make_ref(case.cnr, heard)
+    queue.enqueue(s, FetchKind.SHOW_BUSINESS, ref, 52)
+    item = queue.claim(s, [FetchKind.SHOW_BUSINESS])
+    assert item.ref == ref
+    return item.id, ref
+
+
+def test_ask_dc_http_400_status_follows_decision_5(world, napix):
+    """Row 350 (decision 6): a District Court status on HTTP 400 is read as on HTTP 200: 601 one empty answer and the
+    queue row done, 628 not found, 605 refused at once; 629 and an undecryptable body stay faults on the ladder."""
+    gw, client, hc = napix
+    heard = D - timedelta(days=1)
+    with world.Session() as s:
+        s.execute(sa.delete(FetchQueueItem))
+        s.execute(sa.delete(SourceFailure))
+        court, _ct = _dc(s)
+        case = make_case(s, cnr=DC_CNR)
+        case.court_id = court.id
+        s.commit()
+        case_id = case.id
+    recorder = NapixRecorder()
+    client.on_call = recorder.on_call
+    runner = QueueRunner(
+        world.Session, hc, settings=_cfg(), recorder=recorder, dc=NapixDistrictCourt(client, "18")
+    )
+    cases = [
+        (601, FetchStatus.DONE, HearingBusinessAnswer.EMPTY, HearingBusinessState.WAITING),
+        (628, FetchStatus.DONE, HearingBusinessAnswer.NOT_FOUND, HearingBusinessState.WAITING),
+        (605, FetchStatus.DONE, HearingBusinessAnswer.INPUT_REFUSED, HearingBusinessState.NOT_GIVEN),
+        (629, FetchStatus.PENDING, None, HearingBusinessState.WAITING),
+        (None, FetchStatus.PENDING, None, HearingBusinessState.WAITING),
+    ]
+    for status, row_status, answer, state in cases:
+        with world.Session() as s:
+            s.execute(sa.delete(HearingBusinessCheck).where(HearingBusinessCheck.case_id == case_id))
+            s.execute(sa.delete(FetchQueueItem))
+            s.execute(sa.delete(NapixCallLog))
+            item_id, ref = _queue_check(s, s.get(Case, case_id), heard)
+            s.commit()
+        gw.responses = [_status_answer(gw, 400, status)] * 5
+        error = _run_ask(world, client, runner, item_id, ref)
+        with world.Session() as s:
+            row = s.get(FetchQueueItem, item_id)
+            check = s.scalar(sa.select(HearingBusinessCheck).where(HearingBusinessCheck.case_id == case_id))
+            assert row.status == row_status, status
+            if answer is None:
+                # the queue's failure ladder: retried later, the check left as it was
+                assert error is not None and row.attempts == 1 and row.not_before is not None, status
+                assert row.last_error.startswith("NapixProtocolError"), status
+                assert check.asks == 0 and check.last_answer is None and check.next_ask_on == D, status
+            else:
+                assert error is None, status
+                assert check.asks == 1 and check.last_answer == answer and check.state == state, status
+                nxt = None if state == HearingBusinessState.NOT_GIVEN else heard + timedelta(days=3)
+                assert check.next_ask_on == nxt, status
+                assert s.scalar(sa.select(sa.func.count()).select_from(SourceFailure)) == 0, status
+            (log,) = s.scalars(
+                sa.select(NapixCallLog).where(NapixCallLog.api == "dc-show-business-api/showBusiness")
+            ).all()
+            assert log.http_status == 400 and log.napix_status == status, status
+            assert (
+                s.scalar(
+                    sa.select(sa.func.count()).select_from(CaseHearing).where(CaseHearing.case_id == case_id)
+                )
+                == 0
+            ), status
+
+
+def test_ask_hc_and_dc_read_a_status_alike(world, napix):
+    """Decision 6: status 609 on HTTP 200 to a High Court case and on HTTP 400 to a District Court case end alike."""
+    gw, client, hc = napix
+    heard = D - timedelta(days=1)
+    with world.Session() as s:
+        s.execute(sa.delete(FetchQueueItem))
+        court, _ct = _dc(s)
+        dc_case = make_case(s, cnr=DC_CNR)
+        dc_case.court_id = court.id
+        hc_case = make_case(s, cnr="GAHC010000012026")
+        dc_item, dc_ref = _queue_check(s, dc_case, heard)
+        s.commit()
+        hc_item, hc_ref = _queue_check(s, hc_case, heard)
+        s.commit()
+        ids = (dc_case.id, hc_case.id)
+    recorder = NapixRecorder()
+    client.on_call = recorder.on_call
+    runner = QueueRunner(
+        world.Session, hc, settings=_cfg(), recorder=recorder, dc=NapixDistrictCourt(client, "18")
+    )
+    gw.responses = [_status_answer(gw, 400, 609)]
+    assert _run_ask(world, client, runner, dc_item, dc_ref) is None
+    gw.responses = [_status_answer(gw, 200, 609)]
+    assert _run_ask(world, client, runner, hc_item, hc_ref) is None
+    with world.Session() as s:
+        got = [
+            s.scalar(sa.select(HearingBusinessCheck).where(HearingBusinessCheck.case_id == cid))
+            for cid in ids
+        ]
+        seen = [(c.state, c.last_answer, c.asks, c.next_ask_on) for c in got]
+        assert (
+            seen[0]
+            == seen[1]
+            == (
+                HearingBusinessState.WAITING,
+                HearingBusinessAnswer.EMPTY,
+                1,
+                heard + timedelta(days=3),
+            )
+        )
+        assert {s.get(FetchQueueItem, i).status for i in (dc_item, hc_item)} == {FetchStatus.DONE}
+
+
+def test_dossier_beside_officer_row_shows_both_registers_the_date_and_is_idempotent(api, world):
+    """Row 356, decisions 1, 7 and 9: a whole full record (`apply_dossier`) applied twice leaves the officer's row as
+    written and adds the court's row once; the Hearings tab returns both with their sources to a reader in scope only;
+    the officer's text does not count as court text, so the date is registered from the court's row."""
+    with world.Session() as s:
+        s.execute(sa.delete(HearingBusinessCheck))
+        case = make_case(s, cnr="GAHC010129772026", case_no="WP(C)/3600/2026")
+        actor, admin = world.actor(s, "edu_admin")
+        own.claim(s, actor, admin, case)
+        heard = date(2026, 8, 17)
+        manual = _officer_row(s, case, heard, purpose="ORDERS")
+        s.commit()
+        before = _columns(manual)
+        apply_dossier(s, case, sample("cnr_pending.json"))
+        s.commit()
+        first = [r.id for r in _rows_of(s, case, heard)]
+        apply_dossier(s, case, sample("cnr_pending.json"))
+        s.commit()
+        rows = _rows_of(s, case, heard)
+        assert sorted(r.id for r in rows) == sorted(first) and len(rows) == 2
+        assert {(r.source, r.purpose) for r in rows} == {
+            (HearingSource.MANUAL, "ORDERS"),
+            (HearingSource.DOSSIER, "ORDERS"),
+        }
+        s.refresh(manual)
+        assert _columns(manual) == before
+        out = hearing_business.register_new(s, heard + timedelta(days=1), heard)
+        assert (case.id, heard) in _checks(s), out
+        s.commit()
+        case_id = case.id
+    headers = bearer(api, USERS["edu_admin"][0], PW)
+    body = api.get(f"/cases/{case_id}/hearings?limit=50", headers=headers).json()
+    of_day = [i for i in body["items"] if i["business_date"] == heard.isoformat()]
+    assert sorted(i["source"] for i in of_day) == ["dossier", "manual"]
+    other = bearer(api, USERS["health_off"][0], PW)
+    assert api.get(f"/cases/{case_id}/hearings", headers=other).status_code == 404
+    with world.Session() as s:
+        s.execute(sa.delete(HearingBusinessCheck))
+        s.commit()
+
+
+def test_show_business_names_its_row_apart_only_for_a_causelist_row(world):
+    """Decision 5: an officer's row of purpose '' does not rename the court's row, a cause-list row of purpose '' still
+    does; a repeated answer writes the same row."""
+    with world.Session() as s:
+        case = make_case(s)
+        h = D - timedelta(days=4)
+        manual = _officer_row(s, case, h, purpose="")
+        listed = _hearing(s, case, h, source=HearingSource.CAUSELIST, purpose="")
+        data = {"business_date": h.isoformat(), "business": "Heard"}
+        row = apply_show_business(s, case, data)
+        assert row.purpose == "Show Business" and row.source == HearingSource.SHOW_BUSINESS
+        assert apply_show_business(s, case, data).id == row.id
+        assert {r.id for r in _rows_of(s, case, h)} == {manual.id, listed.id, row.id}
+        s.rollback()

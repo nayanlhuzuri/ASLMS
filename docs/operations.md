@@ -1581,6 +1581,21 @@ From row 345 (`show-business-new-hearings-advisories`, no migration):
   `HEARING_BUSINESS_DAILY_MAX=0` in `.env`, recreate `api worker worker2 scheduler` with the court-data switch on, and
   report it. Such a code would end good checks on their first ask.
 
+From row 356 (`show-business-row-fixes`, migration 0054):
+
+- **Migration 0054** (apply with the `migrate` step, section 6; after 0053 when row 209 deploys with it): the unique key
+  of `case_hearings` covers court rows only, and an officer's Update After Hearing row is one per hearing date. Before
+  the `migrate` step, read only: `SELECT count(*) FROM case_hearings WHERE source = 'manual' AND (bench_text IS NOT
+  NULL OR causelist_type IS NOT NULL)` and `SELECT count(*) FROM (SELECT case_id, business_date FROM case_hearings
+  WHERE source = 'manual' GROUP BY 1, 2 HAVING count(*) > 1) x` are both 0 (report any row found to the owner with its
+  case and date; the upgrade itself stops on the second). After it, `pg_indexes` lists `ix_case_hearings_court_key`
+  and `ix_case_hearings_manual_date`. No `init`.
+- **The officer's record stays as written:** a full record or a Show Business answer never changes a `manual` row; the
+  court's hearing of the same date is its own row beside it on the Hearings tab.
+- **The status rule, on any HTTP answer:** a status on an answer other than HTTP 200 (the District Court's HTTP 400) is
+  read as on HTTP 200: a `show_business` row that meets 601 or 609 there now ends `done` with an empty answer instead
+  of taking the failure ladder. Only 629, 626, 627, 631 and an unreadable body are faults.
+
 ## 37. Server clock (row 209)
 
 The authenticator app's codes change every 30 seconds and ASLMS accepts one step either side (design

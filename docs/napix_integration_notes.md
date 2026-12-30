@@ -173,6 +173,9 @@ test: it is asked for what happened at each new hearing (designs `show-business-
     stays in `napix_call_log.napix_status`;
   - a gateway fault (empty HTTP 200, 629, time-out, auth or gateway error): the queue's failure ladder, the check
     unchanged.
+  - a status on an answer other than HTTP 200 (the District Court's encrypted HTTP 400, §10.3) is read exactly as the
+    same status on HTTP 200 (row 356): 601 or 609 on HTTP 400 is one empty answer, not a fault; 629, 626, 627, 631 and
+    a body the key cannot decrypt stay faults.
 - **The 14-day end:** a check still waiting once the run's IST date is later than its hearing date + 14 is ended
   `not_given` by the job, whatever its case's state, and its open `fetch_show_business` failure resolved.
 - **The first nights' forms** (filled in by the integrator at row 345's Verification 4): *to be recorded* — the share

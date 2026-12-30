@@ -108,3 +108,41 @@ def test_hearing_business_ends_at_once():
         assert hb.ends_at_once(NapixInputError("refused", napix_status=status)), status
     for status in (601, 602, 609, 616, 624, 632, 633, 634, 699):
         assert not hb.ends_at_once(NapixInputError("other", napix_status=status)), status
+
+
+def test_hearing_business_answer_for_error():
+    """Design show-business-row-fixes, decision 6: a status is read alike on HTTP 200 (NapixInputError for an "other"
+    status) and on any other HTTP answer (NapixProtocolError naming it); faults and unreadable bodies are None."""
+    from aslms.core.errors import (
+        NapixAuthError,
+        NapixEmptyResponse,
+        NapixGatewayError,
+        NapixInputError,
+        NapixNotFound,
+        NapixProtocolError,
+        NapixUnavailable,
+    )
+
+    assert hb.answer_for_error(NapixNotFound("628", napix_status=628)) == A.NOT_FOUND
+    assert hb.answer_for_error(NapixNotFound("no status")) == A.NOT_FOUND
+    assert hb.answer_for_error(NapixInputError("refused before the call")) == A.INPUT_REFUSED
+    assert hb.answer_for_error(NapixInputError("605", napix_status=605)) == A.INPUT_REFUSED
+    for status in (601, 699):
+        assert hb.answer_for_error(NapixInputError("other", napix_status=status)) == A.EMPTY, status
+    for status in (601, 609, 616, 632, 699):
+        assert hb.answer_for_error(NapixProtocolError("other", napix_status=status)) == A.EMPTY, status
+    for status in (605, 623):
+        assert hb.answer_for_error(NapixProtocolError("input", napix_status=status)) == A.INPUT_REFUSED, (
+            status
+        )
+    for status in (629, 626, 627, 631):
+        assert hb.answer_for_error(NapixProtocolError("fault", napix_status=status)) is None, status
+    assert hb.answer_for_error(NapixProtocolError("cannot decrypt")) is None
+    for exc in (
+        NapixUnavailable("629", napix_status=629),
+        NapixEmptyResponse("empty 200"),
+        NapixAuthError("626", napix_status=626),
+        NapixGatewayError("631", napix_status=631),
+        ValueError("anything else"),
+    ):
+        assert hb.answer_for_error(exc) is None, exc

@@ -1449,6 +1449,7 @@ flowchart TD
   Disposed, Other), then the next date and purpose, or **No Date Given** with a reason, or for Disposed the decision
   date and nature of disposal. **The Order of This Hearing (Optional)** takes the order file and its kind; once a file
   is chosen the officer must tick **This is the court's order as issued**, and nothing is saved until it is ticked.
+  The officer's hearing record is never changed by the court's record of the same hearing, which is kept beside it.
 - **Upload a Court Order** (Orders tab, manual cases only): the same, with the order date. An uploaded order is
   scanned like every upload, seen by everyone who may see the case, shown as "Uploaded by <office>", and read like any
   court order (text, parts, next date, meaning search, Case Assistant).

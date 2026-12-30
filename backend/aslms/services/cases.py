@@ -625,33 +625,32 @@ def _sync_orders(session: Session, case: Case, data: dict[str, Any], counts: dic
 
 
 def _sync_hearings(session: Session, case: Case, data: dict[str, Any], counts: dict[str, int]) -> None:
+    """`historyofcasehearing[]` → the case's court hearing rows (design show-business-row-fixes, row 356, decision 3).
+    Only court rows (source not `manual`) are read and written: an officer's `manual` row (Update After Hearing) is
+    never changed by a full record, and the court's hearing of the same date and purpose is its own `dossier` row beside
+    it (the partial unique index `ix_case_hearings_court_key`, migration 0054). A (date, purpose) not yet held first
+    adopts a `show_business` row of the date (row 221 decision 9), which takes the record's purpose, so the next full
+    record matches it by the court's own key (row 349)."""
     # design show-business-new-hearings-advisories, decision 6: the case row lock (the statement of
     # `workflow_common.lock_case`, which `apply_dossier` takes later anyway) before the hearing rows are read, so a Show
     # Business write of the same case in the other worker slot is seen, never doubled
     session.execute(select(Case.id).where(Case.id == case.id).with_for_update())
     existing = {
         (h.business_date, h.purpose): h
-        for h in session.scalars(select(CaseHearing).where(CaseHearing.case_id == case.id)).all()
+        for h in session.scalars(
+            select(CaseHearing).where(
+                CaseHearing.case_id == case.id, CaseHearing.source != HearingSource.MANUAL
+            )
+        ).all()
     }
-    # (date, purpose) keys held by an officer's `manual` row whose date's Show Business row this record adopted
-    adopted: dict[tuple[Any, str], CaseHearing] = {}
     for _n, row in block_items(data.get("historyofcasehearing")):
         bd = as_date(row.get("business_date"))
         purpose = as_text(row.get("purpose_of_listing"), 200) or ""
-        h = adopted.get((bd, purpose)) or existing.get((bd, purpose))
-        if h is not None and h.source == HearingSource.MANUAL:
-            # row 345 decision 7: the key is held by an officer's row; a Show Business row of the date is adopted in its
-            # place, keeping its own purpose (the unique key leaves no other), and the officer's row is left as written
-            orphan = next(
-                (x for (d, _p), x in existing.items() if d == bd and x.source == HearingSource.SHOW_BUSINESS),
-                None,
-            )
-            if orphan is not None:
-                h = orphan
-                adopted[(bd, purpose)] = h
+        h = existing.get((bd, purpose))
         if h is None:
             # design show-business-new-hearings, decision 9: a Show Business row of the date is adopted by the first
-            # new (date, purpose), so the court's text never stays on an orphan row
+            # new (date, purpose), so the court's text never stays on an orphan row; it takes the record's purpose
+            # (row 356: an officer's row no longer holds the court's key)
             orphan = next(
                 (x for (d, _p), x in existing.items() if d == bd and x.source == HearingSource.SHOW_BUSINESS),
                 None,
@@ -1066,9 +1065,10 @@ def apply_show_business(session: Session, case: Case, data: dict[str, Any]) -> C
     """A Show Business answer (§D; §F.3 for the District Court) → the case's hearing of that business date: the
     printed case number (zero-padded, kept as given), the business, the short order and the judge's designation. Row
     choice (design show-business-new-hearings, decision 9): the earliest hearing the dossier wrote for the date, else an
-    existing `show_business` row, else a new `show_business` row (purpose ''); a `manual` row (an officer's Update After
-    Hearing) or a cause-list row is never written. The business and short order read `""`, spaces and the sentinels as
-    absent. None when the answer has no business date."""
+    existing `show_business` row, else a new `show_business` row (purpose '', or "Show Business" beside a cause-list row
+    of purpose ''); a `manual` row (an officer's Update After Hearing) or a cause-list row is never written, and a
+    `manual` row is left out when the new row is named (design show-business-row-fixes, decision 5). The business and
+    short order read `""`, spaces and the sentinels as absent. None when the answer has no business date."""
     from aslms.services.hearing_business import court_text
 
     bd = as_date(data.get("business_date"))
@@ -1088,11 +1088,15 @@ def apply_show_business(session: Session, case: Case, data: dict[str, Any]) -> C
         purpose = ""
         taken = session.scalar(
             select(CaseHearing.id).where(
-                CaseHearing.case_id == case.id, CaseHearing.business_date == bd, CaseHearing.purpose == ""
+                CaseHearing.case_id == case.id,
+                CaseHearing.business_date == bd,
+                CaseHearing.purpose == "",
+                CaseHearing.source != HearingSource.MANUAL,
             )
         )
         if taken is not None:
-            # a manual or cause-list row of the date already holds purpose '': the court's row is named apart
+            # a cause-list row of the date already holds purpose '': the court's row is named apart (row 356 decision
+            # 5: an officer's `manual` row no longer shares the court's key, so beside it the court's row takes '')
             purpose = "Show Business"
         h = CaseHearing(
             case_id=case.id, business_date=bd, purpose=purpose, source=HearingSource.SHOW_BUSINESS
