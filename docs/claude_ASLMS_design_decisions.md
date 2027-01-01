@@ -6328,3 +6328,24 @@ The branch passed tests and review and is in `review` on the backlog. Behaviour 
 Documentation sentence of design decision 10, now written into backlog row 351 (the next guides catch-up); the Hosting
 Guide is unchanged. No new setting or command, so `.env.example` and `docs/team/README.md` are unchanged. The deploy
 with row 209 and Verification 1 of the design note are still to come.
+
+## Rows 209 and 356 deployed together (2027-01-01)
+
+Rows 209 `totp-authenticator` and 356 `show-business-row-fixes` deployed together on 1 Jan 2027 from `main` at 49eefcb
+(on the owner's go; CI on main green, 49 min 39 s). Row 356's Verification 1 before the `migrate` step: `case_hearings`
+held only `dossier` rows (496,921), no `manual` row with a bench or cause-list type and no doubled `manual` date, so
+nothing to report. Images built from a clean worktree of `main`; `api worker worker2 scheduler web ai-writer pgbouncer`
+stopped at 12:38:32; the `migrate` step wrote and listed the backup `20270101-1238-pre-migrate`, applied 0052 -> 0053
+-> 0054 and seeded 11 rows (`auth_settings` +1, `ref_permission` +1, `role_permissions` +9); preflight raised no
+`ASLMS_TOTP_KEY` finding. `init` then ran (database at head 0054, role passwords set, nothing left to seed), PgBouncer
+started, and the app services were recreated with `--no-deps --force-recreate` and the court-data switch on (back at
+13:20:06; the portal was down 12:38 to 13:20). Checks: `alembic_version` 0054; `case_hearings` indexes
+`ix_case_hearings_court_key` and `ix_case_hearings_manual_date` present and
+`uq_case_hearings_case_id_business_date_purpose` gone, the row count unchanged at 496,921 (row 356 Verification 3);
+web build ID `uinL0rsycaVguoPYUka3x` equal to the image's; `NAPIX_ENABLED` true in api, worker and worker2;
+`HEARING_BUSINESS_FROM` 2026-12-27 in the scheduler; `ASLMS_TOTP_KEY` present in the api (value not read); `/` 307,
+`/login` 200, API health 200; 18 containers; `aslms-backup-1` up, the last restore check passed.
+`aslms users authenticator-status`: 0 of 8 logins use the authenticator app (row 209 Verification 4), so every
+sign-in still uses the e-mailed code until the portal screens of row 210 are deployed. Still to come: row 356
+Verification 4 and 5 after the court's first sittings, row 209 Verification 5 to 7 with the owner's live phone check
+after row 210.
